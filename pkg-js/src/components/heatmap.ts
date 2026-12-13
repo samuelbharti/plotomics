@@ -1,31 +1,33 @@
 /**
- * Expression heatmap — a large samples x genes matrix rendered on the GPU.
+ * Expression heatmap: a large samples x genes matrix drawn on the GPU.
  *
- * The matrix is normalized to [0,1] on the CPU (one linear pass over the typed
- * array), uploaded as a single-channel `luminance` texture (1 byte/cell, so a
- * 1000x1000 matrix is ~1 MB of GPU memory) and colormapped in a fragment
- * shader via a 256x1 lookup texture baked from a `plotomics/core` ramp. Pan/zoom
- * is a UV transform applied entirely on the GPU, so interaction stays at 60fps
- * regardless of matrix size — there is never one DOM node per cell.
+ * The CPU normalizes the matrix to [0,1] in one linear pass over the typed
+ * array. The result goes to the GPU as a single-channel `luminance` texture
+ * (1 byte per cell, so a 1000x1000 matrix takes about 1 MB of GPU memory), and
+ * a fragment shader colors it through a 256x1 lookup texture baked from a
+ * `plotomics/core` ramp. Pan and zoom are a UV transform applied entirely on
+ * the GPU, so a larger matrix does not slow pan and zoom down. No
+ * cell ever gets a DOM node of its own.
  *
- * SVG is reserved for the low-cardinality overlay: the colorbar legend and the
- * row/column tick labels (every k-th one when rows are too tight for all).
- * This mirrors the Volcano reference component's structure: exported pure
- * helpers plus a `PlotomicsFactory` returning a `PlotomicsInstance`.
+ * SVG holds only the overlay, which has few elements: the colorbar legend and
+ * the row and column tick labels (every k-th one when the rows are too tight
+ * for all). The file follows the structure of the Volcano reference component:
+ * exported pure helpers plus a `PlotomicsFactory` that returns a
+ * `PlotomicsInstance`.
  *
  * The view always stays inside the matrix: zooming out stops at the whole
- * matrix and zooming in at 1/10,000 of it. A double-click or the reset
- * button in the top right corner of the matrix goes back to the whole
- * matrix (see core/view.ts).
+ * matrix and zooming in at 1/10,000 of it. A double-click or the reset button
+ * in the top right corner of the matrix goes back to the whole matrix (see
+ * core/view.ts).
  *
  * A missing cell (NaN from Python, null from R) is drawn in a neutral grey and
  * left out of the colour range and the z-score. A matrix with more rows or
  * columns than the GPU's texture limit, or than the plot has pixels, is
- * mean-pooled for drawing (see `poolBlocks` in the core and `axisPlan`
- * below): each pixel shows the mean of the finite cells under it, so a lone
- * outlier row still shows, fainter the more rows share its pixel, and a
- * pixel is grey only when every cell under it is missing. The tooltip still
- * reads the cell under the cursor.
+ * mean-pooled for drawing (see `poolBlocks` in the core and `axisPlan` below).
+ * Each pixel shows the mean of the finite cells under it. A lone outlier row
+ * still shows, fainter the more rows share its pixel, and a pixel is grey only
+ * when every cell under it is missing. The tooltip still reads the cell under
+ * the cursor.
  */
 import {
   type PlotomicsData,
@@ -72,11 +74,11 @@ export interface HeatmapOptions {
    * 'viridis' otherwise.
    */
   colormap: RampName | null;
-  /** Per-row z-score normalization before coloring (row-centered heatmap). */
+  /** Z-score each row before coloring, for a row-centered heatmap. */
   zScore: boolean;
-  /** Lower clamp of the color domain; `null` = auto from the data. */
+  /** Lower clamp of the color domain. `null` takes it from the data. */
   vmin: number | null;
-  /** Upper clamp of the color domain; `null` = auto from the data. */
+  /** Upper clamp of the color domain. `null` takes it from the data. */
   vmax: number | null;
   /** Draw the colorbar legend on the SVG overlay. */
   showColorbar: boolean;

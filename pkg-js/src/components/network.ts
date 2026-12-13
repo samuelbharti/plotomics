@@ -1,24 +1,25 @@
 /**
- * Network graph — large gene/protein interaction networks.
+ * Network graph: large gene and protein interaction networks.
  *
- * Renders on the GPU via **sigma v3** (WebGL) over a **graphology** graph model,
- * so tens of thousands of nodes/edges stay interactive. When node coordinates
- * are not supplied, a bounded run of **graphology-layout-forceatlas2** lays the
- * graph out; otherwise the provided x/y are used verbatim. Categorical node
- * groups are colored from the shared `plotomics/core` palette. Hovering a node
- * highlights it and its neighbors and shows a tooltip; zoom/pan are sigma's
- * built-in camera controls. Unless `boundedView` is false, zooming out stops
- * at the view of the whole graph, a pan stops at its edges and zooming in
- * stops at 1/10,000 of its range; a double-click or the reset button in the
- * top right corner goes back to the whole graph (see core/view.ts). When the
- * nodes have groups, a legend of the groups sits in a gutter on the right, so
- * it never covers a node.
+ * It renders on the GPU through sigma v3 (WebGL) over a graphology graph model,
+ * so tens of thousands of nodes and edges stay interactive. When node
+ * coordinates are not given, a bounded run of graphology-layout-forceatlas2
+ * lays the graph out; otherwise the given x/y are used as they are. Categorical
+ * node groups take colors from the shared `plotomics/core` palette. Hovering a
+ * node highlights it and its neighbors and shows a tooltip, and zoom and pan
+ * are sigma's built-in camera controls. Unless `boundedView` is false, zooming
+ * out stops at the view of the whole graph, a pan stops at its edges and
+ * zooming in stops at 1/10,000 of its range. A double-click or the reset button
+ * in the top right corner goes back to the whole graph (see core/view.ts). When
+ * the nodes have groups, a legend of the groups sits in a gutter on the right,
+ * so it never covers a node.
  *
- * Mirrors the volcano reference: pure helpers (in `network-core.ts`, unit-tested
- * without a GPU) plus a factory returning a PlotomicsInstance. Sigma touches WebGL
- * globals at import time, so it is imported only here — never in the test path.
+ * The file follows the volcano reference: pure helpers (in `network-core.ts`,
+ * unit-tested without a GPU) plus a factory that returns a PlotomicsInstance.
+ * Sigma touches WebGL globals at import time, so only this file imports it, and
+ * the test path never does.
  *
- * ## Data contract
+ * ## Data
  * - `columns.id`      `string[]`         node ids (required; also sets node count)
  * - `columns.x`,`y`   `number[]`         optional precomputed coordinates
  * - `columns.size`    `number[]`         optional per-node size (px radius)
@@ -115,9 +116,12 @@ export interface NetworkOptions {
   /** `"forceatlas2"` runs a layout when x/y are missing; `"precomputed"`
    * requires x/y in the data and never runs a layout. */
   layout: NetworkLayout;
-  /** ForceAtlas2 iteration count (bounded to keep layout time predictable). */
+  /**
+   * Number of ForceAtlas2 iterations, bounded so the layout time stays
+   * predictable.
+   */
   iterations: number;
-  /** Fallback node color when a node has no group. */
+  /** Color of a node that has no group. */
   defaultNodeColor: string;
   /** Colour of an edge with no colour of its own. `null` (the default)
    * takes the theme background with a fifth of the theme foreground mixed
@@ -130,9 +134,11 @@ export interface NetworkOptions {
    * the letters of two labels would run into each other, the label of the
    * smaller node is left out. */
   labelThreshold: number;
-  /** Default node radius (px) when `size` column is absent. */
+  /** Node radius (px) when there is no `size` column. */
   defaultNodeSize: number;
-  /** Optional categorical palette override (else `plotomics/core` palette). */
+  /**
+   * Categorical palette to use in place of the `plotomics/core` one. Optional.
+   */
   palette: string[] | null;
   /** Draw the graph as directed, with arrowheads. When true, `A -> B` and
    * `B -> A` are kept as distinct edges; when false (default) the graph is

@@ -1,4 +1,7 @@
-/** Visual theme shared across components for a consistent, publication-ready look. */
+/**
+ * The visual theme all components share, for a consistent look that is ready
+ * for publication.
+ */
 export interface PlotomicsTheme {
   /**
    * The colour behind the plot, the padding included, on screen and in the
@@ -117,7 +120,7 @@ export interface TextSizes {
   /** Plot titles. */
   title: number;
   /**
-   * Dense labels that must stay compact: bar labels under a profile, the
+   * Dense labels that have to stay compact: bar labels under a profile, the
    * counts of a risk table, labels inside cells.
    */
   small: number;

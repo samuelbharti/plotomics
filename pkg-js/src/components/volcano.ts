@@ -1,19 +1,20 @@
 /**
- * Volcano plot — differential-expression scatter of effect size vs. significance.
+ * Volcano plot: a differential-expression scatter of effect size against
+ * significance.
  *
- * Renders points on the GPU via regl-scatterplot (handles millions of genes /
- * features at 60fps) while drawing crisp vector axes, threshold guides and gene
- * labels on an SVG overlay that stays in sync with pan/zoom. This file is the
- * reference implementation for the whole component library — new components
- * should mirror its structure (pure helpers + a factory returning a
- * PlotomicsInstance).
+ * Points render on the GPU through regl-scatterplot, which draws millions of
+ * genes or features. Crisp vector axes, threshold guides and gene
+ * labels sit on an SVG overlay that follows pan and zoom. This file is the
+ * reference implementation for the whole component library, and a new component
+ * follows its structure: pure helpers plus a factory that returns a
+ * PlotomicsInstance.
  *
  * The gridlines sit in a second SVG under the points, so no line crosses a
  * point.
  *
  * Pan and zoom stay inside the data unless `boundedView` is false, and a
- * double-click or the reset button in the top right corner of the plot
- * area goes back to the view of all the data (see core/view.ts).
+ * double-click or the reset button in the top right corner of the plot area
+ * goes back to the view of all the data (see core/view.ts).
  */
 import {
   type PlotomicsData,
@@ -60,7 +61,7 @@ import { scaleLinear } from "d3-scale";
 import { ticks as d3ticks } from "d3-array";
 
 export interface VolcanoOptions {
-  /** |log2 fold change| cutoff for calling a gene up/down. */
+  /** Cutoff on |log2 fold change| for calling a gene up or down. */
   fcThreshold: number;
   /** p-value cutoff (compared on the -log10 scale). */
   pThreshold: number;

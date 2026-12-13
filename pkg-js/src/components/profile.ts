@@ -1,24 +1,26 @@
 /**
- * Profile — a grouped categorical bar profile with coloured header blocks.
+ * Profile: a grouped categorical bar profile with coloured header blocks.
  *
- * Built for the 96-context mutational signature plot, where the bars are the 96
- * trinucleotide contexts and the six header blocks are the substitution classes
- * (C>A, C>G, C>T, T>A, T>C, T>G). That layout is a fixed convention: anyone who
- * reads signature figures recognises the six-block banner and reads the shape
- * underneath it without a legend. It generalises to any ordered categorical
- * profile that groups into runs, which is why it is not called "sbs96".
+ * It is built for the 96-context mutational signature plot. There the bars are
+ * the 96 trinucleotide contexts, and the six header blocks are the substitution
+ * classes (C>A, C>G, C>T, T>A, T>C, T>G). That layout is a fixed convention:
+ * anyone who reads signature figures recognises the six-block banner and reads
+ * the shape under it without a legend. It generalises to any ordered
+ * categorical profile that groups into runs, which is why it is not called
+ * "sbs96".
  *
- * Bars, and the gridlines under them, are canvas-drawn; the header, axis and
- * labels are an SVG overlay. At 96 bars canvas is not strictly required, but
- * keeping the data layer on canvas means a caller can hand it a few thousand
- * bins (a copy-number profile, a binned coverage track) without the component
- * falling over.
+ * Bars, and the gridlines under them, are drawn on a canvas. The header, axis
+ * and labels are an SVG overlay. At 96 bars a canvas is not strictly needed,
+ * but with the data layer on a canvas a caller can hand it a few thousand bins
+ * (a copy-number profile, a binned coverage track) and the component still
+ * copes.
  *
- * Groups must arrive as contiguous runs, which is what makes the header blocks
- * meaningful. The component does not sort: reordering the bars is the caller's
- * decision, and for SBS96 the canonical order is part of the convention.
+ * Groups have to arrive as contiguous runs, since only then do the header
+ * blocks mean something. The component does not sort: the order of the bars is
+ * the caller's decision, and for SBS96 the canonical order is part of the
+ * convention.
  *
- * ## Data contract
+ * ## Data
  * - `columns.value`  `number[]`  bar height (required); a negative value
  *   draws down from the zero line, and a value that is not finite (null from
  *   R, NaN or Infinity from Python) draws no bar

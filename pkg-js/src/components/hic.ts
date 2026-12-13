@@ -1,29 +1,28 @@
 /**
- * Hi-C contact matrix — a symmetric genomic contact map rendered on the GPU.
+ * Hi-C contact matrix: a symmetric genomic contact map drawn on the GPU.
  *
- * Chromatin contact matrices are large (thousands of bins per axis, i.e.
- * millions of cells) and heavily skewed, so the intensity is shown on a log
- * scale with a perceptually-uniform sequential colormap. Each level of the
- * matrix is normalized on the CPU into an 8-bit single-channel texture (byte 0
- * is a missing cell, byte 1 a cell with no signal, bytes 2-255 span the color
- * scale) and drawn as one textured quad via `regl`; the colormap lookup runs
- * in the fragment shader, so pan/zoom is just a UV-space affine transform (no
- * per-cell DOM, no re-upload). 8-bit
- * textures need no WebGL extension, unlike float textures. A precomputed
- * level-of-detail (LOD) pyramid of mean-pooled downsamples keeps very large
- * matrices smooth: at each zoom level the coarsest texture whose resolution
- * still exceeds the viewport is sampled, and levels larger than the GPU's
- * maximum texture size are skipped.
+ * Chromatin contact matrices are large (thousands of bins per axis, so millions
+ * of cells) and heavily skewed, so the intensity is shown on a log scale with a
+ * perceptually uniform sequential colormap. The CPU normalizes each level of
+ * the matrix into an 8-bit single-channel texture: byte 0 is a missing cell,
+ * byte 1 a cell with no signal, and bytes 2-255 span the color scale. `regl`
+ * draws it as one textured quad. The colormap lookup runs in the fragment
+ * shader, so pan and zoom are only an affine transform in UV space, with no DOM
+ * node per cell and no new upload. Unlike float textures, 8-bit textures need
+ * no WebGL extension. A precomputed level-of-detail (LOD) pyramid of
+ * mean-pooled downsamples keeps very large matrices smooth. At each zoom level
+ * the renderer samples the coarsest texture whose resolution still exceeds the
+ * viewport, and skips the levels larger than the GPU's maximum texture size.
  *
- * SVG is reserved for the low-cardinality overlay only: genomic coordinate
- * ticks along both axes and a colorbar legend. The data interface is designed
- * so multi-resolution / binned tiles could later feed the same renderer — it
- * consumes a dense row-major matrix (or a sparse i/j/v triplet that is filled
- * symmetric into a dense buffer) and needs no tile server (no HiGlass).
+ * SVG holds only the overlay, which has few elements: genomic coordinate ticks
+ * along both axes and a colorbar legend. The renderer reads a dense row-major
+ * matrix, or a sparse i/j/v triplet filled symmetrically into a dense buffer,
+ * and needs no tile server (no HiGlass). That input leaves room for
+ * multi-resolution or binned tiles to feed the same renderer later.
  *
  * The view always stays inside the map, down to a window of a few bins. A
- * double-click or the reset button in the top right corner of the map goes
- * back to the whole map (see core/view.ts).
+ * double-click or the reset button in the top right corner of the map goes back
+ * to the whole map (see core/view.ts).
  */
 import {
   type PlotomicsData,
@@ -69,7 +68,10 @@ export interface HicOptions {
   colormap: HicColormap;
   /** Intensity transform applied before color mapping. */
   transform: HicTransform;
-  /** Upper clip of the intensity scale; null auto-picks a high percentile. */
+  /**
+   * Upper clip of the intensity scale. With `null`, a high percentile is picked
+   * automatically.
+   */
   vmax: number | null;
   /**
    * Lower clip of the intensity scale. With the log transform, or when `vmin`
@@ -78,11 +80,11 @@ export interface HicOptions {
    * observed/expected log2 ratios), values below it take the lowest color.
    */
   vmin: number;
-  /** Percentile (0-1) used for auto vmax when `vmax` is null. */
+  /** Percentile (0-1) that sets the vmax when `vmax` is null. */
   vmaxPercentile: number;
   /** Treat the matrix as symmetric (mirror sparse i/j/v across the diagonal). */
   symmetric: boolean;
-  /** Axis title / chromosome label. */
+  /** Axis title or chromosome label. */
   label: string;
   theme: Partial<PlotomicsTheme>;
 }

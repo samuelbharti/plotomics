@@ -1,21 +1,21 @@
 /**
- * Violin — stacked violins: one row per feature, one violin per group.
+ * Violin: stacked violins, with one row per feature and one violin per group.
  *
- * A box plot hides bimodality, which in single-cell data is usually the whole
- * story: a gene expressed in half a cluster and silent in the other half has
- * the same median as one expressed weakly everywhere. The violin shows the
- * shape, and stacking rows on a shared x lets you read a marker panel down the
- * page the way a dot plot is read across it.
+ * A box plot hides bimodality, and in single-cell data bimodality is usually
+ * the whole story. A gene expressed in half a cluster and silent in the other
+ * half has the same median as one expressed weakly everywhere. The violin shows
+ * the shape, and with rows stacked on a shared x, a marker panel reads down the
+ * page the way a dot plot reads across it.
  *
- * The component draws densities, it does not estimate them. Each violin arrives
- * as a vector of density values on a shared grid, because kernel bandwidth
- * choice changes what the figure claims and belongs with the data, not in the
- * renderer. It also keeps the payload proportional to the grid rather than to
- * the number of cells.
+ * The component draws densities and does not estimate them. Each violin arrives
+ * as a vector of density values on a shared grid. The choice of kernel
+ * bandwidth changes what the figure claims, so it belongs with the data and not
+ * in the renderer. The payload then also grows with the grid, not with the
+ * number of cells.
  *
- * Violins are canvas-drawn; labels and axes are an SVG overlay.
+ * Violins are drawn on a canvas. Labels and axes are an SVG overlay.
  *
- * ## Data contract
+ * ## Data
  * - `columns.feature`  `string[]`  row key per violin (required)
  * - `columns.group`    `string[]`  column key per violin (required)
  * - `meta.grid`      `number[]`  shared evaluation grid, ascending (required)
@@ -68,16 +68,20 @@ export interface ViolinOptions {
    * When rows are short next to the column width (many features, or a
    * short or wide widget), `violinAspect` can make it fill less. */
   violinWidth: number;
-  /** The largest width of the widest violin, as a multiple of its row
-   * height. A violin much wider than its row is tall reads as a flat
-   * band. The cap never makes a violin narrower than four times the
-   * label text size (44 px at the default font size), so with many
-   * features the violins stay visible; nor wider than `violinWidth`
-   * of its cell. `null` or `Infinity` turns the cap off, and any value
-   * other than a positive number gives the default, 0.8. */
+  /**
+   * The largest width of the widest violin, as a multiple of its row height. A
+   * violin much wider than its row is tall reads as a flat band. The cap never
+   * makes a violin narrower than four times the label text size (44 px at the
+   * default font size), so the violins stay visible with many features. It
+   * never makes one wider than `violinWidth` of its cell either. `null` or
+   * `Infinity` turns the cap off, and any value other than a positive number
+   * gives the default, 0.8.
+   */
   violinAspect: number | null;
-  /** Scale each violin to its own maximum rather than the row's. Per-row is
-   * the honest default: within a gene, groups stay comparable. */
+  /**
+   * Scale each violin to its own maximum, in place of the row's. Per-row is the
+   * honest default: within a gene, the groups stay comparable.
+   */
   scalePerViolin: boolean;
   /** Draw the median tick. */
   showMedian: boolean;

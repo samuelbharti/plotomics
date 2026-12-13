@@ -1,25 +1,26 @@
 /**
- * Oncoplot (OncoPrint) — the cohort alteration landscape.
+ * Oncoplot (OncoPrint): the alteration landscape of a cohort.
  *
- * A gene x sample grid of categorical alteration classes, with a per-sample
- * mutation-burden barplot above, a per-gene frequency barplot to the right, and
- * any number of clinical annotation strips below. This is the most recognisable
- * figure in cancer genomics and the one shape the heatmap component cannot
- * cover, because heatmaps map a *continuous* value through a ramp whereas an
- * oncoplot paints discrete classes and needs the marginal panels to read.
+ * The plot is a gene x sample grid of categorical alteration classes, with a
+ * mutation-burden barplot per sample above it, a frequency barplot per gene to
+ * its right, and any number of clinical annotation strips below. It is a
+ * common figure in cancer genomics, and the one shape the heatmap
+ * component cannot cover: a heatmap maps a *continuous* value through a ramp,
+ * and an oncoplot paints discrete classes and needs its marginal panels to be
+ * read.
  *
- * The whole data layer is one canvas: a 40 x 1000 grid is 40,000 cells, and at
- * cohort scale (hundreds of genes) it is hundreds of thousands, so per-cell
- * DOM nodes are not an option. SVG carries only gene labels, axis text and the
- * legend, per the library's rendering rules.
+ * The whole data layer is one canvas. A 40 x 1000 grid is 40,000 cells, and at
+ * cohort scale (hundreds of genes) it is hundreds of thousands, so a DOM node
+ * per cell is out of the question. SVG carries only the gene labels, axis text
+ * and the legend, by the library's rendering rules.
  *
- * The component is a renderer, not an analysis: it draws `meta.genes` and
- * `meta.samples` in exactly the order it is given, and uses the `tmb` and
- * `freq` columns as supplied rather than re-deriving them. Ordering an oncoplot
- * (memo sort, burden sort, clinical sort) is a decision the caller owns, and
- * re-deriving it here would let two renderings of the same data disagree.
+ * The component renders and does no analysis. It draws `meta.genes` and
+ * `meta.samples` in exactly the order given, and uses the `tmb` and `freq`
+ * columns as they come, without deriving them again. Ordering an oncoplot (memo
+ * sort, burden sort, clinical sort) is the caller's decision, and deriving the
+ * order again here would let two renderings of the same data disagree.
  *
- * ## Data contract
+ * ## Data
  * - `columns.codes`  `number[]`  row-major gene x sample, 0 = unaltered,
  *                                1..K index into `meta.classes` (required)
  * - `columns.tmb`    `number[]`  per-sample burden for the top barplot
@@ -109,7 +110,10 @@ export interface OncoplotAnnotation {
   name: string | null;
   /** The level names, in code order. A missing level, null, reads "NA". */
   levels: (string | null)[];
-  /** 0-based level code per sample; negative or out-of-range renders as blank. */
+  /**
+   * 0-based level code per sample. A negative or out-of-range code draws a
+   * blank.
+   */
   codes: ArrayLike<number>;
   colors?: string[];
 }

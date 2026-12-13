@@ -1,13 +1,14 @@
 import { decodeColumns, type BufferSchema, type PlotomicsData } from "../core/index.js";
 
 /**
- * Normalizes whatever a host model carries into a single {@link PlotomicsData}.
+ * Turn whatever a host model carries into a single {@link PlotomicsData}.
  *
- * Two transports converge here:
- *  - Binary (Python/anywidget): a `buffer` (DataView) + `schema` describing
- *    packed numeric columns, decoded zero-copy into typed arrays. Optional
- *    `data.columns` carries string columns / overrides; `meta` carries scalars.
- *  - JSON (R/htmlwidgets): `data.columns` is already plain arrays.
+ * Two transports meet here:
+ *  - Binary (Python/anywidget): a `buffer` (DataView) and a `schema` that
+ *    describes the packed numeric columns, decoded into typed arrays (as
+ *    views of the buffer where a column is aligned, else as a copy). The optional `data.columns` carries string columns and
+ *    overrides, and `meta` carries scalars.
+ *  - JSON (R/htmlwidgets): `data.columns` already holds plain arrays.
  */
 export function decodeModelData(input: {
   buffer?: ArrayBuffer | DataView | Uint8Array | null;

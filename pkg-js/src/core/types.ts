@@ -10,14 +10,18 @@
  * what lets one component power both R and Python with zero duplicated logic.
  */
 
-/** A numeric or string column. Numeric columns may be plain arrays or typed
- * arrays — components must accept both (typed arrays are the fast path used by
- * the binary transport; JSON wrappers deliver plain arrays). */
+/**
+ * A numeric or string column. A numeric column is a plain array or a typed
+ * array, and components have to accept both. Typed arrays are the fast path of
+ * the binary transport, and the JSON wrappers deliver plain arrays.
+ */
 export type Column = ArrayLike<number> | string[];
 
-/** Columnar dataset. Every component consumes the same shape regardless of
- * which language produced it. `meta` carries small, non-columnar values
- * (labels, level names, thresholds, precomputed layouts, etc.). */
+/**
+ * Columnar dataset. Every component reads this same shape, whichever language
+ * produced it. `meta` carries small values that are not columns: labels, level
+ * names, thresholds, precomputed layouts and the like.
+ */
 export interface PlotomicsData {
   columns: Record<string, Column>;
   meta?: Record<string, unknown>;
@@ -25,32 +29,35 @@ export interface PlotomicsData {
 
 /** Lifecycle handle returned by a component factory. */
 export interface PlotomicsInstance<TOptions = Record<string, unknown>> {
-  /** Replace the rendered dataset. Must be cheap to call repeatedly. */
+  /** Replace the rendered dataset. It has to be cheap to call repeatedly. */
   setData(data: PlotomicsData): void;
-  /** Merge new options and re-render affected parts. */
+  /** Merge in new options and re-render the parts they affect. */
   setOptions(options: Partial<TOptions>): void;
-  /** React to a container size change (CSS pixels). */
+  /** Respond to a new container size, in CSS pixels. */
   resize(width: number, height: number): void;
-  /** Publication export: standalone SVG string, or null if not supported. */
+  /**
+   * Export for publication: a standalone SVG string, or null when the component
+   * does not support it.
+   */
   exportSVG?(): string | null;
   /**
-   * Publication export: the whole widget (marks, axes, labels and legends)
-   * as a PNG blob, `scale` times the device resolution, or null if not
-   * supported.
+   * Export for publication: the whole widget (marks, axes, labels and legends)
+   * as a PNG blob at `scale` times the device resolution, or null when the
+   * component does not support it.
    */
   exportPNG?(scale?: number): Promise<Blob | null>;
   /**
-   * Release all GPU/DOM/listener resources. Idempotent: a second call does
-   * nothing, and so does every other method after it, the exports giving
-   * null.
+   * Release all GPU, DOM and listener resources. Idempotent: a second call does
+   * nothing. So does every other method after it, and the exports give null.
    */
   destroy(): void;
 }
 
 /**
- * Factory signature every component module must export as `create<Name>`.
- * `TInstance` is the handle it returns, for a component whose handle has
- * methods of its own, such as the `resetView()` of the plots that zoom.
+ * The factory signature. Every component module has to export a factory of this
+ * type as `create<Name>`. `TInstance` is the handle it returns, for a component
+ * whose handle has methods of its own, such as the `resetView()` of the plots
+ * that zoom.
  */
 export type PlotomicsFactory<
   TOptions = Record<string, unknown>,

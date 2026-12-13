@@ -1,15 +1,16 @@
 /**
- * Gene / pathway treemap — hierarchical composition of gene sets and pathways.
+ * Gene and pathway treemap: the hierarchical composition of gene sets and
+ * pathways.
  *
- * A flat edge list ({ id, parent, value }) is turned into a hierarchy with
- * d3.stratify and laid out with d3.treemap. Tiles are rasterized onto a canvas
- * so thousands of leaves stay smooth (never one DOM node per tile); an SVG
- * overlay carries only the low-cardinality vector layer — labels for tiles
- * above a minimum side, plus a breadcrumb — and a tooltip tracks the pointer.
- * Click a tile to drill into that node; click the breadcrumb to zoom back out.
+ * d3.stratify turns a flat edge list ({ id, parent, value }) into a hierarchy,
+ * and d3.treemap lays it out. Tiles are rasterized onto a canvas, never one DOM
+ * node per tile, so thousands of leaves stay smooth. An SVG overlay carries
+ * only the vector layer, which has few elements: labels for the tiles above a
+ * minimum side, and a breadcrumb. A tooltip tracks the pointer. Click a tile to
+ * drill into that node, and click the breadcrumb to zoom back out.
  *
- * Mirrors the Volcano reference: exported pure helpers (unit-tested without a
- * GPU/DOM) plus a factory returning a PlotomicsInstance.
+ * The file follows the Volcano reference: exported pure helpers (unit-tested
+ * without a GPU or DOM) plus a factory that returns a PlotomicsInstance.
  */
 import {
   type PlotomicsData,
@@ -56,10 +57,12 @@ export interface TreemapOptions {
   paddingInner: number;
   /** Color leaves by their top-level ancestor (categorical) or by value (ramp). */
   colorBy: "parent" | "value";
-  /** Sequential/diverging ramp used when `colorBy` is "value". */
+  /** Sequential or diverging ramp used when `colorBy` is "value". */
   colormap: RampName;
-  /** Minimum tile side (px) required before a label is drawn, at the
-   * default text size. It grows in step with `theme.fontSize`. */
+  /**
+   * Smallest tile side (px) that gets a label, at the default text size. It
+   * grows in step with `theme.fontSize`.
+   */
   labelMinSize: number;
   theme: Partial<PlotomicsTheme>;
 }

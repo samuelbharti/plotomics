@@ -1,18 +1,18 @@
 /**
- * Pure config-assembly logic for the igv genome viewer.
+ * Pure logic that assembles the config for the igv genome viewer.
  *
- * Kept in its own module (free of any `igv` import) so it can be unit-tested in
- * a plain Node environment — the igv.js bundle touches `document` at import
- * time and cannot load headless. The factory in `igv.ts` re-exports everything
- * here so consumers still import from one place.
+ * It lives in its own module, with no `igv` import, so the unit tests can run
+ * it in plain Node: the igv.js bundle touches `document` at import time and
+ * cannot load headless. The factory in `igv.ts` re-exports everything here, so
+ * consumers still import from one place.
  */
 
 /**
- * Options for the genome viewer. `config` is a full igv.js browser config and,
- * if supplied, is what the browser is built from. The convenience top-level
- * fields (`genome`, `locus`, `tracks`) are assembled into a config when
- * `config` is absent; with a `config`, `locus` and `tracks` still apply on
- * top of it once the browser is live.
+ * Options for the genome viewer. `config` is a full igv.js browser config, and
+ * when it is given the browser is built from it. Without `config`, the
+ * top-level fields `genome`, `locus` and `tracks` are assembled into a config.
+ * With a `config`, `locus` and `tracks` still apply on top of it once the
+ * browser is live.
  */
 export interface IgvOptions {
   /** A full igv.js browser config ({ genome|reference, locus, tracks: [...] }).

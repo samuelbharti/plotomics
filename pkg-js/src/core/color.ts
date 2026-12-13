@@ -110,9 +110,8 @@ export const RAMPS = { viridis, rdbu, ltc, ltcdiv } as const;
 export type RampName = keyof typeof RAMPS;
 
 /**
- * Build a [0,1] -> hex function from a named ramp. An unknown name stops
- * with a message that names it, where it used to fail later as
- * "fn is not a function".
+ * Build a function from [0,1] to hex for a named ramp. An unknown name throws
+ * an error that names it. It used to fail later, as "fn is not a function".
  */
 export function ramp(name: RampName = "viridis"): (t: number) => string {
   const fn = RAMPS[name];

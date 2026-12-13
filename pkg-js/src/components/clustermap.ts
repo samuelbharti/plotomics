@@ -1,7 +1,8 @@
 /**
- * Clustermap — hierarchically-clustered expression heatmap with dendrograms.
+ * Clustermap: an expression heatmap with hierarchical clustering and
+ * dendrograms.
  *
- * Layout (like seaborn.clustermap / Morpheus):
+ * Layout (as in seaborn.clustermap and Morpheus):
  *
  *   ┌──────────┬──────────────────────────┐
  *   │  (blank) │   column dendrogram (SVG) │
@@ -11,20 +12,20 @@
  *   │  (SVG)   │                           │
  *   └──────────┴──────────────────────────┘   ← colorbar legend (SVG)
  *
- * Performance rule of the repo: the *data layer* (every cell) is drawn on a
- * canvas, never as per-cell DOM. We paint one ImageData pixel per cell into a
- * small offscreen canvas and let the GPU upscale it (nearest-neighbour) to the
+ * The repo's rule for speed holds here: the data layer (every cell) is drawn on
+ * a canvas, never as one DOM node per cell. Each cell is one ImageData pixel in
+ * a small offscreen canvas, and the GPU scales it up (nearest-neighbour) to the
  * display canvas, which stays smooth for very large matrices. When the cells
- * outnumber the pixels, they are mean-pooled to one block per pixel first
- * (see `poolMean` in the core), so a lone outlier row still shows, fainter
- * the more rows share its pixel, and a pixel is grey only when every cell
- * under it is missing. The
- * low-cardinality overlay — dendrograms, labels, colorbar, title — is crisp
- * vector SVG so figures export cleanly.
+ * outnumber the pixels, they are first mean-pooled to one block per pixel (see
+ * `poolMean` in the core). A lone outlier row then still shows, fainter the
+ * more rows share its pixel, and a pixel is grey only when every cell under it
+ * is missing. The overlay has few elements (dendrograms, labels, colorbar,
+ * title) and is drawn in crisp vector SVG, so figures export cleanly.
  *
- * Clustering (agglomerative, via ml-hclust) is >= O(n^2); we only auto-cluster
- * axes with <= MAX_CLUSTER_N leaves. Larger matrices should pass a precomputed
- * leaf order / dendrogram via `meta.rowLinkage` / `meta.colLinkage`.
+ * Clustering (agglomerative, with ml-hclust) takes at least O(n^2), so only
+ * axes with <= MAX_CLUSTER_N leaves are clustered automatically. For a larger
+ * matrix, pass a precomputed leaf order or dendrogram in `meta.rowLinkage` and
+ * `meta.colLinkage`.
  */
 import {
   type PlotomicsData,
@@ -86,19 +87,25 @@ export interface ClustermapOptions {
    * 'rdbu' when `zScore` is on and 'viridis' otherwise.
    */
   colormap: RampName | null;
-  /** Standardize each row to mean 0 / sd 1 before mapping to color. */
+  /** Standardize each row to mean 0 and sd 1 before mapping it to color. */
   zScore: boolean;
-  /** Cluster + reorder rows (skipped if a precomputed row order is supplied). */
+  /**
+   * Cluster and reorder the rows. Skipped when a precomputed row order is
+   * given.
+   */
   clusterRows: boolean;
-  /** Cluster + reorder columns. */
+  /** Cluster and reorder the columns. */
   clusterCols: boolean;
   /** Show the row (left) dendrogram. */
   showRowDendrogram: boolean;
   /** Show the column (top) dendrogram. */
   showColDendrogram: boolean;
-  /** Show tick labels along the axes (auto-hidden when cells get too small). */
+  /**
+   * Show tick labels along the axes. They are hidden when the cells get too
+   * small.
+   */
   showLabels: boolean;
-  /** Colorbar legend title. */
+  /** Title of the colorbar legend. */
   legendTitle: string;
   theme: Partial<PlotomicsTheme>;
 }
