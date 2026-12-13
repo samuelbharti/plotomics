@@ -183,13 +183,14 @@ async function views(
   el: HTMLElement,
   inst: PlotomicsInstance<unknown>,
   height: number,
+  width = 640,
 ): Promise<Views> {
   await settled(name);
   await settled(name);
   return {
     screen: await shot(el),
     png: await pngPixels(await inst.exportPNG?.(1)),
-    svg: await svgPixels(inst.exportSVG?.(), 640, height),
+    svg: await svgPixels(inst.exportSVG?.(), width, height),
   };
 }
 
@@ -822,4 +823,261 @@ describe("colour options given as var()", () => {
       expect(differing(want, got)).toBe(0);
     });
   }
+});
+
+describe("volcano colours read again on resize() after a zoom or a pan", () => {
+  // The up, down and other gene colours and the theme are var(), set on a
+  // parent. The page changes them, then calls resize(), at the same size or
+  // at a new one. The plot then looks the same as one drawn in the new
+  // colours, given directly, at the same view: the points, the threshold
+  // lines and the reset button, on screen and in both exports. Before the
+  // fix the points kept the colours they were first drawn in, except after
+  // a new size at the start view, which fits the plot again.
+  const POINTS = { up: "#9b2226", down: "#005f73", ns: "#ca6702" };
+  const POINTS_2 = { up: "#6b46c1", down: "#2f855a", ns: "#718096" };
+  const byVar = {
+    up: "var(--p-up)",
+    down: "var(--p-down)",
+    ns: "var(--p-ns)",
+  };
+  const frame = () => new Promise((r) => requestAnimationFrame(() => r(null)));
+
+  /** How the view moves before the resize; "select" zooms first. */
+  type How = "start" | "zoom" | "pan" | "select";
+
+  /** 900 genes on a 30 x 30 grid over x from -4 to 4 and y from 0 to 8. */
+  function genes(): PlotomicsData {
+    const x: number[] = [];
+    const y: number[] = [];
+    for (let i = 0; i < 900; i += 1) {
+      x.push(((i % 30) / 29) * 8 - 4);
+      y.push((Math.floor(i / 30) / 29) * 8);
+    }
+    return { columns: { x, y, label: x.map((_, i) => `G${i}`) } };
+  }
+
+  function setPoints(el: HTMLElement, colours: Record<string, string>) {
+    for (const [k, v] of Object.entries(colours)) {
+      el.style.setProperty(`--p-${k}`, v);
+    }
+  }
+
+  /**
+   * An element 640 x 480 px in a parent that sets the first colours, and
+   * a volcano in it, with its colours as var() or, without `byVars`, the
+   * new colours given directly.
+   */
+  function make(how: How, byVars: boolean) {
+    const parent = document.createElement("div");
+    const el = document.createElement("div");
+    el.style.cssText = "width:640px;height:480px;";
+    parent.appendChild(el);
+    document.body.appendChild(parent);
+    setVars(parent, COLOURS, PALETTE);
+    setPoints(parent, POINTS);
+    const inst = createVolcano(el, {
+      data: genes(),
+      options: {
+        pointSize: 6,
+        labelTopN: 0,
+        colors: byVars ? byVar : POINTS_2,
+        theme: byVars ? viaVar : { ...COLOURS_2, categorical: PALETTE_2 },
+        // A view bounded to the data has nothing to pan at its start.
+        boundedView: how !== "pan",
+      },
+    });
+    instances.push(inst);
+    return { parent, el, inst };
+  }
+
+  /** The page sets the new colours on the parent. */
+  function recolour(parent: HTMLElement) {
+    setVars(parent, COLOURS_2, PALETTE_2);
+    setPoints(parent, POINTS_2);
+  }
+
+  /** The tooltip, the one div in the element. */
+  const tooltip = (el: HTMLElement) =>
+    Array.from(el.children).find((c) => c.tagName === "DIV") as HTMLElement;
+
+  /** Zoom in with the wheel, or drag the view, low in the plot area. */
+  async function moveView(el: HTMLElement, how: How) {
+    if (how === "start") return;
+    const canvas = el.querySelector("canvas") as HTMLCanvasElement;
+    const r = canvas.getBoundingClientRect();
+    const x = r.left + r.width / 2;
+    const y = r.top + r.height * 0.85;
+    if (how === "pan") {
+      const at = (d: number) => ({
+        clientX: x + d,
+        clientY: y - d / 2,
+        bubbles: true,
+        buttons: 1,
+      });
+      // The camera pans from where it last saw the pointer.
+      canvas.dispatchEvent(
+        new MouseEvent("mousemove", { ...at(0), buttons: 0 }),
+      );
+      await frame();
+      canvas.dispatchEvent(new MouseEvent("mousedown", at(0)));
+      for (let k = 1; k <= 6; k += 1) {
+        canvas.dispatchEvent(new MouseEvent("mousemove", at(10 * k)));
+        await frame();
+      }
+      // The camera takes the last move on its next frame.
+      await frame();
+      canvas.dispatchEvent(
+        new MouseEvent("mouseup", { ...at(60), buttons: 0 }),
+      );
+    } else {
+      for (let i = 0; i < 2; i += 1) {
+        canvas.dispatchEvent(
+          new WheelEvent("wheel", {
+            clientX: x,
+            clientY: y,
+            deltaY: -120,
+            bubbles: true,
+            cancelable: true,
+          }),
+        );
+        await frame();
+      }
+    }
+    await settled("volcano");
+    await settled("volcano");
+  }
+
+  /**
+   * Select the genes in the middle of the plot area with a lasso, shift
+   * and a drag round a square that ends where it starts.
+   */
+  async function select(el: HTMLElement) {
+    const canvas = el.querySelector("canvas") as HTMLCanvasElement;
+    const r = canvas.getBoundingClientRect();
+    const at = (fx: number, fy: number, more: MouseEventInit = {}) => ({
+      clientX: r.left + fx * r.width,
+      clientY: r.top + fy * r.height,
+      bubbles: true,
+      ...more,
+    });
+    const drag = { buttons: 1, shiftKey: true };
+    canvas.dispatchEvent(new MouseEvent("mousemove", at(0.3, 0.3)));
+    await frame();
+    canvas.dispatchEvent(new MouseEvent("mousedown", at(0.3, 0.3, drag)));
+    for (const [fx, fy] of [
+      [0.5, 0.3],
+      [0.7, 0.3],
+      [0.7, 0.5],
+      [0.7, 0.7],
+      [0.5, 0.7],
+      [0.3, 0.7],
+      [0.3, 0.5],
+      [0.3, 0.3],
+    ] as const) {
+      // The lasso adds at most one point each 8 ms, and a move that
+      // comes sooner can replace the one before it, as frames on a busy
+      // machine can. So 20 ms pass between moves.
+      canvas.dispatchEvent(new MouseEvent("mousemove", at(fx, fy, drag)));
+      await new Promise((r) => setTimeout(r, 20));
+      await frame();
+    }
+    canvas.dispatchEvent(
+      new MouseEvent("mouseup", at(0.3, 0.3, { shiftKey: true })),
+    );
+    await settled("volcano");
+  }
+
+  /**
+   * A volcano whose view `how` moved, then resized to `w` x `h` px. With
+   * `byVars` its colours are var() and change before the resize.
+   */
+  async function resized(how: How, byVars: boolean, w: number, h: number) {
+    const { parent, el, inst } = make(how, byVars);
+    await settled("volcano");
+    await settled("volcano");
+    await moveView(el, how);
+    if (how === "select") await select(el);
+    if (byVars) recolour(parent);
+    el.style.width = `${w}px`;
+    el.style.height = `${h}px`;
+    inst.resize(w, h);
+    const out = await views("volcano", el, inst, h, w);
+    const button = el.querySelector(
+      'button[aria-label="Reset view"]',
+    ) as HTMLButtonElement;
+    const style = getComputedStyle(button);
+    const result = {
+      ...out,
+      away: !button.hidden,
+      button: [style.color, style.backgroundColor, style.borderTopColor],
+      lines: Array.from(el.querySelectorAll("line[stroke-dasharray]")).map(
+        (l) => getComputedStyle(l).stroke,
+      ),
+    };
+    inst.destroy();
+    instances = instances.filter((i) => i !== inst);
+    parent.remove();
+    return result;
+  }
+
+  const where = {
+    start: "at the start view",
+    zoom: "zoomed",
+    pan: "panned",
+    select: "zoomed, with a selection",
+  };
+  for (const how of ["start", "zoom", "pan", "select"] as const) {
+    for (const [w, h] of [
+      [640, 480],
+      [560, 400],
+    ] as const) {
+      it(`takes them ${where[how]}, resized to ${w} x ${h}`, async () => {
+        const want = await resized(how, false, w, h);
+        const got = await resized(how, true, w, h);
+        // The reset button shows while the view is away from the start.
+        expect(want.away).toBe(how !== "start");
+        expect(got.away).toBe(want.away);
+        expect(got.button).toEqual(want.button);
+        // The three dashed threshold lines are in view.
+        expect(want.lines.length).toBe(3);
+        expect(got.lines).toEqual(want.lines);
+        // The selection is drawn on the screen and in the exports, so
+        // these also find a selection the resize dropped.
+        expectSame(want, got);
+      });
+    }
+  }
+
+  it("keeps the hover through a resize at the same size", async () => {
+    const { parent, el, inst } = make("zoom", true);
+    await settled("volcano");
+    await settled("volcano");
+    await moveView(el, "zoom");
+    const canvas = el.querySelector("canvas") as HTMLCanvasElement;
+    const r = canvas.getBoundingClientRect();
+    // The pointer moves right from the middle, 2 px a frame, until the
+    // scatterplot names a gene under it.
+    for (let dx = 0; dx < 120; dx += 2) {
+      canvas.dispatchEvent(
+        new MouseEvent("mousemove", {
+          clientX: r.left + r.width / 2 + dx,
+          clientY: r.top + r.height / 2,
+          bubbles: true,
+        }),
+      );
+      await frame();
+      if (tooltip(el).style.opacity === "1") break;
+    }
+    await settled("volcano");
+    const tip = tooltip(el);
+    expect(tip.style.opacity).toBe("1");
+    const named = tip.textContent;
+    expect(named).toMatch(/^G\d+/);
+    recolour(parent);
+    inst.resize(640, 480);
+    await settled("volcano");
+    await settled("volcano");
+    expect(tip.style.opacity).toBe("1");
+    expect(tip.textContent).toBe(named);
+  });
 });

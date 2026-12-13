@@ -910,14 +910,21 @@ export const createVolcano: PlotomicsFactory<
     await scatterplot.draw(points);
   }
 
+  /**
+   * The down, other and up colours, in the order of the categories.
+   * regl-scatterplot reads hex and RGBA arrays only, so each colour is read
+   * first, var() and currentColor included.
+   */
+  function pointColours() {
+    return [opts.colors.down, opts.colors.ns, opts.colors.up].map((c) =>
+      scatterColour(c, el),
+    );
+  }
+
   function applyColors() {
     scatterplot.set({
       colorBy: "category",
-      // regl-scatterplot reads hex and RGBA arrays only, so each colour is
-      // read first, var() and currentColor included.
-      pointColor: [opts.colors.down, opts.colors.ns, opts.colors.up].map((c) =>
-        scatterColour(c, el),
-      ),
+      pointColor: pointColours(),
       pointSize: opts.pointSize,
       opacity: opts.opacity,
       backgroundColor: scatterBackground(theme, el),
@@ -1273,6 +1280,17 @@ export const createVolcano: PlotomicsFactory<
       applyData(refit && atHome);
     },
     resize(w, h) {
+      // regl-scatterplot cannot read var(), so the point colours were read
+      // inside the element. A custom property the page changed since takes
+      // its new value here, also at the same size and away from the start
+      // view. The view, the hover and the selection stay. The overlay and
+      // the reset button keep var() as given, so they follow the page.
+      if (pts.rows.length > 0) {
+        void scatterplot.set({
+          backgroundColor: scatterBackground(theme, el),
+          pointColor: pointColours(),
+        });
+      }
       if (w === outerW && h === outerH) return;
       doResize(w, h);
       refitAfterResize();
