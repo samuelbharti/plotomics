@@ -14,8 +14,8 @@
 #'
 #' A track colour that names an R colour CSS lacks, such as `"grey20"`, is
 #' sent as its hex value. That holds for the `color` entry of each track and
-#' every entry whose name ends in `Color`, such as `altColor`, in `tracks`
-#' and in `config$tracks`.
+#' every entry whose name ends in `Color` or `Colors`, such as `altColor` or
+#' `nucleotideColors`, in `tracks` and in `config$tracks`.
 #'
 #' igv.js draws its own tracks, so the widget takes no plotomics `theme`. It
 #' keeps the default padding of 10 px around the browser.
@@ -29,7 +29,9 @@
 #'   is `NULL`.
 #' @param tracks A list of igv.js track configurations, each a named list
 #'   with at least a `url`. Used when `config` is `NULL`. Wrap a single track
-#'   in [list()] too.
+#'   in [list()] too. In Shiny, tracks are additive: on a re-render, a track
+#'   already shown is not loaded again, a changed track loads as a new one,
+#'   and a track left out stays shown.
 #' @param config Optional full igv.js browser configuration (named list).
 #'   When supplied it is passed through as it is, and `genome`, `locus` and
 #'   `tracks` are not sent.
@@ -84,7 +86,9 @@ igv <- function(genome = "hg38",
   }
 
   if (!is.null(config)) {
-    if (igv_is_track_list(config[["tracks"]])) {
+    # Each track that is a named list takes the conversion, even when
+    # another entry of the list is not one.
+    if (is.list(config[["tracks"]]) && is.null(names(config[["tracks"]]))) {
       config$tracks <- igv_track_colours(config$tracks)
     }
     options <- list(config = config)
@@ -174,11 +178,15 @@ igv_is_track_list <- function(x) {
 #' Track colours as the browser reads them
 #'
 #' Applies `bv_colour()` to the `color` entry of each track and to every
-#' entry whose name ends in `Color`, such as `altColor`.
+#' entry whose name ends in `Color` or `Colors`, such as `altColor` or
+#' `nucleotideColors`. An entry that is not a named list is kept as given.
 #' @noRd
 igv_track_colours <- function(tracks) {
   lapply(tracks, function(track) {
-    for (k in grep("^color$|Color$", names(track), value = TRUE)) {
+    if (length(track) == 0L || !igv_is_config(track)) {
+      return(track)
+    }
+    for (k in grep("^color$|Colors?$", names(track), value = TRUE)) {
       if (!is.null(track[[k]])) track[[k]] <- bv_colour(track[[k]])
     }
     track

@@ -1,4 +1,6 @@
 import json
+from collections import deque
+from types import MappingProxyType
 
 import pytest
 
@@ -101,6 +103,11 @@ def test_igv_checks_its_arguments_as_r_does():
     for tracks in ("t.bw", {"url": "t.bw"}, ["t.bw"], [{}]):
         with pytest.raises(ValueError, match=msg):
             IGV(tracks=tracks)
+
+    # Any sequence of mappings is a list of tracks.
+    track = {"url": "t.bw"}
+    for tracks in ((track,), deque([track]), [MappingProxyType(track)]):
+        assert IGV(tracks=tracks).options["tracks"] == [track]
 
     msg = "`genome` needs to be one string, or None for no genome."
     for genome in (38, ["hg38", "hg19"]):

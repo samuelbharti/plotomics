@@ -104,11 +104,14 @@ class IGV(PlotomicsWidget):
 
 
 def _is_track_list(tracks: Any) -> bool:
-    """Whether ``tracks`` is a list or tuple of non-empty dicts.
+    """Whether ``tracks`` is a sequence of non-empty mappings.
 
     A single track given without a list around it is a dict, and an empty
-    dict is no track, so both are refused, as in R.
+    dict is no track, so both are refused, as in R. A string is a sequence
+    too, but not of tracks.
     """
-    return isinstance(tracks, (list, tuple)) and all(
-        isinstance(t, Mapping) and len(t) > 0 for t in tracks
+    return (
+        isinstance(tracks, Sequence)
+        and not isinstance(tracks, (str, bytes))
+        and all(isinstance(t, Mapping) and len(t) > 0 for t in tracks)
     )

@@ -26,7 +26,9 @@ is \code{NULL}.}
 
 \item{tracks}{A list of igv.js track configurations, each a named list
 with at least a \code{url}. Used when \code{config} is \code{NULL}. Wrap a single track
-in \code{\link[=list]{list()}} too.}
+in \code{\link[=list]{list()}} too. In Shiny, tracks are additive: on a re-render, a track
+already shown is not loaded again, a changed track loads as a new one,
+and a track left out stays shown.}
 
 \item{config}{Optional full igv.js browser configuration (named list).
 When supplied it is passed through as it is, and \code{genome}, \code{locus} and
@@ -55,8 +57,8 @@ browser configuration) or the convenience arguments \code{genome}, \code{locus} 
 
 A track colour that names an R colour CSS lacks, such as \code{"grey20"}, is
 sent as its hex value. That holds for the \code{color} entry of each track and
-every entry whose name ends in \code{Color}, such as \code{altColor}, in \code{tracks}
-and in \code{config$tracks}.
+every entry whose name ends in \code{Color} or \code{Colors}, such as \code{altColor} or
+\code{nucleotideColors}, in \code{tracks} and in \code{config$tracks}.
 
 igv.js draws its own tracks, so the widget takes no plotomics \code{theme}. It
 keeps the default padding of 10 px around the browser.

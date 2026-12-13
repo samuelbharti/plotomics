@@ -107,6 +107,27 @@ test_that("igv() sends the R colours of a track as hex", {
   ))
   expect_identical(w$x$options$config$tracks[[1]]$color, "#CD2626")
   expect_identical(w$x$options$config$genome, "hg38")
+
+  # An entry of config$tracks that is not a track leaves the others to
+  # convert. Before, one such entry left every colour as given.
+  w <- igv(config = list(
+    genome = "hg38",
+    tracks = list(list(url = "a.bw", color = "grey20"), list(), "b.bw")
+  ))
+  tracks <- w$x$options$config$tracks
+  expect_identical(tracks[[1]]$color, "#333333")
+  expect_identical(tracks[[2]], list())
+  expect_identical(tracks[[3]], "b.bw")
+
+  # Entries that end in Colors hold one colour per key.
+  w <- igv(tracks = list(list(
+    url = "a.bam",
+    nucleotideColors = list(A = "grey20", C = "#0000FF")
+  )))
+  expect_identical(
+    w$x$options$tracks[[1]]$nucleotideColors,
+    list(A = "#333333", C = "#0000FF")
+  )
 })
 
 test_that("igv() checks its arguments", {
