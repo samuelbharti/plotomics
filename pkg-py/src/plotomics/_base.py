@@ -9,7 +9,9 @@ serialized as JSON. anywidget delivers the buffer to the browser as a
 from __future__ import annotations
 
 import math
+import numbers
 import warnings
+from decimal import Decimal
 from pathlib import Path
 from typing import Any, Mapping
 
@@ -527,3 +529,31 @@ def _check_choice(value: Any, name: str, choices: tuple[str, ...]) -> str:
         listed = ", ".join(repr(c) for c in choices)
         raise ValueError(f"`{name}` must be one of {listed}; got {value!r}.")
     return value
+
+
+def _positive_cap(value: Any, name: str) -> float | None:
+    """A size cap as the browser takes it: a positive number, or None.
+
+    Any real number above zero that is not a bool is taken: int, float,
+    Fraction, Decimal, a numpy scalar, or a numpy array of one value with no
+    dimensions. None and infinity turn the cap off and are sent as None,
+    since JSON has no infinity. NaN, zero, negative and complex numbers,
+    strings, bools and sequences stop with the message R gives.
+    """
+    if value is None:
+        return None
+    if isinstance(value, np.ndarray) and value.ndim == 0:
+        value = value.item()
+    out = math.nan
+    # numpy registers its integer and floating scalars as numbers.Real, and
+    # leaves out its complex ones.
+    if isinstance(value, (numbers.Real, Decimal)) and not isinstance(
+        value, (bool, np.bool_)
+    ):
+        try:
+            out = float(value)
+        except (TypeError, ValueError, OverflowError):
+            out = math.nan
+    if not out > 0:
+        raise ValueError(f"`{name}` has to be a single positive number.")
+    return out if math.isfinite(out) else None

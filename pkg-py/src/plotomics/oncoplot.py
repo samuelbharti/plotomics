@@ -15,6 +15,7 @@ from ._base import (
     _column,
     _na_text,
     _not_in,
+    _positive_cap,
     _text_or_none,
     _to_float32,
     pack_columns,
@@ -105,8 +106,17 @@ class Oncoplot(PlotomicsWidget):
         ``"Multi-hit"``, in dark grey, which is added to the classes when it
         occurs.
     class_colors:
-        One hex colour per entry of ``classes``. ``None`` uses the component's
-        categorical palette.
+        One hex colour per entry of ``classes``. ``None`` gives each common
+        class a fixed colour, so a class keeps its colour from plot to plot.
+        The common classes are those of MAF files (``Missense_Mutation``,
+        ``Nonsense_Mutation``, ``Frame_Shift_Del``, ``Frame_Shift_Ins``,
+        ``Splice_Site``, ``In_Frame_Del``, ``In_Frame_Ins``,
+        ``Nonstop_Mutation``, ``Translation_Start_Site``), the copy-number
+        classes (``Amplification``, ``Gain``, ``Deep_Deletion``,
+        ``Shallow_Deletion``), ``Fusion`` and ``Multi-hit``, with their usual
+        other names, such as ``Truncating`` or ``Amp``. A name matches in any
+        case, and spaces, underscores and hyphens count as the same. Other
+        classes take colours that no common class uses.
     burden:
         One value per sample for the top barplot. Defaults to the number of
         altered genes per sample.
@@ -135,6 +145,12 @@ class Oncoplot(PlotomicsWidget):
         Gap between cells as a fraction of cell size. Set both to ``0`` for a
         solid block once a cohort is wide enough that the gaps take more pixels
         than the cells.
+    max_cell_width, max_cell_height:
+        Largest width and height of a cell, in px. Without a cap, a few
+        samples or genes would stretch each cell into a large block. The grid
+        then ends short of the widget, and the frequency bars, the strips, the
+        sample count and the legend follow it. ``None`` or infinity turns a
+        cap off.
     theme:
         Optional theme overrides, forwarded to the JS renderer.
         Its ``padding`` entry is the space in px between the edge of the widget
@@ -142,7 +158,8 @@ class Oncoplot(PlotomicsWidget):
         ``top``, ``right``, ``bottom`` and ``left``. A side left out keeps the
         default of 10.
         Its ``categorical`` entry is an ordered palette: a list of colours that
-        go to the alteration classes in order. Colours are not matched by name.
+        go to the alteration classes in order, in place of the fixed colours of
+        the common classes. Colours are not matched by name.
         A colour given as a CSS custom property, such as
         ``"background": "var(--bg)"``, takes the value the page gives it when
         the plot draws. When the page later changes the property, the parts
@@ -186,10 +203,14 @@ class Oncoplot(PlotomicsWidget):
         burden_label: str = "alterations",
         cell_gap_x: float = 0.12,
         cell_gap_y: float = 0.16,
+        max_cell_width: float | None = 48,
+        max_cell_height: float | None = 32,
         theme: dict | None = None,
         height: int = 560,
         **kwargs: Any,
     ) -> None:
+        max_cell_width = _positive_cap(max_cell_width, "max_cell_width")
+        max_cell_height = _positive_cap(max_cell_height, "max_cell_height")
         g_col = _column(data, "gene")
         s_col = _column(data, "sample")
         c_col = _column(data, "class")
@@ -323,6 +344,9 @@ class Oncoplot(PlotomicsWidget):
             "burdenLabel": burden_label,
             "cellGapX": cell_gap_x,
             "cellGapY": cell_gap_y,
+            # None reaches the browser as null: no cap.
+            "maxCellWidth": max_cell_width,
+            "maxCellHeight": max_cell_height,
         }
         if theme is not None:
             options["theme"] = theme

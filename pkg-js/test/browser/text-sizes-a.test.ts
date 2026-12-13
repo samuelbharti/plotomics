@@ -172,7 +172,8 @@ const ONCOPLOT: Case = {
       },
       options: { theme },
     }),
-  labels: ["TP53", "ARID1A", "Subtype", "Missense_Mutation", "80%", "17"],
+  // "0" is the first tick of the burden axis.
+  labels: ["TP53", "ARID1A", "Subtype", "Missense_Mutation", "80%", "0"],
   titles: ["20 samples", "alterations"],
 };
 

@@ -28,7 +28,8 @@
  * - `meta.nrows` / `meta.ncols`  grid dimensions (required)
  * - `meta.genes` / `meta.samples`  row / column labels, in display order
  * - `meta.classes`      `string[]`  legend levels; code k maps to classes[k-1]
- * - `meta.classColors`  `string[]`  one hex per class
+ * - `meta.classColors`  `string[]`  one hex per class; without it, see
+ *                                   {@link defaultClassColors}
  * - `meta.annotations`  `{ name, levels, codes, colors }[]`  clinical strips
  */
 import {
@@ -54,6 +55,9 @@ import {
   fitText,
   categoricalColors,
   PALETTE_20,
+  OKABE_ITO,
+  fitZeroTicks,
+  formatTicks,
 } from "../core/index.js";
 import { guardDestroy } from "../core/dom.js";
 import {
@@ -67,6 +71,22 @@ export interface OncoplotOptions {
   cellGapX: number;
   /** Fraction of a cell's height left blank between rows, in [0, 0.5). */
   cellGapY: number;
+  /**
+   * Widest a cell gets, in CSS pixels. Without a cap, a few samples would
+   * stretch each cell across a large share of the width. The grid then
+   * ends short of the right edge, and the frequency bars follow it. `null`
+   * or `Infinity` turns the cap off, and any value other than a positive
+   * number gives the default, 48.
+   */
+  maxCellWidth: number | null;
+  /**
+   * Tallest a cell gets, in CSS pixels. Without a cap, a few genes would
+   * make each row a tall block. The strips, the sample count and the
+   * legend then move up to sit under the grid. `null` or `Infinity` turns
+   * the cap off, and any value other than a positive number gives the
+   * default, 32.
+   */
+  maxCellHeight: number | null;
   /** Draw the per-sample burden barplot above the grid. */
   showBurden: boolean;
   /** Draw the per-gene frequency barplot to the right of the grid. */
@@ -90,9 +110,15 @@ export interface OncoplotOptions {
   theme: Partial<PlotomicsTheme>;
 }
 
+/** Default caps on the cell size, in CSS pixels (see `maxCellWidth`). */
+const MAX_CELL_W = 48;
+const MAX_CELL_H = 32;
+
 export const defaultOncoplotOptions: OncoplotOptions = {
   cellGapX: 0.12,
   cellGapY: 0.16,
+  maxCellWidth: MAX_CELL_W,
+  maxCellHeight: MAX_CELL_H,
   showBurden: true,
   showFrequency: true,
   showAnnotations: true,
@@ -120,11 +146,15 @@ export interface OncoplotAnnotation {
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 /** Smallest height of one clinical annotation strip, in CSS pixels. */
-const ANN_ROW_H = 13;
+const ANN_ROW_H = 18;
 /** Gap between the grid and the annotation strips. */
 const ANN_GAP = 6;
 /** Smallest width of the gene label column. */
 const GENE_LABEL_W = 96;
+/** Gap between the bottom of the burden bars and the grid. */
+const BURDEN_GAP = 6;
+/** Gap between the burden axis title and its tick labels. */
+const TITLE_GAP = 6;
 /**
  * Room a line of text takes above and below its baseline, as a share of its
  * size. This covers the font box of the common system fonts.
@@ -142,19 +172,105 @@ const ENTRY_GAP = 14;
 const MULTI_HIT = "Multi-hit";
 const MULTI_HIT_COLOR = "#3A3A3A";
 /**
- * Default colors for annotation strips: ColorBrewer Set2, then the pale half
- * of PALETTE_20, 17 light colors in all. They are lighter than the class
- * colors, so a strip does not read as an alteration.
+ * Fixed colors for the alteration classes that MAF files, VEP, cBioPortal
+ * and copy-number calls name, keyed by {@link classKey}. Such a class keeps
+ * its color from plot to plot, whatever the other classes are.
+ */
+const CLASS_COLOR_NAMES: [string, string[]][] = [
+  ["#009E73", ["missense mutation", "missense", "missense variant"]],
+  [
+    "#D55E00",
+    [
+      "nonsense mutation",
+      "nonsense",
+      "stop gained",
+      "truncating",
+      "truncating mutation",
+    ],
+  ],
+  [
+    "#6A3D9A",
+    [
+      "frame shift del",
+      "frameshift del",
+      "frame shift deletion",
+      "frameshift deletion",
+      "frame shift",
+      "frameshift",
+      "frameshift variant",
+    ],
+  ],
+  [
+    "#CAB2D6",
+    [
+      "frame shift ins",
+      "frameshift ins",
+      "frame shift insertion",
+      "frameshift insertion",
+    ],
+  ],
+  [
+    "#E69F00",
+    [
+      "splice site",
+      "splice",
+      "splice region",
+      "splice site variant",
+      "splice region variant",
+      "splice acceptor variant",
+      "splice donor variant",
+    ],
+  ],
+  [
+    "#8C510A",
+    [
+      "in frame del",
+      "inframe del",
+      "in frame deletion",
+      "inframe deletion",
+      "in frame",
+      "inframe",
+      "in frame indel",
+      "inframe indel",
+    ],
+  ],
+  [
+    "#BF812D",
+    ["in frame ins", "inframe ins", "in frame insertion", "inframe insertion"],
+  ],
+  ["#CC79A7", ["nonstop mutation", "nonstop", "stop lost"]],
+  ["#56B4E9", ["translation start site", "start lost"]],
+  [MULTI_HIT_COLOR, ["multi hit"]],
+  ["#B2182B", ["amplification", "amp", "amplified"]],
+  ["#F4A582", ["gain"]],
+  [
+    "#2166AC",
+    ["deep deletion", "deletion", "del", "homdel", "homozygous deletion"],
+  ],
+  ["#92C5DE", ["shallow deletion", "loss", "hetloss"]],
+  ["#E7298A", ["fusion", "structural variant", "sv"]],
+];
+const CLASS_COLORS = new Map<string, string>(
+  CLASS_COLOR_NAMES.flatMap(([color, names]) =>
+    names.map((n): [string, string] => [n, color]),
+  ),
+);
+/**
+ * Default colors for annotation strips: Tableau 10, then the pale half of
+ * PALETTE_20, 19 colors in all. The first ten are strong enough to read on a
+ * thin strip.
  */
 const ANNOTATION_PALETTE = [
-  "#66C2A5",
-  "#FC8D62",
-  "#8DA0CB",
-  "#E78AC3",
-  "#A6D854",
-  "#FFD92F",
-  "#E5C494",
-  "#B3B3B3",
+  "#4E79A7",
+  "#F28E2B",
+  "#E15759",
+  "#76B7B2",
+  "#59A14F",
+  "#EDC948",
+  "#B07AA1",
+  "#FF9DA7",
+  "#9C755F",
+  "#BAB0AC",
   ...PALETTE_20.slice(9, 18),
 ];
 
@@ -168,17 +284,21 @@ function midline(size: number): number {
  * of the parts that hold text.
  */
 function oncoText(s: TextSizes) {
-  const burdenMax = Math.ceil(ASCENT * s.label);
   const countY = Math.ceil(ASCENT * s.axisTitle) + 1;
   return {
-    /** Baseline of the maximum of the burden axis, from the top. */
-    burdenMax,
     /**
-     * Smallest burden panel: the maximum, then the axis title, whose
-     * baseline sits 8 px above the grid.
+     * Top of the tallest burden bar, from the top of the plot: the top tick
+     * label, centred on it, stays inside the plot.
+     */
+    barTop: Math.ceil(ASCENT * s.label - midline(s.label)),
+    /**
+     * Smallest burden panel: bars tall enough for two tick labels, and for
+     * the axis title beside them.
      */
     minBurdenH:
-      burdenMax + Math.ceil(DESCENT * s.label + ASCENT * s.axisTitle) + 9,
+      Math.ceil(ASCENT * s.label) +
+      Math.ceil(DESCENT * s.label + ASCENT * s.axisTitle) +
+      9,
     /** Height of one annotation strip, which holds its name. */
     annRowH: Math.max(ANN_ROW_H, Math.ceil(s.label + 2)),
     /** Baseline of the sample count, below the grid and the strips. */
@@ -214,11 +334,139 @@ export interface OncoplotLayout {
   annRowH: number;
   cellW: number;
   cellH: number;
+  /**
+   * Height the grid leaves unused when its cells stop at `maxCellHeight`.
+   * The legend moves up by it, to sit under the sample count.
+   */
+  slackH: number;
+}
+
+/**
+ * The cap a `maxCellWidth` or `maxCellHeight` option sets, in px: a positive
+ * finite number as it is, Infinity for no cap when the option is `null` or
+ * `Infinity`, and `fallback` for any other value.
+ */
+export function cellCap(value: unknown, fallback: number): number {
+  if (value === null || value === Number.POSITIVE_INFINITY) {
+    return Number.POSITIVE_INFINITY;
+  }
+  if (typeof value === "number" && Number.isFinite(value) && value > 0) {
+    return value;
+  }
+  return fallback;
+}
+
+/**
+ * Height of the burden panel in an element `height` px tall: 72 px, or 14%
+ * of a shorter element, but never less than its text needs.
+ */
+export function burdenPanelHeight(
+  height: number,
+  sizes: TextSizes = DEFAULT_SIZES,
+): number {
+  const t = oncoText(sizes);
+  return Math.min(
+    Math.max(72, t.minBurdenH),
+    Math.max(t.minBurdenH, height * 0.14),
+  );
+}
+
+/**
+ * The burden axis for burdens up to `max` in a panel `panelH` px tall:
+ * `length`, the height of a bar at `top`, and round ticks from 0, as many as
+ * fit without crowding (see {@link fitZeroTicks}). With `integer`, for
+ * burdens that are all whole numbers, the steps are whole numbers too. The
+ * bars are scaled against `top`, the round value at the top of the axis.
+ */
+export function burdenAxis(
+  max: number,
+  panelH: number,
+  integer: boolean,
+  sizes: TextSizes = DEFAULT_SIZES,
+): { ticks: number[]; top: number; step: number; length: number } {
+  const length = Math.max(0, panelH - BURDEN_GAP - oncoText(sizes).barTop);
+  const axis = fitZeroTicks(max, length, {
+    integer,
+    maxCount: 4,
+    minGapPx: sizes.label + 5,
+    endGapPx: sizes.label + 2,
+  });
+  return { ...axis, length };
+}
+
+/**
+ * A class name as {@link fixedClassColor} looks it up: in lower case, with
+ * each run of spaces, underscores and hyphens read as one space. So
+ * "Missense_Mutation", "missense mutation" and "Missense-Mutation" match.
+ */
+export function classKey(name: string): string {
+  return name
+    .toLowerCase()
+    .replace(/[\s_-]+/g, " ")
+    .trim();
+}
+
+/**
+ * The fixed color of a common alteration class, such as "Missense_Mutation",
+ * "Frame_Shift_Del", "Amplification" or "Multi-hit", and undefined for any
+ * other class.
+ */
+export function fixedClassColor(
+  name: string | null | undefined,
+): string | undefined {
+  return typeof name === "string"
+    ? CLASS_COLORS.get(classKey(name))
+    : undefined;
+}
+
+/**
+ * Colors for the alteration classes, when the data gives none.
+ *
+ * With no `palette`, each common class (see {@link fixedClassColor}) takes its
+ * fixed color, so it keeps it from plot to plot. Every other class, and a
+ * second class with the same fixed color, takes the next color of Okabe-Ito
+ * and then of PALETTE_20 that is not a fixed color.
+ *
+ * A `palette`, the theme's `categorical`, goes to the classes in order.
+ * "Multi-hit" is then dark grey and takes no color of it.
+ */
+export function defaultClassColors(
+  classes: readonly (string | null)[],
+  palette?: readonly string[],
+): string[] {
+  if (palette?.length) {
+    const pal = categoricalColors(
+      palette,
+      classes.filter((c) => c !== MULTI_HIT).length,
+    );
+    let k = 0;
+    return classes.map((c) =>
+      c === MULTI_HIT ? MULTI_HIT_COLOR : (pal[k++] as string),
+    );
+  }
+  const fixed = new Set(
+    CLASS_COLOR_NAMES.map(([color]) => color.toLowerCase()),
+  );
+  const spare = [...OKABE_ITO, ...PALETTE_20].filter(
+    (c) => !fixed.has(c.toLowerCase()),
+  );
+  const used = new Set<string>();
+  let k = 0;
+  return classes.map((c) => {
+    const color = fixedClassColor(c);
+    if (color && !used.has(color)) {
+      used.add(color);
+      return color;
+    }
+    return spare[k++ % spare.length] as string;
+  });
 }
 
 /**
  * Split the container into the five oncoplot regions. Pure arithmetic so the
- * geometry can be asserted without a canvas.
+ * geometry can be asserted without a canvas. The cells stop at `maxCellWidth`
+ * and `maxCellHeight`, or at the defaults when those are left out, so a small
+ * grid ends short of the room it has.
  */
 export function layoutOncoplot(
   width: number,
@@ -229,7 +477,8 @@ export function layoutOncoplot(
   opts: Pick<
     OncoplotOptions,
     "showBurden" | "showFrequency" | "showAnnotations" | "showLegend"
-  >,
+  > &
+    Partial<Pick<OncoplotOptions, "maxCellWidth" | "maxCellHeight">>,
   geneLabelW = GENE_LABEL_W,
   /** Rows of legend entries; the legend wraps, so it can need several. */
   legendRows = 1,
@@ -237,12 +486,7 @@ export function layoutOncoplot(
   sizes: TextSizes = DEFAULT_SIZES,
 ): OncoplotLayout {
   const t = oncoText(sizes);
-  const burdenH = opts.showBurden
-    ? Math.min(
-        Math.max(72, t.minBurdenH),
-        Math.max(t.minBurdenH, height * 0.14),
-      )
-    : 0;
+  const burdenH = opts.showBurden ? burdenPanelHeight(height, sizes) : 0;
   const freqW = opts.showFrequency ? 96 : 0;
   const annCount = opts.showAnnotations ? nAnnotations : 0;
   const annH = annCount > 0 ? ANN_GAP + annCount * t.annRowH : 0;
@@ -253,8 +497,14 @@ export function layoutOncoplot(
 
   const left = geneLabelW;
   const top = burdenH;
-  const gridW = Math.max(1, width - left - freqW - 8);
-  const gridH = Math.max(1, height - top - annH - legendH - bottomAxis);
+  const fullW = Math.max(1, width - left - freqW - 8);
+  const fullH = Math.max(1, height - top - annH - legendH - bottomAxis);
+  // A few samples or genes would stretch each cell into a block, so the
+  // cells stop at their caps and the grid ends short of the room it has.
+  const capW = cellCap(opts.maxCellWidth, MAX_CELL_W);
+  const capH = cellCap(opts.maxCellHeight, MAX_CELL_H);
+  const gridW = ncols > 0 && fullW / ncols > capW ? capW * ncols : fullW;
+  const gridH = nrows > 0 && fullH / nrows > capH ? capH * nrows : fullH;
 
   return {
     left,
@@ -267,6 +517,7 @@ export function layoutOncoplot(
     annRowH: t.annRowH,
     cellW: gridW / Math.max(1, ncols),
     cellH: gridH / Math.max(1, nrows),
+    slackH: fullH - gridH,
   };
 }
 
@@ -436,23 +687,15 @@ export const createOncoplot: PlotomicsFactory<OncoplotOptions> = (
   function classColors(): string[] {
     const given = data.meta?.classColors as string[] | undefined;
     if (given?.length) return given;
-    // "Multi-hit" is dark grey, and the other classes take the palette in
-    // turn, so it never borrows the colour of a real class.
-    const cls = classes();
-    const pal = categoricalColors(
-      theme.categorical,
-      cls.filter((c) => c !== MULTI_HIT).length,
-    );
-    let k = 0;
-    return cls.map((c) =>
-      c === MULTI_HIT ? MULTI_HIT_COLOR : (pal[k++] as string),
-    );
+    // A palette set in the theme goes to the classes in order; without
+    // one, common classes take their fixed colours.
+    return defaultClassColors(classes(), opts.theme.categorical);
   }
   /**
    * Colors for each annotation strip. Without given colors, the strips use a
-   * lighter palette than the alteration classes, and each strip continues it
-   * after the strips before. Strips with 17 levels or fewer in total
-   * therefore share no color; past 17, the palette starts again.
+   * palette of their own, and each strip continues it after the strips
+   * before. Strips with 19 levels or fewer in total therefore share no color;
+   * past 19, the palette starts again.
    */
   function annPalettes(): string[][] {
     let next = 0;
@@ -522,18 +765,44 @@ export const createOncoplot: PlotomicsFactory<OncoplotOptions> = (
         w = Math.max(w, labelWidth(a.name ?? "NA"));
       }
     }
-    const tmb = data.columns.tmb as ArrayLike<number> | undefined;
-    if (opts.showBurden && tmb) {
+    const burden = burdenScale();
+    if (burden) {
+      // The axis title sits left of the tick labels.
       w = Math.max(
         w,
-        labelWidth(fmtCount(columnMax(tmb))),
-        textWidth(opts.burdenLabel, sizes.axisTitle, theme.fontFamily),
+        textWidth(opts.burdenLabel, sizes.axisTitle, theme.fontFamily) +
+          TITLE_GAP +
+          burden.labelW,
       );
     }
     return Math.max(
       GENE_LABEL_W,
       Math.min(Math.ceil(w) + 12, Math.floor(width * 0.4)),
     );
+  }
+  /**
+   * The burden axis at the current size, with its tick labels and the width
+   * of the widest; null with no burden panel or no burden.
+   */
+  function burdenScale() {
+    const tmb = data.columns.tmb as ArrayLike<number> | undefined;
+    if (!opts.showBurden || !tmb) return null;
+    let integer = true;
+    for (let i = 0; i < tmb.length; i += 1) {
+      if (!Number.isInteger(tmb[i])) {
+        integer = false;
+        break;
+      }
+    }
+    const axis = burdenAxis(
+      columnMax(tmb),
+      burdenPanelHeight(height, sizes),
+      integer,
+      sizes,
+    );
+    const labels = formatTicks(axis.ticks, axis.step);
+    const labelW = labels.reduce((m, s) => Math.max(m, labelWidth(s)), 0);
+    return { ...axis, labels, labelW };
   }
   /**
    * Length of the longest frequency bar, leaving room after it for its
@@ -703,18 +972,32 @@ export const createOncoplot: PlotomicsFactory<OncoplotOptions> = (
       }
     }
 
-    // Top burden barplot, one bar per sample column.
-    if (opts.showBurden && layout.burdenH > 0) {
-      const tmb = data.columns.tmb as ArrayLike<number> | undefined;
-      const burden = read(opts.burdenColor);
-      if (tmb && burden) {
-        const max = columnMax(tmb);
-        const usable = layout.burdenH - 10;
-        ctx.fillStyle = burden;
+    // Top burden barplot, one bar per sample column, over a gridline at
+    // each tick of its axis.
+    const burden = burdenScale();
+    if (burden && layout.burdenH > 0) {
+      const tmb = data.columns.tmb as ArrayLike<number>;
+      const base = top - BURDEN_GAP;
+      const scale = burden.length / burden.top;
+      // A grid colour that paints nothing, such as "none", draws no line.
+      if (setCanvasColour(ctx, "strokeStyle", theme.grid, el)) {
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        for (const v of burden.ticks) {
+          // On a half pixel, so the 1 px line fills one row of pixels.
+          const y = Math.round(base - v * scale) + 0.5;
+          ctx.moveTo(left, y);
+          ctx.lineTo(left + layout.gridW, y);
+        }
+        ctx.stroke();
+      }
+      const fill = read(opts.burdenColor);
+      if (fill) {
+        ctx.fillStyle = fill;
         for (let c = 0; c < C; c += 1) {
           const v = (tmb[c] as number) ?? 0;
-          const bh = (v / max) * usable;
-          ctx.fillRect(left + c * cellW + gapX / 2, top - 6 - bh, w, bh);
+          const bh = Math.max(0, v) * scale;
+          ctx.fillRect(left + c * cellW + gapX / 2, base - bh, w, bh);
         }
       }
     }
@@ -824,25 +1107,31 @@ export const createOncoplot: PlotomicsFactory<OncoplotOptions> = (
       }
     }
 
-    // Burden axis: just the maximum, which is all the scale a reader needs.
-    if (opts.showBurden && layout.burdenH > 0) {
-      const tmb = data.columns.tmb as ArrayLike<number> | undefined;
-      if (tmb) {
+    // Burden axis: round ticks from 0, and the title left of them, level
+    // with the middle of the bars.
+    const burden = burdenScale();
+    if (burden && layout.burdenH > 0) {
+      const base = top - BURDEN_GAP;
+      const scale = burden.length / burden.top;
+      burden.ticks.forEach((v, i) => {
         svg.appendChild(
           text(
             left - 8,
-            tx.burdenMax,
-            fit(fmtCount(columnMax(tmb)), room),
+            base - v * scale + mid,
+            fit(burden.labels[i] ?? "", room),
             theme.muted,
             "end",
             sizes.label,
           ),
         );
+      });
+      const titleRight = left - 8 - burden.labelW - TITLE_GAP;
+      if (titleRight > 2) {
         svg.appendChild(
           text(
-            left - 8,
-            layout.burdenH - 8,
-            fit(opts.burdenLabel, room, sizes.axisTitle),
+            titleRight,
+            base - burden.length / 2 + midline(sizes.axisTitle),
+            fit(opts.burdenLabel, titleRight - 2, sizes.axisTitle),
             theme.muted,
             "end",
             sizes.axisTitle,
@@ -903,7 +1192,12 @@ export const createOncoplot: PlotomicsFactory<OncoplotOptions> = (
     const tx = oncoText(sizes);
     for (const { entry, x: dx, row } of items) {
       const x = layout.left + dx;
-      const y = height - tx.legendFoot - (rows - 1 - row) * tx.legendRowH;
+      // Under the sample count: up by the height a short grid leaves.
+      const y =
+        height -
+        layout.slackH -
+        tx.legendFoot -
+        (rows - 1 - row) * tx.legendRowH;
       if (entry.color) {
         const sw = document.createElementNS(SVG_NS, "rect");
         sw.setAttribute("x", String(x));
@@ -1021,17 +1315,6 @@ export const createOncoplot: PlotomicsFactory<OncoplotOptions> = (
 // ---- small utilities ----
 function fmtPct(v: number): string {
   return v >= 10 ? String(Math.round(v)) : v.toFixed(1);
-}
-/** A count as a whole number, or with up to two decimals (float32 noise). */
-/**
- * A count for the burden axis: whole numbers as they are, values of 100 or
- * more rounded, and smaller ones to three significant digits, which drops
- * float32 noise without rounding 0.004 to 0.
- */
-function fmtCount(v: number): string {
-  if (Number.isInteger(v)) return String(v);
-  if (Math.abs(v) >= 100) return String(Math.round(v));
-  return String(Number(v.toPrecision(3)));
 }
 function esc(s: string): string {
   return s.replace(/[&<>"']/g, (c) =>
