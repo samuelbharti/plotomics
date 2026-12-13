@@ -57,11 +57,18 @@ be behind the tag.
   brings back the whole plot; it works from the keyboard and stays out of the
   exports. A double-click and a new JavaScript `resetView()` method do the same.
   In the network the double-click no longer zooms in. (#224)
-
 - `examples/py-shiny` is a gallery app in Shiny for Python, the counterpart of
   `examples/r-shiny`, with the embedding lasso and the network click sent back
   to the server. (#229)
 - The hex logo shows the package name. (#228)
+- `igv()`, `igvOutput()` and `renderIgv()` are in the R package again; CRAN
+  0.1.0 left them out for size. `genome = NULL` reaches igv.js as `null`, so
+  the browser starts with no reference genome, as `genome=None` does in
+  Python. R colour names in track colours are sent as hex. R `igv()` and
+  Python `IGV` check `config`, `tracks`, `genome` and `locus` with the same
+  messages, and a single track given without a list around it is an error.
+  (#78, #235)
+
 ### Changed
 
 - Chart text takes its size from the theme font size (`theme$fontSize` in R,
@@ -208,13 +215,17 @@ be behind the tag.
 
 ### Removed
 
-- `igv()` and `gosling()` left the R package, with their Shiny bindings:
-  `igvOutput()`, `renderIgv()`, `goslingOutput()` and `renderGosling()`. The two
-  bundles add up to more than 7 MB of JavaScript, which puts the installed
-  package past the 5 MB limit that CRAN sets.
+- The Gosling component left all three packages: the `plotomics/gosling`
+  export with `createGosling`, `defaultGoslingOptions` and `GoslingOptions`
+  in JavaScript, `Gosling` in Python, and `gosling()`, `goslingOutput()` and
+  `renderGosling()` in R, which the r-universe build of 0.2.0 had. gosling.js
+  1.0.7, its latest stable release, holds React below 19 and pixi.js below 7,
+  so a React 19 app could not install plotomics without overriding the peer
+  range. react, react-dom, pixi.js and gosling.js are no longer optional
+  peers. For Gosling figures, use gosling.js or the `gosling` package on
+  PyPI. (#72, #235)
 
-  This is a breaking change for R code that calls either function. The Python
-  and JavaScript packages keep both components.
+  This is a breaking change for code that uses the Gosling component.
 
 ### Fixed
 
@@ -319,6 +330,10 @@ be behind the tag.
 - After the page changes a CSS variable used in a volcano colour, `resize()`
   draws the points in the new colour at any view; it kept the old one at the
   same size or after a zoom or pan. (#231)
+- Lollipop tooltips escape residue numbers, counts and domain starts and
+  ends, as they escape names, so a value from the data cannot add markup.
+  The trim of a trailing "domain", "motif" or "family" from a domain name
+  takes one pass; a name with a long run of spaces took seconds. (#233)
 
 ## [0.2.0] - 2026-08-14
 

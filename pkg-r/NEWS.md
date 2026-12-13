@@ -2,10 +2,15 @@
 
 ## Changes
 
-* `igv()` and `gosling()`, with their Shiny bindings, are not in the R package;
-  the r-universe build of 0.2.0 had them. Their bundles put the installed
-  package past the 5 MB limit that CRAN sets. The Python and JavaScript packages
-  keep both.
+* `igv()`, `igvOutput()` and `renderIgv()` are in the package again; CRAN
+  0.1.0 left them out for size. `genome = NULL` starts igv.js with no
+  reference genome, R colour names in track colours are sent as hex, and
+  `config`, `tracks`, `genome` and `locus` are checked.
+* `gosling()`, `goslingOutput()` and `renderGosling()` are not in the
+  package; the r-universe build of 0.2.0 had them. The Gosling component left
+  the Python and JavaScript packages too, because gosling.js holds React
+  below 19. For Gosling figures, use gosling.js or the `gosling` package on
+  PyPI.
 * Chart text takes its size from `theme$fontSize`. At the default of 12,
   labels are 11 px, axis and legend titles 13 px and plot titles 14 px; text
   was fixed at 7 to 13 px, mostly 9 px. Layouts measure their labels, end long
