@@ -1,8 +1,8 @@
 # plotomics in classic R Shiny
 
-A gallery Shiny app using the plotomics **htmlwidgets** on the classic Shiny path
-(`<name>Output()` / `render<Name>()` bindings), one tab per component, each
-driven by reactive controls on the server.
+This gallery app shows the plotomics htmlwidgets on the classic Shiny path,
+with the `<name>Output()` / `render<Name>()` bindings. It has one tab per
+component, and reactive controls on the server drive each one.
 
 | Tab | Bindings | Reactive controls |
 |---|---|---|
@@ -14,8 +14,9 @@ driven by reactive controls on the server.
 
 ## Run
 
-The widget JS must be built and synced into the R package first (those bundles
-are git-tracked and regenerated on demand). From the repo root:
+Build the widget JavaScript and sync it into the R package first (those
+bundles are tracked in git and regenerated on demand). From the repository
+root:
 
 ```bash
 # build plotomics and copy bundles into pkg-r (and pkg-py)
@@ -27,17 +28,17 @@ Rscript -e "shiny::runApp('examples/r-shiny', port = 8001)"
 
 Then open <http://localhost:8001>.
 
-`app.R` uses `library(plotomics)` if the package is installed, otherwise
-`pkgload::load_all("pkg-r")` from this repo, so no install step is needed for
-local development.
+If the package is installed, `app.R` uses `library(plotomics)`. Otherwise it
+calls `pkgload::load_all("pkg-r")` from this repository, so local development
+needs no install step.
 
-## How it works
+## Data and controls
 
-Each dataset is generated once at startup; the controls only change widget
-**options**, so every `render*` rebuilds its widget from fixed data (server to
-client reactivity). The same pattern extends to every component this app does
-not show (`clustermap`, `dotplot`, `violin`, `spatial`, `oncoplot`, `lollipop`,
-`km`, `bioprofile`, `upset`, `hic`): add a tab and call the matching `*Output` /
-`render*` pair. Every widget also renders outside
-Shiny, in the RStudio Viewer, R Markdown or Quarto, by calling the constructor
-directly, e.g. `volcano(df)`.
+The app generates each dataset once at startup. The controls change only the
+widget options, so every `render*` rebuilds its widget from fixed data (server
+to client reactivity). The components this app does not show (`clustermap`,
+`dotplot`, `violin`, `spatial`, `oncoplot`, `lollipop`, `km`, `bioprofile`,
+`upset`, `hic`) follow the same pattern: add a tab and call the matching
+`*Output` / `render*` pair. Outside Shiny, every widget also renders in the
+RStudio Viewer, R Markdown or Quarto when you call the constructor directly,
+for example `volcano(df)`.

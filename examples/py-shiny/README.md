@@ -1,10 +1,10 @@
 # plotomics in Shiny for Python
 
-A gallery app with one tab per component, the Python counterpart of
-[../r-shiny](../r-shiny). Each widget is an anywidget, so it renders in Shiny
-for Python through [shinywidgets](https://github.com/posit-dev/py-shinywidgets):
-`output_widget()` in the UI and `@render_widget` on the server, driven by
-reactive controls.
+This gallery app is the Python counterpart of [../r-shiny](../r-shiny), with
+a tab for each of five components. Each widget is an anywidget, so it renders in Shiny for
+Python through [shinywidgets](https://github.com/posit-dev/py-shinywidgets):
+`output_widget()` goes in the UI and `@render_widget` on the server. Reactive
+controls drive each widget.
 
 | Tab | Widget | Reactive controls |
 |---|---|---|
@@ -24,8 +24,8 @@ pip install -e pkg-py shiny shinywidgets pandas numpy
 shiny run examples/py-shiny/app.py --port 8002
 ```
 
-Then open <http://localhost:8002>. With a released plotomics, `pip install
-plotomics shiny shinywidgets pandas numpy` takes the place of the first line.
+Then open <http://localhost:8002>. To use a released plotomics, replace the
+first line with `pip install plotomics shiny shinywidgets pandas numpy`.
 
 ## Selections
 
@@ -39,9 +39,9 @@ A selection in the browser comes back to the server as the widget's
 
 ## Data
 
-Each dataset is synthetic and built once at startup. The controls change
-widget options only, so each render builds its widget again from the same
-data. The same pattern covers the components this app does not show
-(`Clustermap`, `Dotplot`, `Violin`, `Spatial`, `Oncoplot`, `Lollipop`, `Km`,
-`Profile`, `Upset`, `HiC`, `IGV` and `Gosling`): add a tab with an
+Each dataset is synthetic and built once at startup. The controls change only
+the widget options, so each render builds its widget again from the same
+data. The components this app does not show (`Clustermap`, `Dotplot`,
+`Violin`, `Spatial`, `Oncoplot`, `Lollipop`, `Km`, `Profile`, `Upset`, `HiC`,
+`IGV` and `Gosling`) follow the same pattern: add a tab with an
 `output_widget()` and a `@render_widget` function that returns the widget.
