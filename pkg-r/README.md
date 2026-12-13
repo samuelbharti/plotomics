@@ -84,6 +84,15 @@ nothing in base or the recommended packages: `bioheatmap()` rather than
 `heatmap()`, and `bioprofile()` rather than `profile()`. Both have
 `*_plotomics()` aliases (`heatmap_plotomics()`, `profile_plotomics()`).
 
+## Zoom
+
+`volcano()`, `embedding()`, `network()`, `bioheatmap()` and `hic()` zoom with
+the mouse wheel and pan by drag. Zooming out stops at the view of all the data
+and zooming in at 1/10,000 of it. Once the view moves, a **Reset view** button
+shows in the top right corner of the plot, and a double-click also brings the
+whole plot back. `bounded_view = FALSE` turns the limits off on the volcano,
+embedding and network.
+
 ## Shiny
 
 Every widget has a Shiny pair. The network and embedding widgets also report

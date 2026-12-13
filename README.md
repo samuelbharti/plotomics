@@ -213,12 +213,24 @@ const chart = createVolcano(document.getElementById("chart"), {
 });
 ```
 
+### Zoom
+
+The volcano, embedding, network, heatmap and Hi-C plots zoom with the mouse
+wheel and pan by drag. Zooming out stops at the view of all the data and
+zooming in at 1/10,000 of it. Once the view moves, a **Reset view** button shows
+in the top right corner of the plot, and a double-click also brings the whole
+plot back. `bounded_view = FALSE` in R, `bounded_view=False` in Python and
+`boundedView: false` in JavaScript turn the limits off on the volcano,
+embedding and network; in JavaScript, `resetView()` resets the view.
+
 ## Examples
 
-Two runnable apps, each with its own README:
+Three runnable apps, each with its own README:
 
 - [examples/r-shiny](examples/r-shiny) is a gallery app on the classic Shiny
   path, using the `<name>Output()` / `render<Name>()` bindings.
+- [examples/py-shiny](examples/py-shiny) is the same gallery in Shiny for
+  Python, with the shinywidgets bindings.
 - [examples/shiny-react-embedding](examples/shiny-react-embedding) drives the
   headless factory directly from a React frontend, with no htmlwidgets and no
   anywidget in between.

@@ -51,6 +51,15 @@ df = pd.DataFrame({
 Volcano(df, fc_threshold=1.0, p_threshold=0.05)
 ```
 
+### Zoom
+
+`Volcano`, `Embedding`, `Network`, `Heatmap` and `HiC` zoom with the mouse
+wheel and pan by drag. Zooming out stops at the view of all the data and
+zooming in at 1/10,000 of it. Once the view moves, a **Reset view** button shows
+in the top right corner of the plot, and a double-click also brings the whole
+plot back. `bounded_view=False` turns the limits off on the volcano, embedding
+and network.
+
 ### Shiny for Python
 
 The widgets are anywidgets, so they render in Shiny for Python through
@@ -75,6 +84,10 @@ def server(input, output, session):
 
 app = App(app_ui, server)
 ```
+
+[examples/py-shiny](https://github.com/samuelbharti/plotomics/tree/main/examples/py-shiny)
+is a gallery app with one tab per component and selections sent back to the
+server.
 
 ## Documentation
 
