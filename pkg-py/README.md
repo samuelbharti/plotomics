@@ -10,16 +10,17 @@
 <img src="https://raw.githubusercontent.com/samuelbharti/plotomics/main/assets/logo.png" align="right" width="140" alt="" />
 
 
-High-performance bioinformatics visualization widgets backed by a shared
-JavaScript core, exposed to Python through [anywidget](https://anywidget.dev).
+plotomics brings high-performance bioinformatics visualization widgets to
+Python through [anywidget](https://anywidget.dev). A shared JavaScript core
+draws them.
 
-Works in Jupyter, JupyterLab, marimo, Google Colab, VS Code, Shiny for Python
-and Streamlit. Large numeric columns are shipped to the browser as a single
-binary buffer rather than JSON, so several hundred thousand points stay
+The widgets work in Jupyter, JupyterLab, marimo, Google Colab, VS Code, Shiny
+for Python and Streamlit. Large numeric columns go to the browser as a single
+binary buffer instead of JSON, so several hundred thousand points stay
 interactive.
 
-Seventeen components ship, including the two genome browsers, `IGV` and
-`Gosling`, which the R package does not carry.
+The package has seventeen components. Two of them, the genome browsers `IGV`
+and `Gosling`, are not in the R package.
 
 ## Installation
 
@@ -51,11 +52,20 @@ df = pd.DataFrame({
 Volcano(df, fc_threshold=1.0, p_threshold=0.05)
 ```
 
+### Zoom
+
+`Volcano`, `Embedding`, `Network`, `Heatmap` and `HiC` zoom with the mouse
+wheel and pan by drag. Zooming out stops at the view of all the data and
+zooming in at 1/10,000 of it. Once the view moves, a **Reset view** button shows
+in the top right corner of the plot, and a double-click also brings the whole
+plot back. `bounded_view=False` turns the limits off on the volcano, embedding
+and network.
+
 ### Shiny for Python
 
 The widgets are anywidgets, so they render in Shiny for Python through
 [`shinywidgets`](https://github.com/posit-dev/py-shinywidgets): `output_widget`
-in the UI, `@render_widget` on the server. Install both with
+goes in the UI and `@render_widget` on the server. Install both with
 `pip install shiny shinywidgets`:
 
 ```python
@@ -76,6 +86,10 @@ def server(input, output, session):
 app = App(app_ui, server)
 ```
 
+[examples/py-shiny](https://github.com/samuelbharti/plotomics/tree/main/examples/py-shiny)
+is a gallery app with a tab for each of five components, and it sends
+selections back to the server.
+
 ## Documentation
 
 - [Reference](https://www.samuelbharti.com/plotomics/py/) for every component
@@ -93,6 +107,6 @@ MIT. See [LICENSE](https://github.com/samuelbharti/plotomics/blob/main/LICENSE).
 
 ## Acknowledgements
 
-Barret Schloerke and Carson Sievert advise this work as thesis advisors.
+Barret Schloerke and Carson Sievert are the thesis advisors for this work.
 Posit Software, PBC funded early work on this package and holds copyright
 together with the author.

@@ -18,15 +18,16 @@
 > plot made with ggplot2. The app is built with
 > [shinyreact](https://github.com/posit-dev/shinyreact) ([source](https://github.com/samuelbharti/plotomics-live)).
 
-**Lightweight, GPU-accelerated bioinformatics visualization components for JavaScript, R and Python.**
-
-One high-performance TypeScript core, wrapped for R (via
+plotomics is a set of lightweight, GPU-accelerated components for
+bioinformatics figures in JavaScript, R and Python. One high-performance
+TypeScript core draws every figure, and thin wrappers bring it to R (via
 [htmlwidgets](https://www.htmlwidgets.org/)) and Python (via
-[anywidget](https://anywidget.dev/)). Built for **large datasets**: the
-rendering layer is WebGL/canvas throughout (regl, canvas, sigma, igv.js,
-Gosling.js), and numeric data reaches the browser as a binary buffer rather than
-JSON, so several hundred thousand features stay interactive.
-Components are designed to be **publication-ready**, not toy demos.
+[anywidget](https://anywidget.dev/)).
+
+The core is built for large datasets. All rendering runs on WebGL or canvas
+(regl, canvas, sigma, igv.js, Gosling.js), and from Python, numeric data reaches
+the browser as a binary buffer instead of JSON, so several hundred thousand
+features stay interactive. The components are made to be publication-ready.
 
 ## Installation
 
@@ -53,47 +54,46 @@ See [pkg-r/README.md](pkg-r/README.md), [pkg-py/README.md](pkg-py/README.md) and
 
 ## Motivation
 
-I kept hitting the same wall. Omics data outgrew the plotting stack that I
-used to draw it. A 500,000-cell embedding or a 20,000-gene volcano plot is
+I kept running into the same problem: omics data outgrew the plotting stack
+I used to draw it. A 500,000-cell embedding or a 20,000-gene volcano plot is
 common work today, but most plotting tools were built for a few thousand
 marks. Past that count, rendering slows down, and the figure stops being
 readable before the data stops being interesting.
 
 A second problem had nothing to do with size. My work runs on both R and
-Python, so the same figure gets built twice: once in R, once in Python. The
-two copies drift apart. I draw a heatmap in R and a different one in a
-Python notebook, and I cannot say which one is correct without reading both.
+Python, so the same figure gets built twice, once in each language, and the
+two copies drift. I draw a heatmap in R and a different one in a Python
+notebook, and I cannot say which one is correct without reading both.
 
-So I wrote each component once, in TypeScript, and wrapped it thinly for
-both languages. This gives me:
+So I wrote each component once, in TypeScript, and wrapped it thinly for both
+languages. Every component renders on the GPU or a canvas, and Python sends its
+data as a binary buffer. It exports real SVG and PNG, not a screenshot. And the
+same object works in a Jupyter notebook, a Shiny app, the RStudio Viewer, Quarto
+or a plain web page.
 
-- GPU or canvas rendering with binary data transport.
-- Real SVG and PNG export instead of a screenshot.
-- The same object in a Jupyter notebook, a Shiny app, the RStudio Viewer,
-  Quarto, or a plain web page.
-
-plotomics is not a general plotting library by design. For a small, static
-figure, better tools already exist. [docs/motivation.md](docs/motivation.md)
-covers the full goals and non-goals. It also covers how plotomics compares
-with ComplexHeatmap, maftools, survminer, Seurat, and scanpy, and when to
-use one of those instead.
+plotomics is deliberately not a general plotting library, and for a small,
+static figure, better tools already exist.
+[docs/motivation.md](docs/motivation.md) lists the goals and non-goals,
+compares plotomics with ComplexHeatmap, maftools, survminer, Seurat and
+scanpy, and says when to use one of those instead.
 
 ## Components
 
-Seventeen components. Fifteen of them ship in all three languages, and the two
-genome browsers are JavaScript and Python only, marked below. The R constructor
-is snake_case (`oncoplot()`), the Python class is PascalCase (`Oncoplot`), and
-the JS factory is `createOncoplot`.
+plotomics has seventeen components. Fifteen ship in all three languages, and
+the two genome browsers, marked below, are JavaScript and Python only. Each
+language names them its own way: the R constructor is snake_case
+(`oncoplot()`), the Python class is PascalCase (`Oncoplot`) and the JS factory
+is `createOncoplot`.
 
-The **Figure** column names the thing you would call it in a paper, so you can
-find the component by the figure you already have in mind. The **Engine** column
-is the actual library doing the drawing, not a category. The **Scale** column is
-the synthetic size the dev harness drives, which is what each component is built
-and exercised for, not a benchmark and not a ceiling.
+The figure column uses the name a paper would give the figure, so you can find
+a component from the figure you already have in mind. The engine column names
+the library that does the drawing. The scale column gives the size of the
+synthetic data that the dev harness drives: each component is built for and
+exercised at that size, but the number is neither a benchmark nor a ceiling.
 
 | Component | Figure it produces | Engine | Scale exercised |
 |---|---|---|---|
-| Volcano plot ✅ reference | Volcano: log2 fold change vs. −log10 p, threshold guides, top-N labels | `regl-scatterplot` (WebGL point sprites), `d3-scale` | 200k points |
+| Volcano plot (reference) | Volcano: log2 fold change vs. −log10 p, threshold guides, top-N labels | `regl-scatterplot` (WebGL point sprites), `d3-scale` | 200k points |
 | Expression heatmap | Sample × gene matrix, optional row z-score | `regl` (WebGL, matrix as a float texture sampled in a shader) | 1000 × 1000 = 1M cells |
 | Clustered heatmap | Clustered heatmap with dendrograms, the `seaborn.clustermap` / Morpheus layout | canvas 2-D `ImageData`, one pixel per cell then scaled; `ml-hclust` for linkage; SVG dendrograms | 120 × 60 |
 | Marker gene dot plot | Dot plot, the `scanpy sc.pl.dotplot` / Seurat `DotPlot()` figure | canvas 2-D + SVG | features × groups |
@@ -111,43 +111,48 @@ and exercised for, not a benchmark and not a ceiling.
 | Genome viewer (igv.js), no R | Track browser: BAM, BigWig, VCF, BED, refGene | `igv.js`, streams and tiles internally | whole genome, server-streamed |
 | Genome viewer (Gosling), no R | Declarative genomics figures: circos, ideograms, linked views | `gosling.js` on `PIXI.js` (WebGL) | whole genome, per spec |
 
-Note that `clustermap` and `heatmap` look alike and are built differently: the
-first is a scaled 2-D canvas, the second a WebGL texture. Not every large figure
-needs a shader, and what actually matters is that no component uses per-datum DOM.
+`clustermap` and `heatmap` look alike but are built differently: the first is
+a scaled 2-D canvas, the second a WebGL texture. A large figure does not always
+need a shader. What every component avoids is per-datum DOM.
 
 Three components ship data helpers that run the statistics in the wrapper,
-where you can see them, and not inside the renderer: in R
-`oncoplot_memo_sort()`, `upset_intersections()` and `violin_density()`, and in
-Python `plotomics.oncoplot.memo_sort()`, `upset_intersections()` and
-`violin_density()`.
+outside the renderer, where you can see them: `oncoplot_memo_sort()`,
+`upset_intersections()` and `violin_density()` in R, and
+`plotomics.oncoplot.memo_sort()`, `upset_intersections()` and
+`violin_density()` in Python.
 
-### A worked example
+### Worked example: a 1M-cell Xenium run
 
 Cell centroids from a 1M-cell Xenium run go through `embedding`. Points become
 WebGL sprites drawn from GPU buffers, and the coordinates arrive from Python as a
 `Float32Array` buffer: two million float32s is 8 MB of binary handed to the GPU,
 against roughly 40 MB of JSON text that would otherwise be parsed first.
 
-What that path does not give you is the H&E underlay. `spatial` is the component
-that puts measurements on the image, and it draws one canvas arc per spot, sized
-for Visium-scale slides. Registering a million single cells onto the histology is
-not something it does today. That is a genuine limitation, not an oversight to
-work around.
+That path has no H&E underlay. The component that puts measurements on the
+image is `spatial`, which draws one canvas arc per spot and is sized for
+Visium-scale slides. It does not register a million single cells onto the
+histology today. That is a real limitation, not an oversight to work around.
 
-**Could plotly not do this?** For the scatter, largely yes. `plotly.js` has a
-WebGL trace, `scattergl`, and it will draw a million points; anyone claiming
-otherwise is describing the default SVG `scatter` trace, which emits one DOM
-node per point. The honest differences are narrower: since plotly.py 6.0,
-plotly's Python binding encodes numpy arrays as base64 text inside the figure
-JSON and its R binding sends JSON numbers, where plotomics sends numeric columns
-from Python as one binary buffer through anywidget that the browser reads as
-typed arrays (from R, both send JSON); the domain figures here (an oncoprint
-with margins, a KM with an aligned risk table, an UpSet matrix, an SBS96
-profile) are each a substantial custom build in plotly and one call here; and
-plotly's R and Python APIs are separate surfaces that drift, where both wrappers
-here pack one payload for one renderer. Against that, plotly is far more general
-and more mature. See [docs/motivation.md](docs/motivation.md) for where an
-established package should win.
+### Compared with plotly
+
+For the scatter, plotly can largely do this. `plotly.js` has a WebGL trace,
+`scattergl`, that will draw a million points. A claim that plotly cannot is
+about the default SVG `scatter` trace, which emits one DOM node per point. The
+differences that remain are narrower:
+
+- Since plotly.py 6.0, plotly's Python binding encodes numpy arrays as base64
+  text inside the figure JSON, and its R binding sends JSON numbers. From
+  Python, plotomics sends numeric columns as one binary buffer through
+  anywidget, and the browser reads it as typed arrays. From R, both send JSON.
+- The domain figures here (an oncoprint with margins, a KM with an aligned risk
+  table, an UpSet matrix, an SBS96 profile) are each a substantial custom build
+  in plotly and one call here.
+- plotly's R and Python APIs are separate surfaces that drift. Here both
+  wrappers pack one payload for one renderer.
+
+Against that, plotly is far more general and more mature. See
+[docs/motivation.md](docs/motivation.md) for the cases where an established
+package should win.
 
 ## Repository layout
 
@@ -189,7 +194,8 @@ df = pd.DataFrame({"x": np.random.randn(n), "y": np.abs(np.random.randn(n))*3,
 Volcano(df)
 ```
 
-Large single-cell embedding (UMAP/t-SNE) colored by cluster, with lasso selection:
+A large single-cell embedding (UMAP/t-SNE), colored by cluster, with lasso
+selection:
 
 ```python
 import numpy as np, pandas as pd
@@ -213,22 +219,33 @@ const chart = createVolcano(document.getElementById("chart"), {
 });
 ```
 
+### Zoom
+
+The volcano, embedding, network, heatmap and Hi-C plots zoom with the mouse
+wheel and pan by drag. Zooming out stops at the view of all the data and
+zooming in at 1/10,000 of it. Once the view moves, a **Reset view** button shows
+in the top right corner of the plot, and a double-click also brings the whole
+plot back. `bounded_view = FALSE` in R, `bounded_view=False` in Python and
+`boundedView: false` in JavaScript turn the limits off on the volcano,
+embedding and network. In JavaScript, `resetView()` resets the view.
+
 ## Examples
 
-Two runnable apps, each with its own README:
+The examples folder has three runnable apps, each with its own README:
 
 - [examples/r-shiny](examples/r-shiny) is a gallery app on the classic Shiny
   path, using the `<name>Output()` / `render<Name>()` bindings.
+- [examples/py-shiny](examples/py-shiny) is the same gallery in Shiny for
+  Python, with the shinywidgets bindings.
 - [examples/shiny-react-embedding](examples/shiny-react-embedding) drives the
   headless factory directly from a React frontend, with no htmlwidgets and no
   anywidget in between.
 
 ## Contributing
 
-New components follow one recipe, described in
-[CONTRIBUTING.md](CONTRIBUTING.md). The Volcano plot is the reference
-implementation. Architecture details are in
-[docs/architecture.md](docs/architecture.md).
+[CONTRIBUTING.md](CONTRIBUTING.md) describes the recipe that every new
+component follows. The Volcano plot is the reference implementation, and
+[docs/architecture.md](docs/architecture.md) has the architecture details.
 
 ## Citation
 
@@ -248,14 +265,14 @@ If plotomics contributed to work you are publishing, please cite it:
 }
 ```
 
-That DOI always resolves to the newest release. Zenodo also mints one per
-version, so use the version-specific DOI from the record if you need to pin the
-exact release you ran. [CITATION.cff](CITATION.cff) carries the same metadata in
+That DOI always resolves to the newest release. Zenodo also mints a DOI for
+each version, so to pin the exact release you ran, use the version-specific
+DOI from the record. [CITATION.cff](CITATION.cff) carries the same metadata in
 machine-readable form, and GitHub's "Cite this repository" button reads it.
 
 ## Acknowledgements
 
-Barret Schloerke and Carson Sievert advise this work as thesis advisors.
+Barret Schloerke and Carson Sievert are the thesis advisors for this work.
 Posit Software, PBC funded early work on this package and holds copyright
 together with the author.
 

@@ -1,33 +1,34 @@
 # plotomics embedding in a Posit `shiny-react` app
 
-A minimal [shiny-react](https://github.com/wch/shiny-react) app that renders the
-plotomics **embedding** (UMAP/t-SNE) viewer with a React frontend talking to an R
-Shiny backend. It demonstrates the full round trip:
+This minimal [shiny-react](https://github.com/wch/shiny-react) app renders the
+plotomics embedding (UMAP/t-SNE) viewer in a React frontend that talks to an R
+Shiny backend. It shows the full round trip:
 
-- **data down**: the R server sends a synthetic embedding as column-major JSON
-  (`render_json` → `useShinyOutput("embedding_data")`),
-- **selection up**: the lasso sends selected point indices back
-  (`onSelect` → `useShinyInput("embedding_selected")`),
-- **derived value down**: the server echoes the selected count
+- Data goes down: the R server sends a synthetic embedding as column-major JSON
+  (`render_json` → `useShinyOutput("embedding_data")`).
+- The selection goes up: the lasso sends the selected point indices back
+  (`onSelect` → `useShinyInput("embedding_selected")`).
+- A derived value comes down: the server echoes the selected count
   (`useShinyOutput("n_selected")`).
 
-## What comes from plotomics
+## The plotomics part
 
-Exactly one thing: the npm package. There is **no htmlwidgets and no anywidget**
-on this path. You import the headless factory and drive it imperatively.
+Only the npm package comes from plotomics. This path uses neither htmlwidgets
+nor anywidget: you import the headless factory and drive it imperatively.
 
 ```tsx
 import { createEmbedding } from "plotomics/embedding";
 ```
 
-The `/embedding` subpath (plus `sideEffects:false`) means your esbuild bundle
-pulls only the embedding + `regl-scatterplot` (about 280 KB minified), not the other sixteen
-components' engines (gosling/igv/pixi/sigma). The ~60-line
-[`srcts/Embedding.tsx`](srcts/Embedding.tsx) wrapper, a `useRef` container plus
-`useEffect`s calling `setData`/`setOptions`/`destroy`, is the entire
-integration, and it is not Shiny-aware. Everything else here
+With the `/embedding` subpath (plus `sideEffects:false`), your esbuild bundle
+pulls in only the embedding and `regl-scatterplot` (about 280 KB minified), and
+none of the engines of the other sixteen components (gosling/igv/pixi/sigma).
+The whole integration is the ~60-line
+[`srcts/Embedding.tsx`](srcts/Embedding.tsx) wrapper: a `useRef` container plus
+`useEffect`s that call `setData`/`setOptions`/`destroy`. The wrapper knows
+nothing about Shiny. Everything else here
 ([`EmbeddingApp.tsx`](srcts/EmbeddingApp.tsx), [`r/app.R`](r/app.R)) is ordinary
-shiny-react glue you own.
+shiny-react glue that you own.
 
 ## Run it
 
@@ -68,13 +69,14 @@ npm install --no-save ../../pkg-js
 npm links the folder, so `npm run build` bundles the local build. A later
 plain `npm install` puts the published package back.
 
-## The large-data caveat
+## Large data
 
-Data here rides Shiny's websocket as JSON. That's fine for tens of thousands of
-points, but it forgoes plotomics's binary (anywidget) transport, so for very large
-embeddings, downsample server-side or serve a binary blob the client `fetch`es
-and decodes (you can reuse `decodeColumns` from `plotomics/core`). This is the one
-trade-off of the React-in-Shiny path versus the Python anywidget wrapper.
+The data here travels over Shiny's websocket as JSON. That works for tens of
+thousands of points, but it skips the binary (anywidget) transport of
+plotomics. For very large embeddings, downsample on the server, or serve a
+binary blob that the client `fetch`es and decodes (`decodeColumns` from
+`plotomics/core` can do the decoding). This is the one trade-off of the
+React-in-Shiny path against the Python anywidget wrapper.
 
 ## Files
 

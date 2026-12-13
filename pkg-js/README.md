@@ -9,12 +9,12 @@
 
 <img src="https://raw.githubusercontent.com/samuelbharti/plotomics/main/assets/logo.png" align="right" width="140" alt="" />
 
-Headless, framework-agnostic bioinformatics visualization components. Each
-component is a factory: `createX(element, { data, options })` returns an
-instance with `setData` / `setOptions` / `resize` / `destroy` (and `exportSVG` /
-`exportPNG` where supported). The same factories power the R (htmlwidgets) and
-Python (anywidget) wrappers, so a figure looks and behaves the same in all three
-languages.
+plotomics is a set of headless, framework-agnostic components for
+bioinformatics figures. Each component is a factory:
+`createX(element, { data, options })` returns an instance with `setData` /
+`setOptions` / `resize` / `destroy` (and `exportSVG` / `exportPNG` where
+supported). The R (htmlwidgets) and Python (anywidget) wrappers call the same
+factories, so a figure looks and behaves the same in all three languages.
 
 ## Install
 
@@ -22,7 +22,7 @@ languages.
 npm install plotomics
 ```
 
-The same name on every registry: `npm install plotomics`,
+The package has the same name on every registry: `npm install plotomics`,
 `pip install plotomics`, `install.packages("plotomics")`.
 
 ## Subpath imports
@@ -60,8 +60,8 @@ const inst = createEmbedding(el, {
 ```
 
 The barrel import (`import { createVolcano } from "plotomics"`) loads every
-component, so the bundler must resolve all eight optional peers, also the
-ones of components you never use. The package sets `"sideEffects": false`,
+component, so the bundler has to resolve all eight optional peers, including
+those of components you never use. The package sets `"sideEffects": false`,
 which lets a bundler drop the unused code, but only after it has resolved
 those imports. Without the peers the build stops: esbuild cannot resolve
 `gosling.js`, `react`, `react-dom/client`, `igv/dist/igv.esm.js`,
@@ -90,23 +90,23 @@ inside an effect.
 
 ## Sizing
 
-A plot fills the padding box of its element, inside any border, so give
-the element a CSS height. An element with no height of its own gets a
-content height of 480 px, so the plot does not cover the content below it.
-This covers an element added to the page after the plot is drawn too, also
-inside a shadow root. The
-480 px comes from a CSS rule in a cascade layer of its own with the lowest
-priority, so any height your CSS sets wins over it, in a layer or not,
-also one set later. `destroy()` removes it again.
+A plot fills the padding box of its element, inside any border, so give the
+element a CSS height. An element with no height of its own gets a content
+height of 480 px, so that the plot does not cover the content below it. The
+same goes for an element added to the page after the plot is drawn, and for
+one inside a shadow root. The 480 px comes from a CSS rule in its own cascade
+layer, at the lowest priority, so any height your CSS sets wins over it: in a
+layer or not, and even when it is set later. `destroy()` removes the rule
+again.
 
 The R and Python wrappers resize their plots when the page changes size. In
 plain JavaScript, `autoResize` passes each new size of the element to the
 plot. It also gives the 480 px to an element that was hidden when the plot
 was made, such as one in a tab, if it has no height once shown. A plot drawn
 before its element is in the page keeps the size it was first drawn at until
-`autoResize` or a `resize()` call runs. Call the function `autoResize`
-returns before `destroy()`; an observer still running after `destroy()`
-gives the empty element the 480 px again:
+`autoResize` or a `resize()` call runs. Before `destroy()`, call the function
+that `autoResize` returns. An observer still running after `destroy()` gives
+the empty element the 480 px again:
 
 ```js
 import { createVolcano } from "plotomics/volcano";
@@ -120,30 +120,49 @@ stop();
 plot.destroy();
 ```
 
+## Zoom
+
+The volcano, embedding, network, heatmap and Hi-C plots zoom with the mouse
+wheel and pan by drag. Zooming out stops at the view of all the data and
+zooming in at 1/10,000 of it. Once the view moves, a **Reset view** button
+shows in the top right corner of the plot, and a double-click also brings the
+whole plot back. `resetView()` on those five instances does the same from
+code, and `boundedView: false` turns the limits off on the volcano, embedding
+and network:
+
+```js
+const plot = createVolcano(el, {
+  data: { columns: { x, y } },
+  options: { boundedView: false },
+});
+plot.resetView();
+```
+
 ## The shared core
 
-`plotomics/core` exposes the pieces every component is built on: the component
-contract (`PlotomicsFactory`, `PlotomicsInstance`), theming (`defaultTheme`,
-`darkTheme`, `OKABE_ITO`, `PALETTE_20`), colour ramps and palettes (`viridis`,
-`rdbu`, `ltc`, `ltcdiv`, `categoricalColors`, `categoricalScale`), the binary
-column transport (`decodeColumns`), the export helpers (`serializeSVG`,
-`canvasToPNG`, and `compositePNG`, which draws the canvases and the SVG
-overlay into one PNG) and the sizing helpers (`measure`, `autoResize`).
+`plotomics/core` exports the pieces that every component is built on: the
+component interface (`PlotomicsFactory`, `PlotomicsInstance`), theming
+(`defaultTheme`, `darkTheme`, `OKABE_ITO`, `PALETTE_20`), colour ramps and
+palettes (`viridis`, `rdbu`, `ltc`, `ltcdiv`, `categoricalColors`,
+`categoricalScale`), the binary column transport (`decodeColumns`), the export
+helpers (`serializeSVG`, `canvasToPNG`, and `compositePNG`, which draws the
+canvases and the SVG overlay into one PNG) and the sizing helpers (`measure`,
+`autoResize`).
 
 ```js
 import { defaultTheme, categoricalScale } from "plotomics/core";
 ```
 
-Import it directly if you are building a component that should speak the same
-contract, or just to reuse the colour scales.
+Import it directly to build a component on the same interface, or just to
+reuse the colour scales.
 
 ## Optional engine peer dependencies
 
-The heavy rendering engines are declared as **optional `peerDependencies`**, so
-`npm install plotomics` does not drag all of them in. Fourteen of the seventeen
-components render on `regl`, the canvas 2-D context, or `d3`, all bundled as
-regular dependencies, so nothing extra is needed. Three do need an engine
-alongside them:
+The heavy rendering engines are optional `peerDependencies`, so
+`npm install plotomics` does not pull them all in. Fourteen of the seventeen
+components render on `regl`, the canvas 2-D context or `d3`, all bundled as
+regular dependencies, and need nothing extra. The other three need an engine
+installed alongside:
 
 | Import | Install alongside |
 | --- | --- |
@@ -153,18 +172,18 @@ alongside them:
 | `plotomics/network` | `sigma graphology graphology-layout-forceatlas2` |
 
 If you import a component without its engine, your bundler reports the missing
-module at build time. Install only the engine(s) your app actually uses:
+module at build time. Install only the engines your app uses:
 
 ```sh
 # e.g. an app that uses the network graph
 npm install plotomics sigma graphology graphology-layout-forceatlas2
 ```
 
-`react` and `react-dom` are optional peers required only by `plotomics/gosling`:
-Gosling.js is a React component, and the Gosling component mounts it with
-React. No other plotomics component uses React. Gosling.js 1.0.7 supports
-React 16 through 18 and pixi.js 6, which is why those peer ranges stop short
-of the current majors.
+`react` and `react-dom` are optional peers that only `plotomics/gosling`
+needs: Gosling.js is a React component, and the Gosling component mounts it
+with React. No other plotomics component uses React. Gosling.js 1.0.7 supports
+React 16 through 18 and pixi.js 6, so those peer ranges stop short of the
+current majors.
 
 ### React 19
 
@@ -206,7 +225,7 @@ Every component except `plotomics/gosling` then works with React 19.
 - [Project overview](https://www.samuelbharti.com/plotomics/): every component,
   and the R and Python packages
 
-Types ship with the package, so an editor gives the full API inline.
+Types ship with the package, so an editor shows the full API inline.
 
 ## License
 
@@ -214,6 +233,6 @@ MIT. See [LICENSE](https://github.com/samuelbharti/plotomics/blob/main/LICENSE).
 
 ## Acknowledgements
 
-Barret Schloerke and Carson Sievert advise this work as thesis advisors.
+Barret Schloerke and Carson Sievert are the thesis advisors for this work.
 Posit Software, PBC funded early work on this package and holds copyright
 together with the author.
