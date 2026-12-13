@@ -1,10 +1,11 @@
 /**
- * Pure, GPU-free helpers for the network component: data-contract parsing,
- * graph construction, group→color mapping and the ForceAtlas2 layout call.
+ * Pure helpers for the network component, with no GPU: parsing of the input
+ * data, graph construction, mapping of groups to colors and the ForceAtlas2
+ * layout call.
  *
- * These are split out from `network.ts` so they can be unit-tested in a plain
- * Node environment — importing `sigma` (WebGL) at module load fails outside a
- * browser, so the factory keeps that import to itself.
+ * They live outside `network.ts` so the unit tests can run them in plain Node.
+ * Importing `sigma` (WebGL) at module load fails outside a browser, so the
+ * factory keeps that import to itself.
  */
 import type { PlotomicsData } from "../core/index.js";
 import { categoricalScale } from "../core/index.js";

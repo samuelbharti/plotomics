@@ -113,7 +113,7 @@ export function afterQuiet(
 export interface RenderLoop {
   /** Ask for a render. `fit` asks it to frame all the data again. */
   request(fit: boolean): void;
-  /** Drop any pending render. For destroy(). */
+  /** Drop any pending render. Use it in destroy(). */
   stop(): void;
 }
 

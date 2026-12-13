@@ -1,34 +1,34 @@
 /**
- * Protein domain lollipop — variants along a protein, over its architecture.
+ * Protein domain lollipop: variants along a protein, over its architecture.
  *
- * A backbone spanning the protein with Pfam/InterPro domain rectangles drawn on
- * it, mutation stems rising from it with head area proportional to recurrence,
- * and a post-translational modification track below. This is the figure that
+ * A backbone spans the protein, with Pfam/InterPro domain rectangles drawn on
+ * it. Mutation stems rise from it, with head area proportional to recurrence,
+ * and a track of post-translational modifications runs below. The figure
  * answers "where in the protein do the variants land, and does that mean
- * anything" — hotspots inside a functional domain read very differently from
+ * anything". Hotspots inside a functional domain read very differently from
  * truncating variants scattered across it.
  *
- * The genome browser component cannot stand in for this: it works in genomic
+ * The genome browser component cannot stand in for this. It works in genomic
  * coordinates, and a lollipop works in amino-acid coordinates over a domain
  * architecture that has no genomic extent.
  *
- * Stems, domains and the gridlines under the stems are canvas-drawn so a
- * protein with thousands of variants stays responsive; labels, the axes and
- * the legend are an SVG overlay. The count axis has round, whole-number
- * ticks (see {@link countTicks}).
+ * Stems, domains and the gridlines under the stems are drawn on a canvas, so a
+ * protein with thousands of variants stays responsive. Labels, the axes and the
+ * legend are an SVG overlay. The count axis has round, whole-number ticks (see
+ * {@link countTicks}).
  *
  * Variants at one residue stack on one stem (see {@link stackVariants}), so
  * equal counts never hide each other and the top of a stem is the residue's
  * total.
  *
- * Which stems get a text label is taken from `meta.labelIndex` when it is
- * given. Label choice is a judgement call, and letting the renderer make it
- * independently is how two views of one dataset end up labelling different
- * hotspots, so the R and Python wrappers always send it. Without it, the
- * `labelTopN` most recurrent variants are labelled, chosen the way the
- * wrappers choose them (see {@link topLabelIndex}).
+ * When `meta.labelIndex` is given, it decides which stems get a text label.
+ * Label choice is a judgement call, and a renderer that makes it on its own is
+ * how two views of one dataset end up labelling different hotspots, so the R
+ * and Python wrappers always send it. Without it, the `labelTopN` most
+ * recurrent variants are labelled, chosen the way the wrappers choose them (see
+ * {@link topLabelIndex}).
  *
- * ## Data contract
+ * ## Data
  * - `columns.position`  `number[]`  amino-acid position, 1-based (required)
  * - `columns.count`     `number[]`  recurrence per variant (required)
  * - `columns.class`     `string[]`  variant class, indexes `meta.classes`
@@ -153,13 +153,13 @@ const COUNT_TICKS = 5;
 const DOMAIN_TEXT_LIGHT = "#FBF7EF";
 const DOMAIN_TEXT_DARK = "#233038";
 /**
- * Fills of the domains when `meta.domainColors` is not given, in place of
- * `theme.categorical`, which colours the variant classes: muted tones that
- * no default class colour uses, so a domain never reads as a variant class.
- * Each is light enough for a dark domain name. Neighbours, the eighth and
- * the first included, differ by a CIEDE2000 of 26 or more in normal vision
- * and in deuteranopia and protanopia as Machado et al. (2009) simulate them.
- * The colours repeat past the eighth domain. The R and Python docs of
+ * The domain fills when `meta.domainColors` is not given. They take the place
+ * of `theme.categorical`, which colours the variant classes. The tones are
+ * muted, and no default class colour uses them, so a domain never reads as a
+ * variant class. Each is light enough for a dark domain name. Neighbours, the
+ * eighth and the first included, differ by a CIEDE2000 of 26 or more in normal
+ * vision, and in deuteranopia and protanopia as Machado et al. (2009) simulate
+ * them. The colours repeat past the eighth domain. The R and Python docs of
  * `domain_colors` list them.
  */
 export const DOMAIN_PALETTE: readonly string[] = [

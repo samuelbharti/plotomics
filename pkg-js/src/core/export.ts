@@ -294,7 +294,7 @@ export function padSVG(
   return svg;
 }
 
-/** Trigger a browser download of a Blob (no-op outside a browser). */
+/** Start a browser download of a Blob. Does nothing outside a browser. */
 export function downloadBlob(blob: Blob, filename: string): void {
   if (typeof document === "undefined") return;
   const url = URL.createObjectURL(blob);

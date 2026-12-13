@@ -1,22 +1,23 @@
 /**
- * Embedding scatter — a large-scale 2-D viewer for dimensionality-reduction
- * output (UMAP, t-SNE, PCA).
+ * Embedding scatter: a 2-D viewer for the output of dimensionality reduction
+ * (UMAP, t-SNE, PCA) at large scale.
  *
- * A specialization of the Volcano reference component: points render on the GPU
- * via regl-scatterplot (hundreds of thousands to millions of cells at 60fps)
- * while a crisp SVG overlay carries the legend, in a gutter right of the
+ * It is a specialization of the Volcano reference component. Points render on
+ * the GPU through regl-scatterplot (hundreds of thousands to millions of
+ * cells). A crisp SVG overlay carries the legend, in a gutter right of the
  * points, and an optional axis frame, whose gridlines sit in an SVG under the
- * points. The `color` column may be categorical (string cluster/cell-type
- * labels → discrete legend) or continuous (numeric → sequential colormap +
- * colorbar). Lasso selection is enabled and the selected indices are exposed
- * via the `onSelect` option and the returned instance's `selectedIndices`.
- * Pan and zoom stay inside the data unless `boundedView` is false, and a
- * double-click or the reset button in the top right corner of the plot
- * area goes back to the view of all the data (see core/view.ts).
- * Mirrors the volcano structure: exported pure helpers plus a factory
- * returning a PlotomicsInstance.
+ * points. The `color` column is either categorical (string cluster or cell-type
+ * labels, with a discrete legend) or continuous (numbers, with a sequential
+ * colormap and a colorbar). Lasso selection is on, and the `onSelect` option
+ * and the `selectedIndices` of the returned instance give the selected indices.
  *
- * ## Data contract
+ * Pan and zoom stay inside the data unless `boundedView` is false, and a
+ * double-click or the reset button in the top right corner of the plot area
+ * goes back to the view of all the data (see core/view.ts). The file has the
+ * structure of the volcano: exported pure helpers plus a factory that returns a
+ * PlotomicsInstance.
+ *
+ * ## Data
  * - `columns.x`, `columns.y`  `number[]`             embedding coordinates (required)
  * - `columns.color`           `string[] | number[]`  optional; strings ⇒ categorical,
  *                                                     numbers ⇒ continuous
@@ -79,57 +80,71 @@ import { ticks as d3ticks } from "d3-array";
 export type EmbeddingColorMode = "auto" | "categorical" | "continuous";
 
 export interface EmbeddingOptions {
-  /** Point radius in pixels. See `pointScaleMode`: under the default the
-   * renderer scales this by the camera, and on a view zoomed far out it clamps
-   * to a single pixel no matter what you pass here. */
+  /**
+   * Point radius in pixels. Under the default `pointScaleMode` the renderer
+   * scales it with the camera, and on a view zoomed far out it stops at a
+   * single pixel, whatever the value set here.
+   */
   pointSize: number;
-  /** How `pointSize` responds to zoom. `"asinh"` (default) and `"linear"`
-   * shrink points as you zoom out, which is what keeps a dense embedding
-   * readable. Both floor at one pixel once the camera scale drops below
-   * `1 / pointSize`, so on a widely-scaled plot — anything whose data range is
-   * far from unit size, such as PCA scores — `pointSize` stops having any
-   * visible effect. `"constant"` sizes points in literal pixels regardless of
-   * zoom, which is what a small cohort scatter wants. */
+  /**
+   * How `pointSize` responds to zoom. `"asinh"` (the default) and `"linear"`
+   * shrink the points as you zoom out, which keeps a dense embedding readable.
+   * Both stop at one pixel once the camera scale drops below `1 / pointSize`.
+   * On a plot whose data range is far from unit size, such as PCA scores,
+   * `pointSize` then has no visible effect. `"constant"` sizes the points in
+   * screen pixels at every zoom, as a small cohort scatter needs.
+   */
   pointScaleMode: "asinh" | "linear" | "constant";
   /** Point opacity in `[0, 1]`. */
   opacity: number;
-  /** How to interpret the `color` column. `"auto"` detects from its type
-   * (strings ⇒ categorical, numbers ⇒ continuous). */
+  /**
+   * How to read the `color` column. `"auto"` goes by its type: strings are
+   * categorical and numbers continuous.
+   */
   colorMode: EmbeddingColorMode;
   /** Ramp used for continuous coloring: `"viridis"`, `"rdbu"`, `"ltc"` or
    * `"ltcdiv"`. */
   colormap: RampName;
-  /** Explicit category order for categorical coloring. Categories are assigned
-   * palette entries by their position here, and every one of them gets a legend
-   * row even if no point carries it, so the colors stay put as the data
-   * changes. `null` (default) sorts text categories in natural order and
-   * numbers by value. Categories found in the data but missing from this list
-   * are added after it, in that order. */
+  /**
+   * Explicit category order for categorical coloring. Each category takes the
+   * palette entry at its position in this list, and each gets a legend row even
+   * when no point carries it, so the colors stay put as the data changes.
+   * `null` (the default) sorts text categories in natural order and numbers by
+   * value. Categories found in the data but missing from this list come after
+   * it, sorted the same way.
+   */
   categories: string[] | null;
   xLabel: string;
   yLabel: string;
-  /** Draw the axis frame + ticks (embeddings usually hide axes). */
+  /** Draw the axis frame and ticks. Embeddings usually hide the axes. */
   showAxes: boolean;
   /** Draw the legend (discrete swatches, or a colorbar when continuous). */
   showLegend: boolean;
-  /** Fraction of the data range to pad around the fitted view (larger = more
-   * zoomed out). Defaults to 0.04. */
+  /**
+   * Fraction of the data range added as padding around the fitted view. A
+   * larger value zooms out further. Defaults to 0.04.
+   */
   padding: number;
-  /** How the fitted view maps data units onto pixels. `"fill"` (default)
-   * stretches each axis independently so the cloud fills the canvas, which is
-   * what a UMAP wants: its axes carry no units and the shape is arbitrary.
-   * `"equal"` gives both axes the same units per pixel, so a distance means
-   * the same thing in x as in y. Use it whenever the axes share units and
-   * their relative spread is part of the claim, such as PCA or PCoA scores,
-   * where stretching draws a component explaining 4% as though it were worth
-   * as much as one explaining 34%. */
+  /**
+   * How the fitted view maps data units onto pixels. `"fill"` (the default)
+   * stretches each axis on its own so the cloud fills the canvas, as a UMAP
+   * needs: its axes carry no units and its shape is arbitrary. `"equal"` gives
+   * both axes the same units per pixel, so a distance means the same in x as in
+   * y. Use it whenever the axes share units and their relative spread is part
+   * of the claim, as for PCA or PCoA scores. There a stretched view draws a
+   * component that explains 4% as large as one that explains 34%.
+   */
   aspect: "fill" | "equal";
-  /** Primary drag gesture. `"panZoom"` (default) pans and zooms; `"lasso"`
-   * makes a plain drag draw a selection. Flip this to give users a lasso tool
-   * (the wheel still zooms in either mode). */
+  /**
+   * What a plain drag does. `"panZoom"` (the default) pans and zooms, and
+   * `"lasso"` draws a selection. Set it to `"lasso"` to give users a lasso
+   * tool. The wheel zooms in both modes.
+   */
   mouseMode: "panZoom" | "lasso";
-  /** Called with the point indices after a lasso select / deselect. JS-only —
-   * callbacks do not cross the R/Python bridge. */
+  /**
+   * Called with the point indices after a lasso selection or deselection.
+   * JavaScript only: callbacks do not cross the bridge to R or Python.
+   */
   onSelect: ((indices: number[]) => void) | null;
   /**
    * Keep pan and zoom inside the data: zooming out stops at the view that
@@ -162,9 +177,12 @@ export const defaultEmbeddingOptions: EmbeddingOptions = {
   theme: {},
 };
 
-/** Instance handle; extends the base contract with the current lasso selection. */
+/**
+ * Instance handle. It adds the current lasso selection to the methods that
+ * every component's handle has.
+ */
 export interface EmbeddingInstance extends PlotomicsInstance<EmbeddingOptions> {
-  /** Point indices currently selected via lasso (empty when none). */
+  /** Indices of the points the lasso selected; empty when there are none. */
   readonly selectedIndices: number[];
   /**
    * Go back to the home view, the one that shows all the data, as a

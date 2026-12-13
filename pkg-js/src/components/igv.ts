@@ -1,18 +1,18 @@
 /**
- * Genome viewer: an embeddable IGV browser via igv.js.
+ * Genome viewer: an IGV browser embedded through igv.js.
  *
- * Unlike the columnar components (volcano, heatmap, ...), this one is
- * *config-driven*: igv.js streams and tiles remote indexed files (BAM/CRAM,
- * bigWig, VCF, BED, ...) itself, so there is no binary transport here; the
- * data flows entirely through the browser config as URLs.
+ * The columnar components (volcano, heatmap, ...) read data columns. This one
+ * is *config-driven*: igv.js streams and tiles remote indexed files (BAM/CRAM,
+ * bigWig, VCF, BED, ...) by itself, so there is no binary transport here. All
+ * the data comes in through the browser config, as URLs.
  *
- * igv.createBrowser is asynchronous (returns a Promise<Browser>), but the
- * plotomics factory interface returns a PlotomicsInstance *synchronously*.
- * The browser is started at once, and option changes that arrive before it
- * is ready only update the stored options; once it is live, the stored
- * options are applied in full (locus and tracks). A change to `genome` or
- * `config` builds a new browser. On destroy the browser is removed and the
- * element cleared, also when destroy() races a pending browser.
+ * igv.createBrowser is asynchronous (it returns a Promise<Browser>), but the
+ * plotomics factory returns a PlotomicsInstance *synchronously*. The browser
+ * starts at once. Option changes that arrive before it is ready only update the
+ * stored options, and once it is live the stored options apply in full (locus
+ * and tracks). A change to `genome` or `config` builds a new browser. destroy()
+ * removes the browser and clears the element, also when it races a browser that
+ * is still pending.
  */
 import {
   type PlotPadding,

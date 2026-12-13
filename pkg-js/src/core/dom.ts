@@ -301,22 +301,21 @@ export function fitText(
 }
 
 /**
- * Measure a container: the size of its padding box, inside any border,
- * which is the box its absolutely placed layers fill, and the size
- * {@link autoResize} reports too. A container with no box, hidden or not
- * in the page, measures as `fallback`.
+ * Measure a container: the size of its padding box, inside any border. That is
+ * the box its absolutely placed layers fill, and the size {@link autoResize}
+ * reports too. A container with no box, hidden or not in the page, measures as
+ * `fallback`.
  *
- * A plot drawn at the fallback height into a container with no height
- * would cover the content below it, so two kinds of container are also
- * given the fallback height, through a CSS rule that every page rule wins
- * over: one laid out in the page with no content height, such as a plain
- * div with no CSS height, and one not in the page yet, which is often
- * added to the page after the plot is drawn. Such a container is watched
- * from then on, so the fallback follows it into a shadow root and is
- * dropped when the page gives it a height. A container hidden at creation,
- * as in a tab not shown, gets no fallback: its size is not known until it
- * is shown, and {@link autoResize} handles it then. Each component's
- * `destroy()` undoes this through {@link releaseContainer}.
+ * A plot drawn at the fallback height into a container with no height would
+ * cover the content below it. So two kinds of container also get the fallback
+ * height, through a CSS rule that any page rule overrides. One is laid out in
+ * the page with no content height, such as a plain div with no CSS height. The
+ * other is not in the page yet, and is often added to the page after the plot
+ * is drawn. Such a container is watched from then on, so the fallback follows
+ * it into a shadow root and is dropped when the page gives it a height. A
+ * container hidden at creation, as in a tab not shown, gets no fallback: its
+ * size is not known until it is shown, and {@link autoResize} handles it then.
+ * Each component's `destroy()` undoes this through {@link releaseContainer}.
  */
 export function measure(
   el: HTMLElement,
@@ -587,7 +586,10 @@ export function autoResize(
   };
 }
 
-/** Device pixel ratio, clamped to keep GPU memory sane on retina displays. */
+/**
+ * Device pixel ratio, capped to keep GPU memory use reasonable on retina
+ * displays.
+ */
 export function dpr(max = 2): number {
   if (typeof window === "undefined") return 1;
   return Math.min(window.devicePixelRatio || 1, max);

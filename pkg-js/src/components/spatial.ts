@@ -1,25 +1,25 @@
 /**
- * Spatial map — measurements plotted on tissue, over the histology image.
+ * Spatial map: measurements plotted on tissue, over the histology image.
  *
- * The layout of a spatial transcriptomics experiment: capture spots at their
- * real coordinates on the slide, drawn on top of the H&E section they came
+ * This is the layout of a spatial transcriptomics experiment: capture spots at
+ * their real coordinates on the slide, drawn over the H&E section they came
  * from. The embedding component can draw the points, but it has no image
  * underlay, and for a spatial assay the tissue *is* the axis. A cluster that
- * traces the edge of an invasive front means something a UMAP cannot say.
+ * traces the edge of an invasive front says something a UMAP cannot.
  *
- * Image and spots share one transform. The container is almost never the
- * aspect ratio of the slide image, so a "contain" fit is computed once and used
- * for both the `drawImage` call and every spot's centre, which makes it
- * impossible for the histology and the overlay to drift apart on resize, on
- * full-screen, or on a high-DPI display. Two separate elements (an `img` plus a
- * positioned canvas) would need that fit recomputed in two places.
+ * Image and spots share one transform. The container almost never has the
+ * aspect ratio of the slide image, so one "contain" fit is computed and used
+ * both for the `drawImage` call and for the centre of every spot. The histology
+ * and the overlay therefore cannot drift out of line on resize, in full screen,
+ * or on a high-DPI display. Two separate elements (an `img` plus a positioned
+ * canvas) would need that fit computed again in two places.
  *
- * `color` may be categorical (strings, discrete legend) or continuous (numbers,
- * sequential ramp with a colourbar), which is what lets one page toggle between
- * colouring spots by cluster and by a gene's expression. The legend sits in a
- * gutter right of the image, so it never covers the tissue.
+ * `color` is either categorical (strings, with a discrete legend) or continuous
+ * (numbers, with a sequential ramp and a colourbar), so one page can switch
+ * between colouring spots by cluster and by a gene's expression. The legend
+ * sits in a gutter right of the image, so it never covers the tissue.
  *
- * ## Data contract
+ * ## Data
  * - `columns.x`, `columns.y`  `number[]`  spot centres in IMAGE pixel
  *                                          coordinates (required)
  * - `columns.color`  `string[] | number[]`  strings categorical, numbers continuous
@@ -70,7 +70,7 @@ import { guardDestroy, uniqueId } from "../core/dom.js";
 export type SpatialColorMode = "auto" | "categorical" | "continuous";
 
 export interface SpatialOptions {
-  /** How to interpret the `color` column. `"auto"` detects from its type. */
+  /** How to read the `color` column. `"auto"` goes by its type. */
   colorMode: SpatialColorMode;
   /** Sequential ramp used for continuous colouring. */
   colormap: RampName;

@@ -1,15 +1,16 @@
 /**
- * Pure data + hierarchical-clustering helpers for the clustered heatmap.
+ * Pure helpers for the clustered heatmap: data handling and hierarchical
+ * clustering.
  *
- * Everything here is GPU-free and deterministic so it can be unit-tested
- * without a browser (see test/clustermap.test.ts). The factory in
- * `clustermap.ts` wires these into canvas + SVG rendering.
+ * Nothing here uses the GPU and every result is deterministic, so the unit
+ * tests run without a browser (see test/clustermap.test.ts). The factory in
+ * `clustermap.ts` draws the results on a canvas and in SVG.
  *
- * Clustering uses agglomerative nesting (AGNES) from `ml-hclust`. That
- * implementation materializes a full n×n distance matrix and merges the two
- * closest clusters each step, so it is O(n^2) memory and ~O(n^3) time. We
- * therefore only auto-cluster small-to-moderate axes (<= MAX_CLUSTER_N); larger
- * inputs should pass a precomputed `order` (or `linkage`) through `meta`.
+ * Clustering is agglomerative nesting (AGNES) from `ml-hclust`. It builds the
+ * full n×n distance matrix and merges the two closest clusters at each step, so
+ * it takes O(n^2) memory and about O(n^3) time. Only axes of at most
+ * MAX_CLUSTER_N leaves, small to moderate ones, are clustered automatically.
+ * For a larger input, pass a precomputed `order` (or `linkage`) in `meta`.
  */
 import { agnes, type AgglomerationMethod, type Cluster } from "ml-hclust";
 

@@ -1,24 +1,24 @@
 /**
- * Dotplot — the marker gene grid: features down the rows, groups across the
- * columns, each cell a dot whose size is the fraction of the group expressing
- * the gene and whose colour is the expression level.
+ * Dotplot: the marker gene grid. Features run down the rows and groups across
+ * the columns. Each cell is a dot whose size is the fraction of the group
+ * expressing the gene and whose colour is the expression level.
  *
- * Two channels carrying different questions is the whole point. Colour alone
- * cannot separate "high in a few cells" from "moderate in all of them", and
- * that distinction is usually what decides whether a gene is a marker. It is
- * the standard scanpy/Seurat figure and readers parse it without instruction.
+ * The two channels answer different questions. Colour alone cannot separate
+ * "high in a few cells" from "moderate in all of them", and that difference
+ * usually decides whether a gene is a marker. It is the standard scanpy and
+ * Seurat figure, and readers understand it without explanation.
  *
- * Dot area, not radius, is proportional to the percentage. Scaling radius
- * linearly would quadruple the ink for a doubled percentage, which is the
- * classic way a dot plot overstates its strongest cells.
+ * Dot area, not radius, is proportional to the percentage. A radius scaled
+ * linearly would put four times the ink on a doubled percentage: the classic
+ * way a dot plot overstates its strongest cells.
  *
- * Dots, and the gridlines under them, are canvas-drawn; labels and both
- * legends are an SVG overlay.
- * The component does not order anything: row and column order is the caller's,
- * because sorting genes by the group they best mark is an analysis decision and
- * two renderers breaking ties differently would draw two different figures.
+ * Dots, and the gridlines under them, are drawn on a canvas. Labels and both
+ * legends are an SVG overlay. The component does not order anything: the order
+ * of rows and columns comes from the caller. Sorting genes by the group they
+ * mark best is an analysis decision, and two renderers that broke ties
+ * differently would draw two different figures.
  *
- * ## Data contract
+ * ## Data
  * - `columns.gene`     `string[]`  row key per dot (required)
  * - `columns.cluster`  `string[]`  column key per dot (required)
  * - `columns.pct`      `number[]`  percent expressing, 0-100 (dot size)

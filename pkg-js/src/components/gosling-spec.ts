@@ -1,10 +1,10 @@
 /**
- * Pure, dependency-free helpers for the Gosling component.
+ * Pure helpers for the Gosling component, with no dependencies.
  *
- * Kept separate from `gosling.ts` so they can be unit-tested under plain Node
- * (Vitest) without importing `gosling.js` — which transitively pulls in
- * HiGlass/PixiJS/React and browser-only ESM that Node cannot resolve. The
- * factory in `gosling.ts` re-uses everything here.
+ * They live outside `gosling.ts` so the unit tests can run them under plain
+ * Node (Vitest) without importing `gosling.js`. That package pulls in HiGlass,
+ * PixiJS and React, and browser-only ESM that Node cannot resolve. The factory
+ * in `gosling.ts` uses everything here.
  */
 
 /** Top-level keys that mark an object as a plausible Gosling specification. */
@@ -17,16 +17,18 @@ export const SPEC_KEYS = [
 ] as const;
 
 export interface GoslingOptions {
-  /** A Gosling.js specification (declarative JSON). Data flows via the spec's
-   * own `data` blocks; the factory's `data` argument is ignored. Typed as
-   * `unknown` here to avoid importing `gosling.js`; `gosling.ts` narrows it. */
+  /**
+   * A Gosling.js specification (declarative JSON). Data comes in through the
+   * spec's own `data` blocks, and the factory ignores its `data` argument. The
+   * type is `unknown` here so this file does not import `gosling.js`;
+   * `gosling.ts` narrows it.
+   */
   spec: unknown;
   /**
-   * Gosling's own outer padding in px, passed to its component. The host
-   * keeps the default theme padding of 10 px around Gosling, so the views
-   * sit this padding plus 10 px in, and 10 px in with a padding of 0.
-   * Unset, it is 50, so the views sit 60 px in, as with Gosling's own
-   * default.
+   * Gosling's own outer padding in px, passed to its component. The host keeps
+   * the default theme padding of 10 px around Gosling, so the views sit this
+   * padding plus 10 px in, and 10 px in with a padding of 0. Left unset, it is
+   * 50, so the views sit 60 px in, as with Gosling's own default.
    */
   padding?: number;
   /**

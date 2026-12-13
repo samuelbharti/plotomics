@@ -1,24 +1,25 @@
 /**
  * Gosling: declarative genomics figures.
  *
- * A config-driven wrapper around Gosling.js (grammar of scalable, linked,
- * interactive nucleotide graphics). Unlike the other components, which consume
- * a columnar `PlotomicsData`, Gosling is entirely spec-driven: `options.spec` is a
- * Gosling JSON specification and *data flows through the spec's own `data`
- * blocks* (tileset URLs, indexed BAM/BED/VCF/BigWig, CSV/JSON URLs or inline
- * values). The `data` argument of the factory is therefore unused.
+ * This component wraps Gosling.js (a grammar of scalable, linked, interactive
+ * nucleotide graphics) and takes all its input from a config. The other
+ * components read a columnar `PlotomicsData`, but Gosling reads only its spec:
+ * `options.spec` is a Gosling JSON specification, and *the data comes in
+ * through the spec's own `data` blocks* (tileset URLs, indexed
+ * BAM/BED/VCF/BigWig, CSV/JSON URLs or inline values). The factory does not use
+ * its `data` argument.
  *
- * Gosling internally pulls in HiGlass + PixiJS + React and streams/tiles large
+ * Gosling brings in HiGlass, PixiJS and React, and streams and tiles large
  * genomic datasets on the GPU, so this component adds no SVG overlay of its
- * own. The component renders Gosling's own React component into a React root
- * that it owns. A new spec re-renders that root, which Gosling updates in
- * place; a new padding or theme mounts a new Gosling component, since Gosling
- * keeps its view for those. destroy() unmounts the root. Unmounting is what
- * lets HiGlass free its WebGL context and its window listeners; Gosling's
- * `embed()` mounts a root it never unmounts, so each update leaked one.
+ * own. It renders Gosling's own React component into a React root that it owns.
+ * A new spec re-renders that root, and Gosling updates in place. A new padding
+ * or theme mounts a new Gosling component, since Gosling keeps its view for
+ * those. destroy() unmounts the root, and only the unmount lets HiGlass free
+ * its WebGL context and its window listeners. Gosling's `embed()` mounts a root
+ * it never unmounts, so each update leaked one.
  *
- * The pure option/spec helpers live in `./gosling-spec.ts` so they can be
- * unit-tested without importing `gosling.js` (which is browser-only).
+ * The pure helpers for options and specs live in `./gosling-spec.ts`, so the
+ * tests can run them without importing `gosling.js`, which is browser-only.
  */
 import type {
   PlotomicsData,

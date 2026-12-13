@@ -7,11 +7,11 @@ import { decodeModelData } from "./decode-model.js";
 import { dropsOptionKeys } from "./rerender.js";
 
 /**
- * Wraps a headless component {@link PlotomicsFactory} into the object anywidget
- * expects (`{ render }`). Every Python component ships an entry that is one
- * line: `export default makeAnywidget(createX);`
+ * Wrap a headless component {@link PlotomicsFactory} in the object anywidget
+ * expects (`{ render }`). The entry of every Python component is one line:
+ * `export default makeAnywidget(createX);`
  *
- * Trait contract (Python side mirrors these names):
+ * Traits (the Python side uses the same names):
  *   - `data`    Dict  : { columns?: {strCol: string[]}, meta?: {...} }
  *   - `buffer`  Bytes : packed numeric columns (optional, fast path)
  *   - `schema`  Dict  : BufferSchema describing `buffer` (optional)
@@ -152,7 +152,7 @@ export function makeAnywidget<O>(factory: PlotomicsFactory<O>) {
   };
 }
 
-/** Minimal slice of the anywidget/Backbone model surface we rely on. */
+/** The small part of the anywidget/Backbone model that this code uses. */
 export interface AnyModel {
   get(key: string): unknown;
   set(key: string, value: unknown): void;
