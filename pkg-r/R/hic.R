@@ -1,30 +1,30 @@
 #' Hi-C contact matrix
 #'
-#' A GPU-accelerated Hi-C chromatin contact map. The matrix is normalized to an
-#' 8-bit texture and drawn as one WebGL quad (via `regl`), with the colormap
-#' applied in the fragment shader, so pan/zoom stays smooth on very large
-#' matrices. A precomputed level-of-detail pyramid keeps interaction fast when
-#' zoomed out. Axes (genomic coordinate ticks) and the colorbar are drawn as
-#' crisp vector overlays. No tile server is required.
+#' `hic()` draws a Hi-C chromatin contact map on the GPU. The matrix is
+#' normalized to an 8-bit texture and drawn as one WebGL quad (via `regl`), and
+#' the fragment shader applies the colormap, so panning and zooming stay smooth
+#' on very large matrices. A precomputed level-of-detail pyramid keeps
+#' interaction fast when zoomed out. The axes (genomic coordinate ticks) and the
+#' colorbar are drawn as vector overlays. No tile server is needed.
 #'
 #' @param mat Either a square numeric matrix of contact counts, or a data frame
-#'   / list giving a sparse COO triplet with integer columns `i`, `j` and a
-#'   numeric `v`. When a triplet is supplied, `n` must be given (or inferable
-#'   from `max(i, j) + 1`).
-#' @param n Number of bins per axis. Required for the sparse (i/j/v) form;
-#'   ignored for a dense matrix (taken from `nrow(mat)`).
-#' @param bin_size Genomic bin size in base pairs, a positive number; used to
-#'   label axes in bp/kb/Mb. `NULL` (or `NA`) labels axes by bin index.
+#'   or list giving a sparse COO triplet with integer columns `i`, `j` and a
+#'   numeric `v`. When a triplet is supplied, `n` is needed, unless it can be
+#'   inferred from `max(i, j) + 1`.
+#' @param n Number of bins per axis for the sparse (i/j/v) form, where `NULL`
+#'   takes `max(i, j) + 1`; ignored for a dense matrix (taken from `nrow(mat)`).
+#' @param bin_size Genomic bin size in base pairs, a positive number. It labels
+#'   the axes in bp, kb or Mb. `NULL` (or `NA`) labels the axes by bin index.
 #' @param chrom Optional chromosome name shown as the axis title.
 #' @param colormap Colormap for intensity: sequential `"viridis"` (the
 #'   default) or `"ltc"` (an earthy teal to sand to rust ramp), or diverging
 #'   `"rdbu"` or `"ltcdiv"` (its counterpart, neutral cream at the midpoint).
 #' @param transform Intensity transform, `"log"` (default) or `"linear"`.
-#' @param vmax Upper clip of the intensity scale: a finite number greater
-#'   than `vmin`, and greater than 0 with the log transform. `NULL` (or `NA`)
-#'   auto-picks a high percentile.
-#' @param vmax_percentile Percentile in `(0, 1]` used to auto-pick `vmax` when
-#'   `vmax` is `NULL`. `NULL` (or `NA`) uses the component default.
+#' @param vmax Upper clip of the intensity scale: a finite number greater than
+#'   `vmin`, and greater than 0 with the log transform. `NULL` (or `NA`) picks a
+#'   high percentile automatically.
+#' @param vmax_percentile Percentile in `(0, 1]` used to pick `vmax` when `vmax`
+#'   is `NULL`. `NULL` (or `NA`) uses the component default.
 #' @param vmin Lower clip of the intensity scale, a finite number. `NULL` (or
 #'   `NA`) uses 0. With the log transform, or when `vmin` is 0 or more, values
 #'   at or below it are drawn as background. With the linear transform and a
@@ -33,18 +33,18 @@
 #' @param symmetric Mirror sparse `i`/`j`/`v` entries across the diagonal:
 #'   `TRUE` or `FALSE`.
 #' @param label Axis title (overrides `chrom` when set).
-#' @param theme Optional named list of theme overrides (colors, fonts, ...)
+#' @param theme Optional named list of theme overrides (colors, fonts, ...),
 #'   merged over the component defaults in the browser. `NULL` uses the default
 #'   theme.
-#'   Its `padding` entry is the space in px between the edge of the widget
-#'   and the plot: one number for every side, or numbers named `top`,
-#'   `right`, `bottom` and `left` in a list or vector, a side left out
-#'   keeping the default of 10.
+#'   Its `padding` entry is the space in px between the edge of the widget and
+#'   the plot: one number for every side, or numbers named `top`, `right`,
+#'   `bottom` and `left` in a list or vector. A side left out keeps the default
+#'   of 10.
 #'   A colour given as a CSS custom property, such as
-#'   `background = "var(--bg)"`, takes the value the page gives it when the
-#'   plot draws. After the page changes the property, what the plot drew on
-#'   a canvas keeps the old colour until it draws again: resize the widget
-#'   or render it again.
+#'   `background = "var(--bg)"`, takes the value the page gives it when the plot
+#'   draws. When the page later changes the property, the parts drawn on a
+#'   canvas keep the old colour until the plot draws again. To update them,
+#'   resize the widget or render it again.
 #' @param width,height Widget dimensions (any valid CSS size).
 #' @param element_id Optional explicit DOM id.
 #' @return An `htmlwidget` object.
@@ -188,15 +188,15 @@ hic <- function(mat,
 
 #' Shiny bindings for hic
 #'
-#' Output and render functions for using [hic()] within Shiny applications and
-#' interactive R Markdown / Quarto documents.
+#' Output and render functions that put a [hic()] widget in a Shiny app or an
+#' interactive R Markdown or Quarto document.
 #'
 #' @param output_id Output variable to read from.
 #' @param width,height Element size, passed to
 #'   [htmlwidgets::shinyWidgetOutput()].
 #' @param expr An expression that generates a [hic()] widget.
 #' @param env The environment in which to evaluate `expr`.
-#' @param quoted Is `expr` already quoted? Defaults to `FALSE`.
+#' @param quoted Whether `expr` is already quoted. Defaults to `FALSE`.
 #' @return `hicOutput()` returns a Shiny output UI element; `renderHic()`
 #'   returns a Shiny render function.
 #' @examples

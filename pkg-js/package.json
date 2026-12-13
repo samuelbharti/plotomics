@@ -1,7 +1,7 @@
 {
   "name": "plotomics",
   "version": "0.3.0",
-  "description": "High-performance bioinformatics visualization components: headless factories for volcano plots, heatmaps, embeddings, oncoprints, genome browsers and more, backed by a shared TypeScript core.",
+  "description": "High-performance bioinformatics visualization components: headless factories for volcano plots, heatmaps, embeddings, oncoprints, a genome browser and more, backed by a shared TypeScript core.",
   "license": "MIT",
   "type": "module",
   "repository": {
@@ -30,10 +30,6 @@
     "./embedding": {
       "types": "./dist/lib/components/embedding.d.ts",
       "import": "./dist/lib/components/embedding.js"
-    },
-    "./gosling": {
-      "types": "./dist/lib/components/gosling.d.ts",
-      "import": "./dist/lib/components/gosling.js"
     },
     "./heatmap": {
       "types": "./dist/lib/components/heatmap.d.ts",
@@ -117,19 +113,12 @@
     "regl-scatterplot": "^1.16.0"
   },
   "peerDependencies": {
-    "gosling.js": "^1.0.0",
     "graphology": "^0.26.0",
     "graphology-layout-forceatlas2": "^0.10.0",
     "igv": "^3.0.0",
-    "pixi.js": "^6.0.0",
-    "react": "^18.3.1",
-    "react-dom": "^18.3.1",
     "sigma": "^3.0.0"
   },
   "peerDependenciesMeta": {
-    "gosling.js": {
-      "optional": true
-    },
     "graphology": {
       "optional": true
     },
@@ -137,15 +126,6 @@
       "optional": true
     },
     "igv": {
-      "optional": true
-    },
-    "pixi.js": {
-      "optional": true
-    },
-    "react": {
-      "optional": true
-    },
-    "react-dom": {
       "optional": true
     },
     "sigma": {
@@ -157,14 +137,10 @@
     "@types/d3-scale": "^4.0.9",
     "@vitest/browser-playwright": "^5.1.1",
     "esbuild": "^0.28.2",
-    "gosling.js": "^1.0.7",
     "graphology": "^0.26.0",
     "graphology-layout-forceatlas2": "^0.10.1",
     "igv": "^3.8.10",
-    "pixi.js": "^6.5.10",
     "playwright": "^1.65.1",
-    "react": "^18.3.1",
-    "react-dom": "^18.3.1",
     "sigma": "^3.0.3",
     "typedoc": "^0.28.20",
     "typescript": "^5.6.3",

@@ -1,15 +1,15 @@
 /**
  * Binary columnar transport.
  *
- * Large datasets are the whole point of this project, so the Python wrapper
- * does not ship millions of numbers as JSON. Instead it packs numeric columns
- * contiguously into a single ArrayBuffer and sends a tiny JSON schema next to
- * it (anywidget delivers the bytes as a DataView). This module decodes that
- * buffer back into typed arrays with no per-element JS work.
+ * The project is built for large datasets, so the Python wrapper does not send
+ * millions of numbers as JSON. It packs the numeric columns end to end into a
+ * single ArrayBuffer and sends a small JSON schema with it (anywidget delivers
+ * the bytes as a DataView). This module decodes that buffer back into typed
+ * arrays with no JS work per element.
  *
- * The R/htmlwidgets path uses plain JSON arrays (jsonlite), which arrive as
- * `number[]` and are accepted everywhere a `Column` is. Both paths converge on
- * the same {@link PlotomicsData} shape.
+ * The R/htmlwidgets path sends plain JSON arrays (jsonlite), which arrive as
+ * `number[]` and work everywhere a `Column` does. Both paths end in the same
+ * {@link PlotomicsData} shape.
  */
 
 export type Dtype =

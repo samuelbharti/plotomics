@@ -24,29 +24,29 @@ _COLORMAPS = ("viridis", "rdbu", "ltc", "ltcdiv")
 class Clustermap(PlotomicsWidget):
     """Hierarchically-clustered expression heatmap with dendrograms.
 
-    In the spirit of ``seaborn.clustermap`` / Morpheus: the matrix is drawn on
-    a GPU/canvas data layer so large matrices stay smooth, while dendrograms,
-    tick labels and the colorbar are crisp vector overlays. Rows and columns
-    are agglomeratively clustered and reordered so structure appears as blocks
-    along the diagonal. A matrix with more rows or columns than the plot has
-    pixels is pooled for drawing: each pixel shows the mean of the cells under
-    it, so a lone outlier row still shows, fainter the more rows share its
-    pixel.
+    The plot follows the style of ``seaborn.clustermap`` and Morpheus. The
+    matrix is drawn on a GPU or canvas data layer, so large matrices stay
+    smooth, and the dendrograms, tick labels and colorbar are vector overlays.
+    Agglomerative clustering reorders the rows and columns, so structure
+    appears as blocks along the diagonal. A matrix with more rows or columns
+    than the plot has pixels is pooled for drawing: each pixel shows the mean
+    of the cells under it, so a lone outlier row still shows, fainter the more
+    rows share its pixel.
 
-    Clustering is at least ``O(n^2)`` in the number of rows/columns (it builds a
-    full distance matrix), so clustering runs automatically only when a
-    dimension has at most 2000 leaves. For larger matrices, precompute a leaf
-    order (or dendrogram) elsewhere and pass it via ``row_linkage`` /
-    ``col_linkage`` to skip clustering; the heatmap rendering itself scales to
-    much larger matrices.
+    Clustering builds a full distance matrix, so its cost is at least
+    ``O(n^2)`` in the number of rows or columns. Clustering therefore runs
+    automatically only when a dimension has at most 2000 leaves. For a larger
+    matrix, compute a leaf order (or dendrogram) elsewhere and pass it as
+    ``row_linkage`` or ``col_linkage`` to skip clustering. The heatmap itself
+    can draw much larger matrices.
 
     Parameters
     ----------
     matrix:
         A 2D NumPy array or a pandas ``DataFrame``. For a ``DataFrame``, the
-        index becomes row labels and the columns become column labels. Values
-        are packed as ``float32`` and transported row-major. A missing cell
-        (NaN) is drawn grey, and distances between rows or columns use the
+        index becomes the row labels and the columns become the column labels.
+        Values are packed as ``float32`` and sent in row-major order. A missing
+        cell (NaN) is drawn grey, and distances between rows or columns use the
         cells both have, scaled up as R's ``dist()`` does. Where several rows
         or columns share a pixel, the pixel shows the mean of their finite
         cells, so it is grey only when all of them are missing.
@@ -66,41 +66,43 @@ class Clustermap(PlotomicsWidget):
         on, so values above and below the row mean get opposite colours, and
         ``"viridis"`` otherwise.
     z_score:
-        Standardize each row to mean 0 / sd 1 before coloring.
+        Standardize each row to mean 0 and sd 1 before coloring.
     cluster_rows, cluster_cols:
-        Cluster and reorder rows / columns. Ignored for an axis when a
-        precomputed ``row_linkage`` / ``col_linkage`` is supplied.
+        Cluster and reorder the rows or the columns. Ignored for an axis that
+        has a precomputed ``row_linkage`` or ``col_linkage``.
     show_row_dendrogram, show_col_dendrogram:
-        Draw the row / column dendrogram.
+        Draw the row or column dendrogram.
     show_labels:
-        Draw row/column tick labels (auto-hidden when cells get too small).
+        Draw the row and column tick labels. They are hidden when the cells get
+        too small.
     legend_title:
         Colorbar legend title.
     row_labels, col_labels:
-        Explicit labels; override any inferred from a DataFrame.
+        Explicit labels. They override any labels taken from a DataFrame.
     row_linkage, col_linkage:
-        Optional precomputed leaf order or dendrogram to skip clustering that
-        axis. Either a list of 0-based leaf indices, or a dict with ``order``
-        (0-based) and ``merges`` (each ``{"left", "right", "height"}``; leaves
-        are ``0..n-1`` and internal node ``k`` is ``n + k``).
+        Optional precomputed leaf order or dendrogram, which skips clustering
+        on that axis. Either a list of 0-based leaf indices, or a dict with
+        ``order`` (0-based) and ``merges`` (each
+        ``{"left", "right", "height"}``; leaves are ``0..n-1`` and internal
+        node ``k`` is ``n + k``).
     theme:
-        Optional theme overrides forwarded to the JS renderer. Its
-        ``padding`` entry is the space in px between the edge of the widget
-        and the plot: one number for every side, or a dict with any of the
-        keys ``top``, ``right``, ``bottom`` and ``left``, a side left out
-        keeping the default of 10.
+        Optional theme overrides, forwarded to the JS renderer.
+        Its ``padding`` entry is the space in px between the edge of the widget
+        and the plot: one number for every side, or a dict with any of the keys
+        ``top``, ``right``, ``bottom`` and ``left``. A side left out keeps the
+        default of 10.
         A colour given as a CSS custom property, such as
         ``"background": "var(--bg)"``, takes the value the page gives it when
-        the plot draws. After the page changes the property, what the plot
-        drew on a canvas keeps the old colour until it draws again: resize
-        the widget or display it again.
+        the plot draws. When the page later changes the property, the parts
+        drawn on a canvas keep the old colour until the plot draws again. To
+        update them, resize the widget or display it again.
     height:
         Initial widget height in CSS pixels.
 
     Examples
     --------
     >>> import numpy as np
-    >>> # Two blocks of correlated rows.
+    >>> # Two blocks of rows, one with a raised mean and one with a lowered mean.
     >>> mat = np.vstack([
     ...     np.random.randn(20, 10) + 2,
     ...     np.random.randn(20, 10) - 2,

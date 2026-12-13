@@ -1,20 +1,20 @@
 #' Protein domain lollipop
 #'
-#' Variants along a protein, drawn over its domain architecture: a backbone
-#' spanning the sequence with domain rectangles on it, mutation stems whose head
-#' area is proportional to recurrence, and an optional post-translational
-#' modification track below. Hotspots inside a functional domain read very
-#' differently from truncating variants scattered across one, which is what this
-#' figure exists to show. Variants at one residue stack on one stem, most
+#' `lollipop()` draws the variants along a protein over its domain architecture.
+#' A backbone spans the sequence with domain rectangles on it, each mutation
+#' stem has a head whose area is proportional to recurrence, and an optional
+#' post-translational modification track runs below. The figure is there to show
+#' how hotspots inside a functional domain differ from truncating variants
+#' scattered across one. Variants at one residue stack on one stem, most
 #' recurrent at the bottom, so the top of a stem is the residue's total.
 #'
-#' Stems and domains are canvas-drawn so a protein with thousands of variants
-#' stays responsive; labels, axis and legend are a vector overlay.
+#' Stems and domains are drawn on a canvas, so a protein with thousands of
+#' variants stays responsive. Labels, axis and legend are a vector overlay.
 #'
 #' @param variants A data frame with columns `position` (amino-acid position,
 #'   1-based) and `count` (recurrence, zero or more; a variant with a missing
 #'   count is not drawn). Optional `class` (variant class) and `label` (e.g.
-#'   `"R175H"`) columns drive the colour and the text labels.
+#'   `"R175H"`) columns set the colour and the text labels.
 #' @param length Protein length in residues.
 #' @param gene,uniprot Identifiers shown on the axis title.
 #' @param domains Optional data frame of domain rectangles with columns `name`,
@@ -22,8 +22,8 @@
 #' @param ptms Optional data frame of modification sites with columns
 #'   `position` and `type`.
 #' @param classes Character vector fixing the legend order and colour
-#'   assignment. Defaults to the classes present, most frequent first, equal
-#'   counts by name in code point order, as in Python.
+#'   assignment. Defaults to the classes present, most frequent first, with
+#'   equal counts by name in code point order, as in Python.
 #' @param class_colors,domain_colors Character vectors of hex colours. `NULL`
 #'   gives the classes the categorical palette of the theme. The domains never
 #'   take that palette: `NULL` gives them a muted palette of their own that
@@ -31,30 +31,32 @@
 #'   `#AD9967`, `#B6BAD4`, `#CE9B79`, `#7EA3D4` and `#7DAB88`, repeated past
 #'   the eighth domain. Each domain name is dark or light, whichever reads on
 #'   its fill.
-#' @param label_top_n Label the `n` most recurrent variants. Which stems get a
-#'   label is resolved here and sent to the browser, so a redraw, an export and
-#'   any static counterpart all label the same ones. `0` labels none.
+#' @param label_top_n Label the `n` most recurrent variants. The stems to label
+#'   are chosen here and sent to the browser, so a redraw, an export and any
+#'   static counterpart all label the same ones. `0` labels none.
 #' @param show_ptms,show_domains,show_legend Toggle the surrounding tracks.
-#' @param min_head_radius,max_head_radius Stem head radius range in pixels. Head
-#'   *area* is proportional to recurrence, so these bound the mapping rather
-#'   than setting a size: raise `max_head_radius` when one hotspot dwarfs the
-#'   rest and you want the difference to read at a glance.
+#' @param min_head_radius,max_head_radius Range of the stem head radius, in
+#'   pixels. The head area, not the radius, is proportional to recurrence, so
+#'   the two values bound the mapping and do not set a size. Raise
+#'   `max_head_radius` when one hotspot dwarfs the rest and you want the
+#'   difference to read at a glance.
 #' @param y_label Axis title for the recurrence axis. It also names the count
 #'   in the tooltip: "12 samples" with the default, and "frequency: 0.3" for
 #'   `y_label = "frequency"`.
 #' @param backbone_color,stem_color Hex colours for the protein backbone
 #'   rectangle and the mutation stems.
 #' @param theme Optional named list of theme overrides. Its `categorical`
-#'   palette colours the variant classes only, not the domains; see
-#'   `domain_colors`. Its `padding` entry is the space in px between the edge
-#'   of the widget and the plot: one number for every side, or numbers named
-#'   `top`, `right`, `bottom` and `left` in a list or vector, a side left out
-#'   keeping the default of 10.
+#'   palette colours the variant classes only, and never the domains (see
+#'   `domain_colors`).
+#'   Its `padding` entry is the space in px between the edge of the widget and
+#'   the plot: one number for every side, or numbers named `top`, `right`,
+#'   `bottom` and `left` in a list or vector. A side left out keeps the default
+#'   of 10.
 #'   A colour given as a CSS custom property, such as
-#'   `background = "var(--bg)"`, takes the value the page gives it when the
-#'   plot draws. After the page changes the property, what the plot drew on
-#'   a canvas keeps the old colour until it draws again: resize the widget
-#'   or render it again.
+#'   `background = "var(--bg)"`, takes the value the page gives it when the plot
+#'   draws. When the page later changes the property, the parts drawn on a
+#'   canvas keep the old colour until the plot draws again. To update them,
+#'   resize the widget or render it again.
 #' @param width,height Widget dimensions (any valid CSS size).
 #' @param element_id Optional explicit DOM id.
 #' @return An `htmlwidget` object.
@@ -217,15 +219,15 @@ lollipop <- function(variants,
 
 #' Shiny bindings for lollipop
 #'
-#' Output and render functions for using [lollipop()] within Shiny applications
-#' and interactive R Markdown / Quarto documents.
+#' Output and render functions that put a [lollipop()] widget in a Shiny app or
+#' an interactive R Markdown or Quarto document.
 #'
 #' @param output_id Output variable to read from.
 #' @param width,height Element size, passed to
 #'   [htmlwidgets::shinyWidgetOutput()].
 #' @param expr An expression that generates a [lollipop()] widget.
 #' @param env The environment in which to evaluate `expr`.
-#' @param quoted Is `expr` already quoted? Defaults to `FALSE`.
+#' @param quoted Whether `expr` is already quoted. Defaults to `FALSE`.
 #' @return `lollipopOutput()` returns a Shiny output UI element;
 #'   `renderLollipop()` returns a Shiny render function.
 #' @examples

@@ -1,0 +1,46 @@
+plotomics bundles igv.js (https://github.com/igvteam/igv.js) in
+inst/htmlwidgets/lib/plotomics/igv.js. igv.js is under the MIT license:
+
+The MIT License (MIT)
+
+Copyright (c) 2014-2025 Broad Institute of MIT and Harvard, Regents of the University of California
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+
+The igv.js bundle contains these libraries, each under its own license. The
+notices below are the ones that igv.js 3.8.10 carries.
+
+- pako 2.1.0 and 2.0.4 (https://github.com/nodeca/pako): MIT AND Zlib.
+- DOMPurify 3.4.16 (https://github.com/cure53/DOMPurify): (c) Cure53 and
+  other contributors. Released under the Apache License 2.0 and the Mozilla
+  Public License 2.0.
+- regenerator-runtime: Copyright (c) 2014-present, Facebook, Inc. MIT.
+- vanilla-picker 2.12.3 and 2.12.1 (https://vanilla-picker.js.org):
+  Copyright 2017-2024 Andreas Borgen and Adam Brooks. ISC.
+- is-number (https://github.com/jonschlinkert/is-number): Copyright (c)
+  2014-present, Jon Schlinkert. MIT.
+- Canvas 2 Svg 1.0.19, by Kerry Liu: Copyright (c) 2014 Gliffy Inc. MIT.
+
+The CRAM reader of igv.js contains:
+
+- xzwasm (https://github.com/SteveSanderson/xzwasm): (c) Steve Sanderson. MIT.
+- xz-embedded, by Lasse Collin and Igor Pavlov: public domain.
+- walloc (https://github.com/wingo/walloc): (c) 2020 Igalia, S.L. MIT.
+- is-buffer and buffer, by Feross Aboukhadijeh: MIT.
+- ieee754, by Feross Aboukhadijeh: BSD-3-Clause.

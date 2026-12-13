@@ -63,16 +63,15 @@ def _rows(table: Any, fields: tuple[str, ...], name: str) -> list[dict[str, Any]
 class Lollipop(PlotomicsWidget):
     """Variants along a protein, drawn over its domain architecture.
 
-    A backbone spanning the sequence with domain rectangles on it, mutation
-    stems whose head area is proportional to recurrence, and an optional
-    post-translational modification track below. Variants at one residue
+    A backbone spans the sequence with domain rectangles on it, each mutation
+    stem has a head whose area is proportional to recurrence, and an optional
+    post-translational modification track runs below. Variants at one residue
     stack on one stem, most recurrent at the bottom, so the top of a stem is
-    the residue's total. Hotspots inside a functional
-    domain read very differently from truncating variants scattered across one,
-    which is what this figure exists to show.
+    the residue's total. The figure is there to show how hotspots inside a
+    functional domain differ from truncating variants scattered across one.
 
-    Stems and domains are canvas-drawn so a protein with thousands of variants
-    stays responsive; labels, axis and legend are a vector overlay.
+    Stems and domains are drawn on a canvas, so a protein with thousands of
+    variants stays responsive. Labels, axis and legend are a vector overlay.
 
     Parameters
     ----------
@@ -80,7 +79,7 @@ class Lollipop(PlotomicsWidget):
         A pandas ``DataFrame`` or mapping of arrays with ``position``
         (amino-acid position, 1-based) and ``count`` (recurrence, zero or
         more; a variant with a missing count is not drawn). Optional
-        ``class`` and ``label`` columns drive the colour and the text labels.
+        ``class`` and ``label`` columns set the colour and the text labels.
     length:
         Protein length in residues.
     gene, uniprot:
@@ -105,17 +104,18 @@ class Lollipop(PlotomicsWidget):
         the eighth domain. Each domain name is dark or light, whichever reads
         on its fill.
     label_top_n:
-        Label the n most recurrent variants. Which stems get a label is
-        resolved here and sent to the browser, so a redraw, an export and any
-        static counterpart all label the same ones. ``0`` labels none and
-        ``math.inf`` labels all, as ``Inf`` does in R.
+        Label the n most recurrent variants. The stems to label are chosen here
+        and sent to the browser, so a redraw, an export and any static
+        counterpart all label the same ones. ``0`` labels none and ``math.inf``
+        labels all, as ``Inf`` does in R.
     show_ptms, show_domains, show_legend:
         Toggle the surrounding tracks.
     min_head_radius, max_head_radius:
-        Stem head radius range in pixels. Head *area* is proportional to
-        recurrence, so these bound the mapping rather than setting a size:
-        raise ``max_head_radius`` when one hotspot dwarfs the rest and you want
-        the difference to read at a glance.
+        Range of the stem head radius, in pixels. The head area, not the
+        radius, is proportional to recurrence, so the two values bound the
+        mapping and do not set a size. Raise ``max_head_radius`` when one
+        hotspot dwarfs the rest and you want the difference to read at a
+        glance.
     y_label:
         Axis title for the recurrence axis. It also names the count in the
         tooltip: "12 samples" with the default, and "frequency: 0.3" for
@@ -123,17 +123,18 @@ class Lollipop(PlotomicsWidget):
     backbone_color, stem_color:
         Hex colors for the protein backbone rectangle and the mutation stems.
     theme:
-        Optional theme overrides forwarded to the JS renderer. Its
-        ``categorical`` palette colours the variant classes only, not the
-        domains; see ``domain_colors``. Its ``padding`` entry is the space in
-        px between the edge of the widget and the plot: one number for every
-        side, or a dict with any of the keys ``top``, ``right``, ``bottom`` and
-        ``left``, a side left out keeping the default of 10.
+        Optional theme overrides, forwarded to the JS renderer. Its
+        ``categorical`` palette colours the variant classes only, and never the
+        domains (see ``domain_colors``).
+        Its ``padding`` entry is the space in px between the edge of the widget
+        and the plot: one number for every side, or a dict with any of the keys
+        ``top``, ``right``, ``bottom`` and ``left``. A side left out keeps the
+        default of 10.
         A colour given as a CSS custom property, such as
         ``"background": "var(--bg)"``, takes the value the page gives it when
-        the plot draws. After the page changes the property, what the plot
-        drew on a canvas keeps the old colour until it draws again: resize
-        the widget or display it again.
+        the plot draws. When the page later changes the property, the parts
+        drawn on a canvas keep the old colour until the plot draws again. To
+        update them, resize the widget or display it again.
     height:
         Initial widget height in CSS pixels.
 

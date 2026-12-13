@@ -4,7 +4,6 @@
  * factory against synthetic data, then pick it from the dropdown.
  */
 import { createHeatmap } from "../src/components/heatmap.js";
-import { createGosling } from "../src/components/gosling.js";
 import { createNetwork } from "../src/components/network.js";
 import { createClustermap } from "../src/components/clustermap.js";
 import { createHic } from "../src/components/hic.js";
@@ -22,7 +21,6 @@ import { createUpset } from "../src/components/upset.js";
 import { createViolin } from "../src/components/violin.js";
 import type { PlotomicsData } from "../src/core/index.js";
 import {
-  goslingDemoSpec,
   igvDemoOptions,
   syntheticCohort,
   syntheticProtein,
@@ -470,12 +468,6 @@ const demos: Record<string, Demo> = {
     const inst = createHeatmap(el, {
       data: syntheticMatrix(1000, 1000),
       options: { colormap: "viridis", zScore: false },
-    });
-    return inst;
-  },
-  gosling: (el) => {
-    const inst = createGosling(el, {
-      options: { spec: goslingDemoSpec },
     });
     return inst;
   },

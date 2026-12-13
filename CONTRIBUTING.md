@@ -27,7 +27,7 @@ per-datum SVG/DOM for the data layer:
 - Points/large scatter → `regl-scatterplot` or a `regl`/WebGL layer.
 - Matrices/heatmaps → WebGL or `canvas` with tiling; never one `<rect>` per cell.
 - Networks → `sigma` v3 + `graphology` (WebGL).
-- Genome tracks → `igv.js` / `gosling.js` (they stream + tile internally).
+- Genome tracks → `igv.js` (it streams and tiles internally).
 - SVG is for **axes, legends, labels, guides only** (the low-cardinality overlay).
 - Prefer typed arrays end to end; read numeric data from `data.columns` as
   `ArrayLike<number>` (may be a `TypedArray` or plain array, so support both).
@@ -99,8 +99,9 @@ pnpm dist            # build all JS + sync bundles into pkg-r/ and pkg-py/
 pnpm -r test         # JS unit tests
 pnpm -r typecheck
 
-# gosling and igv load only in a browser. These tests mount both in headless
-# Chromium. The install line is needed once per machine.
+# igv.js loads only in a browser. These tests mount it, and the other
+# components, in headless Chromium. The install line is needed once per
+# machine.
 pnpm --filter plotomics exec playwright install --only-shell chromium
 pnpm test:browser
 

@@ -6,10 +6,10 @@
 \alias{plotomics-package}
 \title{plotomics: High-performance bioinformatics visualizations}
 \description{
-A collection of GPU-accelerated visualization widgets for large biological
-datasets, backed by a shared JavaScript core. Each widget follows the same
-pattern: an exported constructor that packs a data frame plus options into a
-payload consumed by the bundled JS component.
+plotomics has GPU-accelerated visualization widgets for large biological
+datasets, built on a shared JavaScript core. Each widget follows the same
+pattern: an exported constructor packs a data frame and options into a
+payload, and the bundled JS component reads that payload.
 }
 \seealso{
 Useful links:
@@ -34,6 +34,8 @@ Other contributors:
   \item Barret Schloerke \email{barret@posit.co} (\href{https://orcid.org/0000-0001-9986-114X}{ORCID}) [thesis advisor]
   \item Carson Sievert \email{carson@posit.co} (\href{https://orcid.org/0000-0002-4958-2844}{ORCID}) [thesis advisor]
   \item Posit Software, PBC (\href{https://ror.org/03wc8by49}{ROR}) [copyright holder, funder]
+  \item Broad Institute of MIT and Harvard (igv.js library, see inst/COPYRIGHTS) [copyright holder]
+  \item Regents of the University of California (igv.js library, see inst/COPYRIGHTS) [copyright holder]
 }
 
 }

@@ -1,31 +1,31 @@
 #' Spatial map over a tissue image
 #'
-#' Measurements plotted at their real coordinates on a slide, drawn on top of
-#' the histology image they came from. This is the layout of a spatial
-#' transcriptomics experiment: for a spatial assay the tissue *is* the axis, and
-#' a cluster tracing the edge of an invasive front says something an embedding
-#' cannot.
+#' `spatial()` plots measurements at their real coordinates on a slide, on top
+#' of the histology image they came from. This is the layout of a spatial
+#' transcriptomics experiment. For a spatial assay the tissue is the axis, and a
+#' cluster that traces the edge of an invasive front shows something an
+#' embedding cannot.
 #'
-#' The image and the spots share one "contain" fit, computed once, so histology
-#' and overlay cannot drift apart on resize, full-screen, or a high-DPI display.
+#' The image and the spots share one "contain" fit, computed once, so the spots
+#' stay in place over the histology on resize, in full screen and on a high-DPI
+#' display.
 #'
-#' `color` may be a character vector (categorical, discrete legend) or numeric
-#' (continuous, sequential ramp with a colourbar), which is what lets one view
-#' toggle between colouring by cluster and by a gene's expression. The legend
-#' sits in a gutter right of the image, so it never covers the tissue.
+#' `color` can be a character vector (categorical, discrete legend) or numeric
+#' (continuous, sequential ramp with a colourbar), so one view can switch
+#' between colouring by cluster and by a gene's expression. The legend sits in a
+#' gutter to the right of the image, so it never covers the tissue.
 #'
 #' @section Scale:
 #' Spots are drawn one at a time on a 2-D canvas, which suits a Visium-scale
-#' slide of a few thousand spots. This is **not** a renderer for Xenium or
-#' CosMx-scale single-cell output: a million cells will not stay interactive
-#' here. For that many points use [embedding()], which draws on the GPU via
-#' regl-scatterplot, and accept that it has no image underlay. Plotting both a
-#' histology image and a million single cells is not something this package
-#' currently does.
+#' slide of a few thousand spots. The widget does not suit Xenium or CosMx-scale
+#' single-cell output: a million cells will not stay interactive here. For that
+#' many points, use [embedding()], which draws on the GPU via regl-scatterplot
+#' but has no image underlay. This package does not plot a histology image
+#' together with a million single cells.
 #'
-#' @param data A data frame with numeric `x` and `y` columns giving spot centres
-#'   **in image pixel coordinates**. Optional `color` (character or numeric) and
-#'   `label` (tooltip text) columns.
+#' @param data A data frame with numeric `x` and `y` columns that give the spot
+#'   centres in image pixel coordinates. Optional `color` (character or numeric)
+#'   and `label` (tooltip text) columns.
 #' @param image URL or path of the tissue image, as the browser will fetch it.
 #' @param img_width,img_height Natural size of that image in pixels.
 #' @param spot_diameter Spot diameter in image pixels. `NULL` (the default)
@@ -33,31 +33,31 @@
 #'   neighbouring spots touch.
 #' @param levels,colors Character vectors fixing the categorical order and
 #'   colours. `NULL` takes the levels of a factor `color`, else the distinct
-#'   values (text in natural order, "2" before "10"; numbers by value), and
-#'   the theme palette. With `levels` given, `colors` needs one entry per
-#'   level; without, at least one per level. A missing `color` is drawn grey
-#'   and keyed "NA", and a spot with a missing `x` or `y` is not drawn.
+#'   values (text in natural order, "2" before "10"; numbers by value), and the
+#'   theme palette. When `levels` is given, `colors` needs one entry per level,
+#'   and without `levels` at least one per level. A missing `color` is drawn
+#'   grey and keyed "NA", and a spot with a missing `x` or `y` is not drawn.
 #' @param color_mode `"auto"` (detect from the column type), `"categorical"` or
 #'   `"continuous"`.
-#' @param colormap Sequential ramp for continuous colouring: `"viridis"`,
+#' @param colormap Colour ramp for continuous colouring: `"viridis"`,
 #'   `"rdbu"`, `"ltc"` (an earthy teal to sand to rust sequential ramp) or
 #'   `"ltcdiv"` (its diverging counterpart, neutral cream at the midpoint).
-#' @param spot_scale Multiplier on the spot diameter; 1 draws true size.
+#' @param spot_scale Multiplier on the spot diameter. 1 draws the true size.
 #' @param spot_opacity,image_opacity Opacities in `[0, 1]`. Lower the spot
 #'   opacity to read the histology underneath.
 #' @param show_image,show_legend Toggle the underlay and the legend.
 #' @param theme Optional named list of theme overrides.
-#'   Its `padding` entry is the space in px between the edge of the widget
-#'   and the plot: one number for every side, or numbers named `top`,
-#'   `right`, `bottom` and `left` in a list or vector, a side left out
-#'   keeping the default of 10.
+#'   Its `padding` entry is the space in px between the edge of the widget and
+#'   the plot: one number for every side, or numbers named `top`, `right`,
+#'   `bottom` and `left` in a list or vector. A side left out keeps the default
+#'   of 10.
 #'   Its `categorical` entry is an ordered palette: the colours go to the
 #'   categories in order, and names on the colours are not matched to them.
 #'   A colour given as a CSS custom property, such as
-#'   `background = "var(--bg)"`, takes the value the page gives it when the
-#'   plot draws. After the page changes the property, what the plot drew on
-#'   a canvas keeps the old colour until it draws again: resize the widget
-#'   or render it again.
+#'   `background = "var(--bg)"`, takes the value the page gives it when the plot
+#'   draws. When the page later changes the property, the parts drawn on a
+#'   canvas keep the old colour until the plot draws again. To update them,
+#'   resize the widget or render it again.
 #' @param width,height Widget dimensions (any valid CSS size).
 #' @param element_id Optional explicit DOM id.
 #' @return An `htmlwidget` object.
@@ -198,15 +198,15 @@ spatial <- function(data,
 
 #' Shiny bindings for spatial
 #'
-#' Output and render functions for using [spatial()] within Shiny applications
-#' and interactive R Markdown / Quarto documents.
+#' Output and render functions that put a [spatial()] widget in a Shiny app or
+#' an interactive R Markdown or Quarto document.
 #'
 #' @param output_id Output variable to read from.
 #' @param width,height Element size, passed to
 #'   [htmlwidgets::shinyWidgetOutput()].
 #' @param expr An expression that generates a [spatial()] widget.
 #' @param env The environment in which to evaluate `expr`.
-#' @param quoted Is `expr` already quoted? Defaults to `FALSE`.
+#' @param quoted Whether `expr` is already quoted. Defaults to `FALSE`.
 #' @return `spatialOutput()` returns a Shiny output UI element;
 #'   `renderSpatial()` returns a Shiny render function.
 #' @examples

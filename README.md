@@ -25,8 +25,8 @@ TypeScript core draws every figure, and thin wrappers bring it to R (via
 [anywidget](https://anywidget.dev/)).
 
 The core is built for large datasets. All rendering runs on WebGL or canvas
-(regl, canvas, sigma, igv.js, Gosling.js), and from Python, numeric data reaches
-the browser as a binary buffer instead of JSON, so several hundred thousand
+(regl, canvas, sigma, igv.js), and from Python, numeric data reaches the
+browser as a binary buffer instead of JSON, so several hundred thousand
 features stay interactive. The components are made to be publication-ready.
 
 ## Installation
@@ -79,11 +79,10 @@ scanpy, and says when to use one of those instead.
 
 ## Components
 
-plotomics has seventeen components. Fifteen ship in all three languages, and
-the two genome browsers, marked below, are JavaScript and Python only. Each
-language names them its own way: the R constructor is snake_case
-(`oncoplot()`), the Python class is PascalCase (`Oncoplot`) and the JS factory
-is `createOncoplot`.
+plotomics has sixteen components, and each one ships in all three
+languages. Each language names them its own way: the R constructor is
+snake_case (`oncoplot()`), the Python class is PascalCase (`Oncoplot`) and the
+JS factory is `createOncoplot`.
 
 The figure column uses the name a paper would give the figure, so you can find
 a component from the figure you already have in mind. The engine column names
@@ -108,8 +107,7 @@ exercised at that size, but the number is neither a benchmark nor a ceiling.
 | Gene treemap | Treemap of gene sets and pathway composition | canvas 2-D + `d3-hierarchy` (squarified layout) | 60k leaves |
 | Network graph | Force-directed PPI, co-expression and regulatory graphs | `sigma` v3 (WebGL) + `graphology` + `graphology-layout-forceatlas2` | 5k nodes |
 | Hi-C contact matrix | Hi-C / Micro-C contact maps | `regl` (WebGL) with a level-of-detail pyramid, no tile server | 1024 × 1024 ≈ 1M bins |
-| Genome viewer (igv.js), no R | Track browser: BAM, BigWig, VCF, BED, refGene | `igv.js`, streams and tiles internally | whole genome, server-streamed |
-| Genome viewer (Gosling), no R | Declarative genomics figures: circos, ideograms, linked views | `gosling.js` on `PIXI.js` (WebGL) | whole genome, per spec |
+| Genome viewer (igv.js) | Track browser: BAM, BigWig, VCF, BED, refGene | `igv.js`, streams and tiles internally | whole genome, server-streamed |
 
 `clustermap` and `heatmap` look alike but are built differently: the first is
 a scaled 2-D canvas, the second a WebGL texture. A large figure does not always

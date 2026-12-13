@@ -7,9 +7,8 @@
 //
 //   node scripts/landing-thumbnails.mjs [name ...]
 //
-// With no names it draws all 17. Nothing here needs the network: the IGV
-// demo reads the files in pkg-js/dev/fixtures, and the Gosling spec holds
-// its values inline.
+// With no names it draws all 16. Nothing here needs the network: the IGV
+// demo reads the files in pkg-js/dev/fixtures.
 //
 // Playwright and esbuild come from pkg-js. The browser comes from
 // Playwright's usual folder, or from PLAYWRIGHT_BROWSERS_PATH. Install it
@@ -54,8 +53,6 @@ try {
     bundle: true,
     format: "esm",
     target: ["es2020"],
-    // React, inside Gosling, logs development warnings without this.
-    define: { "process.env.NODE_ENV": '"production"' },
     logLevel: "warning",
   });
   await cp(

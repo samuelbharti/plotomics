@@ -22,27 +22,27 @@ from ._base import (
 class Km(PlotomicsWidget):
     """Kaplan-Meier survival curves with a number-at-risk table.
 
-    A right-continuous step curve per stratum, censoring ticks, an optional
-    pointwise confidence band, and the number-at-risk table underneath. The
-    table is on by default because a survival curve without one hides how much
-    of its tail rests on a handful of patients, which is where readers
-    over-read it.
+    The widget draws a right-continuous step curve per stratum, with censoring
+    ticks, an optional pointwise confidence band and the number-at-risk table
+    underneath. The table is on by default, because without it a survival curve
+    hides how much of its tail rests on a handful of patients, and readers
+    over-read that tail.
 
-    The widget draws, it does not estimate. Pass what your fit produced, from
-    ``lifelines``, ``scikit-survival`` or anywhere else, so a figure rendered
-    here and the same figure rendered by your library cannot disagree about
-    where a curve steps.
+    The widget draws the estimates it is given and computes none itself. Pass
+    what your fit produced, from ``lifelines``, ``scikit-survival`` or anywhere
+    else, so a figure rendered here and the same figure rendered by your
+    library cannot disagree about where a curve steps.
 
     Parameters
     ----------
     data:
         A pandas ``DataFrame`` or mapping of arrays with numeric ``time`` and
         ``surv`` columns and optional ``lower``, ``upper`` and ``group``
-        columns. Within a stratum, rows must be in ascending time order. A
-        row with a missing ``time`` or ``surv`` (None or NaN) is left out
-        with a warning, as in R, so the step before it runs on to the next
-        row. An infinite ``time`` is not drawn, and a missing or infinite
-        ``lower`` or ``upper`` leaves a gap in the band; both warn, as in R.
+        columns. Within a stratum, the rows need to be in ascending time order.
+        A row with a missing ``time`` or ``surv`` (None or NaN) is left out
+        with a warning, as in R, so the step before it runs on to the next row.
+        An infinite ``time`` is not drawn, and a missing or infinite ``lower``
+        or ``upper`` leaves a gap in the band. Both give a warning, as in R.
     groups:
         Fixes the stratum order and colour assignment. Defaults to order of
         appearance, or to a pandas Categorical's categories.
@@ -59,30 +59,32 @@ class Km(PlotomicsWidget):
     risk_counts:
         Array shaped (strata, len(risk_times)) of the number still at risk.
     p_label:
-        Optional annotation drawn inside the panel, e.g. ``"log-rank p =
-        0.02"``. Not computed here: pass what your test returned.
+        Optional annotation drawn inside the panel, e.g.
+        ``"log-rank p = 0.02"``. The widget does not compute it: pass what your
+        test returned.
     show_ci, show_censors, show_risk_table, show_legend:
         Toggle the confidence band, censoring ticks, at-risk table and legend.
     y_from_zero:
-        Start the y axis at zero. Opt-out rather than automatic: zooming y
-        exaggerates separation between curves.
+        Start the y axis at zero. This is on by default and is never decided
+        from the data, because zooming the y axis exaggerates the separation
+        between curves.
     line_width:
         Curve stroke width in pixels.
     x_label, y_label:
         Axis titles.
     theme:
-        Optional theme overrides forwarded to the JS renderer. Its
-        ``padding`` entry is the space in px between the edge of the widget
-        and the plot: one number for every side, or a dict with any of the
-        keys ``top``, ``right``, ``bottom`` and ``left``, a side left out
-        keeping the default of 10.
-        Its ``categorical`` entry is an ordered palette, a list of colours
-        that go to the strata in order; colours are not matched by name.
+        Optional theme overrides, forwarded to the JS renderer.
+        Its ``padding`` entry is the space in px between the edge of the widget
+        and the plot: one number for every side, or a dict with any of the keys
+        ``top``, ``right``, ``bottom`` and ``left``. A side left out keeps the
+        default of 10.
+        Its ``categorical`` entry is an ordered palette: a list of colours that
+        go to the strata in order. Colours are not matched by name.
         A colour given as a CSS custom property, such as
         ``"background": "var(--bg)"``, takes the value the page gives it when
-        the plot draws. After the page changes the property, what the plot
-        drew on a canvas keeps the old colour until it draws again: resize
-        the widget or display it again.
+        the plot draws. When the page later changes the property, the parts
+        drawn on a canvas keep the old colour until the plot draws again. To
+        update them, resize the widget or display it again.
     height:
         Initial widget height in CSS pixels.
 

@@ -1,24 +1,24 @@
 /**
- * Upset — set intersections as a bar chart over a membership matrix.
+ * Upset: set intersections as a bar chart over a membership matrix.
  *
  * Venn diagrams stop being readable at four sets and stop being drawable at
  * five. UpSet replaces the areas with an explicit matrix: one column per
  * intersection, a filled dot in every set that intersection belongs to, and a
  * bar above giving its size. That scales to dozens of sets and stays exact.
  *
- * Intersections here are **exclusive**: a column counts the elements in
- * precisely that combination of sets and no others. That is what makes the
- * columns sum to the union rather than double-counting, and it is why an
- * apparently small "A + B" bar next to large "A" and "B" bars is evidence of
- * mutual exclusivity rather than an artefact.
+ * Intersections here are *exclusive*: a column counts the elements in precisely
+ * that combination of sets and in no other. So the columns sum to the union,
+ * with no double-counting. It is also why an apparently small "A + B" bar next
+ * to large "A" and "B" bars is evidence of mutual exclusivity, and not an
+ * artefact.
  *
- * Bars, dots and the gridlines under them are canvas-drawn; labels and axes
- * are an SVG overlay.
+ * Bars, dots and the gridlines under them are drawn on a canvas. Labels and
+ * axes are an SVG overlay.
  *
- * The component draws the columns in the order given. Which intersections are
- * worth showing, and in what order, is an analysis decision.
+ * The component draws the columns in the order given. Which intersections to
+ * show, and in what order, is an analysis decision.
  *
- * ## Data contract
+ * ## Data
  * - `columns.size`  `number[]`  size of each intersection (required)
  * - `meta.sets`        `string[]`  set names, top to bottom (required)
  * - `meta.setSizes`    `number[]`  total size of each set, for the left bars

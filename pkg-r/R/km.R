@@ -1,67 +1,70 @@
 #' Kaplan-Meier survival curves with a number-at-risk table
 #'
-#' A right-continuous step curve per stratum, censoring ticks, an optional
-#' pointwise confidence band, and the number-at-risk table underneath. The table
-#' is on by default because a survival curve without one hides how much of its
-#' tail rests on a handful of patients, which is where readers over-read it.
+#' `km()` draws a right-continuous step curve per stratum, with censoring ticks,
+#' an optional pointwise confidence band and the number-at-risk table
+#' underneath. The table is on by default, because without it a survival curve
+#' hides how much of its tail rests on a handful of patients, and readers
+#' over-read that tail.
 #'
-#' The widget draws, it does not estimate. Pass a `survfit` object and the
-#' estimates are read off it; pass a data frame and they are used as given. Both
-#' routes mean the numbers on screen are the ones your model produced, so a
-#' figure rendered here and the same figure rendered by `plot()` cannot disagree
-#' about where a curve steps.
+#' The widget draws the estimates it is given and computes none itself. From a
+#' `survfit` object it reads the estimates off the fit, and a data frame is used
+#' as given. Either way the numbers on screen are the ones your model produced,
+#' so a figure rendered here and the same figure rendered by `plot()` cannot
+#' disagree about where a curve steps.
 #'
 #' @param data Either a `survival::survfit` object, or a data frame with numeric
 #'   `time` and `surv` columns and optional `lower`, `upper` and `group`
-#'   columns. Within a stratum, rows must be in ascending time order. A row
-#'   with a missing `time` or `surv` (`NA` or `NaN`) is left out with a
-#'   warning, so the step before it runs on to the next row. An infinite
-#'   `time` is not drawn, and a missing or infinite `lower` or `upper` leaves
-#'   a gap in the band; both warn, as in Python, except for the bounds of a
-#'   `survfit`, which are `NA` where the fit has no interval. A `survfit`
-#'   stratum is named by its levels alone, `"sex=1, ph.ecog=0"` becoming
-#'   `"1, 0"`, when the variable names can be read from the formula of the
-#'   fit; otherwise the name survfit gives is kept. A `survfit` of a Cox
-#'   model with several `newdata` rows draws one curve per row, named by the
-#'   row names of `newdata` (`"1"`, `"2"`, ... unless set).
+#'   columns. Within a stratum, the rows need to be in ascending time order. A
+#'   row with a missing `time` or `surv` (`NA` or `NaN`) is left out with a
+#'   warning, so the step before it runs on to the next row. An infinite `time`
+#'   is not drawn, and a missing or infinite `lower` or `upper` leaves a gap in
+#'   the band. Both give a warning, as in Python, except for the bounds of a
+#'   `survfit`, which are `NA` where the fit has no interval. When the variable
+#'   names can be read from the formula of the fit, a `survfit` stratum is named
+#'   by its levels alone: `"sex=1, ph.ecog=0"` becomes `"1, 0"`. Otherwise the
+#'   name survfit gives is kept. A `survfit` of a Cox model with several
+#'   `newdata` rows draws one curve per row, named by the row names of `newdata`
+#'   (`"1"`, `"2"`, ... unless set).
 #' @param groups Character vector fixing the stratum order and colour
 #'   assignment. Defaults to order of appearance.
 #' @param group_colors One hex colour per stratum. `NULL` uses the component's
 #'   categorical palette.
 #' @param risk_times Numeric vector of times for the at-risk table, also used as
 #'   the x-axis ticks. `NULL` picks an even grid across the follow-up.
-#' @param risk_counts Integer matrix, strata x `risk_times`. Computed from a
-#'   `survfit` object automatically; required alongside `risk_times` when you
-#'   pass a data frame and want the table.
+#' @param risk_counts Integer matrix, strata x `risk_times`. It is computed
+#'   automatically from a `survfit` object. With a data frame, the table needs
+#'   both `risk_counts` and `risk_times`.
 #' @param p_label Optional annotation drawn inside the panel, e.g.
-#'   `"log-rank p = 0.02"`. Not computed here: pass what your test returned.
+#'   `"log-rank p = 0.02"`. The widget does not compute it: pass what your test
+#'   returned.
 #' @param show_ci,show_censors,show_risk_table,show_legend Toggle the confidence
 #'   band, censoring ticks, at-risk table and legend.
-#' @param y_from_zero Start the y axis at zero. Opt-out rather than automatic:
-#'   zooming y exaggerates separation between curves.
+#' @param y_from_zero Start the y axis at zero. This is on by default and is
+#'   never decided from the data, because zooming the y axis exaggerates the
+#'   separation between curves.
 #' @param line_width Curve stroke width in pixels.
 #' @param x_label,y_label Axis titles.
 #' @param theme Optional named list of theme overrides.
-#'   Its `padding` entry is the space in px between the edge of the widget
-#'   and the plot: one number for every side, or numbers named `top`,
-#'   `right`, `bottom` and `left` in a list or vector, a side left out
-#'   keeping the default of 10.
+#'   Its `padding` entry is the space in px between the edge of the widget and
+#'   the plot: one number for every side, or numbers named `top`, `right`,
+#'   `bottom` and `left` in a list or vector. A side left out keeps the default
+#'   of 10.
 #'   Its `categorical` entry is an ordered palette: the colours go to the strata
 #'   in order, and names on the colours are not matched to them.
 #'   A colour given as a CSS custom property, such as
-#'   `background = "var(--bg)"`, takes the value the page gives it when the
-#'   plot draws. After the page changes the property, what the plot drew on
-#'   a canvas keeps the old colour until it draws again: resize the widget
-#'   or render it again.
+#'   `background = "var(--bg)"`, takes the value the page gives it when the plot
+#'   draws. When the page later changes the property, the parts drawn on a
+#'   canvas keep the old colour until the plot draws again. To update them,
+#'   resize the widget or render it again.
 #' @param width,height Widget dimensions (any valid CSS size).
 #' @param element_id Optional explicit DOM id.
-#' @param censor Optional data frame of censoring ticks, with numeric `time`
-#'   and `surv` columns and an optional `group` column naming each tick's
-#'   stratum, as Python's `Km(censor=)` takes. Column names must match
-#'   exactly. With a `survfit` object the ticks are read off the fit unless
-#'   `censor` is given. A tick with a missing or infinite `time` or `surv`
-#'   has no place on the plot and is left out with a warning, as in Python.
-#'   It comes last so the arguments before it keep their positions.
+#' @param censor Optional data frame of censoring ticks, with numeric `time` and
+#'   `surv` columns and an optional `group` column naming each tick's stratum,
+#'   as Python's `Km(censor=)` takes. The column names need to match exactly.
+#'   With a `survfit` object, the ticks are read off the fit unless `censor` is
+#'   given. A tick with a missing or infinite `time` or `surv` has no place on
+#'   the plot and is left out with a warning, as in Python. `censor` is the last
+#'   argument, so the arguments before it keep their positions.
 #' @return An `htmlwidget` object.
 #' @examples
 #' df <- data.frame(
@@ -636,15 +639,15 @@ bv_strata_args <- function(label) {
 
 #' Shiny bindings for km
 #'
-#' Output and render functions for using [km()] within Shiny applications and
-#' interactive R Markdown / Quarto documents.
+#' Output and render functions that put a [km()] widget in a Shiny app or an
+#' interactive R Markdown or Quarto document.
 #'
 #' @param output_id Output variable to read from.
 #' @param width,height Element size, passed to
 #'   [htmlwidgets::shinyWidgetOutput()].
 #' @param expr An expression that generates a [km()] widget.
 #' @param env The environment in which to evaluate `expr`.
-#' @param quoted Is `expr` already quoted? Defaults to `FALSE`.
+#' @param quoted Whether `expr` is already quoted. Defaults to `FALSE`.
 #' @return `kmOutput()` returns a Shiny output UI element; `renderKm()` returns
 #'   a Shiny render function.
 #' @examples

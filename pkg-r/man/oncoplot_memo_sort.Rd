@@ -19,17 +19,18 @@ order.}
 A list with \code{genes} and \code{samples} character vectors.
 }
 \description{
-Genes are ordered by descending alteration frequency, then samples are
-ordered so that the most frequently altered gene's carriers come first, ties
-broken by the next gene down. This is the "memo sort" cBioPortal popularised;
-it is what makes mutual exclusivity between drivers visible as a staircase.
+Genes are ordered by descending alteration frequency. Samples are then
+ordered so that the carriers of the most frequently altered gene come first,
+with ties broken by the next gene down. This is the "memo sort" that
+cBioPortal popularised, and it shows mutual exclusivity between drivers as a
+staircase.
 }
 \details{
-Exposed separately so a caller can compute the order once and reuse it for
-both an interactive \code{\link[=oncoplot]{oncoplot()}} and a static rendering, so two
-implementations cannot tie-break differently. Remaining ties go by name in
-code point order, whatever the locale, which is the order Python's
-\code{memo_sort()} uses.
+The function is exported on its own so that a caller can compute the order
+once and reuse it for both an interactive \code{\link[=oncoplot]{oncoplot()}} and a static
+rendering. Two implementations then cannot break ties differently. Remaining
+ties go by name in code point order, whatever the locale, which is the order
+Python's \code{memo_sort()} uses.
 }
 \examples{
 alt <- data.frame(

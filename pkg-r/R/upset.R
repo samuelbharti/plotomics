@@ -1,21 +1,20 @@
 #' UpSet plot of set intersections
 #'
-#' Set intersections as a bar chart over a membership matrix. Venn diagrams stop
-#' being readable at four sets and stop being drawable at five; UpSet replaces
-#' the areas with an explicit matrix, so it scales to dozens of sets and stays
-#' exact.
+#' `upset()` draws set intersections as a bar chart over a membership matrix.
+#' Venn diagrams become hard to read past four sets. UpSet replaces the areas with an explicit matrix, so it scales to
+#' dozens of sets and stays exact.
 #'
-#' Intersections are **exclusive**: a column counts the elements in precisely
-#' that combination of sets and no others. That is what makes the columns sum to
-#' the union rather than double-counting, and it is why a small `A + B` bar next
-#' to large `A` and `B` bars is evidence of mutual exclusivity rather than an
-#' artefact. [upset_intersections()] computes them from a logical matrix.
+#' Intersections are exclusive: a column counts the elements in exactly that
+#' combination of sets and in no other set. The columns therefore sum to the
+#' union, with no element counted twice, and a small `A + B` bar next to large
+#' `A` and `B` bars is evidence of mutual exclusivity, not an artefact.
+#' [upset_intersections()] computes them from a logical matrix.
 #'
 #' @param data A data frame with a numeric `size` column, one row per
 #'   intersection, in the order to draw them.
 #' @param sets Character vector of set names, top to bottom.
-#' @param membership Logical or 0/1 matrix, intersections x sets, saying which
-#'   sets each intersection belongs to.
+#' @param membership Logical or 0/1 matrix, intersections x sets, that says
+#'   which sets each intersection belongs to.
 #' @param set_sizes Numeric vector of per-set totals for the left-hand bars.
 #' @param total Universe size, shown in the corner.
 #' @param bar_fraction Fraction of the height given to the intersection bars.
@@ -25,15 +24,15 @@
 #'   dots not in the intersection. `NULL` uses the theme.
 #' @param y_label Axis label for the intersection bars.
 #' @param theme Optional named list of theme overrides.
-#'   Its `padding` entry is the space in px between the edge of the widget
-#'   and the plot: one number for every side, or numbers named `top`,
-#'   `right`, `bottom` and `left` in a list or vector, a side left out
-#'   keeping the default of 10.
+#'   Its `padding` entry is the space in px between the edge of the widget and
+#'   the plot: one number for every side, or numbers named `top`, `right`,
+#'   `bottom` and `left` in a list or vector. A side left out keeps the default
+#'   of 10.
 #'   A colour given as a CSS custom property, such as
-#'   `background = "var(--bg)"`, takes the value the page gives it when the
-#'   plot draws. After the page changes the property, what the plot drew on
-#'   a canvas keeps the old colour until it draws again: resize the widget
-#'   or render it again.
+#'   `background = "var(--bg)"`, takes the value the page gives it when the plot
+#'   draws. When the page later changes the property, the parts drawn on a
+#'   canvas keep the old colour until the plot draws again. To update them,
+#'   resize the widget or render it again.
 #' @param width,height Widget dimensions (any valid CSS size).
 #' @param element_id Optional explicit DOM id.
 #' @return An `htmlwidget` object.
@@ -117,8 +116,8 @@ upset <- function(data,
 
 #' Exclusive set intersections from a membership matrix
 #'
-#' Counts the elements belonging to precisely each observed combination of sets.
-#' Elements in no set are excluded, since they have no column to sit in.
+#' Counts the elements that belong to exactly each observed combination of sets.
+#' Elements in no set are left out, since they have no column to sit in.
 #'
 #' @param m A logical matrix, elements x sets, with set names as column names.
 #' @param max_n Keep only the `max_n` largest intersections. `NULL` keeps all.
@@ -159,15 +158,15 @@ upset_intersections <- function(m, max_n = NULL) {
 
 #' Shiny bindings for upset
 #'
-#' Output and render functions for using [upset()] within Shiny applications and
-#' interactive R Markdown / Quarto documents.
+#' Output and render functions that put an [upset()] widget in a Shiny app or an
+#' interactive R Markdown or Quarto document.
 #'
 #' @param output_id Output variable to read from.
 #' @param width,height Element size, passed to
 #'   [htmlwidgets::shinyWidgetOutput()].
 #' @param expr An expression that generates an [upset()] widget.
 #' @param env The environment in which to evaluate `expr`.
-#' @param quoted Is `expr` already quoted? Defaults to `FALSE`.
+#' @param quoted Whether `expr` is already quoted. Defaults to `FALSE`.
 #' @return `upsetOutput()` returns a Shiny output UI element; `renderUpset()`
 #'   returns a Shiny render function.
 #' @examples

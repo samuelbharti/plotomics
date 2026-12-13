@@ -1,23 +1,23 @@
 /**
- * KM — a Kaplan-Meier survival plot with a number-at-risk table.
+ * KM: a Kaplan-Meier survival plot with a number-at-risk table.
  *
- * The convention this follows is not negotiable in clinical work: a right-
- * continuous step function per stratum, censoring marked with ticks, and a
- * number-at-risk table under the axis aligned to the same time grid. A survival
- * curve without the risk table hides how much of the tail rests on a handful of
- * patients, which is exactly where readers over-interpret it.
+ * The plot follows the convention of clinical work, which is fixed: a
+ * right-continuous step function per stratum, censoring marked with ticks, and
+ * a number-at-risk table under the axis on the same time grid. A survival curve
+ * without the risk table hides how much of the tail rests on a handful of
+ * patients, and the tail is where readers over-interpret it.
  *
- * The component draws, it does not estimate. Survival probabilities, confidence
- * bands, censoring times, at-risk counts and the log-rank p all arrive computed.
- * That is deliberate: estimation belongs where the data is, and a host that also
- * renders the same figure server-side (R's `survival` package, say) must be able
- * to hand both renderers one set of numbers so the two cannot disagree about
- * where a curve steps.
+ * The component draws and does not estimate. Survival probabilities, confidence
+ * bands, censoring times, at-risk counts and the log-rank p all arrive
+ * computed. The split is deliberate. Estimation belongs where the data is, and
+ * a host that also renders the same figure on the server (with R's `survival`
+ * package, say) has to be able to hand both renderers one set of numbers, so
+ * the two cannot disagree about where a curve steps.
  *
- * Curves, the confidence band and the gridlines under them are canvas-drawn;
- * axes, the risk table and the legend are an SVG overlay.
+ * Curves, the confidence band and the gridlines under them are drawn on a
+ * canvas. Axes, the risk table and the legend are an SVG overlay.
  *
- * ## Data contract
+ * ## Data
  * - `columns.time`   `number[]`  step time (required, ascending within a group)
  * - `columns.surv`   `number[]`  survival probability in [0, 1] (required)
  * - `columns.lower`  `number[]`  lower confidence limit; omit to skip the band
@@ -70,10 +70,9 @@ export interface KmOptions {
   /** Mark censoring times with a tick on the curve. */
   showCensors: boolean;
   /**
-   * Draw the number-at-risk table beneath the axis. The table comes
-   * before the legend: in a short plot the legend gives up its rows
-   * first. A plot too short for a row per stratum under the panel leaves
-   * the table out.
+   * Draw the number-at-risk table under the axis. The table has priority over
+   * the legend: in a short plot the legend gives up its rows first. A plot too
+   * short for a row per stratum under the panel leaves the table out.
    */
   showRiskTable: boolean;
   /**
@@ -83,9 +82,12 @@ export interface KmOptions {
    * room for one row draws no legend.
    */
   showLegend: boolean;
-  /** Start the y axis at zero (the honest default) rather than at the lowest
-   * point of the lowest curve. Zooming y exaggerates separation, so this is
-   * opt-out rather than automatic. */
+  /**
+   * Start the y axis at zero (the honest default), not at the lowest point of
+   * the lowest curve. A zoomed y axis exaggerates the separation of the curves,
+   * so the plot never makes that choice by itself: set this to false to start
+   * at the lowest point.
+   */
   yFromZero: boolean;
   /** Curve stroke width in pixels. */
   lineWidth: number;

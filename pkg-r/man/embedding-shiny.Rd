@@ -20,21 +20,21 @@ renderEmbedding(expr, env = parent.frame(), quoted = FALSE)
 
 \item{env}{The environment in which to evaluate \code{expr}.}
 
-\item{quoted}{Is \code{expr} already quoted? Defaults to \code{FALSE}.}
+\item{quoted}{Whether \code{expr} is already quoted. Defaults to \code{FALSE}.}
 }
 \value{
 \code{embeddingOutput()} returns a Shiny output UI element;
 \code{renderEmbedding()} returns a Shiny render function.
 }
 \description{
-Output and render functions for using \code{\link[=embedding]{embedding()}} within Shiny applications
-and interactive R Markdown / Quarto documents.
+Output and render functions that put an \code{\link[=embedding]{embedding()}} widget in a Shiny app
+or an interactive R Markdown or Quarto document.
 }
 \details{
-In a Shiny app the lasso selection is pushed back to the server as
-\verb{input$<output_id>_selected}, a 0-based integer vector of the selected rows
-(so \code{embeddingOutput("umap")} populates \code{input$umap_selected}). It updates on
-every completed selection and is \code{NULL} until the first one.
+In a Shiny app, the lasso selection goes back to the server as
+\verb{input$<output_id>_selected}: a 0-based integer vector of the selected rows.
+For example, \code{embeddingOutput("umap")} fills \code{input$umap_selected}. The value
+updates after every completed selection and is \code{NULL} until the first one.
 }
 \examples{
 if (interactive() && requireNamespace("shiny", quietly = TRUE)) {

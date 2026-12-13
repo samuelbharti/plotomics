@@ -8,16 +8,17 @@ from ._base import STATIC, PlotomicsWidget
 
 
 class IGV(PlotomicsWidget):
-    """Embeddable interactive genome browser powered by igv.js.
+    """Embeddable interactive genome browser built on igv.js.
 
-    Unlike the other plotomics widgets this one is *config-driven*: igv.js streams
-    and tiles remote indexed files (BAM/CRAM, bigWig, VCF, BED, ...) itself, so
-    data flows through the browser configuration as URLs rather than as columns.
+    Unlike the other plotomics widgets, this one is driven by its
+    configuration. igv.js streams and tiles remote indexed files (BAM/CRAM,
+    bigWig, VCF, BED, ...) itself, so the data arrives as URLs in the browser
+    configuration, not as columns.
 
-    Supply either a full igv.js ``config`` or the convenience arguments
-    ``genome``, ``locus`` and ``tracks``, which are assembled into a config when
-    ``config`` is ``None``. A later change to ``options["locus"]`` or
-    ``options["tracks"]`` applies to the live browser in both cases.
+    Pass either a full igv.js ``config`` or the convenience arguments
+    ``genome``, ``locus`` and ``tracks``, which build a config when ``config``
+    is ``None``. In both cases, a later change to ``options["locus"]`` or
+    ``options["tracks"]`` applies to the live browser.
 
     Parameters
     ----------
@@ -25,20 +26,21 @@ class IGV(PlotomicsWidget):
         Genome identifier understood by igv.js (e.g. ``"hg38"``, ``"hg19"``,
         ``"mm10"``). Used when ``config`` is ``None``. ``None`` sends no
         genome, so igv.js starts with no reference loaded, as ``genome: null``
-        does in JavaScript; pass a ``config`` with a ``reference`` for an
-        assembly igv.js does not know.
+        does in JavaScript. For an assembly igv.js does not know, pass a
+        ``config`` with a ``reference``.
     locus:
         Optional initial locus, e.g. ``"chr8:127,736,588-127,739,371"``, or a
         gene symbol.
     tracks:
-        A sequence of igv.js track configuration dicts (each with at least a
-        ``url``). Used when ``config`` is ``None``. Tracks are additive: a
-        track already shown is not loaded again, a changed track loads as a
-        new one, and a track left out stays shown.
+        A list of igv.js track configuration dicts (each with at least a
+        ``url``). Used when ``config`` is ``None``. Wrap a single track in a
+        list too. Tracks are additive: a track already shown is not loaded
+        again, a changed track loads as a new one, and a track left out stays
+        shown.
     config:
-        Optional full igv.js browser configuration dict. When supplied it is
-        passed through as-is and ``genome``, ``locus`` and ``tracks`` are not
-        sent.
+        Optional full igv.js browser configuration dict. When it is given, it
+        is passed through unchanged, and ``genome``, ``locus`` and ``tracks``
+        are not sent.
     height:
         Initial widget height in CSS pixels.
 
@@ -68,6 +70,18 @@ class IGV(PlotomicsWidget):
         height: int = 480,
         **kwargs: Any,
     ) -> None:
+        # The checks and their messages are the ones R's igv() has.
+        if config is not None and not isinstance(config, Mapping):
+            raise ValueError("`config` needs to be a dict (an igv.js browser config).")
+        if tracks is not None and not _is_track_list(tracks):
+            raise ValueError(
+                "`tracks` needs to be a list of igv.js track configurations."
+            )
+        if genome is not None and not isinstance(genome, str):
+            raise ValueError("`genome` needs to be one string, or None for no genome.")
+        if locus is not None and not isinstance(locus, str):
+            raise ValueError("`locus` needs to be one string.")
+
         options: dict[str, Any] = {}
         if config is not None:
             options["config"] = dict(config)
@@ -87,3 +101,17 @@ class IGV(PlotomicsWidget):
             _height=height,
             **kwargs,
         )
+
+
+def _is_track_list(tracks: Any) -> bool:
+    """Whether ``tracks`` is a sequence of non-empty mappings.
+
+    A single track given without a list around it is a dict, and an empty
+    dict is no track, so both are refused, as in R. A string is a sequence
+    too, but not of tracks.
+    """
+    return (
+        isinstance(tracks, Sequence)
+        and not isinstance(tracks, (str, bytes))
+        and all(isinstance(t, Mapping) and len(t) > 0 for t in tracks)
+    )

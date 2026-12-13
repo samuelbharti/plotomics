@@ -3,9 +3,9 @@
 # and Jupyter. The RStudio viewer and a browser fill the window.
 plotomics_heights <- c(
   clustermap = 560, dotplot = 560, embedding = 480, heatmap = 480,
-  hic = 480, km = 520, lollipop = 440, network = 480, oncoplot = 560,
-  profile = 380, spatial = 560, treemap = 480, upset = 520, violin = 560,
-  volcano = 480
+  hic = 480, igv = 480, km = 520, lollipop = 440, network = 480,
+  oncoplot = 560, profile = 380, spatial = 560, treemap = 480, upset = 520,
+  violin = 560, volcano = 480
 )
 
 plotomics_height <- function(name) {
@@ -118,8 +118,8 @@ bv_theme_colours <- function(theme) {
 #' dependency (`inst/htmlwidgets/<name>.yaml`) are picked up automatically by
 #' name.
 #'
-#' @param name Component name; must match the JS factory registered under
-#'   `window.plotomics` and the binding/yaml file names.
+#' @param name Component name. It has to match the JS factory registered under
+#'   `window.plotomics` and the binding and yaml file names.
 #' @param columns Named list of equal-length column vectors.
 #' @param meta Named list of scalar metadata (labels, level names, ...).
 #' @param options Named list of component options (camelCase keys).

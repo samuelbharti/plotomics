@@ -29,17 +29,17 @@ km(
 \arguments{
 \item{data}{Either a \code{survival::survfit} object, or a data frame with numeric
 \code{time} and \code{surv} columns and optional \code{lower}, \code{upper} and \code{group}
-columns. Within a stratum, rows must be in ascending time order. A row
-with a missing \code{time} or \code{surv} (\code{NA} or \code{NaN}) is left out with a
-warning, so the step before it runs on to the next row. An infinite
-\code{time} is not drawn, and a missing or infinite \code{lower} or \code{upper} leaves
-a gap in the band; both warn, as in Python, except for the bounds of a
-\code{survfit}, which are \code{NA} where the fit has no interval. A \code{survfit}
-stratum is named by its levels alone, \code{"sex=1, ph.ecog=0"} becoming
-\code{"1, 0"}, when the variable names can be read from the formula of the
-fit; otherwise the name survfit gives is kept. A \code{survfit} of a Cox
-model with several \code{newdata} rows draws one curve per row, named by the
-row names of \code{newdata} (\code{"1"}, \code{"2"}, ... unless set).}
+columns. Within a stratum, the rows need to be in ascending time order. A
+row with a missing \code{time} or \code{surv} (\code{NA} or \code{NaN}) is left out with a
+warning, so the step before it runs on to the next row. An infinite \code{time}
+is not drawn, and a missing or infinite \code{lower} or \code{upper} leaves a gap in
+the band. Both give a warning, as in Python, except for the bounds of a
+\code{survfit}, which are \code{NA} where the fit has no interval. When the variable
+names can be read from the formula of the fit, a \code{survfit} stratum is named
+by its levels alone: \code{"sex=1, ph.ecog=0"} becomes \code{"1, 0"}. Otherwise the
+name survfit gives is kept. A \code{survfit} of a Cox model with several
+\code{newdata} rows draws one curve per row, named by the row names of \code{newdata}
+(\code{"1"}, \code{"2"}, ... unless set).}
 
 \item{groups}{Character vector fixing the stratum order and colour
 assignment. Defaults to order of appearance.}
@@ -50,63 +50,66 @@ categorical palette.}
 \item{risk_times}{Numeric vector of times for the at-risk table, also used as
 the x-axis ticks. \code{NULL} picks an even grid across the follow-up.}
 
-\item{risk_counts}{Integer matrix, strata x \code{risk_times}. Computed from a
-\code{survfit} object automatically; required alongside \code{risk_times} when you
-pass a data frame and want the table.}
+\item{risk_counts}{Integer matrix, strata x \code{risk_times}. It is computed
+automatically from a \code{survfit} object. With a data frame, the table needs
+both \code{risk_counts} and \code{risk_times}.}
 
 \item{p_label}{Optional annotation drawn inside the panel, e.g.
-\code{"log-rank p = 0.02"}. Not computed here: pass what your test returned.}
+\code{"log-rank p = 0.02"}. The widget does not compute it: pass what your test
+returned.}
 
 \item{show_ci, show_censors, show_risk_table, show_legend}{Toggle the confidence
 band, censoring ticks, at-risk table and legend.}
 
-\item{y_from_zero}{Start the y axis at zero. Opt-out rather than automatic:
-zooming y exaggerates separation between curves.}
+\item{y_from_zero}{Start the y axis at zero. This is on by default and is
+never decided from the data, because zooming the y axis exaggerates the
+separation between curves.}
 
 \item{line_width}{Curve stroke width in pixels.}
 
 \item{x_label, y_label}{Axis titles.}
 
 \item{theme}{Optional named list of theme overrides.
-Its \code{padding} entry is the space in px between the edge of the widget
-and the plot: one number for every side, or numbers named \code{top},
-\code{right}, \code{bottom} and \code{left} in a list or vector, a side left out
-keeping the default of 10.
+Its \code{padding} entry is the space in px between the edge of the widget and
+the plot: one number for every side, or numbers named \code{top}, \code{right},
+\code{bottom} and \code{left} in a list or vector. A side left out keeps the default
+of 10.
 Its \code{categorical} entry is an ordered palette: the colours go to the strata
 in order, and names on the colours are not matched to them.
 A colour given as a CSS custom property, such as
-\code{background = "var(--bg)"}, takes the value the page gives it when the
-plot draws. After the page changes the property, what the plot drew on
-a canvas keeps the old colour until it draws again: resize the widget
-or render it again.}
+\code{background = "var(--bg)"}, takes the value the page gives it when the plot
+draws. When the page later changes the property, the parts drawn on a
+canvas keep the old colour until the plot draws again. To update them,
+resize the widget or render it again.}
 
 \item{width, height}{Widget dimensions (any valid CSS size).}
 
 \item{element_id}{Optional explicit DOM id.}
 
-\item{censor}{Optional data frame of censoring ticks, with numeric \code{time}
-and \code{surv} columns and an optional \code{group} column naming each tick's
-stratum, as Python's \code{Km(censor=)} takes. Column names must match
-exactly. With a \code{survfit} object the ticks are read off the fit unless
-\code{censor} is given. A tick with a missing or infinite \code{time} or \code{surv}
-has no place on the plot and is left out with a warning, as in Python.
-It comes last so the arguments before it keep their positions.}
+\item{censor}{Optional data frame of censoring ticks, with numeric \code{time} and
+\code{surv} columns and an optional \code{group} column naming each tick's stratum,
+as Python's \code{Km(censor=)} takes. The column names need to match exactly.
+With a \code{survfit} object, the ticks are read off the fit unless \code{censor} is
+given. A tick with a missing or infinite \code{time} or \code{surv} has no place on
+the plot and is left out with a warning, as in Python. \code{censor} is the last
+argument, so the arguments before it keep their positions.}
 }
 \value{
 An \code{htmlwidget} object.
 }
 \description{
-A right-continuous step curve per stratum, censoring ticks, an optional
-pointwise confidence band, and the number-at-risk table underneath. The table
-is on by default because a survival curve without one hides how much of its
-tail rests on a handful of patients, which is where readers over-read it.
+\code{km()} draws a right-continuous step curve per stratum, with censoring ticks,
+an optional pointwise confidence band and the number-at-risk table
+underneath. The table is on by default, because without it a survival curve
+hides how much of its tail rests on a handful of patients, and readers
+over-read that tail.
 }
 \details{
-The widget draws, it does not estimate. Pass a \code{survfit} object and the
-estimates are read off it; pass a data frame and they are used as given. Both
-routes mean the numbers on screen are the ones your model produced, so a
-figure rendered here and the same figure rendered by \code{plot()} cannot disagree
-about where a curve steps.
+The widget draws the estimates it is given and computes none itself. From a
+\code{survfit} object it reads the estimates off the fit, and a data frame is used
+as given. Either way the numbers on screen are the ones your model produced,
+so a figure rendered here and the same figure rendered by \code{plot()} cannot
+disagree about where a curve steps.
 }
 \examples{
 df <- data.frame(

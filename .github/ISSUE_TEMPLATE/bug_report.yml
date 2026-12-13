@@ -40,7 +40,6 @@ body:
         - Network
         - Hi-C
         - IGV
-        - Gosling
         - Not component-specific / core
     validations:
       required: true

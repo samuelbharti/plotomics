@@ -1,5 +1,4 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { createGosling } from "../../src/components/gosling.js";
 import { createIgv } from "../../src/components/igv.js";
 import type { PlotomicsInstance } from "../../src/core/index.js";
 import { PLOTS, settled } from "./plots.js";
@@ -30,41 +29,6 @@ const BUILT: Built[] = [
     make: (el: HTMLElement) => p.make(el),
     ready: () => settled(p.name),
   })),
-  {
-    name: "gosling",
-    height: 300,
-    make: (el) =>
-      createGosling(el, {
-        options: {
-          spec: {
-            tracks: [
-              {
-                data: {
-                  type: "json",
-                  chromosomeField: "chrom",
-                  genomicFields: ["start", "end"],
-                  values: [
-                    { chrom: "chr1", start: 10_000_000, end: 60_000_000 },
-                  ],
-                },
-                mark: "rect",
-                x: { field: "start", type: "genomic" },
-                xe: { field: "end", type: "genomic" },
-                width: 500,
-                height: 60,
-              },
-            ],
-          },
-        },
-      }) as PlotomicsInstance<unknown>,
-    ready: async (inst) => {
-      // The first mount loads Gosling, which can take a while.
-      for (let i = 0; i < 120; i += 1) {
-        if (inst.exportPNG && (await inst.exportPNG(1))) return;
-        await wait(250);
-      }
-    },
-  },
   {
     name: "igv",
     height: 300,

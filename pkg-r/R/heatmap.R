@@ -1,54 +1,56 @@
 #' Expression heatmap
 #'
-#' A GPU-accelerated heatmap for large expression matrices (samples x genes).
-#' The matrix is uploaded to the GPU as a single texture and colormapped in a
-#' fragment shader (via `regl`), so matrices with a million or more cells pan
-#' and zoom smoothly. The colorbar legend and row/column tick labels are drawn
-#' as crisp vector overlays; when rows or columns are too tight for every
-#' label, every second, third or fourth one is drawn, and zooming in shows
-#' the rest. A matrix with more rows or columns than the plot has pixels
-#' is pooled for drawing: each pixel shows the mean of the cells under it,
-#' so a lone outlier row still shows, fainter the more rows share its pixel.
-#' A matrix with more rows or columns than the GPU's texture limit is
-#' averaged in blocks of two or more rows (or columns) to fit it. Zoomed in
-#' until each row and column in view has a pixel of its own, the view shows
-#' every row and column once it stops moving.
+#' `bioheatmap()` draws a heatmap of a large expression matrix (samples x genes)
+#' on the GPU. The matrix is uploaded to the GPU as a single texture and
+#' colormapped in a fragment shader (via `regl`), so matrices with a million or
+#' more cells pan and zoom smoothly. The colorbar legend and the row and column
+#' tick labels are vector overlays. When rows or columns are too tight for every
+#' label, every second, third or fourth label is drawn, and zooming in shows the
+#' rest.
 #'
-#' The function is exported as `bioheatmap()` (and aliased as `heatmap_plotomics()`)
-#' to avoid masking [stats::heatmap()].
+#' A matrix with more rows or columns than the plot has pixels is pooled for
+#' drawing: each pixel shows the mean of the cells under it, so a lone outlier
+#' row still shows, fainter the more rows share its pixel. A matrix with more
+#' rows or columns than the GPU's texture limit is averaged in blocks of two or
+#' more rows (or columns) to fit. When the view is zoomed in far enough that
+#' each row and column in it has a pixel of its own, it shows every row and
+#' column once it stops moving.
+#'
+#' The function is exported as `bioheatmap()`, with the alias
+#' `heatmap_plotomics()`, so that it does not mask [stats::heatmap()].
 #'
 #' @param mat A numeric matrix (rows x columns). `rownames(mat)` and
-#'   `colnames(mat)`, when present, are used as row/column tick labels. A
-#'   missing cell (`NA`, `NaN` or an infinite value) is drawn grey and left
-#'   out of the colour range and the z-score, with a warning. Where several
-#'   rows or columns share a pixel, the pixel shows the mean of their
-#'   finite cells, so it is grey only when all of them are missing.
+#'   `colnames(mat)`, when present, become the row and column tick labels. A
+#'   missing cell (`NA`, `NaN` or an infinite value) is drawn grey and left out
+#'   of the colour range and the z-score, with a warning. Where several rows or
+#'   columns share a pixel, the pixel shows the mean of their finite cells, so
+#'   it is grey only when all of them are missing.
 #' @param colormap Color ramp: sequential `"viridis"` or `"ltc"` (an earthy
 #'   teal to sand to rust ramp), or diverging `"rdbu"` or `"ltcdiv"` (its
 #'   counterpart, neutral cream at the midpoint). `NULL` (the default) uses
 #'   `"rdbu"` when `z_score` is `TRUE`, so values above and below the row
 #'   mean get opposite colours, and `"viridis"` otherwise.
-#' @param z_score Logical; if `TRUE`, each row is z-score normalized before
+#' @param z_score Logical. If `TRUE`, each row is z-score normalized before
 #'   coloring (a row-centered heatmap).
-#' @param vmin,vmax Lower/upper clamp of the color domain. `NULL` (the default)
-#'   auto-scales from the data. For a diverging colormap the auto domain is
-#'   symmetric about zero, and a positive `vmax` or a negative `vmin` given
-#'   alone is mirrored about zero, so zero keeps the neutral colour.
-#' @param show_colorbar Logical; draw the colorbar legend.
+#' @param vmin,vmax Lower and upper clamp of the color domain. `NULL` (the
+#'   default) auto-scales from the data. For a diverging colormap the auto
+#'   domain is symmetric about zero, and a positive `vmax` or a negative `vmin`
+#'   given alone is mirrored about zero, so zero keeps the neutral colour.
+#' @param show_colorbar Logical. Whether to draw the colorbar legend.
 #' @param legend_title Colorbar title. `NULL` (the default) uses `"value"`, or
 #'   `"z-score"` when `z_score = TRUE`.
-#' @param theme Optional named list of theme overrides (colors, fonts, ...)
+#' @param theme Optional named list of theme overrides (colors, fonts, ...),
 #'   merged over the component defaults in the browser. `NULL` uses the default
 #'   theme.
-#'   Its `padding` entry is the space in px between the edge of the widget
-#'   and the plot: one number for every side, or numbers named `top`,
-#'   `right`, `bottom` and `left` in a list or vector, a side left out
-#'   keeping the default of 10.
+#'   Its `padding` entry is the space in px between the edge of the widget and
+#'   the plot: one number for every side, or numbers named `top`, `right`,
+#'   `bottom` and `left` in a list or vector. A side left out keeps the default
+#'   of 10.
 #'   A colour given as a CSS custom property, such as
-#'   `background = "var(--bg)"`, takes the value the page gives it when the
-#'   plot draws. After the page changes the property, what the plot drew on
-#'   a canvas keeps the old colour until it draws again: resize the widget
-#'   or render it again.
+#'   `background = "var(--bg)"`, takes the value the page gives it when the plot
+#'   draws. When the page later changes the property, the parts drawn on a
+#'   canvas keep the old colour until the plot draws again. To update them,
+#'   resize the widget or render it again.
 #' @param width,height Widget dimensions (any valid CSS size).
 #' @param element_id Optional explicit DOM id.
 #' @return An `htmlwidget` object.
@@ -125,15 +127,15 @@ heatmap_plotomics <- bioheatmap
 
 #' Shiny bindings for bioheatmap
 #'
-#' Output and render functions for using [bioheatmap()] within Shiny
-#' applications and interactive R Markdown / Quarto documents.
+#' Output and render functions that put a [bioheatmap()] widget in a Shiny app
+#' or an interactive R Markdown or Quarto document.
 #'
 #' @param output_id Output variable to read from.
 #' @param width,height Element size, passed to
 #'   [htmlwidgets::shinyWidgetOutput()].
 #' @param expr An expression that generates a [bioheatmap()] widget.
 #' @param env The environment in which to evaluate `expr`.
-#' @param quoted Is `expr` already quoted? Defaults to `FALSE`.
+#' @param quoted Whether `expr` is already quoted. Defaults to `FALSE`.
 #' @return `bioheatmapOutput()` returns a Shiny output UI element;
 #'   `renderBioheatmap()` returns a Shiny render function.
 #' @examples
