@@ -410,3 +410,36 @@ def test_oncoplot_keeps_a_missing_class_given_in_classes_as_r_does():
     assert w.data["meta"]["classes"] == ["m", None]
     codes = np.frombuffer(w.buffer, dtype=np.float32, count=4)
     assert codes.tolist() == [1, 0, 0, 2]
+
+
+def test_oncoplot_caps_the_cell_size_and_none_turns_a_cap_off():
+    d = Oncoplot(make_data())
+    assert d.options["maxCellWidth"] == 48
+    assert d.options["maxCellHeight"] == 32
+
+    w = Oncoplot(make_data(), max_cell_width=20, max_cell_height=np.float32(12))
+    assert w.options["maxCellWidth"] == 20
+    assert w.options["maxCellHeight"] == 12
+    assert type(w.options["maxCellHeight"]) is float
+
+    # The browser reads null as no cap. The key has to stay in the
+    # options, or the browser falls back to its default cap.
+    for off in (None, float("inf"), np.inf):
+        w = Oncoplot(make_data(), max_cell_width=off, max_cell_height=off)
+        assert "maxCellWidth" in w.options
+        assert w.options["maxCellWidth"] is None
+        assert w.options["maxCellHeight"] is None
+
+
+@pytest.mark.parametrize(
+    "bad", [0, -1, float("nan"), True, "1", [1, 2], 1j, np.array([1.0, 2.0])]
+)
+def test_oncoplot_checks_the_cell_size_caps(bad):
+    with pytest.raises(
+        ValueError, match="`max_cell_width` has to be a single positive number."
+    ):
+        Oncoplot(make_data(), max_cell_width=bad)
+    with pytest.raises(
+        ValueError, match="`max_cell_height` has to be a single positive number."
+    ):
+        Oncoplot(make_data(), max_cell_height=bad)
