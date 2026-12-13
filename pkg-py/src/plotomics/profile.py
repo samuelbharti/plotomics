@@ -21,13 +21,13 @@ from ._base import (
 class Profile(PlotomicsWidget):
     """An ordered bar profile whose categories collapse into coloured blocks.
 
-    Built for the 96-context mutational signature plot, where the bars are the
-    trinucleotide contexts and the six blocks are the substitution classes, a
-    layout conventional enough that readers parse it without a legend. It
-    generalises to any ordered categorical profile that groups into runs, hence
-    the generic name.
+    It was built for the 96-context mutational signature plot, where the bars
+    are the trinucleotide contexts and the six blocks are the substitution
+    classes. That layout is conventional enough that readers parse it without a
+    legend. The widget works for any ordered categorical profile that groups
+    into runs, hence the generic name.
 
-    Bars are canvas-drawn, so a few thousand bins (a binned copy-number
+    Bars are drawn on a canvas, so a few thousand bins (a binned copy-number
     profile, a coverage track) work as well as 96 contexts.
 
     Bars are drawn in the order given. For SBS96 that order is part of the
@@ -46,9 +46,9 @@ class Profile(PlotomicsWidget):
         column. Optional ``group`` (category per bar, whose contiguous runs
         become the header blocks) and ``label`` (per-bar tick label) columns.
     groups:
-        Fixes the group order and colour assignment. Defaults to order of
-        appearance. A missing group (None or NaN) crosses as null and, as in
-        R, is a group of its own, drawn as an unnamed block.
+        Fixes the group order and colour assignment. Defaults to the order of
+        appearance. A missing group (None or NaN) is sent as null and, as in R,
+        is a group of its own, drawn as an unnamed block.
     group_colors:
         One hex colour per group. ``None`` uses the categorical palette.
     title:
@@ -56,25 +56,25 @@ class Profile(PlotomicsWidget):
     bar_width:
         Fraction of each slot the bar occupies, in ``(0, 1]``.
     as_fraction:
-        ``True`` to show each value as a share of the total, in place of
-        the raw count. Every finite value must then be 0 or more.
+        ``True`` to show each value as a share of the total, in place of the
+        raw count. Every finite value then has to be 0 or more.
     show_header, show_bar_labels:
         Toggle the header band and the tick labels.
     y_label:
         Axis label.
     theme:
-        Optional theme overrides forwarded to the JS renderer. Its
-        ``padding`` entry is the space in px between the edge of the widget
-        and the plot: one number for every side, or a dict with any of the
-        keys ``top``, ``right``, ``bottom`` and ``left``, a side left out
-        keeping the default of 10.
-        Its ``categorical`` entry is an ordered palette, a list of colours
-        that go to the groups in order; colours are not matched by name.
+        Optional theme overrides, forwarded to the JS renderer.
+        Its ``padding`` entry is the space in px between the edge of the widget
+        and the plot: one number for every side, or a dict with any of the keys
+        ``top``, ``right``, ``bottom`` and ``left``. A side left out keeps the
+        default of 10.
+        Its ``categorical`` entry is an ordered palette: a list of colours that
+        go to the groups in order. Colours are not matched by name.
         A colour given as a CSS custom property, such as
         ``"background": "var(--bg)"``, takes the value the page gives it when
-        the plot draws. After the page changes the property, what the plot
-        drew on a canvas keeps the old colour until it draws again: resize
-        the widget or display it again.
+        the plot draws. When the page later changes the property, the parts
+        drawn on a canvas keep the old colour until the plot draws again. To
+        update them, resize the widget or display it again.
     height:
         Initial widget height in CSS pixels.
 

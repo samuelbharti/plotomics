@@ -7,6 +7,7 @@ import {
   layoutLollipop,
   placeLabels,
   residueTicks,
+  shortDomain,
   stackVariants,
   topLabelIndex,
   wrapRows,
@@ -553,5 +554,25 @@ describe("lollipop layout at other text sizes", () => {
     // A 16 px box at 100 still covers 87, so the second label climbs to 74.
     // With the 12 px default it would stop at 87.
     expect(spots[1]?.y).toBe(74);
+  });
+});
+
+describe("lollipop domain names", () => {
+  it("drops a trailing domain, motif or family word", () => {
+    expect(shortDomain("P53 DNA-binding domain")).toBe("P53 DNA-binding");
+    expect(shortDomain("Zinc finger Motif  ")).toBe("Zinc finger");
+    expect(shortDomain("Kinase FAMILY")).toBe("Kinase");
+    expect(shortDomain("Proline rich")).toBe("Proline rich");
+    expect(shortDomain(null)).toBe("");
+    expect(shortDomain(undefined)).toBe("");
+  });
+
+  it("reads a long run of spaces in one pass", () => {
+    // A regular expression with a leading \s* backtracks over every space
+    // and takes seconds on this input.
+    const name = `${" ".repeat(200_000)}x`;
+    const start = performance.now();
+    expect(shortDomain(name)).toBe(name);
+    expect(performance.now() - start).toBeLessThan(100);
   });
 });

@@ -1,23 +1,23 @@
 #' Oncoplot (OncoPrint)
 #'
-#' The cohort alteration landscape: a gene x sample grid of categorical
-#' alteration classes, with a per-sample burden barplot above, a per-gene
-#' frequency barplot to the right, and optional clinical annotation strips
-#' below. The grid is drawn on a canvas, so cohort-scale matrices (hundreds of
-#' genes by thousands of samples) stay interactive; labels and the legend are a
-#' crisp vector overlay.
+#' `oncoplot()` draws the alteration landscape of a cohort as a gene x sample
+#' grid of categorical alteration classes. A per-sample burden barplot sits
+#' above the grid, a per-gene frequency barplot to its right, and optional
+#' clinical annotation strips below it. The grid is drawn on a canvas, so
+#' cohort-scale matrices (hundreds of genes by thousands of samples) stay
+#' interactive. Labels and the legend are a vector overlay.
 #'
-#' The component renders rows and columns in exactly the order it is given and
-#' uses the burden and frequency values as supplied. Ordering an oncoplot
-#' (memo sort, burden sort, sort by a clinical variable) is the caller's
-#' decision, and re-deriving it in the browser would let two renderings of the
-#' same data disagree. Use [oncoplot_memo_sort()] to get the conventional order.
+#' The component draws rows and columns in the order it is given, and uses the
+#' burden and frequency values as supplied. The caller decides how to order an
+#' oncoplot (memo sort, burden sort, sort by a clinical variable). An order
+#' worked out again in the browser could let two renderings of the same data
+#' disagree. [oncoplot_memo_sort()] gives the conventional order.
 #'
 #' @param alterations A data frame of altered pairs with columns `gene`,
-#'   `sample` and `class`. Unaltered pairs are simply absent; the full grid is
-#'   reconstructed from `genes` and `samples`. A row with a missing gene or
-#'   sample is left out before anything is counted, so it adds no sample
-#'   column, gene row or class.
+#'   `sample` and `class`. Unaltered pairs are not in it, and the full grid is
+#'   rebuilt from `genes` and `samples`. A row with a missing gene or sample is
+#'   left out before anything is counted, so it adds no sample column, gene row
+#'   or class.
 #' @param genes Character vector of genes, top row first. Defaults to the genes
 #'   present in `alterations`, the gene altered in the most samples first.
 #' @param samples Character vector of samples, left column first. Defaults to
@@ -26,11 +26,11 @@
 #'   to count unaltered samples of the cohort too.
 #' @param classes Character vector of alteration classes, which fixes both the
 #'   legend order and the colour assignment. Defaults to the classes present,
-#'   most frequent first, equal counts by name in code point order, as in
-#'   Python. A missing class (`NA`) stops with an error, unless `classes`
-#'   holds `NA` too: then it is a class of its own, sent as null. A gene and
-#'   sample with two or more different classes is drawn as `"Multi-hit"`, in
-#'   dark grey, which is added to the classes when it occurs.
+#'   most frequent first, with equal counts by name in code point order, as in
+#'   Python. A missing class (`NA`) stops with an error, unless `classes` holds
+#'   `NA` too: then it is a class of its own, sent as null. A gene and sample
+#'   with two or more different classes is drawn as `"Multi-hit"`, in dark grey,
+#'   which is added to the classes when it occurs.
 #' @param class_colors Character vector of hex colours, one per entry of
 #'   `classes`. `NULL` uses the component's categorical palette.
 #' @param burden Numeric vector, one value per sample, for the top barplot.
@@ -52,22 +52,22 @@
 #' @param x_label,burden_label Axis titles for the sample axis and the burden
 #'   barplot.
 #' @param cell_gap_x,cell_gap_y Gap between cells as a fraction of cell size.
-#'   Set both to `0` for a solid block, which is what you want once a cohort is
-#'   wide enough that the gaps eat more pixels than the cells.
-#' @param theme Optional named list of theme overrides merged over the
+#'   Set both to `0` for a solid block once a cohort is wide enough that the
+#'   gaps take more pixels than the cells.
+#' @param theme Optional named list of theme overrides, merged over the
 #'   component defaults in the browser.
-#'   Its `padding` entry is the space in px between the edge of the widget
-#'   and the plot: one number for every side, or numbers named `top`,
-#'   `right`, `bottom` and `left` in a list or vector, a side left out
-#'   keeping the default of 10.
+#'   Its `padding` entry is the space in px between the edge of the widget and
+#'   the plot: one number for every side, or numbers named `top`, `right`,
+#'   `bottom` and `left` in a list or vector. A side left out keeps the default
+#'   of 10.
 #'   Its `categorical` entry is an ordered palette: the colours go to the
 #'   alteration classes in order, and names on the colours are not matched to
 #'   them.
 #'   A colour given as a CSS custom property, such as
-#'   `background = "var(--bg)"`, takes the value the page gives it when the
-#'   plot draws. After the page changes the property, what the plot drew on
-#'   a canvas keeps the old colour until it draws again: resize the widget
-#'   or render it again.
+#'   `background = "var(--bg)"`, takes the value the page gives it when the plot
+#'   draws. When the page later changes the property, the parts drawn on a
+#'   canvas keep the old colour until the plot draws again. To update them,
+#'   resize the widget or render it again.
 #' @param width,height Widget dimensions (any valid CSS size).
 #' @param element_id Optional explicit DOM id.
 #' @return An `htmlwidget` object.
@@ -281,16 +281,17 @@ oncoplot <- function(alterations,
 
 #' Conventional oncoplot row and column ordering
 #'
-#' Genes are ordered by descending alteration frequency, then samples are
-#' ordered so that the most frequently altered gene's carriers come first, ties
-#' broken by the next gene down. This is the "memo sort" cBioPortal popularised;
-#' it is what makes mutual exclusivity between drivers visible as a staircase.
+#' Genes are ordered by descending alteration frequency. Samples are then
+#' ordered so that the carriers of the most frequently altered gene come first,
+#' with ties broken by the next gene down. This is the "memo sort" that
+#' cBioPortal popularised, and it shows mutual exclusivity between drivers as a
+#' staircase.
 #'
-#' Exposed separately so a caller can compute the order once and reuse it for
-#' both an interactive [oncoplot()] and a static rendering, so two
-#' implementations cannot tie-break differently. Remaining ties go by name in
-#' code point order, whatever the locale, which is the order Python's
-#' `memo_sort()` uses.
+#' The function is exported on its own so that a caller can compute the order
+#' once and reuse it for both an interactive [oncoplot()] and a static
+#' rendering. Two implementations then cannot break ties differently. Remaining
+#' ties go by name in code point order, whatever the locale, which is the order
+#' Python's `memo_sort()` uses.
 #'
 #' @param alterations A data frame with columns `gene`, `sample` and `class`.
 #' @param genes Optional character vector to use instead of the derived gene
@@ -369,15 +370,15 @@ bv_level_colors <- function(colors, levels, name) {
 
 #' Shiny bindings for oncoplot
 #'
-#' Output and render functions for using [oncoplot()] within Shiny applications
-#' and interactive R Markdown / Quarto documents.
+#' Output and render functions that put an [oncoplot()] widget in a Shiny app or
+#' an interactive R Markdown or Quarto document.
 #'
 #' @param output_id Output variable to read from.
 #' @param width,height Element size, passed to
 #'   [htmlwidgets::shinyWidgetOutput()].
 #' @param expr An expression that generates an [oncoplot()] widget.
 #' @param env The environment in which to evaluate `expr`.
-#' @param quoted Is `expr` already quoted? Defaults to `FALSE`.
+#' @param quoted Whether `expr` is already quoted. Defaults to `FALSE`.
 #' @return `oncoplotOutput()` returns a Shiny output UI element;
 #'   `renderOncoplot()` returns a Shiny render function.
 #' @examples

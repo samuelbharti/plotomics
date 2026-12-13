@@ -1,68 +1,69 @@
 #' Embedding scatter (UMAP / t-SNE / PCA)
 #'
-#' A GPU-accelerated 2-D scatter viewer for dimensionality-reduction output.
-#' Points are rendered with WebGL (via regl-scatterplot) so hundreds of
-#' thousands to millions of cells stay interactive at 60fps, while the legend
-#' and an optional axis frame are drawn as crisp vector overlays. Lasso
-#' selection is enabled (drag from empty space to select points).
+#' `embedding()` draws a 2-D scatter of dimensionality-reduction output on the
+#' GPU. WebGL (via regl-scatterplot) renders the points, so hundreds of
+#' thousands to millions of cells stay interactive. The legend and an
+#' optional axis frame are drawn as vector overlays. Lasso selection is on: drag
+#' from empty space to select points.
 #'
 #' @param data A data frame with numeric columns `x` and `y` (the embedding
-#'   coordinates). An optional `color` column drives coloring: a character or
-#'   factor column is treated as categorical (discrete legend), a numeric column
-#'   as continuous (sequential colormap + colorbar). A **factor** `color` fixes
-#'   the legend order and the color assignment to its levels, and keeps unused
-#'   levels in the legend, the way `drop = FALSE` does in ggplot2; character
-#'   categories are sorted in natural order ("cluster 2" before "cluster 10").
-#'   A missing `color` is drawn grey and keyed "NA", and a row with a missing
-#'   `x` or `y` is not drawn. An optional `label` column supplies per-point
-#'   tooltip text.
+#'   coordinates). An optional `color` column sets the colours: a character or
+#'   factor column is categorical (discrete legend), and a numeric column is
+#'   continuous (sequential colormap and colorbar). A factor `color` fixes the
+#'   legend order and the color assignment to its levels, and keeps unused
+#'   levels in the legend, the way `drop = FALSE` does in ggplot2. Character
+#'   categories are sorted in natural order ("cluster 2" before "cluster 10"). A
+#'   missing `color` is drawn grey and keyed "NA", and a row with a missing `x`
+#'   or `y` is not drawn. An optional `label` column supplies per-point tooltip
+#'   text.
 #' @param point_size Point radius in pixels. Under the default
-#'   `point_scale_mode` the renderer scales this by the camera and clamps it to
-#'   one pixel on a widely-scaled plot, so set `point_scale_mode = "constant"`
-#'   if you want it honoured literally.
+#'   `point_scale_mode`, the renderer scales it with the camera and clamps it to
+#'   one pixel on a widely scaled plot. Set `point_scale_mode = "constant"` to
+#'   draw points at exactly this size.
 #' @param point_scale_mode How `point_size` responds to zoom. `"asinh"` and
 #'   `"linear"` shrink points as you zoom out, which keeps a dense embedding
 #'   readable, but both floor at one pixel once the camera scale drops below
 #'   `1 / point_size`. `"constant"` sizes points in literal pixels.
 #' @param opacity Point opacity in `[0, 1]`.
-#' @param color_mode How to interpret the `color` column: `"auto"` detects from
-#'   its type, or force `"categorical"` / `"continuous"`.
+#' @param color_mode How to read the `color` column. `"auto"` decides from its
+#'   type, and `"categorical"` or `"continuous"` forces one of the two.
 #' @param colormap Color ramp for continuous coloring: `"viridis"`, `"rdbu"`,
 #'   `"ltc"` (an earthy teal to sand to rust sequential ramp) or `"ltcdiv"`
 #'   (its diverging counterpart, neutral cream at the midpoint).
-#' @param mouse_mode Primary drag gesture: `"panZoom"` (default) pans/zooms and
-#'   `"lasso"` makes a plain drag draw a selection.
+#' @param mouse_mode What a plain drag does: `"panZoom"` (the default) pans and
+#'   zooms, and `"lasso"` draws a selection.
 #' @param x_label,y_label Axis titles (shown when `show_axes = TRUE`).
 #' @param aspect How the fitted view maps data units onto pixels. `"fill"`
-#'   stretches each axis to fill the canvas, which suits a UMAP, whose axes
-#'   carry no units. `"equal"` gives both axes the same units per pixel; use it
+#'   stretches each axis to fill the canvas, which suits a UMAP, since its axes
+#'   carry no units. `"equal"` gives both axes the same units per pixel. Use it
 #'   when the axes share units and their relative spread is part of the claim,
 #'   as in PCA scores.
-#' @param padding Fraction of the data range to pad around the fitted view.
-#'   Larger values zoom out, leaving more empty space at the edges, which stops
-#'   the outermost points being clipped by the canvas border.
-#' @param show_axes Draw the axis frame + ticks (embeddings usually hide axes).
+#' @param padding Fraction of the data range to add as padding around the fitted
+#'   view. A larger value zooms out and leaves more empty space at the edges, so
+#'   the canvas border does not clip the outermost points.
+#' @param show_axes Draw the axis frame and ticks. Embeddings usually hide their
+#'   axes.
 #' @param show_legend Draw the legend (discrete swatches or a colorbar).
-#' @param bounded_view Keep pan and zoom inside the data: zooming out
-#'   stops at the view that shows all of it, a pan stops at its edges, and
-#'   zooming in stops at 1/10,000 of its range. `FALSE` lets the view move
-#'   freely. Either way a double-click, or the reset button in the top
-#'   right corner of the plot, goes back to the view of all the data.
-#'   A double-click also clears the lasso selection.
-#' @param theme Optional named list of theme overrides (colors, fonts, ...)
+#' @param bounded_view Keep pan and zoom inside the data: zooming out stops at
+#'   the view that shows all of it, a pan stops at its edges, and zooming in
+#'   stops at 1/10,000 of its range. `FALSE` lets the view move freely. Either
+#'   way, a double-click or the reset button in the top right corner of the plot
+#'   goes back to the view of all the data. A double-click also clears the lasso
+#'   selection.
+#' @param theme Optional named list of theme overrides (colors, fonts, ...),
 #'   merged over the component defaults in the browser. `NULL` uses the default
 #'   theme.
-#'   Its `padding` entry is the space in px between the edge of the widget
-#'   and the plot: one number for every side, or numbers named `top`,
-#'   `right`, `bottom` and `left` in a list or vector, a side left out
-#'   keeping the default of 10.
+#'   Its `padding` entry is the space in px between the edge of the widget and
+#'   the plot: one number for every side, or numbers named `top`, `right`,
+#'   `bottom` and `left` in a list or vector. A side left out keeps the default
+#'   of 10.
 #'   Its `categorical` entry is an ordered palette: the colours go to the
 #'   categories in order, and names on the colours are not matched to them.
 #'   A colour given as a CSS custom property, such as
-#'   `background = "var(--bg)"`, takes the value the page gives it when the
-#'   plot draws. After the page changes the property, what the plot drew on
-#'   a canvas keeps the old colour until it draws again: resize the widget
-#'   or render it again.
+#'   `background = "var(--bg)"`, takes the value the page gives it when the plot
+#'   draws. When the page later changes the property, the parts drawn on a
+#'   canvas keep the old colour until the plot draws again. To update them,
+#'   resize the widget or render it again.
 #' @param width,height Widget dimensions (any valid CSS size).
 #' @param element_id Optional explicit DOM id.
 #' @return An `htmlwidget` object.
@@ -162,20 +163,20 @@ embedding <- function(data,
 
 #' Shiny bindings for embedding
 #'
-#' Output and render functions for using [embedding()] within Shiny applications
-#' and interactive R Markdown / Quarto documents.
+#' Output and render functions that put an [embedding()] widget in a Shiny app
+#' or an interactive R Markdown or Quarto document.
 #'
-#' In a Shiny app the lasso selection is pushed back to the server as
-#' `input$<output_id>_selected`, a 0-based integer vector of the selected rows
-#' (so `embeddingOutput("umap")` populates `input$umap_selected`). It updates on
-#' every completed selection and is `NULL` until the first one.
+#' In a Shiny app, the lasso selection goes back to the server as
+#' `input$<output_id>_selected`: a 0-based integer vector of the selected rows.
+#' For example, `embeddingOutput("umap")` fills `input$umap_selected`. The value
+#' updates after every completed selection and is `NULL` until the first one.
 #'
 #' @param output_id Output variable to read from.
 #' @param width,height Element size, passed to
 #'   [htmlwidgets::shinyWidgetOutput()].
 #' @param expr An expression that generates an [embedding()] widget.
 #' @param env The environment in which to evaluate `expr`.
-#' @param quoted Is `expr` already quoted? Defaults to `FALSE`.
+#' @param quoted Whether `expr` is already quoted. Defaults to `FALSE`.
 #' @return `embeddingOutput()` returns a Shiny output UI element;
 #'   `renderEmbedding()` returns a Shiny render function.
 #' @examples

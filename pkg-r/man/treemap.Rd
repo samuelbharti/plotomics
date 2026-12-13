@@ -32,7 +32,7 @@ groups are named in a header strip when their tile has room.}
 \item{padding_inner}{Padding between sibling tiles, in pixels.}
 
 \item{color_by}{Color leaves by \code{"parent"} (top-level ancestor, categorical)
-or by \code{"value"} (a sequential/diverging ramp).}
+or by \code{"value"} (a sequential or diverging ramp).}
 
 \item{colormap}{Ramp used when \code{color_by = "value"}: \code{"viridis"}, \code{"rdbu"},
 \code{"ltc"} (an earthy teal to sand to rust sequential ramp) or \code{"ltcdiv"}
@@ -43,20 +43,21 @@ diverging ramp has its midpoint halfway between the two.}
 \item{label_min_size}{Minimum tile side (px) before a label is drawn, at
 the default font size. It grows with \code{theme$fontSize}.}
 
-\item{theme}{Optional named list of theme overrides (colors, fonts, ...)
+\item{theme}{Optional named list of theme overrides (colors, fonts, ...),
 merged over the component defaults in the browser. \code{NULL} uses the default
 theme.
-Its \code{padding} entry is the space in px between the edge of the widget
-and the plot: one number for every side, or numbers named \code{top},
-\code{right}, \code{bottom} and \code{left} in a list or vector, a side left out
-keeping the default of 10.
-Its \code{categorical} entry is an ordered palette: the colours go to the top-
-level branches in order, and names on the colours are not matched to them.
+Its \code{padding} entry is the space in px between the edge of the widget and
+the plot: one number for every side, or numbers named \code{top}, \code{right},
+\code{bottom} and \code{left} in a list or vector. A side left out keeps the default
+of 10.
+Its \code{categorical} entry is an ordered palette: the colours go to the
+top-level branches in order, and names on the colours are not matched to
+them.
 A colour given as a CSS custom property, such as
-\code{background = "var(--bg)"}, takes the value the page gives it when the
-plot draws. After the page changes the property, what the plot drew on
-a canvas keeps the old colour until it draws again: resize the widget
-or render it again.}
+\code{background = "var(--bg)"}, takes the value the page gives it when the plot
+draws. When the page later changes the property, the parts drawn on a
+canvas keep the old colour until the plot draws again. To update them,
+resize the widget or render it again.}
 
 \item{width, height}{Widget dimensions (any valid CSS size).}
 
@@ -66,12 +67,12 @@ or render it again.}
 An \code{htmlwidget} object.
 }
 \description{
-A hierarchical treemap of gene-set / pathway composition. The hierarchy is
-built from a flat edge list with \href{https://github.com/d3/d3-hierarchy}{d3-hierarchy}
-(\code{stratify} + \code{treemap}) and tiles are rendered on a canvas so thousands of
-leaves stay interactive; tile labels and a drill-down breadcrumb are drawn as
-a crisp vector overlay. Click a tile to zoom into that node and the
-breadcrumb to zoom back out.
+\code{treemap()} draws a hierarchical treemap of gene-set or pathway composition.
+\href{https://github.com/d3/d3-hierarchy}{d3-hierarchy} builds the hierarchy from
+a flat edge list (\code{stratify} and \code{treemap}), and the tiles are drawn on a
+canvas, so thousands of leaves stay interactive. Tile labels and a drill-down
+breadcrumb are a vector overlay. Click a tile to zoom into that node, and
+click the breadcrumb to zoom back out.
 }
 \examples{
 df <- data.frame(

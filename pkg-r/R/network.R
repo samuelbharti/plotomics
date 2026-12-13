@@ -1,30 +1,31 @@
 #' Network graph
 #'
-#' A GPU-accelerated node-link diagram for large gene/protein interaction
-#' networks. Nodes and edges are rendered with WebGL (via sigma v3 over a
-#' graphology graph) so tens of thousands of elements stay interactive. When
-#' node coordinates are not supplied, a bounded ForceAtlas2 layout positions the
-#' nodes in the browser; otherwise the supplied `x`/`y` are used. Categorical
-#' node groups take the theme's palette: Okabe-Ito (colour-blind safe) for up
-#' to 8 groups, and a 20-colour palette past 8. Hovering a node
-#' highlights it and its neighbors; zoom and pan use sigma's camera. When the
-#' nodes have groups, a legend of the groups sits in a gutter on the right. In
-#' a Shiny app, clicking a node sets `input$<id>_selected` to the clicked node
-#' id, and clicking the empty canvas clears it.
+#' `network()` draws a node-link diagram of a large gene or protein interaction
+#' network on the GPU. WebGL (via sigma v3 over a graphology graph) renders the
+#' nodes and edges, so tens of thousands of elements stay interactive. When the
+#' nodes have no coordinates, a bounded ForceAtlas2 layout places them in the
+#' browser; otherwise the given `x` and `y` are used. Categorical node groups
+#' take the theme's palette: Okabe-Ito (colour-blind safe) for up to 8 groups,
+#' and a 20-colour palette past 8. Hovering over a node highlights it and its
+#' neighbors, and zoom and pan use sigma's camera. When the nodes have groups, a
+#' legend of the groups sits in a gutter on the right. In a Shiny app, clicking
+#' a node sets `input$<id>_selected` to the clicked node id, and clicking the
+#' empty canvas clears it.
 #'
-#' @param nodes A data frame of nodes. Must contain an `id` column (coerced to
-#'   character). Optional columns: `x`, `y` (precomputed coordinates), `size`
-#'   (node radius in px), `group` (categorical, mapped to a palette color) and
-#'   `label` (display name; defaults to `id`). A **factor** `group` fixes the
-#'   order of the legend and the colours to its levels, and keeps unused
-#'   levels in the legend, the way `drop = FALSE` does in ggplot2; other
-#'   groups go in the order the nodes have them.
+#' @param nodes A data frame of nodes, with an `id` column (coerced to
+#'   character). Optional columns are `x` and `y` (precomputed coordinates),
+#'   `size` (node radius in px), `group` (categorical, mapped to a palette
+#'   color) and `label` (display name, `id` by default). A factor `group` fixes
+#'   the order of the legend and the colours to its levels, and keeps unused
+#'   levels in the legend, the way `drop = FALSE` does in ggplot2. Other groups
+#'   go in the order the nodes have them.
 #' @param edges A data frame of edges with columns `source` and `target` holding
 #'   node ids, an optional numeric `weight` column, and an optional `color`
-#'   column giving a per-edge color (else `default_edge_color`). Edge width
-#'   follows the absolute weight, scaled over the weights in the graph to 1.7-6
-#'   px, and the layout pulls nodes together by the absolute weight, so a
-#'   negative weight (as in a correlation network) counts by its size.
+#'   column giving a per-edge color (edges without one take
+#'   `default_edge_color`). Edge width follows the absolute weight, scaled over
+#'   the weights in the graph to 1.7-6 px, and the layout pulls nodes together
+#'   by the absolute weight, so a negative weight (as in a correlation network)
+#'   counts by its size.
 #' @param layout Either `"forceatlas2"` (run a layout when coordinates are
 #'   missing) or `"precomputed"` (require and use `x`/`y` from `nodes`).
 #' @param iterations Number of ForceAtlas2 iterations (bounded internally).
@@ -42,29 +43,29 @@
 #' @param directed Draw the graph as directed, with arrowheads. When `TRUE`,
 #'   `A -> B` and `B -> A` are kept as distinct edges; when `FALSE` (the default)
 #'   the graph is undirected and a reciprocal pair collapses to one line.
-#' @param palette Optional character vector of hex colors overriding the default
-#'   categorical palette used for node groups.
+#' @param palette Optional character vector of hex colors that replaces the
+#'   default categorical palette of the node groups.
 #' @param show_legend Draw a legend of the node groups, in a gutter on the
 #'   right, when `nodes` has a `group` column.
-#' @param bounded_view Keep pan and zoom inside the graph: zooming out
-#'   stops at the view that shows all of it, a pan stops at its edges, and
-#'   zooming in stops at 1/10,000 of its range. `FALSE` lets the view move
-#'   freely. Either way a double-click, or the reset button in the top
-#'   right corner of the plot, goes back to the view of the whole graph.
-#' @param theme Optional named list of theme overrides (colors, fonts, ...)
+#' @param bounded_view Keep pan and zoom inside the graph: zooming out stops at
+#'   the view that shows all of it, a pan stops at its edges, and zooming in
+#'   stops at 1/10,000 of its range. `FALSE` lets the view move freely. Either
+#'   way, a double-click or the reset button in the top right corner of the plot
+#'   goes back to the view of the whole graph.
+#' @param theme Optional named list of theme overrides (colors, fonts, ...),
 #'   merged over the component defaults in the browser. `NULL` uses the default
 #'   theme.
-#'   Its `padding` entry is the space in px between the edge of the widget
-#'   and the plot: one number for every side, or numbers named `top`,
-#'   `right`, `bottom` and `left` in a list or vector, a side left out
-#'   keeping the default of 10.
+#'   Its `padding` entry is the space in px between the edge of the widget and
+#'   the plot: one number for every side, or numbers named `top`, `right`,
+#'   `bottom` and `left` in a list or vector. A side left out keeps the default
+#'   of 10.
 #'   Its `categorical` entry is an ordered palette: the colours go to the node
 #'   groups in order, and names on the colours are not matched to them.
 #'   A colour given as a CSS custom property, such as
-#'   `background = "var(--bg)"`, takes the value the page gives it when the
-#'   plot draws. After the page changes the property, what the plot drew on
-#'   a canvas keeps the old colour until it draws again: resize the widget
-#'   or render it again.
+#'   `background = "var(--bg)"`, takes the value the page gives it when the plot
+#'   draws. When the page later changes the property, the parts drawn on a
+#'   canvas keep the old colour until the plot draws again. To update them,
+#'   resize the widget or render it again.
 #' @param width,height Widget dimensions (any valid CSS size).
 #' @param element_id Optional explicit DOM id.
 #' @return An `htmlwidget` object.
@@ -209,19 +210,19 @@ network <- function(nodes,
 
 #' Shiny bindings for network
 #'
-#' Output and render functions for using [network()] within Shiny applications
-#' and interactive R Markdown / Quarto documents.
+#' Output and render functions that put a [network()] widget in a Shiny app or
+#' an interactive R Markdown or Quarto document.
 #'
-#' In a Shiny app, clicking a node pushes its **id** (a character scalar, not a
-#' row index) to `input$<output_id>_selected`, so `networkOutput("graph")`
-#' populates `input$graph_selected`. It is `NULL` until the first click.
+#' In a Shiny app, clicking a node sends its id (a character scalar, not a row
+#' index) to `input$<output_id>_selected`. For example, `networkOutput("graph")`
+#' fills `input$graph_selected`. The value is `NULL` until the first click.
 #'
 #' @param output_id Output variable to read from.
 #' @param width,height Element size, passed to
 #'   [htmlwidgets::shinyWidgetOutput()].
 #' @param expr An expression that generates a [network()] widget.
 #' @param env The environment in which to evaluate `expr`.
-#' @param quoted Is `expr` already quoted? Defaults to `FALSE`.
+#' @param quoted Whether `expr` is already quoted. Defaults to `FALSE`.
 #' @return `networkOutput()` returns a Shiny output UI element;
 #'   `renderNetwork()` returns a Shiny render function.
 #' @examples

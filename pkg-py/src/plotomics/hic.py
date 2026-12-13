@@ -18,27 +18,28 @@ class HiC(PlotomicsWidget):
     """GPU-accelerated Hi-C chromatin contact map.
 
     The contact matrix is normalized to an 8-bit texture and drawn as one WebGL
-    quad, with the colormap applied in the fragment shader, so pan/zoom stays
-    smooth on very large matrices. A precomputed level-of-detail pyramid keeps
-    interaction fast when zoomed out. Genomic coordinate ticks and the colorbar
-    are crisp vector overlays. No tile server is required.
+    quad, and the fragment shader applies the colormap, so panning and zooming
+    stay smooth on very large matrices. A precomputed level-of-detail pyramid
+    keeps interaction fast when zoomed out. Genomic coordinate ticks and the
+    colorbar are vector overlays. No tile server is needed.
 
     Parameters
     ----------
     matrix:
         Either a 2-D square array of contact counts (dense), as a NumPy array
         or a nested list of rows, or a COO-like triplet of ``(i, j, v)`` for
-        the sparse form. A triplet may be given as a tuple ``(i, j, v)``, a
-        mapping with keys ``i``/``j``/``v`` (e.g. a DataFrame), or via the
-        ``i``, ``j``, ``v`` keyword arguments. A list of three sequences is also
-        read as a triplet, unless it is a 3x3 nested list, which is read as a
-        dense matrix; pass a tuple or the keywords for a three-contact triplet.
+        the sparse form. A triplet can be given as a tuple ``(i, j, v)``, a
+        mapping with keys ``i``/``j``/``v`` (e.g. a DataFrame), or through the
+        ``i``, ``j`` and ``v`` keyword arguments. A list of three sequences is
+        also read as a triplet, unless it is a 3x3 nested list, which is read
+        as a dense matrix. For a three-contact triplet, pass a tuple or the
+        keywords.
     n:
         Number of bins per axis. Required for the sparse form when it cannot be
         inferred from ``max(i, j) + 1``; ignored for a dense matrix.
     bin_size:
-        Genomic bin size in base pairs, a positive number, used to label axes
-        in bp/kb/Mb. ``None`` labels axes by bin index.
+        Genomic bin size in base pairs, a positive number. It labels the axes
+        in bp, kb or Mb. ``None`` labels the axes by bin index.
     chrom:
         Optional chromosome name shown as the axis title.
     colormap:
@@ -49,11 +50,11 @@ class HiC(PlotomicsWidget):
         Intensity transform, ``"log"`` (default) or ``"linear"``.
     vmax:
         Upper clip of the intensity scale: a finite number greater than
-        ``vmin``, and greater than 0 with the log transform. ``None``
-        auto-picks a high percentile.
+        ``vmin``, and greater than 0 with the log transform. ``None`` picks a
+        high percentile automatically.
     vmax_percentile:
-        Percentile in (0, 1] used for the auto ``vmax`` when ``vmax`` is
-        ``None``. ``None`` uses the component default.
+        Percentile in (0, 1] used to pick ``vmax`` when ``vmax`` is ``None``.
+        ``None`` uses the component default.
     vmin:
         Lower clip of the intensity scale, a finite number. ``None`` uses 0.
         With the log transform, or when ``vmin`` is 0 or more, values at or
@@ -66,16 +67,16 @@ class HiC(PlotomicsWidget):
     label:
         Axis title (overrides ``chrom`` when set).
     theme:
-        Optional theme overrides forwarded to the JS renderer. Its
-        ``padding`` entry is the space in px between the edge of the widget
-        and the plot: one number for every side, or a dict with any of the
-        keys ``top``, ``right``, ``bottom`` and ``left``, a side left out
-        keeping the default of 10.
+        Optional theme overrides, forwarded to the JS renderer.
+        Its ``padding`` entry is the space in px between the edge of the widget
+        and the plot: one number for every side, or a dict with any of the keys
+        ``top``, ``right``, ``bottom`` and ``left``. A side left out keeps the
+        default of 10.
         A colour given as a CSS custom property, such as
         ``"background": "var(--bg)"``, takes the value the page gives it when
-        the plot draws. After the page changes the property, what the plot
-        drew on a canvas keeps the old colour until it draws again: resize
-        the widget or display it again.
+        the plot draws. When the page later changes the property, the parts
+        drawn on a canvas keep the old colour until the plot draws again. To
+        update them, resize the widget or display it again.
     height:
         Initial widget height in CSS pixels.
 

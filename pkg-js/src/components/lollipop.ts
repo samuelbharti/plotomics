@@ -858,13 +858,13 @@ export const createLollipop: PlotomicsFactory<LollipopOptions> = (
       const unit = (opts.yLabel ?? "").trim() || "samples";
       const amount = (v: number) =>
         unit === "samples"
-          ? `${fmtCount(v)} sample${v === 1 ? "" : "s"}`
-          : `${esc(unit)}: ${fmtCount(v)}`;
+          ? `${esc(fmtCount(v))} sample${v === 1 ? "" : "s"}`
+          : `${esc(unit)}: ${esc(fmtCount(v))}`;
       const more =
         total > n
           ? unit === "samples"
-            ? `<br/>residue ${p}: ${amount(total)} in total`
-            : `<br/>residue ${p} in total, ${amount(total)}`
+            ? `<br/>residue ${esc(String(p))}: ${amount(total)} in total`
+            : `<br/>residue ${esc(String(p))} in total, ${amount(total)}`
           : "";
       tooltip.show(
         `<b>${esc(lab)}</b><br/>${esc(cls)}<br/>${amount(n)}${more}`,
@@ -883,7 +883,7 @@ export const createLollipop: PlotomicsFactory<LollipopOptions> = (
       for (const d of domains()) {
         if (mx >= px(d.start) && mx <= px(d.end)) {
           tooltip.show(
-            `<b>${esc(d.name ?? "NA")}</b><br/>${d.start}-${d.end}`,
+            `<b>${esc(d.name ?? "NA")}</b><br/>${esc(String(d.start))}-${esc(String(d.end))}`,
             lastPointer.x,
             lastPointer.y,
           );
@@ -1405,10 +1405,17 @@ export const createLollipop: PlotomicsFactory<LollipopOptions> = (
 // ---- small utilities ----
 /**
  * Pfam names run long ("P53 DNA-binding domain"); keep the informative head.
- * A missing name is empty.
+ * A missing name is empty. The trailing word is found without a regular
+ * expression, so a long run of spaces costs one pass over the name.
  */
-function shortDomain(name: string | null | undefined): string {
-  return (name ?? "").replace(/\s*(domain|motif|family)\s*$/i, "");
+export function shortDomain(name: string | null | undefined): string {
+  const s = (name ?? "").trimEnd();
+  const lower = s.toLowerCase();
+  for (const word of ["domain", "motif", "family"]) {
+    if (lower.endsWith(word))
+      return s.slice(0, s.length - word.length).trimEnd();
+  }
+  return s;
 }
 /**
  * A count as text: a whole number as it is, any other to seven significant

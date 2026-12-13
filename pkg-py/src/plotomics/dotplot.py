@@ -21,15 +21,15 @@ from ._base import (
 
 
 class Dotplot(PlotomicsWidget):
-    """Features down the rows, groups across the columns, two channels per dot.
+    """Dot plot with features down the rows and groups across the columns.
 
-    Dot size is the fraction of the group expressing the gene and dot colour is
-    the expression level. Two channels because colour alone cannot separate
-    "high in a few cells" from "moderate in all of them", and that distinction
-    is usually what decides whether a gene is a marker.
+    Dot size is the fraction of the group that expresses the gene, and dot
+    colour is the expression level. The dot uses two channels because colour
+    alone cannot separate "high in a few cells" from "moderate in all of them",
+    and that difference usually decides whether a gene is a marker.
 
-    Dot area, not radius, is proportional to the percentage. Scaling radius
-    linearly would quadruple the ink for a doubled percentage, which is the
+    Dot area, not radius, is proportional to the percentage. A radius scaled
+    linearly would quadruple the ink for a doubled percentage, and that is the
     classic way a dot plot overstates its strongest cells.
 
     Rows and columns are drawn in the order given. Sorting genes by the group
@@ -40,18 +40,18 @@ class Dotplot(PlotomicsWidget):
     data:
         A pandas ``DataFrame`` or mapping of arrays in long form, one row per
         dot, with ``gene`` and ``cluster`` key columns, a ``pct`` column
-        (percent expressing, 0-100) driving dot size, and a ``value`` column
-        (expression level) driving dot colour. A missing ``value``, such as
-        the NaN of a scaled gene that is constant across groups, is drawn as
-        an open ring and left out of the colour scale. A missing ``pct`` draws
-        no dot.
+        (percent expressing, 0-100) that sets the dot size, and a ``value``
+        column (expression level) that sets the dot colour. A missing
+        ``value``, such as the NaN of a scaled gene that is constant across
+        groups, is drawn as an open ring and left out of the colour scale. A
+        missing ``pct`` draws no dot.
     genes, clusters:
         Fix the row and column order. A pandas Categorical supplies it from its
-        categories. Defaults to order of appearance.
+        categories. Defaults to the order of appearance.
     value_label, size_label:
         Legend titles.
     colormap:
-        Sequential ramp for the colour channel: ``"viridis"``, ``"rdbu"``,
+        Colour ramp for the colour channel: ``"viridis"``, ``"rdbu"``,
         ``"ltc"`` (an earthy teal to sand to rust sequential ramp) or
         ``"ltcdiv"`` (its diverging counterpart, neutral cream at the midpoint).
     max_radius:
@@ -62,16 +62,16 @@ class Dotplot(PlotomicsWidget):
     show_grid, show_legend:
         Toggle the gridlines and the legends.
     theme:
-        Optional theme overrides forwarded to the JS renderer. Its
-        ``padding`` entry is the space in px between the edge of the widget
-        and the plot: one number for every side, or a dict with any of the
-        keys ``top``, ``right``, ``bottom`` and ``left``, a side left out
-        keeping the default of 10.
+        Optional theme overrides, forwarded to the JS renderer.
+        Its ``padding`` entry is the space in px between the edge of the widget
+        and the plot: one number for every side, or a dict with any of the keys
+        ``top``, ``right``, ``bottom`` and ``left``. A side left out keeps the
+        default of 10.
         A colour given as a CSS custom property, such as
         ``"background": "var(--bg)"``, takes the value the page gives it when
-        the plot draws. After the page changes the property, what the plot
-        drew on a canvas keeps the old colour until it draws again: resize
-        the widget or display it again.
+        the plot draws. When the page later changes the property, the parts
+        drawn on a canvas keep the old colour until the plot draws again. To
+        update them, resize the widget or display it again.
     height:
         Initial widget height in CSS pixels.
 

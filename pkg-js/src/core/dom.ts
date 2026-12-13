@@ -602,11 +602,15 @@ let idSeq = 0;
  * page shares. `url(#id)` resolves to the first match in the whole document,
  * so two plots with one id would paint with the first one's gradient. A
  * counter alone is not enough: anywidget loads the bundle again for each
- * widget, which starts the counter again, so a random part is added.
+ * widget, which starts the counter again, so a random part is added. The
+ * random part comes from `crypto.getRandomValues`, which every browser and
+ * Node 20 or later have.
  */
 export function uniqueId(prefix: string): string {
   idSeq += 1;
-  return `${prefix}-${Math.random().toString(36).slice(2, 8)}-${idSeq}`;
+  const random = new Uint32Array(1);
+  globalThis.crypto.getRandomValues(random);
+  return `${prefix}-${(random[0] as number).toString(36)}-${idSeq}`;
 }
 
 /**

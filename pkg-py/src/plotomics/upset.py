@@ -20,15 +20,14 @@ from ._base import (
 class Upset(PlotomicsWidget):
     """Set intersections as a bar chart over a membership matrix.
 
-    Venn diagrams stop being readable at four sets and stop being drawable at
-    five. UpSet replaces the areas with an explicit matrix, so it scales to
+    Venn diagrams become hard to read past four sets. UpSet replaces the areas with an explicit matrix, so it scales to
     dozens of sets and stays exact.
 
-    Intersections are **exclusive**: a column counts the elements in precisely
-    that combination of sets and no others. That is what makes the columns sum
-    to the union rather than double-counting, and it is why a small ``A + B``
-    bar next to large ``A`` and ``B`` bars is evidence of mutual exclusivity
-    rather than an artefact.
+    Intersections are exclusive: a column counts the elements in exactly that
+    combination of sets and in no other set. The columns therefore sum to the
+    union, with no element counted twice, and a small ``A + B`` bar next to
+    large ``A`` and ``B`` bars is evidence of mutual exclusivity, not an
+    artefact.
 
     Parameters
     ----------
@@ -55,16 +54,16 @@ class Upset(PlotomicsWidget):
     y_label:
         Axis label for the intersection bars.
     theme:
-        Optional theme overrides forwarded to the JS renderer. Its
-        ``padding`` entry is the space in px between the edge of the widget
-        and the plot: one number for every side, or a dict with any of the
-        keys ``top``, ``right``, ``bottom`` and ``left``, a side left out
-        keeping the default of 10.
+        Optional theme overrides, forwarded to the JS renderer.
+        Its ``padding`` entry is the space in px between the edge of the widget
+        and the plot: one number for every side, or a dict with any of the keys
+        ``top``, ``right``, ``bottom`` and ``left``. A side left out keeps the
+        default of 10.
         A colour given as a CSS custom property, such as
         ``"background": "var(--bg)"``, takes the value the page gives it when
-        the plot draws. After the page changes the property, what the plot
-        drew on a canvas keeps the old colour until it draws again: resize
-        the widget or display it again.
+        the plot draws. When the page later changes the property, the parts
+        drawn on a canvas keep the old colour until the plot draws again. To
+        update them, resize the widget or display it again.
     height:
         Initial widget height in CSS pixels.
 

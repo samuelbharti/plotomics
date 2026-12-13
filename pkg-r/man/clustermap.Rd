@@ -25,13 +25,12 @@ clustermap(
 )
 }
 \arguments{
-\item{mat}{A numeric matrix. Row and column names, if present, are used as
-labels. Values are transported row-major to the browser. A missing cell
-(\code{NA}, \code{NaN} or an infinite value) is drawn grey, and distances between
-rows or columns use the cells both have, scaled up as \code{\link[stats:dist]{stats::dist()}}
-does. Where several rows or columns share a pixel, the pixel shows the
-mean of their finite cells, so it is grey only when all of them are
-missing.}
+\item{mat}{A numeric matrix. Row and column names, if present, become the
+labels. Values go to the browser in row-major order. A missing cell (\code{NA},
+\code{NaN} or an infinite value) is drawn grey, and distances between rows or
+columns use the cells both have, scaled up as \code{\link[stats:dist]{stats::dist()}} does. Where
+several rows or columns share a pixel, the pixel shows the mean of their
+finite cells, so it is grey only when all of them are missing.}
 
 \item{metric}{Distance metric for clustering: \code{"euclidean"} or
 \code{"correlation"} (1 - Pearson correlation).}
@@ -48,37 +47,37 @@ about zero. \code{NULL} (the default) uses \code{"rdbu"} when \code{z_score} is 
 so values above and below the row mean get opposite colours, and
 \code{"viridis"} otherwise.}
 
-\item{z_score}{Standardize each row to mean 0 / sd 1 before coloring.}
+\item{z_score}{Standardize each row to mean 0 and sd 1 before coloring.}
 
-\item{cluster_rows, cluster_cols}{Cluster and reorder rows / columns. Ignored
-for an axis when a precomputed \code{row_linkage} / \code{col_linkage} is supplied.}
+\item{cluster_rows, cluster_cols}{Cluster and reorder the rows or the columns.
+Ignored for an axis that has a precomputed \code{row_linkage} or \code{col_linkage}.}
 
-\item{show_row_dendrogram, show_col_dendrogram}{Draw the row / column
+\item{show_row_dendrogram, show_col_dendrogram}{Draw the row or column
 dendrogram.}
 
-\item{show_labels}{Draw row/column tick labels (auto-hidden when cells get
-too small to be legible).}
+\item{show_labels}{Draw the row and column tick labels. They are hidden when
+the cells get too small to read.}
 
 \item{legend_title}{Colorbar legend title.}
 
-\item{row_linkage, col_linkage}{Optional precomputed leaf order or dendrogram
-to skip clustering that axis. Either an integer vector giving the 0-based
-leaf order, or a list with \code{order} (0-based) and \code{merges} (each a list with
-\code{left}, \code{right}, \code{height}; leaves are \verb{0..n-1}, internal node \code{k} is
-\code{n + k}).}
+\item{row_linkage, col_linkage}{Optional precomputed leaf order or dendrogram,
+which skips clustering on that axis. Either an integer vector giving the
+0-based leaf order, or a list with \code{order} (0-based) and \code{merges} (each a
+list with \code{left}, \code{right} and \code{height}; leaves are \verb{0..n-1}, and internal
+node \code{k} is \code{n + k}).}
 
-\item{theme}{Optional named list of theme overrides (colors, fonts, ...)
+\item{theme}{Optional named list of theme overrides (colors, fonts, ...),
 merged over the component defaults in the browser. \code{NULL} uses the default
 theme.
-Its \code{padding} entry is the space in px between the edge of the widget
-and the plot: one number for every side, or numbers named \code{top},
-\code{right}, \code{bottom} and \code{left} in a list or vector, a side left out
-keeping the default of 10.
+Its \code{padding} entry is the space in px between the edge of the widget and
+the plot: one number for every side, or numbers named \code{top}, \code{right},
+\code{bottom} and \code{left} in a list or vector. A side left out keeps the default
+of 10.
 A colour given as a CSS custom property, such as
-\code{background = "var(--bg)"}, takes the value the page gives it when the
-plot draws. After the page changes the property, what the plot drew on
-a canvas keeps the old colour until it draws again: resize the widget
-or render it again.}
+\code{background = "var(--bg)"}, takes the value the page gives it when the plot
+draws. When the page later changes the property, the parts drawn on a
+canvas keep the old colour until the plot draws again. To update them,
+resize the widget or render it again.}
 
 \item{width, height}{Widget dimensions (any valid CSS size).}
 
@@ -88,26 +87,26 @@ or render it again.}
 An \code{htmlwidget} object.
 }
 \description{
-A hierarchically-clustered expression heatmap (in the spirit of
-\code{seaborn.clustermap} / Morpheus): the matrix is drawn on a GPU/canvas data
-layer so large matrices stay smooth, while dendrograms, tick labels and the
-colorbar are crisp vector overlays. Rows and columns are agglomeratively
-clustered and reordered so structure appears as blocks along the diagonal.
-A matrix with more rows or columns than the plot has pixels is pooled for
-drawing: each pixel shows the mean of the cells under it, so a lone
-outlier row still shows, fainter the more rows share its pixel.
+\code{clustermap()} draws a hierarchically clustered expression heatmap, in the
+style of \code{seaborn.clustermap} and Morpheus. The matrix is drawn on a GPU or
+canvas data layer, so large matrices stay smooth, and the dendrograms, tick
+labels and colorbar are vector overlays. Agglomerative clustering reorders
+the rows and columns, so structure appears as blocks along the diagonal. A
+matrix with more rows or columns than the plot has pixels is pooled for
+drawing: each pixel shows the mean of the cells under it, so a lone outlier
+row still shows, fainter the more rows share its pixel.
 }
 \details{
-Clustering is at least \code{O(n^2)} in the number of rows/columns (it builds a
-full distance matrix), so \code{clustermap()} only clusters automatically when a
-dimension has at most 2000 leaves. For larger matrices, precompute a leaf
-order (or a dendrogram) elsewhere and pass it via \code{row_linkage} /
-\code{col_linkage} to skip clustering; the heatmap rendering itself scales to
-much larger matrices.
+Clustering builds a full distance matrix, so its cost is at least \code{O(n^2)} in
+the number of rows or columns. \code{clustermap()} therefore clusters a dimension
+automatically only when it has at most 2000 leaves. For a larger matrix,
+compute a leaf order (or a dendrogram) elsewhere and pass it as \code{row_linkage}
+or \code{col_linkage} to skip clustering. The heatmap itself can draw much larger
+matrices.
 }
 \examples{
 set.seed(1)
-# Two clear blocks of correlated genes across two groups of samples.
+# Two blocks of genes, one with a raised mean and one with a lowered mean.
 mat <- rbind(
   matrix(rnorm(20 * 10, mean = 2), nrow = 20),
   matrix(rnorm(20 * 10, mean = -2), nrow = 20)

@@ -25,11 +25,10 @@ volcano(
 \arguments{
 \item{data}{A data frame with numeric columns \code{x} (log2 fold change) and \code{y}
 (\code{-log10} p-value). An optional \code{label} column supplies gene names for
-tooltips and top-hit labels. A \code{y} of \code{Inf} (p = 0) is drawn just above
-the highest finite value and the p-value threshold, and counts as
-significant. Rows with \code{NA} or \code{NaN} in \code{x} or \code{y}, or a \code{y} of \code{-Inf},
-are not drawn, with a warning that counts them; Python gives the same
-warning.}
+tooltips and top-hit labels. A \code{y} of \code{Inf} (p = 0) is drawn just above the
+highest finite value and the p-value threshold, and counts as significant.
+Rows with \code{NA} or \code{NaN} in \code{x} or \code{y}, or a \code{y} of \code{-Inf}, are not drawn,
+and a warning gives their count. Python gives the same warning.}
 
 \item{fc_threshold}{Absolute log2 fold-change cutoff for calling a hit.}
 
@@ -45,31 +44,31 @@ component's built-in palette.}
 
 \item{x_label, y_label}{Axis titles.}
 
-\item{show_threshold_lines}{Draw the fold-change / p-value threshold guides.
-The y axis then always reaches the p-value guide.}
+\item{show_threshold_lines}{Draw the fold-change and p-value threshold
+guides. The y axis then always reaches the p-value guide.}
 
-\item{label_top_n}{Number of top up- and down-regulated genes to label.
-\code{Inf} labels every up- and down-regulated gene, as in \code{\link[=lollipop]{lollipop()}}; \code{0}
+\item{label_top_n}{Number of top up- and down-regulated genes to label. \code{Inf}
+labels every up- and down-regulated gene, as in \code{\link[=lollipop]{lollipop()}}, and \code{0}
 labels none.}
 
-\item{bounded_view}{Keep pan and zoom inside the data: zooming out
-stops at the view that shows all of it, a pan stops at its edges, and
-zooming in stops at 1/10,000 of its range. \code{FALSE} lets the view move
-freely. Either way a double-click, or the reset button in the top
-right corner of the plot, goes back to the view of all the data.}
+\item{bounded_view}{Keep pan and zoom inside the data: zooming out stops at
+the view that shows all of it, a pan stops at its edges, and zooming in
+stops at 1/10,000 of its range. \code{FALSE} lets the view move freely. Either
+way, a double-click or the reset button in the top right corner of the plot
+goes back to the view of all the data.}
 
-\item{theme}{Optional named list of theme overrides (colors, fonts, ...)
+\item{theme}{Optional named list of theme overrides (colors, fonts, ...),
 merged over the component defaults in the browser. \code{NULL} uses the default
 theme.
-Its \code{padding} entry is the space in px between the edge of the widget
-and the plot: one number for every side, or numbers named \code{top},
-\code{right}, \code{bottom} and \code{left} in a list or vector, a side left out
-keeping the default of 10.
+Its \code{padding} entry is the space in px between the edge of the widget and
+the plot: one number for every side, or numbers named \code{top}, \code{right},
+\code{bottom} and \code{left} in a list or vector. A side left out keeps the default
+of 10.
 A colour given as a CSS custom property, such as
-\code{background = "var(--bg)"}, takes the value the page gives it when the
-plot draws. After the page changes the property, what the plot drew on
-a canvas keeps the old colour until it draws again: resize the widget
-or render it again.}
+\code{background = "var(--bg)"}, takes the value the page gives it when the plot
+draws. When the page later changes the property, the parts drawn on a
+canvas keep the old colour until the plot draws again. To update them,
+resize the widget or render it again.}
 
 \item{width, height}{Widget dimensions (any valid CSS size).}
 
@@ -79,10 +78,10 @@ or render it again.}
 An \code{htmlwidget} object.
 }
 \description{
-A GPU-accelerated volcano plot for differential-expression results. Points
-are rendered with WebGL (via regl-scatterplot) so hundreds of thousands to
-millions of genes/features stay interactive, while axes, threshold guides
-and gene labels are drawn as crisp vector overlays.
+\code{volcano()} draws a volcano plot of differential-expression results on the
+GPU. WebGL (via regl-scatterplot) renders the points, so hundreds of
+thousands to millions of genes or features stay interactive. Axes, threshold
+guides and gene labels are drawn as vector overlays.
 }
 \examples{
 set.seed(1)

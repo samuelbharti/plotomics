@@ -27,20 +27,20 @@ embedding(
 }
 \arguments{
 \item{data}{A data frame with numeric columns \code{x} and \code{y} (the embedding
-coordinates). An optional \code{color} column drives coloring: a character or
-factor column is treated as categorical (discrete legend), a numeric column
-as continuous (sequential colormap + colorbar). A \strong{factor} \code{color} fixes
-the legend order and the color assignment to its levels, and keeps unused
-levels in the legend, the way \code{drop = FALSE} does in ggplot2; character
-categories are sorted in natural order ("cluster 2" before "cluster 10").
-A missing \code{color} is drawn grey and keyed "NA", and a row with a missing
-\code{x} or \code{y} is not drawn. An optional \code{label} column supplies per-point
-tooltip text.}
+coordinates). An optional \code{color} column sets the colours: a character or
+factor column is categorical (discrete legend), and a numeric column is
+continuous (sequential colormap and colorbar). A factor \code{color} fixes the
+legend order and the color assignment to its levels, and keeps unused
+levels in the legend, the way \code{drop = FALSE} does in ggplot2. Character
+categories are sorted in natural order ("cluster 2" before "cluster 10"). A
+missing \code{color} is drawn grey and keyed "NA", and a row with a missing \code{x}
+or \code{y} is not drawn. An optional \code{label} column supplies per-point tooltip
+text.}
 
 \item{point_size}{Point radius in pixels. Under the default
-\code{point_scale_mode} the renderer scales this by the camera and clamps it to
-one pixel on a widely-scaled plot, so set \code{point_scale_mode = "constant"}
-if you want it honoured literally.}
+\code{point_scale_mode}, the renderer scales it with the camera and clamps it to
+one pixel on a widely scaled plot. Set \code{point_scale_mode = "constant"} to
+draw points at exactly this size.}
 
 \item{point_scale_mode}{How \code{point_size} responds to zoom. \code{"asinh"} and
 \code{"linear"} shrink points as you zoom out, which keeps a dense embedding
@@ -49,53 +49,54 @@ readable, but both floor at one pixel once the camera scale drops below
 
 \item{opacity}{Point opacity in \verb{[0, 1]}.}
 
-\item{color_mode}{How to interpret the \code{color} column: \code{"auto"} detects from
-its type, or force \code{"categorical"} / \code{"continuous"}.}
+\item{color_mode}{How to read the \code{color} column. \code{"auto"} decides from its
+type, and \code{"categorical"} or \code{"continuous"} forces one of the two.}
 
 \item{colormap}{Color ramp for continuous coloring: \code{"viridis"}, \code{"rdbu"},
 \code{"ltc"} (an earthy teal to sand to rust sequential ramp) or \code{"ltcdiv"}
 (its diverging counterpart, neutral cream at the midpoint).}
 
-\item{mouse_mode}{Primary drag gesture: \code{"panZoom"} (default) pans/zooms and
-\code{"lasso"} makes a plain drag draw a selection.}
+\item{mouse_mode}{What a plain drag does: \code{"panZoom"} (the default) pans and
+zooms, and \code{"lasso"} draws a selection.}
 
 \item{aspect}{How the fitted view maps data units onto pixels. \code{"fill"}
-stretches each axis to fill the canvas, which suits a UMAP, whose axes
-carry no units. \code{"equal"} gives both axes the same units per pixel; use it
+stretches each axis to fill the canvas, which suits a UMAP, since its axes
+carry no units. \code{"equal"} gives both axes the same units per pixel. Use it
 when the axes share units and their relative spread is part of the claim,
 as in PCA scores.}
 
-\item{padding}{Fraction of the data range to pad around the fitted view.
-Larger values zoom out, leaving more empty space at the edges, which stops
-the outermost points being clipped by the canvas border.}
+\item{padding}{Fraction of the data range to add as padding around the fitted
+view. A larger value zooms out and leaves more empty space at the edges, so
+the canvas border does not clip the outermost points.}
 
 \item{x_label, y_label}{Axis titles (shown when \code{show_axes = TRUE}).}
 
-\item{show_axes}{Draw the axis frame + ticks (embeddings usually hide axes).}
+\item{show_axes}{Draw the axis frame and ticks. Embeddings usually hide their
+axes.}
 
 \item{show_legend}{Draw the legend (discrete swatches or a colorbar).}
 
-\item{bounded_view}{Keep pan and zoom inside the data: zooming out
-stops at the view that shows all of it, a pan stops at its edges, and
-zooming in stops at 1/10,000 of its range. \code{FALSE} lets the view move
-freely. Either way a double-click, or the reset button in the top
-right corner of the plot, goes back to the view of all the data.
-A double-click also clears the lasso selection.}
+\item{bounded_view}{Keep pan and zoom inside the data: zooming out stops at
+the view that shows all of it, a pan stops at its edges, and zooming in
+stops at 1/10,000 of its range. \code{FALSE} lets the view move freely. Either
+way, a double-click or the reset button in the top right corner of the plot
+goes back to the view of all the data. A double-click also clears the lasso
+selection.}
 
-\item{theme}{Optional named list of theme overrides (colors, fonts, ...)
+\item{theme}{Optional named list of theme overrides (colors, fonts, ...),
 merged over the component defaults in the browser. \code{NULL} uses the default
 theme.
-Its \code{padding} entry is the space in px between the edge of the widget
-and the plot: one number for every side, or numbers named \code{top},
-\code{right}, \code{bottom} and \code{left} in a list or vector, a side left out
-keeping the default of 10.
+Its \code{padding} entry is the space in px between the edge of the widget and
+the plot: one number for every side, or numbers named \code{top}, \code{right},
+\code{bottom} and \code{left} in a list or vector. A side left out keeps the default
+of 10.
 Its \code{categorical} entry is an ordered palette: the colours go to the
 categories in order, and names on the colours are not matched to them.
 A colour given as a CSS custom property, such as
-\code{background = "var(--bg)"}, takes the value the page gives it when the
-plot draws. After the page changes the property, what the plot drew on
-a canvas keeps the old colour until it draws again: resize the widget
-or render it again.}
+\code{background = "var(--bg)"}, takes the value the page gives it when the plot
+draws. When the page later changes the property, the parts drawn on a
+canvas keep the old colour until the plot draws again. To update them,
+resize the widget or render it again.}
 
 \item{width, height}{Widget dimensions (any valid CSS size).}
 
@@ -105,11 +106,11 @@ or render it again.}
 An \code{htmlwidget} object.
 }
 \description{
-A GPU-accelerated 2-D scatter viewer for dimensionality-reduction output.
-Points are rendered with WebGL (via regl-scatterplot) so hundreds of
-thousands to millions of cells stay interactive at 60fps, while the legend
-and an optional axis frame are drawn as crisp vector overlays. Lasso
-selection is enabled (drag from empty space to select points).
+\code{embedding()} draws a 2-D scatter of dimensionality-reduction output on the
+GPU. WebGL (via regl-scatterplot) renders the points, so hundreds of
+thousands to millions of cells stay interactive. The legend and an
+optional axis frame are drawn as vector overlays. Lasso selection is on: drag
+from empty space to select points.
 }
 \examples{
 set.seed(1)

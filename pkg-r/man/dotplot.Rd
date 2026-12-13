@@ -23,20 +23,21 @@ dotplot(
 }
 \arguments{
 \item{data}{A data frame in long form, one row per dot, with \code{gene} and
-\code{cluster} key columns, a \code{pct} column (percent expressing, 0-100) driving
-dot size, and a \code{value} column (expression level) driving dot colour. A
-missing \code{value}, such as the NaN of a scaled gene that is constant across
-groups, is drawn as an open ring and left out of the colour scale. A
-missing \code{pct} draws no dot. Both give a warning.}
+\code{cluster} key columns, a \code{pct} column (percent expressing, 0-100) that sets
+the dot size, and a \code{value} column (expression level) that sets the dot
+colour. A missing \code{value}, such as the NaN of a scaled gene that is
+constant across groups, is drawn as an open ring and left out of the colour
+scale. A missing \code{pct} draws no dot. Both give a warning.}
 
 \item{genes}{Character vector fixing the row order. A factor \code{gene} column
-supplies it from its levels. Defaults to order of appearance.}
+supplies it from its levels. Defaults to the order of appearance.}
 
-\item{clusters}{Character vector fixing the column order, likewise.}
+\item{clusters}{Character vector fixing the column order, in the same way as
+\code{genes} fixes the row order.}
 
 \item{value_label, size_label}{Legend titles.}
 
-\item{colormap}{Sequential ramp for the colour channel: \code{"viridis"},
+\item{colormap}{Colour ramp for the colour channel: \code{"viridis"},
 \code{"rdbu"}, \code{"ltc"} (an earthy teal to sand to rust sequential ramp) or
 \code{"ltcdiv"} (its diverging counterpart, neutral cream at the midpoint).}
 
@@ -48,15 +49,15 @@ data range. Set it when comparing two dot plots side by side.}
 \item{show_grid, show_legend}{Toggle the gridlines and the legends.}
 
 \item{theme}{Optional named list of theme overrides.
-Its \code{padding} entry is the space in px between the edge of the widget
-and the plot: one number for every side, or numbers named \code{top},
-\code{right}, \code{bottom} and \code{left} in a list or vector, a side left out
-keeping the default of 10.
+Its \code{padding} entry is the space in px between the edge of the widget and
+the plot: one number for every side, or numbers named \code{top}, \code{right},
+\code{bottom} and \code{left} in a list or vector. A side left out keeps the default
+of 10.
 A colour given as a CSS custom property, such as
-\code{background = "var(--bg)"}, takes the value the page gives it when the
-plot draws. After the page changes the property, what the plot drew on
-a canvas keeps the old colour until it draws again: resize the widget
-or render it again.}
+\code{background = "var(--bg)"}, takes the value the page gives it when the plot
+draws. When the page later changes the property, the parts drawn on a
+canvas keep the old colour until the plot draws again. To update them,
+resize the widget or render it again.}
 
 \item{width, height}{Widget dimensions (any valid CSS size).}
 
@@ -66,15 +67,15 @@ or render it again.}
 An \code{htmlwidget} object.
 }
 \description{
-Features down the rows, groups across the columns, each cell a dot whose
-size is the fraction of the group expressing the gene and whose colour is
-the expression level. Two channels because colour alone cannot separate
-"high in a few cells" from "moderate in all of them", and that distinction
-is usually what decides whether a gene is a marker.
+\code{dotplot()} draws features down the rows and groups across the columns. Each
+cell is a dot: its size is the fraction of the group that expresses the gene,
+and its colour is the expression level. The dot uses two channels because
+colour alone cannot separate "high in a few cells" from "moderate in all of
+them", and that difference usually decides whether a gene is a marker.
 }
 \details{
-Dot area, not radius, is proportional to the percentage. Scaling radius
-linearly would quadruple the ink for a doubled percentage, which is the
+Dot area, not radius, is proportional to the percentage. A radius scaled
+linearly would quadruple the ink for a doubled percentage, and that is the
 classic way a dot plot overstates its strongest cells.
 
 Rows and columns are drawn in the order given. Sorting genes by the group
