@@ -10,7 +10,7 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](https://github.com/samuelbharti/plotomics/blob/main/LICENSE)
 <!-- badges: end -->
 
-plotomics brings fifteen GPU- and canvas-accelerated bioinformatics widgets to
+plotomics brings sixteen GPU- and canvas-accelerated bioinformatics widgets to
 R through [htmlwidgets](https://www.htmlwidgets.org). A shared JavaScript core
 draws them. Every widget renders in the RStudio Viewer, R Markdown, Quarto and
 Shiny, and each has a matching `*Output()` / `render*()` pair for Shiny apps.
@@ -66,10 +66,7 @@ km(survival::survfit(survival::Surv(time, status) ~ sex,
 | Single-cell and spatial | `embedding()`, `spatial()` |
 | Cohort and variant | `oncoplot()`, `lollipop()`, `km()`, `bioprofile()` |
 | Sets, hierarchies, networks | `upset()`, `treemap()`, `network()` |
-| Genome and chromatin | `hic()` |
-
-The Python and JavaScript packages have one more, the genome browser: `IGV`
-in Python and `createIgv()` in JavaScript.
+| Genome and chromatin | `hic()`, `igv()` |
 
 Three helpers prepare the data: `oncoplot_memo_sort()` gives the conventional
 oncoplot column order, `upset_intersections()` computes exclusive set

@@ -9,6 +9,7 @@ HEIGHTS = {
     "Embedding": 480,
     "Heatmap": 480,
     "HiC": 480,
+    "IGV": 480,
     "Km": 520,
     "Lollipop": 440,
     "Network": 480,

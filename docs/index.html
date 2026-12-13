@@ -160,7 +160,6 @@
   /* In three columns, a line too long for a wide font wraps, never hides.
      In the narrower layouts below, code scrolls instead. */
   @media (min-width: 1181px) { .use-cols pre { white-space: pre-wrap; } }
-  .note { color: var(--muted); }
 
   /* Live demo */
   .demo { margin-top: 1.2rem; }
@@ -379,8 +378,6 @@
           </div>
           <p>Load it with <code>library(plotomics)</code>. Widgets render in the RStudio Viewer,
             R Markdown, Quarto and Shiny.</p>
-          <p class="note">The R package has 15 of the 16 components. The genome browser, igv.js, is
-            JavaScript and Python only.</p>
         </div>
         <div>
           <h3>Python</h3>
@@ -823,7 +820,7 @@ createVolcano(el, { data: { columns: { x, y } } });</code></pre>
               <h4>Genome viewer (igv.js)</h4>
               <p>A track browser for BAM, BigWig, VCF, BED and refGene data, streamed by igv.js.</p>
               <p class="refs">
-                <span>Not in the R package</span>
+                <a href="https://www.samuelbharti.com/plotomics/r/reference/igv.html">R <code>igv()</code></a>
                 <a href="https://www.samuelbharti.com/plotomics/py/plotomics.html#IGV">Python <code>IGV</code></a>
                 <a href="https://www.samuelbharti.com/plotomics/js/variables/plotomics.createIgv.html">JS <code>createIgv</code></a>
               </p>

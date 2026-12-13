@@ -38,7 +38,7 @@ The app generates each dataset once at startup. The controls change only the
 widget options, so every `render*` rebuilds its widget from fixed data (server
 to client reactivity). The components this app does not show (`clustermap`,
 `dotplot`, `violin`, `spatial`, `oncoplot`, `lollipop`, `km`, `bioprofile`,
-`upset`, `hic`) follow the same pattern: add a tab and call the matching
-`*Output` / `render*` pair. Outside Shiny, every widget also renders in the
-RStudio Viewer, R Markdown or Quarto when you call the constructor directly,
-for example `volcano(df)`.
+`upset`, `hic`, `igv`) follow the same pattern: add a tab and call the
+matching `*Output` / `render*` pair. Outside Shiny, every widget also renders
+in the RStudio Viewer, R Markdown or Quarto when you call the constructor
+directly, for example `volcano(df)`.
