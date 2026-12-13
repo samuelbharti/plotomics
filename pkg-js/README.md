@@ -120,6 +120,24 @@ stop();
 plot.destroy();
 ```
 
+## Zoom
+
+The volcano, embedding, network, heatmap and Hi-C plots zoom with the mouse
+wheel and pan by drag. Zooming out stops at the view of all the data and
+zooming in at 1/10,000 of it. Once the view moves, a **Reset view** button
+shows in the top right corner of the plot, and a double-click also brings the
+whole plot back. `resetView()` on those five instances does the same from
+code, and `boundedView: false` turns the limits off on the volcano, embedding
+and network:
+
+```js
+const plot = createVolcano(el, {
+  data: { columns: { x, y } },
+  options: { boundedView: false },
+});
+plot.resetView();
+```
+
 ## The shared core
 
 `plotomics/core` exposes the pieces every component is built on: the component
