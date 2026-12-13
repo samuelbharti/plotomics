@@ -33,7 +33,7 @@ lollipop(
 \item{variants}{A data frame with columns \code{position} (amino-acid position,
 1-based) and \code{count} (recurrence, zero or more; a variant with a missing
 count is not drawn). Optional \code{class} (variant class) and \code{label} (e.g.
-\code{"R175H"}) columns drive the colour and the text labels.}
+\code{"R175H"}) columns set the colour and the text labels.}
 
 \item{length}{Protein length in residues.}
 
@@ -46,8 +46,8 @@ count is not drawn). Optional \code{class} (variant class) and \code{label} (e.g
 \code{position} and \code{type}.}
 
 \item{classes}{Character vector fixing the legend order and colour
-assignment. Defaults to the classes present, most frequent first, equal
-counts by name in code point order, as in Python.}
+assignment. Defaults to the classes present, most frequent first, with
+equal counts by name in code point order, as in Python.}
 
 \item{class_colors, domain_colors}{Character vectors of hex colours. \code{NULL}
 gives the classes the categorical palette of the theme. The domains never
@@ -57,16 +57,17 @@ the default class colours do not use, \verb{#9F95C3}, \verb{#B2C28C}, \verb{#84B
 the eighth domain. Each domain name is dark or light, whichever reads on
 its fill.}
 
-\item{label_top_n}{Label the \code{n} most recurrent variants. Which stems get a
-label is resolved here and sent to the browser, so a redraw, an export and
-any static counterpart all label the same ones. \code{0} labels none.}
+\item{label_top_n}{Label the \code{n} most recurrent variants. The stems to label
+are chosen here and sent to the browser, so a redraw, an export and any
+static counterpart all label the same ones. \code{0} labels none.}
 
 \item{show_ptms, show_domains, show_legend}{Toggle the surrounding tracks.}
 
-\item{min_head_radius, max_head_radius}{Stem head radius range in pixels. Head
-\emph{area} is proportional to recurrence, so these bound the mapping rather
-than setting a size: raise \code{max_head_radius} when one hotspot dwarfs the
-rest and you want the difference to read at a glance.}
+\item{min_head_radius, max_head_radius}{Range of the stem head radius, in
+pixels. The head area, not the radius, is proportional to recurrence, so
+the two values bound the mapping and do not set a size. Raise
+\code{max_head_radius} when one hotspot dwarfs the rest and you want the
+difference to read at a glance.}
 
 \item{y_label}{Axis title for the recurrence axis. It also names the count
 in the tooltip: "12 samples" with the default, and "frequency: 0.3" for
@@ -76,16 +77,17 @@ in the tooltip: "12 samples" with the default, and "frequency: 0.3" for
 rectangle and the mutation stems.}
 
 \item{theme}{Optional named list of theme overrides. Its \code{categorical}
-palette colours the variant classes only, not the domains; see
-\code{domain_colors}. Its \code{padding} entry is the space in px between the edge
-of the widget and the plot: one number for every side, or numbers named
-\code{top}, \code{right}, \code{bottom} and \code{left} in a list or vector, a side left out
-keeping the default of 10.
+palette colours the variant classes only, and never the domains (see
+\code{domain_colors}).
+Its \code{padding} entry is the space in px between the edge of the widget and
+the plot: one number for every side, or numbers named \code{top}, \code{right},
+\code{bottom} and \code{left} in a list or vector. A side left out keeps the default
+of 10.
 A colour given as a CSS custom property, such as
-\code{background = "var(--bg)"}, takes the value the page gives it when the
-plot draws. After the page changes the property, what the plot drew on
-a canvas keeps the old colour until it draws again: resize the widget
-or render it again.}
+\code{background = "var(--bg)"}, takes the value the page gives it when the plot
+draws. When the page later changes the property, the parts drawn on a
+canvas keep the old colour until the plot draws again. To update them,
+resize the widget or render it again.}
 
 \item{width, height}{Widget dimensions (any valid CSS size).}
 
@@ -95,17 +97,17 @@ or render it again.}
 An \code{htmlwidget} object.
 }
 \description{
-Variants along a protein, drawn over its domain architecture: a backbone
-spanning the sequence with domain rectangles on it, mutation stems whose head
-area is proportional to recurrence, and an optional post-translational
-modification track below. Hotspots inside a functional domain read very
-differently from truncating variants scattered across one, which is what this
-figure exists to show. Variants at one residue stack on one stem, most
+\code{lollipop()} draws the variants along a protein over its domain architecture.
+A backbone spans the sequence with domain rectangles on it, each mutation
+stem has a head whose area is proportional to recurrence, and an optional
+post-translational modification track runs below. The figure is there to show
+how hotspots inside a functional domain differ from truncating variants
+scattered across one. Variants at one residue stack on one stem, most
 recurrent at the bottom, so the top of a stem is the residue's total.
 }
 \details{
-Stems and domains are canvas-drawn so a protein with thousands of variants
-stays responsive; labels, axis and legend are a vector overlay.
+Stems and domains are drawn on a canvas, so a protein with thousands of
+variants stays responsive. Labels, axis and legend are a vector overlay.
 }
 \examples{
 v <- data.frame(

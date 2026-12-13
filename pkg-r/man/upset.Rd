@@ -28,8 +28,8 @@ intersection, in the order to draw them.}
 
 \item{sets}{Character vector of set names, top to bottom.}
 
-\item{membership}{Logical or 0/1 matrix, intersections x sets, saying which
-sets each intersection belongs to.}
+\item{membership}{Logical or 0/1 matrix, intersections x sets, that says
+which sets each intersection belongs to.}
 
 \item{set_sizes}{Numeric vector of per-set totals for the left-hand bars.}
 
@@ -47,15 +47,15 @@ dots not in the intersection. \code{NULL} uses the theme.}
 \item{y_label}{Axis label for the intersection bars.}
 
 \item{theme}{Optional named list of theme overrides.
-Its \code{padding} entry is the space in px between the edge of the widget
-and the plot: one number for every side, or numbers named \code{top},
-\code{right}, \code{bottom} and \code{left} in a list or vector, a side left out
-keeping the default of 10.
+Its \code{padding} entry is the space in px between the edge of the widget and
+the plot: one number for every side, or numbers named \code{top}, \code{right},
+\code{bottom} and \code{left} in a list or vector. A side left out keeps the default
+of 10.
 A colour given as a CSS custom property, such as
-\code{background = "var(--bg)"}, takes the value the page gives it when the
-plot draws. After the page changes the property, what the plot drew on
-a canvas keeps the old colour until it draws again: resize the widget
-or render it again.}
+\code{background = "var(--bg)"}, takes the value the page gives it when the plot
+draws. When the page later changes the property, the parts drawn on a
+canvas keep the old colour until the plot draws again. To update them,
+resize the widget or render it again.}
 
 \item{width, height}{Widget dimensions (any valid CSS size).}
 
@@ -65,17 +65,16 @@ or render it again.}
 An \code{htmlwidget} object.
 }
 \description{
-Set intersections as a bar chart over a membership matrix. Venn diagrams stop
-being readable at four sets and stop being drawable at five; UpSet replaces
-the areas with an explicit matrix, so it scales to dozens of sets and stays
-exact.
+\code{upset()} draws set intersections as a bar chart over a membership matrix.
+Venn diagrams become hard to read past four sets. UpSet replaces the areas with an explicit matrix, so it scales to
+dozens of sets and stays exact.
 }
 \details{
-Intersections are \strong{exclusive}: a column counts the elements in precisely
-that combination of sets and no others. That is what makes the columns sum to
-the union rather than double-counting, and it is why a small \code{A + B} bar next
-to large \code{A} and \code{B} bars is evidence of mutual exclusivity rather than an
-artefact. \code{\link[=upset_intersections]{upset_intersections()}} computes them from a logical matrix.
+Intersections are exclusive: a column counts the elements in exactly that
+combination of sets and in no other set. The columns therefore sum to the
+union, with no element counted twice, and a small \code{A + B} bar next to large
+\code{A} and \code{B} bars is evidence of mutual exclusivity, not an artefact.
+\code{\link[=upset_intersections]{upset_intersections()}} computes them from a logical matrix.
 }
 \examples{
 m <- matrix(c(TRUE, FALSE, FALSE, TRUE, TRUE, TRUE), nrow = 3, byrow = TRUE)

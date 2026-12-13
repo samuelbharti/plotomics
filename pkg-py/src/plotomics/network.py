@@ -20,33 +20,34 @@ from ._base import (
 class Network(PlotomicsWidget):
     """GPU-accelerated node-link diagram for large interaction networks.
 
-    Nodes and edges render with WebGL (sigma v3 over a graphology graph) so tens
-    of thousands of elements stay interactive. If node coordinates are absent, a
-    bounded ForceAtlas2 layout positions them in the browser; otherwise the
-    supplied ``x``/``y`` are used. Categorical node groups take the theme's
-    palette: Okabe-Ito (colour-blind safe) for up to 8 groups, and a 20-colour
-    palette past 8. Hovering a node highlights it and its neighbors. When the
-    nodes have groups, a legend of the groups sits in a gutter on the right.
+    Nodes and edges render with WebGL (sigma v3 over a graphology graph), so
+    tens of thousands of elements stay interactive. When the nodes have no
+    coordinates, a bounded ForceAtlas2 layout places them in the browser;
+    otherwise the given ``x`` and ``y`` are used. Categorical node groups take
+    the theme's palette: Okabe-Ito (colour-blind safe) for up to 8 groups, and
+    a 20-colour palette past 8. Hovering over a node highlights it and its
+    neighbors. When the nodes have groups, a legend of the groups sits in a
+    gutter on the right.
 
     Parameters
     ----------
     nodes:
-        A pandas ``DataFrame`` or mapping of arrays describing nodes. Must
-        provide an ``id`` column. Optional columns: ``x``, ``y`` (precomputed
+        A pandas ``DataFrame`` or mapping of arrays describing the nodes, with
+        an ``id`` column. Optional columns are ``x`` and ``y`` (precomputed
         coordinates), ``size`` (node radius in px), ``group`` (categorical,
-        mapped to a palette color) and ``label`` (display name; defaults to id).
-        A pandas ``Categorical`` group fixes the order of the legend and the
-        colours to its categories, and keeps unused ones in the legend; other
-        groups go in the order the nodes have them. R does the same with a
-        factor.
+        mapped to a palette color) and ``label`` (display name, the id by
+        default). A pandas ``Categorical`` group fixes the order of the legend
+        and the colours to its categories, and keeps unused ones in the legend.
+        Other groups go in the order the nodes have them. R does the same with
+        a factor.
     edges:
-        A ``DataFrame`` or mapping with ``source`` and ``target`` columns of node
-        ids, an optional numeric ``weight`` column and an optional ``color``
-        column giving a per-edge color (else ``default_edge_color``). Edge
-        width follows the absolute weight, scaled over the weights in the
-        graph to 1.7-6 px, and the layout pulls nodes together by the absolute
-        weight, so a negative weight (as in a correlation network) counts by
-        its size.
+        A ``DataFrame`` or mapping with ``source`` and ``target`` columns of
+        node ids, an optional numeric ``weight`` column and an optional
+        ``color`` column giving a per-edge color (edges without one take
+        ``default_edge_color``). Edge width follows the absolute weight, scaled
+        over the weights in the graph to 1.7-6 px, and the layout pulls nodes
+        together by the absolute weight, so a negative weight (as in a
+        correlation network) counts by its size.
     layout:
         ``"forceatlas2"`` (run a layout when coordinates are missing) or
         ``"precomputed"`` (require and use ``x``/``y`` from ``nodes``).
@@ -72,29 +73,30 @@ class Network(PlotomicsWidget):
         and ``B -> A`` are kept as distinct edges; when ``False`` (the default)
         the graph is undirected and a reciprocal pair collapses to one line.
     palette:
-        Optional list of hex colors overriding the default categorical palette.
+        Optional list of hex colors that replaces the default categorical
+        palette.
     show_legend:
         Draw a legend of the node groups, in a gutter on the right, when
         ``nodes`` has a ``group`` column.
     bounded_view:
-        Keep pan and zoom inside the graph: zooming out stops at the view
-        that shows all of it, a pan stops at its edges, and zooming in stops
-        at 1/10,000 of its range. ``False`` lets the view move freely.
-        Either way a double-click, or the reset button in the top right
-        corner of the plot, goes back to the view of the whole graph.
+        Keep pan and zoom inside the graph: zooming out stops at the view that
+        shows all of it, a pan stops at its edges, and zooming in stops at
+        1/10,000 of its range. ``False`` lets the view move freely. Either way,
+        a double-click or the reset button in the top right corner of the plot
+        goes back to the view of the whole graph.
     theme:
-        Optional theme overrides forwarded to the JS renderer. Its
-        ``padding`` entry is the space in px between the edge of the widget
-        and the plot: one number for every side, or a dict with any of the
-        keys ``top``, ``right``, ``bottom`` and ``left``, a side left out
-        keeping the default of 10.
-        Its ``categorical`` entry is an ordered palette, a list of colours
-        that go to the node groups in order; colours are not matched by name.
+        Optional theme overrides, forwarded to the JS renderer.
+        Its ``padding`` entry is the space in px between the edge of the widget
+        and the plot: one number for every side, or a dict with any of the keys
+        ``top``, ``right``, ``bottom`` and ``left``. A side left out keeps the
+        default of 10.
+        Its ``categorical`` entry is an ordered palette: a list of colours that
+        go to the node groups in order. Colours are not matched by name.
         A colour given as a CSS custom property, such as
         ``"background": "var(--bg)"``, takes the value the page gives it when
-        the plot draws. After the page changes the property, what the plot
-        drew on a canvas keeps the old colour until it draws again: resize
-        the widget or display it again.
+        the plot draws. When the page later changes the property, the parts
+        drawn on a canvas keep the old colour until the plot draws again. To
+        update them, resize the widget or display it again.
     height:
         Initial widget height in CSS pixels.
 

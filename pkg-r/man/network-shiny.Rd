@@ -20,20 +20,20 @@ renderNetwork(expr, env = parent.frame(), quoted = FALSE)
 
 \item{env}{The environment in which to evaluate \code{expr}.}
 
-\item{quoted}{Is \code{expr} already quoted? Defaults to \code{FALSE}.}
+\item{quoted}{Whether \code{expr} is already quoted. Defaults to \code{FALSE}.}
 }
 \value{
 \code{networkOutput()} returns a Shiny output UI element;
 \code{renderNetwork()} returns a Shiny render function.
 }
 \description{
-Output and render functions for using \code{\link[=network]{network()}} within Shiny applications
-and interactive R Markdown / Quarto documents.
+Output and render functions that put a \code{\link[=network]{network()}} widget in a Shiny app or
+an interactive R Markdown or Quarto document.
 }
 \details{
-In a Shiny app, clicking a node pushes its \strong{id} (a character scalar, not a
-row index) to \verb{input$<output_id>_selected}, so \code{networkOutput("graph")}
-populates \code{input$graph_selected}. It is \code{NULL} until the first click.
+In a Shiny app, clicking a node sends its id (a character scalar, not a row
+index) to \verb{input$<output_id>_selected}. For example, \code{networkOutput("graph")}
+fills \code{input$graph_selected}. The value is \code{NULL} until the first click.
 }
 \examples{
 if (interactive() && requireNamespace("shiny", quietly = TRUE)) {

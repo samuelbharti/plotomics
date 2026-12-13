@@ -11,21 +11,21 @@ _SPEC_KEYS = ("tracks", "views", "arrangement", "alignment", "template")
 
 
 class Gosling(PlotomicsWidget):
-    """Declarative genomics figures powered by Gosling.js.
+    """Declarative genomics figures drawn by Gosling.js.
 
     Gosling (grammar of scalable, linked, interactive nucleotide graphics) is
-    fully config-driven: you pass a Gosling *specification* as a ``dict`` and
-    data flows through the ``"data"`` blocks of the spec (tileset URLs, indexed
-    BAM/BED/VCF/BigWig, or CSV/JSON URLs and inline values). Gosling streams and
-    tiles large genomic datasets on the GPU via HiGlass, so there is no separate
-    data argument.
+    driven entirely by its configuration. You pass a Gosling specification as a
+    ``dict``, and the data comes in through the ``"data"`` blocks of the spec
+    (tileset URLs, indexed BAM/BED/VCF/BigWig, or CSV/JSON URLs and inline
+    values). Gosling streams and tiles large genomic datasets on the GPU via
+    HiGlass, so the widget has no separate data argument.
 
     Parameters
     ----------
     spec:
-        A Gosling specification as a (nested) ``dict``. It is passed through
-        verbatim to Gosling.js, so keys use Gosling's own camelCase names (e.g.
-        ``tracks``, ``xDomain``, ``alignment``). Must contain at least one of
+        A Gosling specification as a (nested) ``dict``. It goes to Gosling.js
+        unchanged, so the keys use Gosling's own camelCase names (e.g.
+        ``tracks``, ``xDomain``, ``alignment``). It needs at least one of
         ``tracks``, ``views``, ``arrangement``, ``alignment`` or ``template``.
     padding:
         Optional outer padding (pixels) forwarded to Gosling's embed options.

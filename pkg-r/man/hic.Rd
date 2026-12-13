@@ -24,15 +24,15 @@ hic(
 }
 \arguments{
 \item{mat}{Either a square numeric matrix of contact counts, or a data frame
-/ list giving a sparse COO triplet with integer columns \code{i}, \code{j} and a
-numeric \code{v}. When a triplet is supplied, \code{n} must be given (or inferable
-from \code{max(i, j) + 1}).}
+or list giving a sparse COO triplet with integer columns \code{i}, \code{j} and a
+numeric \code{v}. When a triplet is supplied, \code{n} is needed, unless it can be
+inferred from \code{max(i, j) + 1}.}
 
-\item{n}{Number of bins per axis. Required for the sparse (i/j/v) form;
-ignored for a dense matrix (taken from \code{nrow(mat)}).}
+\item{n}{Number of bins per axis for the sparse (i/j/v) form, where \code{NULL}
+takes \code{max(i, j) + 1}; ignored for a dense matrix (taken from \code{nrow(mat)}).}
 
-\item{bin_size}{Genomic bin size in base pairs, a positive number; used to
-label axes in bp/kb/Mb. \code{NULL} (or \code{NA}) labels axes by bin index.}
+\item{bin_size}{Genomic bin size in base pairs, a positive number. It labels
+the axes in bp, kb or Mb. \code{NULL} (or \code{NA}) labels the axes by bin index.}
 
 \item{chrom}{Optional chromosome name shown as the axis title.}
 
@@ -42,12 +42,12 @@ default) or \code{"ltc"} (an earthy teal to sand to rust ramp), or diverging
 
 \item{transform}{Intensity transform, \code{"log"} (default) or \code{"linear"}.}
 
-\item{vmax}{Upper clip of the intensity scale: a finite number greater
-than \code{vmin}, and greater than 0 with the log transform. \code{NULL} (or \code{NA})
-auto-picks a high percentile.}
+\item{vmax}{Upper clip of the intensity scale: a finite number greater than
+\code{vmin}, and greater than 0 with the log transform. \code{NULL} (or \code{NA}) picks a
+high percentile automatically.}
 
-\item{vmax_percentile}{Percentile in \verb{(0, 1]} used to auto-pick \code{vmax} when
-\code{vmax} is \code{NULL}. \code{NULL} (or \code{NA}) uses the component default.}
+\item{vmax_percentile}{Percentile in \verb{(0, 1]} used to pick \code{vmax} when \code{vmax}
+is \code{NULL}. \code{NULL} (or \code{NA}) uses the component default.}
 
 \item{vmin}{Lower clip of the intensity scale, a finite number. \code{NULL} (or
 \code{NA}) uses 0. With the log transform, or when \code{vmin} is 0 or more, values
@@ -60,18 +60,18 @@ it take the lowest color.}
 
 \item{label}{Axis title (overrides \code{chrom} when set).}
 
-\item{theme}{Optional named list of theme overrides (colors, fonts, ...)
+\item{theme}{Optional named list of theme overrides (colors, fonts, ...),
 merged over the component defaults in the browser. \code{NULL} uses the default
 theme.
-Its \code{padding} entry is the space in px between the edge of the widget
-and the plot: one number for every side, or numbers named \code{top},
-\code{right}, \code{bottom} and \code{left} in a list or vector, a side left out
-keeping the default of 10.
+Its \code{padding} entry is the space in px between the edge of the widget and
+the plot: one number for every side, or numbers named \code{top}, \code{right},
+\code{bottom} and \code{left} in a list or vector. A side left out keeps the default
+of 10.
 A colour given as a CSS custom property, such as
-\code{background = "var(--bg)"}, takes the value the page gives it when the
-plot draws. After the page changes the property, what the plot drew on
-a canvas keeps the old colour until it draws again: resize the widget
-or render it again.}
+\code{background = "var(--bg)"}, takes the value the page gives it when the plot
+draws. When the page later changes the property, the parts drawn on a
+canvas keep the old colour until the plot draws again. To update them,
+resize the widget or render it again.}
 
 \item{width, height}{Widget dimensions (any valid CSS size).}
 
@@ -81,12 +81,12 @@ or render it again.}
 An \code{htmlwidget} object.
 }
 \description{
-A GPU-accelerated Hi-C chromatin contact map. The matrix is normalized to an
-8-bit texture and drawn as one WebGL quad (via \code{regl}), with the colormap
-applied in the fragment shader, so pan/zoom stays smooth on very large
-matrices. A precomputed level-of-detail pyramid keeps interaction fast when
-zoomed out. Axes (genomic coordinate ticks) and the colorbar are drawn as
-crisp vector overlays. No tile server is required.
+\code{hic()} draws a Hi-C chromatin contact map on the GPU. The matrix is
+normalized to an 8-bit texture and drawn as one WebGL quad (via \code{regl}), and
+the fragment shader applies the colormap, so panning and zooming stay smooth
+on very large matrices. A precomputed level-of-detail pyramid keeps
+interaction fast when zoomed out. The axes (genomic coordinate ticks) and the
+colorbar are drawn as vector overlays. No tile server is needed.
 }
 \examples{
 set.seed(1)

@@ -1,11 +1,11 @@
 #' Gene / pathway treemap
 #'
-#' A hierarchical treemap of gene-set / pathway composition. The hierarchy is
-#' built from a flat edge list with [d3-hierarchy](https://github.com/d3/d3-hierarchy)
-#' (`stratify` + `treemap`) and tiles are rendered on a canvas so thousands of
-#' leaves stay interactive; tile labels and a drill-down breadcrumb are drawn as
-#' a crisp vector overlay. Click a tile to zoom into that node and the
-#' breadcrumb to zoom back out.
+#' `treemap()` draws a hierarchical treemap of gene-set or pathway composition.
+#' [d3-hierarchy](https://github.com/d3/d3-hierarchy) builds the hierarchy from
+#' a flat edge list (`stratify` and `treemap`), and the tiles are drawn on a
+#' canvas, so thousands of leaves stay interactive. Tile labels and a drill-down
+#' breadcrumb are a vector overlay. Click a tile to zoom into that node, and
+#' click the breadcrumb to zoom back out.
 #'
 #' @param data A data frame describing a tree as an edge list. Required columns:
 #'   `id` (unique node id) and `parent` (id of the parent; the root's parent is
@@ -18,7 +18,7 @@
 #'   `"binary"` (balanced binary partition).
 #' @param padding_inner Padding between sibling tiles, in pixels.
 #' @param color_by Color leaves by `"parent"` (top-level ancestor, categorical)
-#'   or by `"value"` (a sequential/diverging ramp).
+#'   or by `"value"` (a sequential or diverging ramp).
 #' @param colormap Ramp used when `color_by = "value"`: `"viridis"`, `"rdbu"`,
 #'   `"ltc"` (an earthy teal to sand to rust sequential ramp) or `"ltcdiv"`
 #'   (its diverging counterpart, neutral cream at the midpoint). The ramp
@@ -26,20 +26,21 @@
 #'   diverging ramp has its midpoint halfway between the two.
 #' @param label_min_size Minimum tile side (px) before a label is drawn, at
 #'   the default font size. It grows with `theme$fontSize`.
-#' @param theme Optional named list of theme overrides (colors, fonts, ...)
+#' @param theme Optional named list of theme overrides (colors, fonts, ...),
 #'   merged over the component defaults in the browser. `NULL` uses the default
 #'   theme.
-#'   Its `padding` entry is the space in px between the edge of the widget
-#'   and the plot: one number for every side, or numbers named `top`,
-#'   `right`, `bottom` and `left` in a list or vector, a side left out
-#'   keeping the default of 10.
-#'   Its `categorical` entry is an ordered palette: the colours go to the top-
-#'   level branches in order, and names on the colours are not matched to them.
+#'   Its `padding` entry is the space in px between the edge of the widget and
+#'   the plot: one number for every side, or numbers named `top`, `right`,
+#'   `bottom` and `left` in a list or vector. A side left out keeps the default
+#'   of 10.
+#'   Its `categorical` entry is an ordered palette: the colours go to the
+#'   top-level branches in order, and names on the colours are not matched to
+#'   them.
 #'   A colour given as a CSS custom property, such as
-#'   `background = "var(--bg)"`, takes the value the page gives it when the
-#'   plot draws. After the page changes the property, what the plot drew on
-#'   a canvas keeps the old colour until it draws again: resize the widget
-#'   or render it again.
+#'   `background = "var(--bg)"`, takes the value the page gives it when the plot
+#'   draws. When the page later changes the property, the parts drawn on a
+#'   canvas keep the old colour until the plot draws again. To update them,
+#'   resize the widget or render it again.
 #' @param width,height Widget dimensions (any valid CSS size).
 #' @param element_id Optional explicit DOM id.
 #' @return An `htmlwidget` object.
@@ -161,15 +162,15 @@ treemap <- function(data,
 
 #' Shiny bindings for treemap
 #'
-#' Output and render functions for using [treemap()] within Shiny applications
-#' and interactive R Markdown / Quarto documents.
+#' Output and render functions that put a [treemap()] widget in a Shiny app or
+#' an interactive R Markdown or Quarto document.
 #'
 #' @param output_id Output variable to read from.
 #' @param width,height Element size, passed to
 #'   [htmlwidgets::shinyWidgetOutput()].
 #' @param expr An expression that generates a [treemap()] widget.
 #' @param env The environment in which to evaluate `expr`.
-#' @param quoted Is `expr` already quoted? Defaults to `FALSE`.
+#' @param quoted Whether `expr` is already quoted. Defaults to `FALSE`.
 #' @return `treemapOutput()` returns a Shiny output UI element;
 #'   `renderTreemap()` returns a Shiny render function.
 #' @examples

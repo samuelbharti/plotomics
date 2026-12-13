@@ -25,13 +25,13 @@ class Volcano(PlotomicsWidget):
     Parameters
     ----------
     data:
-        A pandas ``DataFrame`` or a mapping of arrays. Must provide numeric
-        ``x`` (log2 fold change) and ``y`` (``-log10`` p-value); an optional
-        ``label`` column supplies gene names for tooltips and top-hit labels.
-        A ``y`` of ``inf`` (p = 0) is drawn just above the highest finite value
+        A pandas ``DataFrame`` or a mapping of arrays, with numeric ``x`` (log2
+        fold change) and ``y`` (``-log10`` p-value) columns. An optional
+        ``label`` column supplies gene names for tooltips and top-hit labels. A
+        ``y`` of ``inf`` (p = 0) is drawn just above the highest finite value
         and the p-value threshold, and counts as significant. Rows with NaN in
-        ``x`` or ``y``, or a ``y`` of ``-inf``, are not drawn, with a warning
-        that counts them; R gives the same warning.
+        ``x`` or ``y``, or a ``y`` of ``-inf``, are not drawn, and a warning
+        gives their count. R gives the same warning.
     fc_threshold:
         Absolute log2 fold-change cutoff for calling a hit.
     p_threshold:
@@ -43,31 +43,32 @@ class Volcano(PlotomicsWidget):
     label_top_n:
         Number of top up- and down-regulated genes to label. ``math.inf``
         labels every up- and down-regulated gene, as in ``Lollipop`` and as
-        ``Inf`` does in R; ``0`` labels none, and so does NaN, as ``NA`` does
+        ``Inf`` does in R. ``0`` labels none, and so does NaN, as ``NA`` does
         in R.
     colors:
-        Optional mapping overriding the up / down / not-significant point colors
-        (keys ``"up"``, ``"down"``, ``"ns"``). ``None`` keeps the defaults.
+        Optional mapping that overrides the point colors for up, down and not
+        significant (keys ``"up"``, ``"down"``, ``"ns"``). ``None`` keeps the
+        defaults.
     show_threshold_lines:
-        Draw the fold-change / p-value threshold guide lines. The y axis then
+        Draw the fold-change and p-value threshold guide lines. The y axis then
         always reaches the p-value guide.
     bounded_view:
-        Keep pan and zoom inside the data: zooming out stops at the view
-        that shows all of it, a pan stops at its edges, and zooming in stops
-        at 1/10,000 of its range. ``False`` lets the view move freely.
-        Either way a double-click, or the reset button in the top right
-        corner of the plot, goes back to the view of all the data.
+        Keep pan and zoom inside the data: zooming out stops at the view that
+        shows all of it, a pan stops at its edges, and zooming in stops at
+        1/10,000 of its range. ``False`` lets the view move freely. Either way,
+        a double-click or the reset button in the top right corner of the plot
+        goes back to the view of all the data.
     theme:
-        Optional theme overrides forwarded to the JS renderer. Its
-        ``padding`` entry is the space in px between the edge of the widget
-        and the plot: one number for every side, or a dict with any of the
-        keys ``top``, ``right``, ``bottom`` and ``left``, a side left out
-        keeping the default of 10.
+        Optional theme overrides, forwarded to the JS renderer.
+        Its ``padding`` entry is the space in px between the edge of the widget
+        and the plot: one number for every side, or a dict with any of the keys
+        ``top``, ``right``, ``bottom`` and ``left``. A side left out keeps the
+        default of 10.
         A colour given as a CSS custom property, such as
         ``"background": "var(--bg)"``, takes the value the page gives it when
-        the plot draws. After the page changes the property, what the plot
-        drew on a canvas keeps the old colour until it draws again: resize
-        the widget or display it again.
+        the plot draws. When the page later changes the property, the parts
+        drawn on a canvas keep the old colour until the plot draws again. To
+        update them, resize the widget or display it again.
     height:
         Initial widget height in CSS pixels.
 

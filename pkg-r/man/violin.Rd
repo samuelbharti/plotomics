@@ -29,7 +29,7 @@ violin(
 \item{data}{A data frame with \code{feature} and \code{group} key columns, one row per
 violin, in the order to draw them.}
 
-\item{grid}{Numeric vector, the shared evaluation grid, ascending.}
+\item{grid}{Numeric vector: the shared evaluation grid, in ascending order.}
 
 \item{density}{Numeric matrix, violins x \code{grid}, of density values.}
 
@@ -49,8 +49,9 @@ palette.}
 (0, 1]. When rows are short next to the column width (many features, or
 a short or wide widget), \code{violin_aspect} can make it fill less.}
 
-\item{scale_per_violin}{Scale each violin to its own maximum rather than the
-row's. Per-row is the default so groups stay comparable within a feature.}
+\item{scale_per_violin}{Scale each violin to its own maximum, in place of the
+maximum of its row. Per-row scaling is the default, so groups stay
+comparable within a feature.}
 
 \item{show_median, show_feature_labels}{Toggle the median tick and row labels.}
 
@@ -59,44 +60,45 @@ highest value of its grid and, on rows tall enough for two labels, the
 lowest.}
 
 \item{theme}{Optional named list of theme overrides.
-Its \code{padding} entry is the space in px between the edge of the widget
-and the plot: one number for every side, or numbers named \code{top},
-\code{right}, \code{bottom} and \code{left} in a list or vector, a side left out
-keeping the default of 10.
+Its \code{padding} entry is the space in px between the edge of the widget and
+the plot: one number for every side, or numbers named \code{top}, \code{right},
+\code{bottom} and \code{left} in a list or vector. A side left out keeps the default
+of 10.
 Its \code{categorical} entry is an ordered palette: the colours go to the groups
 in order, and names on the colours are not matched to them.
 A colour given as a CSS custom property, such as
-\code{background = "var(--bg)"}, takes the value the page gives it when the
-plot draws. After the page changes the property, what the plot drew on
-a canvas keeps the old colour until it draws again: resize the widget
-or render it again.}
+\code{background = "var(--bg)"}, takes the value the page gives it when the plot
+draws. When the page later changes the property, the parts drawn on a
+canvas keep the old colour until the plot draws again. To update them,
+resize the widget or render it again.}
 
 \item{width, height}{Widget dimensions (any valid CSS size).}
 
 \item{element_id}{Optional explicit DOM id.}
 
-\item{violin_aspect}{The largest width of the widest violin, as a multiple
-of its row height. A violin much wider than its row is tall reads as a
-flat band. The cap never makes a violin narrower than four times the
-label text size (44 px at the default font size), so with many features
-the violins stay visible; nor wider than \code{violin_width} of its cell.
-\code{NULL} turns the cap off.}
+\item{violin_aspect}{The largest width of the widest violin, as a multiple of
+its row height. A violin much wider than its row is tall reads as a flat
+band. The cap never makes a violin narrower than four times the label text
+size (44 px at the default font size), so the violins stay visible with
+many features. It also never makes a violin wider than \code{violin_width} of
+its cell. \code{NULL} turns the cap off.}
 }
 \value{
 An \code{htmlwidget} object.
 }
 \description{
-One row per feature, one violin per group. A box plot hides bimodality,
-which in single-cell data is usually the whole story: a gene expressed in
-half a cluster and silent in the other half has the same median as one
-expressed weakly everywhere. The violin shows the shape, and stacking rows
-on a shared x lets a marker panel be read down the page.
+\code{violin()} draws one row per feature and one violin per group. A box plot
+hides bimodality, which in single-cell data is usually the whole story: a
+gene expressed in half a cluster and silent in the other half can have the
+same median as one expressed weakly everywhere. The violin shows the shape, and
+with the rows stacked on a shared x axis, a marker panel reads down the page.
 }
 \details{
-The widget draws densities, it does not estimate them. Each violin arrives as
-a vector of density values on a shared grid, because kernel bandwidth choice
-changes what the figure claims and belongs with the data. \code{\link[=violin_density]{violin_density()}}
-computes them from raw values with \code{\link[stats:density]{stats::density()}}.
+The widget draws the densities it is given and estimates none itself. Each
+violin arrives as a vector of density values on a shared grid, because the
+choice of kernel bandwidth changes what the figure claims and belongs with
+the data. \code{\link[=violin_density]{violin_density()}} computes the densities from raw values with
+\code{\link[stats:density]{stats::density()}}.
 }
 \examples{
 d <- violin_density(list(`CD3D|T` = rnorm(50, 2), `CD3D|B` = rnorm(50, 0)))

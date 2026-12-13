@@ -31,10 +31,10 @@ oncoplot(
 }
 \arguments{
 \item{alterations}{A data frame of altered pairs with columns \code{gene},
-\code{sample} and \code{class}. Unaltered pairs are simply absent; the full grid is
-reconstructed from \code{genes} and \code{samples}. A row with a missing gene or
-sample is left out before anything is counted, so it adds no sample
-column, gene row or class.}
+\code{sample} and \code{class}. Unaltered pairs are not in it, and the full grid is
+rebuilt from \code{genes} and \code{samples}. A row with a missing gene or sample is
+left out before anything is counted, so it adds no sample column, gene row
+or class.}
 
 \item{genes}{Character vector of genes, top row first. Defaults to the genes
 present in \code{alterations}, the gene altered in the most samples first.}
@@ -46,11 +46,11 @@ to count unaltered samples of the cohort too.}
 
 \item{classes}{Character vector of alteration classes, which fixes both the
 legend order and the colour assignment. Defaults to the classes present,
-most frequent first, equal counts by name in code point order, as in
-Python. A missing class (\code{NA}) stops with an error, unless \code{classes}
-holds \code{NA} too: then it is a class of its own, sent as null. A gene and
-sample with two or more different classes is drawn as \code{"Multi-hit"}, in
-dark grey, which is added to the classes when it occurs.}
+most frequent first, with equal counts by name in code point order, as in
+Python. A missing class (\code{NA}) stops with an error, unless \code{classes} holds
+\code{NA} too: then it is a class of its own, sent as null. A gene and sample
+with two or more different classes is drawn as \code{"Multi-hit"}, in dark grey,
+which is added to the classes when it occurs.}
 
 \item{class_colors}{Character vector of hex colours, one per entry of
 \code{classes}. \code{NULL} uses the component's categorical palette.}
@@ -80,23 +80,23 @@ above the grid and the per-gene frequency bars to its right.}
 barplot.}
 
 \item{cell_gap_x, cell_gap_y}{Gap between cells as a fraction of cell size.
-Set both to \code{0} for a solid block, which is what you want once a cohort is
-wide enough that the gaps eat more pixels than the cells.}
+Set both to \code{0} for a solid block once a cohort is wide enough that the
+gaps take more pixels than the cells.}
 
-\item{theme}{Optional named list of theme overrides merged over the
+\item{theme}{Optional named list of theme overrides, merged over the
 component defaults in the browser.
-Its \code{padding} entry is the space in px between the edge of the widget
-and the plot: one number for every side, or numbers named \code{top},
-\code{right}, \code{bottom} and \code{left} in a list or vector, a side left out
-keeping the default of 10.
+Its \code{padding} entry is the space in px between the edge of the widget and
+the plot: one number for every side, or numbers named \code{top}, \code{right},
+\code{bottom} and \code{left} in a list or vector. A side left out keeps the default
+of 10.
 Its \code{categorical} entry is an ordered palette: the colours go to the
 alteration classes in order, and names on the colours are not matched to
 them.
 A colour given as a CSS custom property, such as
-\code{background = "var(--bg)"}, takes the value the page gives it when the
-plot draws. After the page changes the property, what the plot drew on
-a canvas keeps the old colour until it draws again: resize the widget
-or render it again.}
+\code{background = "var(--bg)"}, takes the value the page gives it when the plot
+draws. When the page later changes the property, the parts drawn on a
+canvas keep the old colour until the plot draws again. To update them,
+resize the widget or render it again.}
 
 \item{width, height}{Widget dimensions (any valid CSS size).}
 
@@ -106,19 +106,19 @@ or render it again.}
 An \code{htmlwidget} object.
 }
 \description{
-The cohort alteration landscape: a gene x sample grid of categorical
-alteration classes, with a per-sample burden barplot above, a per-gene
-frequency barplot to the right, and optional clinical annotation strips
-below. The grid is drawn on a canvas, so cohort-scale matrices (hundreds of
-genes by thousands of samples) stay interactive; labels and the legend are a
-crisp vector overlay.
+\code{oncoplot()} draws the alteration landscape of a cohort as a gene x sample
+grid of categorical alteration classes. A per-sample burden barplot sits
+above the grid, a per-gene frequency barplot to its right, and optional
+clinical annotation strips below it. The grid is drawn on a canvas, so
+cohort-scale matrices (hundreds of genes by thousands of samples) stay
+interactive. Labels and the legend are a vector overlay.
 }
 \details{
-The component renders rows and columns in exactly the order it is given and
-uses the burden and frequency values as supplied. Ordering an oncoplot
-(memo sort, burden sort, sort by a clinical variable) is the caller's
-decision, and re-deriving it in the browser would let two renderings of the
-same data disagree. Use \code{\link[=oncoplot_memo_sort]{oncoplot_memo_sort()}} to get the conventional order.
+The component draws rows and columns in the order it is given, and uses the
+burden and frequency values as supplied. The caller decides how to order an
+oncoplot (memo sort, burden sort, sort by a clinical variable). An order
+worked out again in the browser could let two renderings of the same data
+disagree. \code{\link[=oncoplot_memo_sort]{oncoplot_memo_sort()}} gives the conventional order.
 }
 \examples{
 alt <- data.frame(
