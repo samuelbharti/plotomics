@@ -42,6 +42,6 @@ A selection in the browser comes back to the server as the widget's
 Each dataset is synthetic and built once at startup. The controls change only
 the widget options, so each render builds its widget again from the same
 data. The components this app does not show (`Clustermap`, `Dotplot`,
-`Violin`, `Spatial`, `Oncoplot`, `Lollipop`, `Km`, `Profile`, `Upset`, `HiC`,
-`IGV` and `Gosling`) follow the same pattern: add a tab with an
+`Violin`, `Spatial`, `Oncoplot`, `Lollipop`, `Km`, `Profile`, `Upset`, `HiC`
+and `IGV`) follow the same pattern: add a tab with an
 `output_widget()` and a `@render_widget` function that returns the widget.

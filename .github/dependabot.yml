@@ -7,32 +7,6 @@ updates:
       interval: weekly
       day: monday
     open-pull-requests-limit: 5
-    ignore:
-      # These three are optional peer dependencies. Nothing in pkg-js/src
-      # imports them. They are declared for gosling.js and higlass, and those
-      # two hold every one of them below its current major:
-      #   gosling.js@1.0.7  pixi.js ^6.3.0
-      #                     react, react-dom ^16.6.3 || ^17.0.0 || ^18.0.0
-      #   higlass@1.13.6    pixi.js ^5.0.3 || ^6.5.2
-      #                     react, react-dom ^16.6.3 || ^17.0.0 || ^18.0.0
-      #
-      # A major bump resolves both libraries against a version they do not
-      # support. pnpm allows it, because a peer mismatch is a warning, so the
-      # lockfile changes and the install succeeds. The browser tests in
-      # pkg-js/test/browser fail on each of these majors, so the pull request
-      # would go red, but there is no fix to make until gosling.js moves.
-      #
-      # react and react-dom also have to move together. Dependabot proposes
-      # them separately, and merging one alone pairs react 19 with react-dom
-      # 18, which breaks at runtime on its own.
-      #
-      # Upgrading gosling.js and higlass is what unblocks all three.
-      - dependency-name: "pixi.js"
-        update-types: ["version-update:semver-major"]
-      - dependency-name: "react"
-        update-types: ["version-update:semver-major"]
-      - dependency-name: "react-dom"
-        update-types: ["version-update:semver-major"]
     groups:
       # @vitest/browser-playwright requires the exact vitest version it was
       # released with, so the two only install together. This group comes

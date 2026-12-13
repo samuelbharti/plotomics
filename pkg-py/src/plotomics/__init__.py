@@ -11,7 +11,6 @@ from __future__ import annotations
 
 from ._base import PlotomicsWidget, pack_columns
 from .heatmap import Heatmap
-from .gosling import Gosling
 from .network import Network
 from .clustermap import Clustermap
 from .dotplot import Dotplot
@@ -32,7 +31,6 @@ __all__ = [
     "PlotomicsWidget",
     "pack_columns",
     "Heatmap",
-    "Gosling",
     "Network",
     "Clustermap",
     "Dotplot",

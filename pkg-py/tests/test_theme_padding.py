@@ -3,7 +3,7 @@ import re
 import numpy as np
 import pytest
 
-from plotomics import Gosling, Heatmap, Volcano
+from plotomics import Heatmap, Volcano
 
 # The theme padding: the space in px between the edge of the widget and the
 # plot. R checks it with the same error (tests/testthat/test-utils.R).
@@ -68,9 +68,3 @@ def test_new_options_are_checked_too():
     assert w.options["theme"]["padding"] == {"left": 20}
     with pytest.raises(ValueError, match=ERROR):
         w.options = {"theme": {"padding": -3}}
-
-
-def test_a_gosling_theme_is_left_as_it_is():
-    spec = {"tracks": [{"mark": "bar"}]}
-    theme = {"base": "light", "padding": "not a plotomics padding"}
-    assert Gosling(spec, theme=theme).options["theme"] == theme

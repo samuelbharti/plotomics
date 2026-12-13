@@ -1,5 +1,4 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { createGosling } from "../../src/components/gosling.js";
 import { createHeatmap } from "../../src/components/heatmap.js";
 import { createIgv } from "../../src/components/igv.js";
 import { createProfile } from "../../src/components/profile.js";
@@ -575,9 +574,9 @@ describe("a padded element", () => {
   });
 });
 
-describe("IGV and Gosling with autoResize", () => {
-  // Their hosts sit in normal flow, so the page already places them in the
-  // content box; nothing may move them further.
+describe("IGV with autoResize", () => {
+  // Its host sits in normal flow, so the page already places it in the
+  // content box; nothing may move it further.
   const config = {
     reference: {
       id: "tiny",
@@ -588,24 +587,20 @@ describe("IGV and Gosling with autoResize", () => {
     loadDefaultGenomes: false,
     locus: "chrT:1-1200",
   };
-  for (const [name, make] of [
-    ["igv", (el: HTMLElement) => createIgv(el, { options: { config } })],
-    ["gosling", (el: HTMLElement) => createGosling(el, {})],
-  ] as const) {
-    it(`keeps the ${name} host in the content box of a padded element`, async () => {
-      const el = document.createElement("div");
-      el.style.cssText =
-        "width:600px;height:300px;padding:20px 10px 40px 30px;";
-      document.body.appendChild(el);
-      const plot = make(el) as PlotomicsInstance<unknown>;
-      instances.push(plot);
-      stops.push(autoResize(el, plot));
-      await frames(6);
-      const e = el.getBoundingClientRect();
-      const h = (el.firstElementChild as HTMLElement).getBoundingClientRect();
-      expect([h.left - e.left, h.top - e.top]).toEqual([30, 20]);
-    });
-  }
+  it("keeps the igv host in the content box of a padded element", async () => {
+    const el = document.createElement("div");
+    el.style.cssText = "width:600px;height:300px;padding:20px 10px 40px 30px;";
+    document.body.appendChild(el);
+    const plot = createIgv(el, {
+      options: { config },
+    }) as PlotomicsInstance<unknown>;
+    instances.push(plot);
+    stops.push(autoResize(el, plot));
+    await frames(6);
+    const e = el.getBoundingClientRect();
+    const h = (el.firstElementChild as HTMLElement).getBoundingClientRect();
+    expect([h.left - e.left, h.top - e.top]).toEqual([30, 20]);
+  });
 });
 
 describe("the fallback rules", () => {

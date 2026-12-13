@@ -22,7 +22,7 @@ import { createEmbedding } from "plotomics/embedding";
 
 With the `/embedding` subpath (plus `sideEffects:false`), your esbuild bundle
 pulls in only the embedding and `regl-scatterplot` (about 280 KB minified), and
-none of the engines of the other sixteen components (gosling/igv/pixi/sigma).
+none of the engines of the other fifteen components (igv/sigma).
 The whole integration is the ~60-line
 [`srcts/Embedding.tsx`](srcts/Embedding.tsx) wrapper: a `useRef` container plus
 `useEffect`s that call `setData`/`setOptions`/`destroy`. The wrapper knows
@@ -48,14 +48,7 @@ across the points. The count of selected points, which the R server sends
 back, shows next to the button.
 
 This example sits outside the pnpm workspace on purpose, so its shiny-react
-dependencies stay out of the library's own build. It uses React 18, the range
-plotomics accepts for its optional `react` peer. Only the Gosling component
-uses React, but npm checks that range on every install, so in a React 19 app
-`npm install` stops with an `ERESOLVE` error. Until
-[#72](https://github.com/samuelbharti/plotomics/issues/72) lands, give a React
-19 app an npm override, or pass `--legacy-peer-deps` on every install (or set
-`legacy-peer-deps=true` in `.npmrc`), as the
-[plotomics README](../../pkg-js/README.md#react-19) shows.
+dependencies stay out of the library's own build.
 
 To run it against a local build of plotomics, build the library first and
 install it from its folder:

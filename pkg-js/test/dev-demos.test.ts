@@ -3,7 +3,6 @@ import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   followUpEnd,
-  goslingDemoSpec,
   igvDemoOptions,
   proteinHotspots,
   syntheticCohort,
@@ -169,20 +168,6 @@ describe("dev harness demo data", () => {
       expect(checked).toBeGreaterThan(0);
     },
   );
-
-  it("keeps the Gosling demo's y axis off its legend", () => {
-    // Gosling draws a colour legend in the top-right corner of a track, so
-    // a y axis on the right prints its numbers over the legend's.
-    for (const track of goslingDemoSpec.tracks) {
-      const t = track as {
-        y?: { axis?: string };
-        color?: { legend?: boolean };
-      };
-      if (t.color?.legend) expect(t.y?.axis).not.toBe("right");
-    }
-    // The view takes the width of the widget.
-    expect(goslingDemoSpec.responsiveSize).toEqual({ width: true });
-  });
 
   it("reads the IGV demo files from the harness, not the network", () => {
     const config = igvDemoOptions.config as Record<string, unknown>;

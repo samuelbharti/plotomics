@@ -19,8 +19,8 @@ for Python and Streamlit. Large numeric columns go to the browser as a single
 binary buffer instead of JSON, so several hundred thousand points stay
 interactive.
 
-The package has seventeen components. Two of them, the genome browsers `IGV`
-and `Gosling`, are not in the R package.
+The package has sixteen components. One of them, the genome browser `IGV`,
+is not in the R package.
 
 ## Installation
 

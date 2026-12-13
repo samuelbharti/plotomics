@@ -68,11 +68,8 @@ km(survival::survfit(survival::Surv(time, status) ~ sex,
 | Sets, hierarchies, networks | `upset()`, `treemap()`, `network()` |
 | Genome and chromatin | `hic()` |
 
-The Python and JavaScript packages have two more, both genome browsers:
-`IGV` and `Gosling` in Python, `createIgv()` and `createGosling()` in
-JavaScript. They came out of the R package before the CRAN submission,
-because their bundles push the installed size past CRAN's 5 MB limit. Whether
-they return is [open](https://github.com/samuelbharti/plotomics/issues/78).
+The Python and JavaScript packages have one more, the genome browser: `IGV`
+in Python and `createIgv()` in JavaScript.
 
 Three helpers prepare the data: `oncoplot_memo_sort()` gives the conventional
 oncoplot column order, `upset_intersections()` computes exclusive set

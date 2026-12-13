@@ -1,9 +1,8 @@
 /**
- * Synthetic data and specs for the dev harness demos that tests check: the
- * oncoplot cohort, the lollipop protein, the Kaplan-Meier arms, the Gosling
- * spec and the IGV genome. They sit in their own module, not in main.ts,
- * which mounts the page, so a test can import them without a page to mount
- * into.
+ * Synthetic data and options for the dev harness demos that tests check:
+ * the oncoplot cohort, the lollipop protein, the Kaplan-Meier arms and the
+ * IGV genome. They sit in their own module, not in main.ts, which mounts the
+ * page, so a test can import them without a page to mount into.
  */
 import type { IgvOptions } from "../src/components/igv-config.js";
 import type { PlotomicsData } from "../src/core/index.js";
@@ -305,37 +304,6 @@ export function syntheticSurvival(): PlotomicsData {
     },
   };
 }
-
-// A minimal valid Gosling spec: one bar track over a public multivec tileset
-// hosted by the Gosling team (data streams/tiles from the server).
-export const goslingDemoSpec = {
-  title: "Cistrome peaks",
-  subtitle: "single multivec track streamed from the Gosling tile server",
-  // Bind the width to the widget, so the track fills it.
-  responsiveSize: { width: true },
-  tracks: [
-    {
-      data: {
-        url: "https://server.gosling-lang.org/api/v1/tileset_info/?d=cistrome-multivec",
-        type: "multivec",
-        row: "sample",
-        column: "position",
-        value: "peak",
-        categories: ["sample 1"],
-      },
-      mark: "bar",
-      x: { field: "start", type: "genomic", axis: "bottom" },
-      xe: { field: "end", type: "genomic" },
-      // Gosling draws the colour legend in the top-right corner, so the y
-      // axis goes on the left, where its numbers do not print over the
-      // legend's.
-      y: { field: "peak", type: "quantitative", axis: "left" },
-      color: { field: "peak", type: "quantitative", legend: true },
-      width: 700,
-      height: 200,
-    },
-  ],
-};
 
 // Files in dev/fixtures, served by the dev server (and by the browser test
 // server) next to this module.
