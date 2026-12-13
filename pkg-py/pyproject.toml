@@ -1,6 +1,6 @@
 [build-system]
 # 1.27 is the first release that understands the PEP 639 license fields below.
-requires = ["hatchling>=1.27"]
+requires = ["hatchling>=1.33.0"]
 build-backend = "hatchling.build"
 
 [project]
