@@ -154,6 +154,8 @@
   large points in view, and the `volcano()` and `embedding()` tooltips hide when
   the view moves.
 * `violin()` draws with a missing `grid` value, where it stopped with an error.
+* After the page changes a CSS variable used in a `volcano()` colour, a resize
+  draws the points in the new colour at any view.
 * `lollipop()` labels stay clear of domains at small sizes, a one-sample
   `oncoplot()` reads "1 sample", `treemap()` tooltips print values in full, and
   a missing `network()` edge colour takes the default colour.

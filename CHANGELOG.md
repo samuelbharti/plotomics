@@ -58,6 +58,10 @@ be behind the tag.
   exports. A double-click and a new JavaScript `resetView()` method do the same.
   In the network the double-click no longer zooms in. (#224)
 
+- `examples/py-shiny` is a gallery app in Shiny for Python, the counterpart of
+  `examples/r-shiny`, with the embedding lasso and the network click sent back
+  to the server. (#229)
+- The hex logo shows the package name. (#228)
 ### Changed
 
 - Chart text takes its size from the theme font size (`theme$fontSize` in R,
@@ -312,6 +316,9 @@ be behind the tag.
   a missing `grid` value, as Python does; it stopped with an error. (#222)
 - The R reference site links each source file in `pkg-r/`, where its links were
   404s, and the spatial Shiny help example builds its own image. (#220)
+- After the page changes a CSS variable used in a volcano colour, `resize()`
+  draws the points in the new colour at any view; it kept the old one at the
+  same size or after a zoom or pan. (#231)
 
 ## [0.2.0] - 2026-08-14
 
