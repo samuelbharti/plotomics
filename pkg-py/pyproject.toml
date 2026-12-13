@@ -40,7 +40,7 @@ dev = [
     # importorskip, so without pandas here they pass by never running.
     "pandas>=1.5",
     # The wrappers also read polars DataFrames; their tests importorskip too.
-    "polars>=0.20",
+    "polars>=2.0.0",
     # tests/test_docs.py renders the API reference and checks its links.
     "pdoc>=14",
 ]
