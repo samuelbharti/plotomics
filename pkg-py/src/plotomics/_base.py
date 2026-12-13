@@ -165,16 +165,16 @@ def pack_columns(
     quiet: Any = (),
     names: Mapping[str, str] | None = None,
 ) -> tuple[bytes, dict]:
-    """Pack named numeric columns into one buffer + a ``BufferSchema`` dict.
+    """Pack named numeric columns into one buffer and a ``BufferSchema`` dict.
 
     Parameters
     ----------
     numeric:
         Mapping of column name to array-like numeric values.
     equal_length:
-        When ``True`` (default) every column must have the same length; a
-        mismatch raises ``ValueError`` naming the columns and their lengths.
-        Pass ``False`` when intentionally packing columns of different lengths
+        When ``True`` (the default), every column needs the same length, and a
+        mismatch raises a ``ValueError`` that names the columns and their
+        lengths. Pass ``False`` to pack columns of different lengths on purpose
         (e.g. per-node and per-edge columns share one buffer in ``network``).
     quiet:
         Names of columns whose NaN/Inf values are not warned about here,
@@ -329,8 +329,8 @@ def _check_theme_padding(options: Mapping[str, Any]) -> dict[str, Any]:
 class PlotomicsWidget(anywidget.AnyWidget):
     """Base class for all plotomics widgets.
 
-    Trait names mirror the JS adapter contract in
-    ``plotomics`` (``lib/anywidget.ts``).
+    The trait names match the interface of the JS adapter in ``plotomics``
+    (``lib/anywidget.ts``).
     """
 
     # JSON side-channel: string columns + non-columnar metadata.
@@ -370,8 +370,9 @@ class PlotomicsWidget(anywidget.AnyWidget):
     def export(self, fmt: str = "png") -> None:
         """Download the current on-screen view as ``"png"`` or ``"svg"``.
 
-        The figure is rendered in the browser, so this posts a message to the
-        front-end which performs the download; nothing is returned to Python.
+        The figure is rendered in the browser, so this method posts a message
+        to the front end, which does the download. Nothing is returned to
+        Python.
         """
         if fmt not in ("png", "svg"):
             raise ValueError(f"fmt must be 'png' or 'svg', got {fmt!r}")

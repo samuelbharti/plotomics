@@ -26,9 +26,9 @@ spatial(
 )
 }
 \arguments{
-\item{data}{A data frame with numeric \code{x} and \code{y} columns giving spot centres
-\strong{in image pixel coordinates}. Optional \code{color} (character or numeric) and
-\code{label} (tooltip text) columns.}
+\item{data}{A data frame with numeric \code{x} and \code{y} columns that give the spot
+centres in image pixel coordinates. Optional \code{color} (character or numeric)
+and \code{label} (tooltip text) columns.}
 
 \item{image}{URL or path of the tissue image, as the browser will fetch it.}
 
@@ -40,19 +40,19 @@ neighbouring spots touch.}
 
 \item{levels, colors}{Character vectors fixing the categorical order and
 colours. \code{NULL} takes the levels of a factor \code{color}, else the distinct
-values (text in natural order, "2" before "10"; numbers by value), and
-the theme palette. With \code{levels} given, \code{colors} needs one entry per
-level; without, at least one per level. A missing \code{color} is drawn grey
-and keyed "NA", and a spot with a missing \code{x} or \code{y} is not drawn.}
+values (text in natural order, "2" before "10"; numbers by value), and the
+theme palette. When \code{levels} is given, \code{colors} needs one entry per level,
+and without \code{levels} at least one per level. A missing \code{color} is drawn
+grey and keyed "NA", and a spot with a missing \code{x} or \code{y} is not drawn.}
 
 \item{color_mode}{\code{"auto"} (detect from the column type), \code{"categorical"} or
 \code{"continuous"}.}
 
-\item{colormap}{Sequential ramp for continuous colouring: \code{"viridis"},
+\item{colormap}{Colour ramp for continuous colouring: \code{"viridis"},
 \code{"rdbu"}, \code{"ltc"} (an earthy teal to sand to rust sequential ramp) or
 \code{"ltcdiv"} (its diverging counterpart, neutral cream at the midpoint).}
 
-\item{spot_scale}{Multiplier on the spot diameter; 1 draws true size.}
+\item{spot_scale}{Multiplier on the spot diameter. 1 draws the true size.}
 
 \item{spot_opacity, image_opacity}{Opacities in \verb{[0, 1]}. Lower the spot
 opacity to read the histology underneath.}
@@ -60,17 +60,17 @@ opacity to read the histology underneath.}
 \item{show_image, show_legend}{Toggle the underlay and the legend.}
 
 \item{theme}{Optional named list of theme overrides.
-Its \code{padding} entry is the space in px between the edge of the widget
-and the plot: one number for every side, or numbers named \code{top},
-\code{right}, \code{bottom} and \code{left} in a list or vector, a side left out
-keeping the default of 10.
+Its \code{padding} entry is the space in px between the edge of the widget and
+the plot: one number for every side, or numbers named \code{top}, \code{right},
+\code{bottom} and \code{left} in a list or vector. A side left out keeps the default
+of 10.
 Its \code{categorical} entry is an ordered palette: the colours go to the
 categories in order, and names on the colours are not matched to them.
 A colour given as a CSS custom property, such as
-\code{background = "var(--bg)"}, takes the value the page gives it when the
-plot draws. After the page changes the property, what the plot drew on
-a canvas keeps the old colour until it draws again: resize the widget
-or render it again.}
+\code{background = "var(--bg)"}, takes the value the page gives it when the plot
+draws. When the page later changes the property, the parts drawn on a
+canvas keep the old colour until the plot draws again. To update them,
+resize the widget or render it again.}
 
 \item{width, height}{Widget dimensions (any valid CSS size).}
 
@@ -80,30 +80,30 @@ or render it again.}
 An \code{htmlwidget} object.
 }
 \description{
-Measurements plotted at their real coordinates on a slide, drawn on top of
-the histology image they came from. This is the layout of a spatial
-transcriptomics experiment: for a spatial assay the tissue \emph{is} the axis, and
-a cluster tracing the edge of an invasive front says something an embedding
-cannot.
+\code{spatial()} plots measurements at their real coordinates on a slide, on top
+of the histology image they came from. This is the layout of a spatial
+transcriptomics experiment. For a spatial assay the tissue is the axis, and a
+cluster that traces the edge of an invasive front shows something an
+embedding cannot.
 }
 \details{
-The image and the spots share one "contain" fit, computed once, so histology
-and overlay cannot drift apart on resize, full-screen, or a high-DPI display.
+The image and the spots share one "contain" fit, computed once, so the spots
+stay in place over the histology on resize, in full screen and on a high-DPI
+display.
 
-\code{color} may be a character vector (categorical, discrete legend) or numeric
-(continuous, sequential ramp with a colourbar), which is what lets one view
-toggle between colouring by cluster and by a gene's expression. The legend
-sits in a gutter right of the image, so it never covers the tissue.
+\code{color} can be a character vector (categorical, discrete legend) or numeric
+(continuous, sequential ramp with a colourbar), so one view can switch
+between colouring by cluster and by a gene's expression. The legend sits in a
+gutter to the right of the image, so it never covers the tissue.
 }
 \section{Scale}{
 
 Spots are drawn one at a time on a 2-D canvas, which suits a Visium-scale
-slide of a few thousand spots. This is \strong{not} a renderer for Xenium or
-CosMx-scale single-cell output: a million cells will not stay interactive
-here. For that many points use \code{\link[=embedding]{embedding()}}, which draws on the GPU via
-regl-scatterplot, and accept that it has no image underlay. Plotting both a
-histology image and a million single cells is not something this package
-currently does.
+slide of a few thousand spots. The widget does not suit Xenium or CosMx-scale
+single-cell output: a million cells will not stay interactive here. For that
+many points, use \code{\link[=embedding]{embedding()}}, which draws on the GPU via regl-scatterplot
+but has no image underlay. This package does not plot a histology image
+together with a million single cells.
 }
 
 \examples{

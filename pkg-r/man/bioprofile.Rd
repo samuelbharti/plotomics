@@ -53,24 +53,24 @@ categorical palette.}
 \item{bar_width}{Fraction of each slot the bar occupies, in \verb{(0, 1]}.}
 
 \item{as_fraction}{\code{TRUE} to show each value as a share of the total, in
-place of the raw count. Every finite value must then be 0 or more.}
+place of the raw count. Every finite value then has to be 0 or more.}
 
 \item{show_header, show_bar_labels}{Toggle the header band and tick labels.}
 
 \item{y_label}{Axis label.}
 
 \item{theme}{Optional named list of theme overrides.
-Its \code{padding} entry is the space in px between the edge of the widget
-and the plot: one number for every side, or numbers named \code{top},
-\code{right}, \code{bottom} and \code{left} in a list or vector, a side left out
-keeping the default of 10.
+Its \code{padding} entry is the space in px between the edge of the widget and
+the plot: one number for every side, or numbers named \code{top}, \code{right},
+\code{bottom} and \code{left} in a list or vector. A side left out keeps the default
+of 10.
 Its \code{categorical} entry is an ordered palette: the colours go to the groups
 in order, and names on the colours are not matched to them.
 A colour given as a CSS custom property, such as
-\code{background = "var(--bg)"}, takes the value the page gives it when the
-plot draws. After the page changes the property, what the plot drew on
-a canvas keeps the old colour until it draws again: resize the widget
-or render it again.}
+\code{background = "var(--bg)"}, takes the value the page gives it when the plot
+draws. When the page later changes the property, the parts drawn on a
+canvas keep the old colour until the plot draws again. To update them,
+resize the widget or render it again.}
 
 \item{width, height}{Widget dimensions (any valid CSS size).}
 
@@ -80,25 +80,24 @@ or render it again.}
 An \code{htmlwidget} object.
 }
 \description{
-An ordered bar profile whose categories collapse into coloured header blocks.
-Built for the 96-context mutational signature plot, where the bars are the
-trinucleotide contexts and the six blocks are the substitution classes, a
-layout conventional enough that readers parse it without a legend. It
-generalises to any ordered categorical profile that groups into runs, hence
-the generic name.
+\code{bioprofile()} draws an ordered bar profile whose categories collapse into
+coloured header blocks. It was built for the 96-context mutational signature
+plot, where the bars are the trinucleotide contexts and the six blocks are
+the substitution classes. That layout is conventional enough that readers
+parse it without a legend. The widget works for any ordered categorical
+profile that groups into runs, hence the generic name.
 }
 \details{
-Bars are canvas-drawn, so a few thousand bins (a binned copy-number profile,
-a coverage track) work as well as 96 contexts.
+Bars are drawn on a canvas, so a few thousand bins (a binned copy-number
+profile, a coverage track) work as well as 96 contexts.
 
 Bars are drawn in the order given. For SBS96 that order is part of the
 convention, so the component does not sort.
 
-Named \code{bioprofile()} rather than \code{profile()} so that attaching the package
-does not mask the \code{\link[stats:profile]{stats::profile()}} generic, which profiles a fitted
-model's likelihood. This follows \code{\link[=bioheatmap]{bioheatmap()}}, which keeps clear of
-\code{\link[stats:heatmap]{stats::heatmap()}} the same way. \code{profile_plotomics()} is an alias, for
-symmetry with \code{heatmap_plotomics()}.
+The function is named \code{bioprofile()}, not \code{profile()}, so that attaching the
+package does not mask the \code{\link[stats:profile]{stats::profile()}} generic, which profiles a fitted
+model's likelihood. \code{\link[=bioheatmap]{bioheatmap()}} keeps clear of \code{\link[stats:heatmap]{stats::heatmap()}} the same
+way. \code{profile_plotomics()} is an alias, to match \code{heatmap_plotomics()}.
 }
 \examples{
 df <- data.frame(

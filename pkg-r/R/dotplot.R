@@ -1,29 +1,30 @@
 #' Marker gene dot plot
 #'
-#' Features down the rows, groups across the columns, each cell a dot whose
-#' size is the fraction of the group expressing the gene and whose colour is
-#' the expression level. Two channels because colour alone cannot separate
-#' "high in a few cells" from "moderate in all of them", and that distinction
-#' is usually what decides whether a gene is a marker.
+#' `dotplot()` draws features down the rows and groups across the columns. Each
+#' cell is a dot: its size is the fraction of the group that expresses the gene,
+#' and its colour is the expression level. The dot uses two channels because
+#' colour alone cannot separate "high in a few cells" from "moderate in all of
+#' them", and that difference usually decides whether a gene is a marker.
 #'
-#' Dot area, not radius, is proportional to the percentage. Scaling radius
-#' linearly would quadruple the ink for a doubled percentage, which is the
+#' Dot area, not radius, is proportional to the percentage. A radius scaled
+#' linearly would quadruple the ink for a doubled percentage, and that is the
 #' classic way a dot plot overstates its strongest cells.
 #'
 #' Rows and columns are drawn in the order given. Sorting genes by the group
 #' they best mark is an analysis decision, so the component does not do it.
 #'
 #' @param data A data frame in long form, one row per dot, with `gene` and
-#'   `cluster` key columns, a `pct` column (percent expressing, 0-100) driving
-#'   dot size, and a `value` column (expression level) driving dot colour. A
-#'   missing `value`, such as the NaN of a scaled gene that is constant across
-#'   groups, is drawn as an open ring and left out of the colour scale. A
-#'   missing `pct` draws no dot. Both give a warning.
+#'   `cluster` key columns, a `pct` column (percent expressing, 0-100) that sets
+#'   the dot size, and a `value` column (expression level) that sets the dot
+#'   colour. A missing `value`, such as the NaN of a scaled gene that is
+#'   constant across groups, is drawn as an open ring and left out of the colour
+#'   scale. A missing `pct` draws no dot. Both give a warning.
 #' @param genes Character vector fixing the row order. A factor `gene` column
-#'   supplies it from its levels. Defaults to order of appearance.
-#' @param clusters Character vector fixing the column order, likewise.
+#'   supplies it from its levels. Defaults to the order of appearance.
+#' @param clusters Character vector fixing the column order, in the same way as
+#'   `genes` fixes the row order.
 #' @param value_label,size_label Legend titles.
-#' @param colormap Sequential ramp for the colour channel: `"viridis"`,
+#' @param colormap Colour ramp for the colour channel: `"viridis"`,
 #'   `"rdbu"`, `"ltc"` (an earthy teal to sand to rust sequential ramp) or
 #'   `"ltcdiv"` (its diverging counterpart, neutral cream at the midpoint).
 #' @param max_radius Radius in pixels of a dot at 100 percent.
@@ -31,15 +32,15 @@
 #'   data range. Set it when comparing two dot plots side by side.
 #' @param show_grid,show_legend Toggle the gridlines and the legends.
 #' @param theme Optional named list of theme overrides.
-#'   Its `padding` entry is the space in px between the edge of the widget
-#'   and the plot: one number for every side, or numbers named `top`,
-#'   `right`, `bottom` and `left` in a list or vector, a side left out
-#'   keeping the default of 10.
+#'   Its `padding` entry is the space in px between the edge of the widget and
+#'   the plot: one number for every side, or numbers named `top`, `right`,
+#'   `bottom` and `left` in a list or vector. A side left out keeps the default
+#'   of 10.
 #'   A colour given as a CSS custom property, such as
-#'   `background = "var(--bg)"`, takes the value the page gives it when the
-#'   plot draws. After the page changes the property, what the plot drew on
-#'   a canvas keeps the old colour until it draws again: resize the widget
-#'   or render it again.
+#'   `background = "var(--bg)"`, takes the value the page gives it when the plot
+#'   draws. When the page later changes the property, the parts drawn on a
+#'   canvas keep the old colour until the plot draws again. To update them,
+#'   resize the widget or render it again.
 #' @param width,height Widget dimensions (any valid CSS size).
 #' @param element_id Optional explicit DOM id.
 #' @return An `htmlwidget` object.
@@ -145,15 +146,15 @@ dotplot <- function(data,
 
 #' Shiny bindings for dotplot
 #'
-#' Output and render functions for using [dotplot()] within Shiny applications
-#' and interactive R Markdown / Quarto documents.
+#' Output and render functions that put a [dotplot()] widget in a Shiny app or
+#' an interactive R Markdown or Quarto document.
 #'
 #' @param output_id Output variable to read from.
 #' @param width,height Element size, passed to
 #'   [htmlwidgets::shinyWidgetOutput()].
 #' @param expr An expression that generates a [dotplot()] widget.
 #' @param env The environment in which to evaluate `expr`.
-#' @param quoted Is `expr` already quoted? Defaults to `FALSE`.
+#' @param quoted Whether `expr` is already quoted. Defaults to `FALSE`.
 #' @return `dotplotOutput()` returns a Shiny output UI element;
 #'   `renderDotplot()` returns a Shiny render function.
 #' @examples

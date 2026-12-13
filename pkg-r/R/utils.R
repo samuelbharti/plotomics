@@ -118,8 +118,8 @@ bv_theme_colours <- function(theme) {
 #' dependency (`inst/htmlwidgets/<name>.yaml`) are picked up automatically by
 #' name.
 #'
-#' @param name Component name; must match the JS factory registered under
-#'   `window.plotomics` and the binding/yaml file names.
+#' @param name Component name. It has to match the JS factory registered under
+#'   `window.plotomics` and the binding and yaml file names.
 #' @param columns Named list of equal-length column vectors.
 #' @param meta Named list of scalar metadata (labels, level names, ...).
 #' @param options Named list of component options (camelCase keys).

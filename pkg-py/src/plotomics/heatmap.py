@@ -21,17 +21,18 @@ _COLORMAPS = ("viridis", "rdbu", "ltc", "ltcdiv")
 class Heatmap(PlotomicsWidget):
     """GPU-accelerated heatmap for large expression matrices (samples x genes).
 
-    The matrix is packed as a single row-major ``float32`` column and uploaded
-    to the GPU as one texture, colormapped in a fragment shader, so matrices
+    The matrix is packed as a single row-major ``float32`` column, uploaded to
+    the GPU as one texture and colormapped in a fragment shader, so matrices
     with a million or more cells pan and zoom smoothly. The colorbar legend and
-    row/column tick labels are drawn as vector overlays. A matrix with more
-    rows or columns than the plot has pixels is pooled for drawing: each pixel
-    shows the mean of the cells under it, so a lone outlier row still shows,
-    fainter the more rows share its pixel. A matrix with more rows or columns
-    than the GPU's texture limit is averaged in blocks of two or more rows (or
-    columns) to fit it. Zoomed in until each row and column in view has a
-    pixel of its own, the view shows every row and column once it stops
-    moving.
+    the row and column tick labels are drawn as vector overlays.
+
+    A matrix with more rows or columns than the plot has pixels is pooled for
+    drawing: each pixel shows the mean of the cells under it, so a lone outlier
+    row still shows, fainter the more rows share its pixel. A matrix with more
+    rows or columns than the GPU's texture limit is averaged in blocks of two
+    or more rows (or columns) to fit. When the view is zoomed in far enough
+    that each row and column in it has a pixel of its own, it shows every row
+    and column once it stops moving.
 
     In R this plot is ``bioheatmap()``, with the alias
     ``heatmap_plotomics()``. A function named ``heatmap()`` would mask
@@ -57,7 +58,7 @@ class Heatmap(PlotomicsWidget):
     z_score:
         If ``True``, each row is z-score normalized before coloring.
     vmin, vmax:
-        Lower/upper clamp of the color domain. ``None`` (the default)
+        Lower and upper clamp of the color domain. ``None`` (the default)
         auto-scales from the data. For a diverging colormap the auto domain is
         symmetric about zero, and a positive ``vmax`` or a negative ``vmin``
         given alone is mirrored about zero, so zero keeps the neutral colour.
@@ -67,18 +68,19 @@ class Heatmap(PlotomicsWidget):
         Colorbar title. ``None`` (the default) uses ``"value"``, or
         ``"z-score"`` when ``z_score=True``.
     row_labels, col_labels:
-        Optional explicit labels; override any inferred from a DataFrame.
+        Optional explicit labels. They override any labels taken from a
+        DataFrame.
     theme:
-        Optional theme overrides forwarded to the JS renderer. Its
-        ``padding`` entry is the space in px between the edge of the widget
-        and the plot: one number for every side, or a dict with any of the
-        keys ``top``, ``right``, ``bottom`` and ``left``, a side left out
-        keeping the default of 10.
+        Optional theme overrides, forwarded to the JS renderer.
+        Its ``padding`` entry is the space in px between the edge of the widget
+        and the plot: one number for every side, or a dict with any of the keys
+        ``top``, ``right``, ``bottom`` and ``left``. A side left out keeps the
+        default of 10.
         A colour given as a CSS custom property, such as
         ``"background": "var(--bg)"``, takes the value the page gives it when
-        the plot draws. After the page changes the property, what the plot
-        drew on a canvas keeps the old colour until it draws again: resize
-        the widget or display it again.
+        the plot draws. When the page later changes the property, the parts
+        drawn on a canvas keep the old colour until the plot draws again. To
+        update them, resize the widget or display it again.
     height:
         Initial widget height in CSS pixels.
 

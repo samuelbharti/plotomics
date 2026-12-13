@@ -1,28 +1,27 @@
 #' Clustered heatmap with dendrograms
 #'
-#' A hierarchically-clustered expression heatmap (in the spirit of
-#' `seaborn.clustermap` / Morpheus): the matrix is drawn on a GPU/canvas data
-#' layer so large matrices stay smooth, while dendrograms, tick labels and the
-#' colorbar are crisp vector overlays. Rows and columns are agglomeratively
-#' clustered and reordered so structure appears as blocks along the diagonal.
-#' A matrix with more rows or columns than the plot has pixels is pooled for
-#' drawing: each pixel shows the mean of the cells under it, so a lone
-#' outlier row still shows, fainter the more rows share its pixel.
+#' `clustermap()` draws a hierarchically clustered expression heatmap, in the
+#' style of `seaborn.clustermap` and Morpheus. The matrix is drawn on a GPU or
+#' canvas data layer, so large matrices stay smooth, and the dendrograms, tick
+#' labels and colorbar are vector overlays. Agglomerative clustering reorders
+#' the rows and columns, so structure appears as blocks along the diagonal. A
+#' matrix with more rows or columns than the plot has pixels is pooled for
+#' drawing: each pixel shows the mean of the cells under it, so a lone outlier
+#' row still shows, fainter the more rows share its pixel.
 #'
-#' Clustering is at least `O(n^2)` in the number of rows/columns (it builds a
-#' full distance matrix), so `clustermap()` only clusters automatically when a
-#' dimension has at most 2000 leaves. For larger matrices, precompute a leaf
-#' order (or a dendrogram) elsewhere and pass it via `row_linkage` /
-#' `col_linkage` to skip clustering; the heatmap rendering itself scales to
-#' much larger matrices.
+#' Clustering builds a full distance matrix, so its cost is at least `O(n^2)` in
+#' the number of rows or columns. `clustermap()` therefore clusters a dimension
+#' automatically only when it has at most 2000 leaves. For a larger matrix,
+#' compute a leaf order (or a dendrogram) elsewhere and pass it as `row_linkage`
+#' or `col_linkage` to skip clustering. The heatmap itself can draw much larger
+#' matrices.
 #'
-#' @param mat A numeric matrix. Row and column names, if present, are used as
-#'   labels. Values are transported row-major to the browser. A missing cell
-#'   (`NA`, `NaN` or an infinite value) is drawn grey, and distances between
-#'   rows or columns use the cells both have, scaled up as [stats::dist()]
-#'   does. Where several rows or columns share a pixel, the pixel shows the
-#'   mean of their finite cells, so it is grey only when all of them are
-#'   missing.
+#' @param mat A numeric matrix. Row and column names, if present, become the
+#'   labels. Values go to the browser in row-major order. A missing cell (`NA`,
+#'   `NaN` or an infinite value) is drawn grey, and distances between rows or
+#'   columns use the cells both have, scaled up as [stats::dist()] does. Where
+#'   several rows or columns share a pixel, the pixel shows the mean of their
+#'   finite cells, so it is grey only when all of them are missing.
 #' @param metric Distance metric for clustering: `"euclidean"` or
 #'   `"correlation"` (1 - Pearson correlation).
 #' @param linkage Agglomeration method: `"average"`, `"complete"` or `"ward"`.
@@ -35,37 +34,37 @@
 #'   about zero. `NULL` (the default) uses `"rdbu"` when `z_score` is `TRUE`,
 #'   so values above and below the row mean get opposite colours, and
 #'   `"viridis"` otherwise.
-#' @param z_score Standardize each row to mean 0 / sd 1 before coloring.
-#' @param cluster_rows,cluster_cols Cluster and reorder rows / columns. Ignored
-#'   for an axis when a precomputed `row_linkage` / `col_linkage` is supplied.
-#' @param show_row_dendrogram,show_col_dendrogram Draw the row / column
+#' @param z_score Standardize each row to mean 0 and sd 1 before coloring.
+#' @param cluster_rows,cluster_cols Cluster and reorder the rows or the columns.
+#'   Ignored for an axis that has a precomputed `row_linkage` or `col_linkage`.
+#' @param show_row_dendrogram,show_col_dendrogram Draw the row or column
 #'   dendrogram.
-#' @param show_labels Draw row/column tick labels (auto-hidden when cells get
-#'   too small to be legible).
+#' @param show_labels Draw the row and column tick labels. They are hidden when
+#'   the cells get too small to read.
 #' @param legend_title Colorbar legend title.
-#' @param theme Optional named list of theme overrides (colors, fonts, ...)
+#' @param theme Optional named list of theme overrides (colors, fonts, ...),
 #'   merged over the component defaults in the browser. `NULL` uses the default
 #'   theme.
-#'   Its `padding` entry is the space in px between the edge of the widget
-#'   and the plot: one number for every side, or numbers named `top`,
-#'   `right`, `bottom` and `left` in a list or vector, a side left out
-#'   keeping the default of 10.
+#'   Its `padding` entry is the space in px between the edge of the widget and
+#'   the plot: one number for every side, or numbers named `top`, `right`,
+#'   `bottom` and `left` in a list or vector. A side left out keeps the default
+#'   of 10.
 #'   A colour given as a CSS custom property, such as
-#'   `background = "var(--bg)"`, takes the value the page gives it when the
-#'   plot draws. After the page changes the property, what the plot drew on
-#'   a canvas keeps the old colour until it draws again: resize the widget
-#'   or render it again.
-#' @param row_linkage,col_linkage Optional precomputed leaf order or dendrogram
-#'   to skip clustering that axis. Either an integer vector giving the 0-based
-#'   leaf order, or a list with `order` (0-based) and `merges` (each a list with
-#'   `left`, `right`, `height`; leaves are `0..n-1`, internal node `k` is
-#'   `n + k`).
+#'   `background = "var(--bg)"`, takes the value the page gives it when the plot
+#'   draws. When the page later changes the property, the parts drawn on a
+#'   canvas keep the old colour until the plot draws again. To update them,
+#'   resize the widget or render it again.
+#' @param row_linkage,col_linkage Optional precomputed leaf order or dendrogram,
+#'   which skips clustering on that axis. Either an integer vector giving the
+#'   0-based leaf order, or a list with `order` (0-based) and `merges` (each a
+#'   list with `left`, `right` and `height`; leaves are `0..n-1`, and internal
+#'   node `k` is `n + k`).
 #' @param width,height Widget dimensions (any valid CSS size).
 #' @param element_id Optional explicit DOM id.
 #' @return An `htmlwidget` object.
 #' @examples
 #' set.seed(1)
-#' # Two clear blocks of correlated genes across two groups of samples.
+#' # Two blocks of genes, one with a raised mean and one with a lowered mean.
 #' mat <- rbind(
 #'   matrix(rnorm(20 * 10, mean = 2), nrow = 20),
 #'   matrix(rnorm(20 * 10, mean = -2), nrow = 20)
@@ -159,15 +158,15 @@ clustermap <- function(mat,
 
 #' Shiny bindings for clustermap
 #'
-#' Output and render functions for using [clustermap()] within Shiny
-#' applications and interactive R Markdown / Quarto documents.
+#' Output and render functions that put a [clustermap()] widget in a Shiny app
+#' or an interactive R Markdown or Quarto document.
 #'
 #' @param output_id Output variable to read from.
 #' @param width,height Element size, passed to
 #'   [htmlwidgets::shinyWidgetOutput()].
 #' @param expr An expression that generates a [clustermap()] widget.
 #' @param env The environment in which to evaluate `expr`.
-#' @param quoted Is `expr` already quoted? Defaults to `FALSE`.
+#' @param quoted Whether `expr` is already quoted. Defaults to `FALSE`.
 #' @return `clustermapOutput()` returns a Shiny output UI element;
 #'   `renderClustermap()` returns a Shiny render function.
 #' @examples

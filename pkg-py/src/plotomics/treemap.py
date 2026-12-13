@@ -23,10 +23,10 @@ _COLORMAPS = ("viridis", "rdbu", "ltc", "ltcdiv")
 class Treemap(PlotomicsWidget):
     """Hierarchical treemap of gene-set / pathway composition.
 
-    The hierarchy is built from a flat edge list with ``d3-hierarchy``
-    (``stratify`` + ``treemap``); tiles are rendered on a canvas so thousands of
-    leaves stay interactive, while tile labels and a drill-down breadcrumb are
-    drawn as a crisp SVG overlay.
+    ``d3-hierarchy`` builds the hierarchy from a flat edge list (``stratify``
+    and ``treemap``), and the tiles are drawn on a canvas, so thousands of
+    leaves stay interactive. Tile labels and a drill-down breadcrumb are an SVG
+    overlay.
 
     Parameters
     ----------
@@ -58,19 +58,18 @@ class Treemap(PlotomicsWidget):
         Minimum tile side (px) before a label is drawn, at the default font
         size. It grows with ``theme["fontSize"]``.
     theme:
-        Optional theme overrides forwarded to the JS renderer. Its
-        ``padding`` entry is the space in px between the edge of the widget
-        and the plot: one number for every side, or a dict with any of the
-        keys ``top``, ``right``, ``bottom`` and ``left``, a side left out
-        keeping the default of 10.
-        Its ``categorical`` entry is an ordered palette, a list of colours
-        that go to the top-level branches in order; colours are not matched by
-        name.
+        Optional theme overrides, forwarded to the JS renderer.
+        Its ``padding`` entry is the space in px between the edge of the widget
+        and the plot: one number for every side, or a dict with any of the keys
+        ``top``, ``right``, ``bottom`` and ``left``. A side left out keeps the
+        default of 10.
+        Its ``categorical`` entry is an ordered palette: a list of colours that
+        go to the top-level branches in order. Colours are not matched by name.
         A colour given as a CSS custom property, such as
         ``"background": "var(--bg)"``, takes the value the page gives it when
-        the plot draws. After the page changes the property, what the plot
-        drew on a canvas keeps the old colour until it draws again: resize
-        the widget or display it again.
+        the plot draws. When the page later changes the property, the parts
+        drawn on a canvas keep the old colour until the plot draws again. To
+        update them, resize the widget or display it again.
     height:
         Initial widget height in CSS pixels.
 

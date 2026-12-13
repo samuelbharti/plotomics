@@ -20,15 +20,15 @@ renderBioheatmap(expr, env = parent.frame(), quoted = FALSE)
 
 \item{env}{The environment in which to evaluate \code{expr}.}
 
-\item{quoted}{Is \code{expr} already quoted? Defaults to \code{FALSE}.}
+\item{quoted}{Whether \code{expr} is already quoted. Defaults to \code{FALSE}.}
 }
 \value{
 \code{bioheatmapOutput()} returns a Shiny output UI element;
 \code{renderBioheatmap()} returns a Shiny render function.
 }
 \description{
-Output and render functions for using \code{\link[=bioheatmap]{bioheatmap()}} within Shiny
-applications and interactive R Markdown / Quarto documents.
+Output and render functions that put a \code{\link[=bioheatmap]{bioheatmap()}} widget in a Shiny app
+or an interactive R Markdown or Quarto document.
 }
 \examples{
 if (interactive() && requireNamespace("shiny", quietly = TRUE)) {

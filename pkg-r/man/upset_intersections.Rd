@@ -16,8 +16,8 @@ A list with \code{size} (integer vector), \code{membership} (logical matrix,
 intersections x sets), \code{sets}, \code{set_sizes} and \code{total}.
 }
 \description{
-Counts the elements belonging to precisely each observed combination of sets.
-Elements in no set are excluded, since they have no column to sit in.
+Counts the elements that belong to exactly each observed combination of sets.
+Elements in no set are left out, since they have no column to sit in.
 }
 \examples{
 m <- cbind(A = c(TRUE, TRUE, FALSE), B = c(TRUE, FALSE, TRUE))

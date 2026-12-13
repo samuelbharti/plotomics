@@ -31,18 +31,19 @@ def memo_sort(
     """Return the conventional oncoplot row and column order.
 
     Genes are ordered by the number of samples they are altered in (several
-    mutations in one sample count once), then samples are ordered so the top
-    gene's carriers come first, ties broken by the next gene down. This is the
-    "memo sort" cBioPortal popularised; it is what makes mutual exclusivity
-    between drivers read as a staircase. With ``sort_genes=False`` the given
-    gene order is kept and the samples are sorted by it.
+    mutations in one sample count once). Samples are then ordered so that the
+    carriers of the top gene come first, with ties broken by the next gene
+    down. This is the "memo sort" that cBioPortal popularised, and it shows
+    mutual exclusivity between drivers as a staircase. With
+    ``sort_genes=False``, the given gene order is kept and the samples are
+    sorted by it.
 
     Remaining ties go by name in code point order, which is the order R's
     ``oncoplot_memo_sort()`` uses, so both give the same rows and columns.
 
-    Exposed separately so a caller can compute the order once and reuse it for
-    both an interactive widget and a static rendering, so two implementations
-    cannot tie-break differently.
+    The function is exported on its own so that a caller can compute the order
+    once and reuse it for both an interactive widget and a static rendering.
+    Two implementations then cannot break ties differently.
     """
     # A row with no gene or no sample counts for neither, as in Oncoplot.
     pairs = {
@@ -67,42 +68,42 @@ def memo_sort(
 
 
 class Oncoplot(PlotomicsWidget):
-    """The cohort alteration landscape.
+    """Oncoplot (OncoPrint) of the alteration landscape of a cohort.
 
-    A gene x sample grid of categorical alteration classes, with a per-sample
-    burden barplot above, a per-gene frequency barplot to the right, and
-    optional clinical annotation strips below. The grid renders on a canvas, so
-    cohort-scale matrices (hundreds of genes by thousands of samples) stay
-    interactive; labels and the legend are a crisp SVG overlay.
+    The plot is a gene x sample grid of categorical alteration classes. A
+    per-sample burden barplot sits above the grid, a per-gene frequency barplot
+    to its right, and optional clinical annotation strips below it. The grid
+    renders on a canvas, so cohort-scale matrices (hundreds of genes by
+    thousands of samples) stay interactive. Labels and the legend are an SVG
+    overlay.
 
-    The component renders rows and columns in exactly the order it is given.
-    Ordering is the caller's decision, and re-deriving it in the browser would
-    let two renderings of the same data disagree. Pass ``genes``/``samples`` to
+    The component draws rows and columns in the order it is given. The caller
+    decides the order: an order worked out again in the browser could let two
+    renderings of the same data disagree. Pass ``genes`` or ``samples`` to
     override the default :func:`memo_sort` order.
 
     Parameters
     ----------
     data:
-        A pandas ``DataFrame`` or mapping of arrays of *altered pairs only*,
-        with columns ``gene``, ``sample`` and ``class``. Unaltered pairs are
-        simply absent; the full grid is reconstructed from ``genes`` and
-        ``samples``. A row with a missing gene or sample is left out before
-        anything is counted, as in R, so it adds no sample column, gene row
-        or class.
+        A pandas ``DataFrame`` or mapping of arrays of altered pairs only, with
+        columns ``gene``, ``sample`` and ``class``. Unaltered pairs are not in
+        it, and the full grid is rebuilt from ``genes`` and ``samples``. A row
+        with a missing gene or sample is left out before anything is counted,
+        as in R, so it adds no sample column, gene row or class.
     genes, samples:
-        Explicit row / column order. Defaults to the memo-sorted order of the
-        genes and samples present in the data. Given ``genes`` keep their order
-        and the samples are sorted by it. The frequency bars divide by the
-        number of samples shown, so pass ``samples`` to count unaltered
+        Explicit row and column order. Defaults to the memo-sorted order of the
+        genes and samples present in the data. Given ``genes`` keep their
+        order, and the samples are sorted by it. The frequency bars divide by
+        the number of samples shown, so pass ``samples`` to count unaltered
         samples of the cohort too.
     classes:
         Alteration classes, fixing both legend order and colour assignment.
-        Defaults to the classes present, most frequent first, equal counts by
-        name, as in R. A missing class stops with an error, as in R, unless
+        Defaults to the classes present, most frequent first, with equal counts
+        by name, as in R. A missing class stops with an error, as in R, unless
         ``classes`` holds None too: then it is a class of its own, sent as
-        null. A gene and sample with two or more different classes is drawn
-        as ``"Multi-hit"``, in dark grey, which is added to the classes when
-        it occurs.
+        null. A gene and sample with two or more different classes is drawn as
+        ``"Multi-hit"``, in dark grey, which is added to the classes when it
+        occurs.
     class_colors:
         One hex colour per entry of ``classes``. ``None`` uses the component's
         categorical palette.
@@ -132,22 +133,21 @@ class Oncoplot(PlotomicsWidget):
         Axis titles for the sample axis and the burden barplot.
     cell_gap_x, cell_gap_y:
         Gap between cells as a fraction of cell size. Set both to ``0`` for a
-        solid block, which is what you want once a cohort is wide enough that
-        the gaps eat more pixels than the cells.
+        solid block once a cohort is wide enough that the gaps take more pixels
+        than the cells.
     theme:
-        Optional theme overrides forwarded to the JS renderer. Its
-        ``padding`` entry is the space in px between the edge of the widget
-        and the plot: one number for every side, or a dict with any of the
-        keys ``top``, ``right``, ``bottom`` and ``left``, a side left out
-        keeping the default of 10.
-        Its ``categorical`` entry is an ordered palette, a list of colours
-        that go to the alteration classes in order; colours are not matched by
-        name.
+        Optional theme overrides, forwarded to the JS renderer.
+        Its ``padding`` entry is the space in px between the edge of the widget
+        and the plot: one number for every side, or a dict with any of the keys
+        ``top``, ``right``, ``bottom`` and ``left``. A side left out keeps the
+        default of 10.
+        Its ``categorical`` entry is an ordered palette: a list of colours that
+        go to the alteration classes in order. Colours are not matched by name.
         A colour given as a CSS custom property, such as
         ``"background": "var(--bg)"``, takes the value the page gives it when
-        the plot draws. After the page changes the property, what the plot
-        drew on a canvas keeps the old colour until it draws again: resize
-        the widget or display it again.
+        the plot draws. When the page later changes the property, the parts
+        drawn on a canvas keep the old colour until the plot draws again. To
+        update them, resize the widget or display it again.
     height:
         Initial widget height in CSS pixels.
 

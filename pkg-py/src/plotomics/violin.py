@@ -24,18 +24,19 @@ from ._base import (
 
 
 class Violin(PlotomicsWidget):
-    """One row per feature, one violin per group.
+    """Stacked violin plot, with one row per feature and one violin per group.
 
     A box plot hides bimodality, which in single-cell data is usually the whole
     story: a gene expressed in half a cluster and silent in the other half has
-    the same median as one expressed weakly everywhere. The violin shows the
-    shape, and stacking rows on a shared x lets a marker panel be read down the
-    page.
+    can have the same median as one expressed weakly everywhere. The violin shows the
+    shape, and with the rows stacked on a shared x axis, a marker panel reads
+    down the page.
 
-    The widget draws densities, it does not estimate them. Each violin arrives
-    as a vector of density values on a shared grid, because kernel bandwidth
-    choice changes what the figure claims and belongs with the data. It also
-    keeps the payload proportional to the grid rather than to the cell count.
+    The widget draws the densities it is given and estimates none itself. Each
+    violin arrives as a vector of density values on a shared grid, because the
+    choice of kernel bandwidth changes what the figure claims and belongs with
+    the data. Sending densities also keeps the payload proportional to the
+    grid, not to the cell count.
 
     Parameters
     ----------
@@ -65,32 +66,33 @@ class Violin(PlotomicsWidget):
         or wide widget), ``violin_aspect`` can make it fill less.
     violin_aspect:
         The largest width of the widest violin, as a multiple of its row
-        height. A violin much wider than its row is tall reads as a flat
-        band. The cap never makes a violin narrower than four times the
-        label text size (44 px at the default font size), so with many
-        features the violins stay visible; nor wider than ``violin_width``
+        height. A violin much wider than its row is tall reads as a flat band.
+        The cap never makes a violin narrower than four times the label text
+        size (44 px at the default font size), so the violins stay visible with
+        many features. It also never makes a violin wider than ``violin_width``
         of its cell. ``None`` turns the cap off.
     scale_per_violin:
-        Scale each violin to its own maximum rather than the row's. Per-row is
-        the default so groups stay comparable within a feature.
+        Scale each violin to its own maximum, in place of the maximum of its
+        row. Per-row scaling is the default, so groups stay comparable within a
+        feature.
     show_median, show_feature_labels:
         Toggle the median tick and the row labels.
     show_value_axis:
         Draw each row's value axis on the right, with the highest value of
         its grid and, on rows tall enough for two labels, the lowest.
     theme:
-        Optional theme overrides forwarded to the JS renderer. Its
-        ``padding`` entry is the space in px between the edge of the widget
-        and the plot: one number for every side, or a dict with any of the
-        keys ``top``, ``right``, ``bottom`` and ``left``, a side left out
-        keeping the default of 10.
-        Its ``categorical`` entry is an ordered palette, a list of colours
-        that go to the groups in order; colours are not matched by name.
+        Optional theme overrides, forwarded to the JS renderer.
+        Its ``padding`` entry is the space in px between the edge of the widget
+        and the plot: one number for every side, or a dict with any of the keys
+        ``top``, ``right``, ``bottom`` and ``left``. A side left out keeps the
+        default of 10.
+        Its ``categorical`` entry is an ordered palette: a list of colours that
+        go to the groups in order. Colours are not matched by name.
         A colour given as a CSS custom property, such as
         ``"background": "var(--bg)"``, takes the value the page gives it when
-        the plot draws. After the page changes the property, what the plot
-        drew on a canvas keeps the old colour until it draws again: resize
-        the widget or display it again.
+        the plot draws. When the page later changes the property, the parts
+        drawn on a canvas keep the old colour until the plot draws again. To
+        update them, resize the widget or display it again.
     height:
         Initial widget height in CSS pixels.
     """
@@ -230,9 +232,9 @@ def violin_density(
 ) -> dict[str, Any]:
     """Kernel densities for :class:`Violin`, on one grid shared by all violins.
 
-    The same computation as R's ``violin_density()``, so the same values give
-    the same violins in R and Python: a Gaussian kernel with R's default
-    bandwidth (``bw.nrd0``) times ``adjust``, evaluated the way R's
+    This is the same computation as R's ``violin_density()``, so the same
+    values give the same violins in R and Python: a Gaussian kernel with R's
+    default bandwidth (``bw.nrd0``) times ``adjust``, evaluated the way R's
     ``density()`` evaluates it. Uses numpy only.
 
     Parameters

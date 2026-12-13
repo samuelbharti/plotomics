@@ -54,7 +54,7 @@ bv_check_finite <- function(x, name) {
 
 #' Require every named vector in a list to share one length.
 #'
-#' @param named_list A named list of vectors that must all be equal length.
+#' @param named_list A named list of vectors that all need the same length.
 #' @return `named_list`, invisibly.
 #' @keywords internal
 #' @noRd
@@ -109,9 +109,9 @@ bv_require_flag <- function(x, name) {
 #'
 #' Accepts either a bare integer leaf order (a length-`n` permutation of
 #' `0..n-1`) or a list with a valid `order` and an optional `merges` list (each
-#' element carrying `left`, `right` and `height`). Mirrors the JS
-#' `normalizePrecomputed` contract so bad structures error in R rather than
-#' being silently dropped in the browser.
+#' element carrying `left`, `right` and `height`). It checks what the JS
+#' `normalizePrecomputed` expects, so a bad structure stops with an error in R
+#' and is not silently dropped in the browser.
 #'
 #' @param x The supplied `row_linkage` / `col_linkage`.
 #' @param n Number of leaves on that axis.

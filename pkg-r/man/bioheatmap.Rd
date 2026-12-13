@@ -35,11 +35,11 @@ heatmap_plotomics(
 }
 \arguments{
 \item{mat}{A numeric matrix (rows x columns). \code{rownames(mat)} and
-\code{colnames(mat)}, when present, are used as row/column tick labels. A
-missing cell (\code{NA}, \code{NaN} or an infinite value) is drawn grey and left
-out of the colour range and the z-score, with a warning. Where several
-rows or columns share a pixel, the pixel shows the mean of their
-finite cells, so it is grey only when all of them are missing.}
+\code{colnames(mat)}, when present, become the row and column tick labels. A
+missing cell (\code{NA}, \code{NaN} or an infinite value) is drawn grey and left out
+of the colour range and the z-score, with a warning. Where several rows or
+columns share a pixel, the pixel shows the mean of their finite cells, so
+it is grey only when all of them are missing.}
 
 \item{colormap}{Color ramp: sequential \code{"viridis"} or \code{"ltc"} (an earthy
 teal to sand to rust ramp), or diverging \code{"rdbu"} or \code{"ltcdiv"} (its
@@ -47,31 +47,31 @@ counterpart, neutral cream at the midpoint). \code{NULL} (the default) uses
 \code{"rdbu"} when \code{z_score} is \code{TRUE}, so values above and below the row
 mean get opposite colours, and \code{"viridis"} otherwise.}
 
-\item{z_score}{Logical; if \code{TRUE}, each row is z-score normalized before
+\item{z_score}{Logical. If \code{TRUE}, each row is z-score normalized before
 coloring (a row-centered heatmap).}
 
-\item{vmin, vmax}{Lower/upper clamp of the color domain. \code{NULL} (the default)
-auto-scales from the data. For a diverging colormap the auto domain is
-symmetric about zero, and a positive \code{vmax} or a negative \code{vmin} given
-alone is mirrored about zero, so zero keeps the neutral colour.}
+\item{vmin, vmax}{Lower and upper clamp of the color domain. \code{NULL} (the
+default) auto-scales from the data. For a diverging colormap the auto
+domain is symmetric about zero, and a positive \code{vmax} or a negative \code{vmin}
+given alone is mirrored about zero, so zero keeps the neutral colour.}
 
-\item{show_colorbar}{Logical; draw the colorbar legend.}
+\item{show_colorbar}{Logical. Whether to draw the colorbar legend.}
 
 \item{legend_title}{Colorbar title. \code{NULL} (the default) uses \code{"value"}, or
 \code{"z-score"} when \code{z_score = TRUE}.}
 
-\item{theme}{Optional named list of theme overrides (colors, fonts, ...)
+\item{theme}{Optional named list of theme overrides (colors, fonts, ...),
 merged over the component defaults in the browser. \code{NULL} uses the default
 theme.
-Its \code{padding} entry is the space in px between the edge of the widget
-and the plot: one number for every side, or numbers named \code{top},
-\code{right}, \code{bottom} and \code{left} in a list or vector, a side left out
-keeping the default of 10.
+Its \code{padding} entry is the space in px between the edge of the widget and
+the plot: one number for every side, or numbers named \code{top}, \code{right},
+\code{bottom} and \code{left} in a list or vector. A side left out keeps the default
+of 10.
 A colour given as a CSS custom property, such as
-\code{background = "var(--bg)"}, takes the value the page gives it when the
-plot draws. After the page changes the property, what the plot drew on
-a canvas keeps the old colour until it draws again: resize the widget
-or render it again.}
+\code{background = "var(--bg)"}, takes the value the page gives it when the plot
+draws. When the page later changes the property, the parts drawn on a
+canvas keep the old colour until the plot draws again. To update them,
+resize the widget or render it again.}
 
 \item{width, height}{Widget dimensions (any valid CSS size).}
 
@@ -81,23 +81,25 @@ or render it again.}
 An \code{htmlwidget} object.
 }
 \description{
-A GPU-accelerated heatmap for large expression matrices (samples x genes).
-The matrix is uploaded to the GPU as a single texture and colormapped in a
-fragment shader (via \code{regl}), so matrices with a million or more cells pan
-and zoom smoothly. The colorbar legend and row/column tick labels are drawn
-as crisp vector overlays; when rows or columns are too tight for every
-label, every second, third or fourth one is drawn, and zooming in shows
-the rest. A matrix with more rows or columns than the plot has pixels
-is pooled for drawing: each pixel shows the mean of the cells under it,
-so a lone outlier row still shows, fainter the more rows share its pixel.
-A matrix with more rows or columns than the GPU's texture limit is
-averaged in blocks of two or more rows (or columns) to fit it. Zoomed in
-until each row and column in view has a pixel of its own, the view shows
-every row and column once it stops moving.
+\code{bioheatmap()} draws a heatmap of a large expression matrix (samples x genes)
+on the GPU. The matrix is uploaded to the GPU as a single texture and
+colormapped in a fragment shader (via \code{regl}), so matrices with a million or
+more cells pan and zoom smoothly. The colorbar legend and the row and column
+tick labels are vector overlays. When rows or columns are too tight for every
+label, every second, third or fourth label is drawn, and zooming in shows the
+rest.
 }
 \details{
-The function is exported as \code{bioheatmap()} (and aliased as \code{heatmap_plotomics()})
-to avoid masking \code{\link[stats:heatmap]{stats::heatmap()}}.
+A matrix with more rows or columns than the plot has pixels is pooled for
+drawing: each pixel shows the mean of the cells under it, so a lone outlier
+row still shows, fainter the more rows share its pixel. A matrix with more
+rows or columns than the GPU's texture limit is averaged in blocks of two or
+more rows (or columns) to fit. When the view is zoomed in far enough that
+each row and column in it has a pixel of its own, it shows every row and
+column once it stops moving.
+
+The function is exported as \code{bioheatmap()}, with the alias
+\code{heatmap_plotomics()}, so that it does not mask \code{\link[stats:heatmap]{stats::heatmap()}}.
 }
 \examples{
 set.seed(1)

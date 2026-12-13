@@ -18,10 +18,10 @@ form \code{"feature|group"} are split into the two key columns.}
 A list with \code{data} (the key columns), \code{grid}, \code{density} and \code{median}.
 }
 \description{
-Evaluates every group's density on one grid spanning all of them, which is
-what lets the violins be compared. Groups with fewer than two distinct values
-get a flat zero row rather than an error, since a cluster with one cell is a
-real thing to encounter.
+Evaluates the density of every group on one grid that spans all of them, so
+the violins can be compared. A group with fewer than two distinct values gets
+a flat zero row and no error, since a cluster with one cell does occur in
+real data.
 }
 \examples{
 violin_density(list(`A|x` = rnorm(20), `A|y` = rnorm(20, 3)))

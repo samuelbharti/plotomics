@@ -24,20 +24,21 @@ network(
 )
 }
 \arguments{
-\item{nodes}{A data frame of nodes. Must contain an \code{id} column (coerced to
-character). Optional columns: \code{x}, \code{y} (precomputed coordinates), \code{size}
-(node radius in px), \code{group} (categorical, mapped to a palette color) and
-\code{label} (display name; defaults to \code{id}). A \strong{factor} \code{group} fixes the
-order of the legend and the colours to its levels, and keeps unused
-levels in the legend, the way \code{drop = FALSE} does in ggplot2; other
-groups go in the order the nodes have them.}
+\item{nodes}{A data frame of nodes, with an \code{id} column (coerced to
+character). Optional columns are \code{x} and \code{y} (precomputed coordinates),
+\code{size} (node radius in px), \code{group} (categorical, mapped to a palette
+color) and \code{label} (display name, \code{id} by default). A factor \code{group} fixes
+the order of the legend and the colours to its levels, and keeps unused
+levels in the legend, the way \code{drop = FALSE} does in ggplot2. Other groups
+go in the order the nodes have them.}
 
 \item{edges}{A data frame of edges with columns \code{source} and \code{target} holding
 node ids, an optional numeric \code{weight} column, and an optional \code{color}
-column giving a per-edge color (else \code{default_edge_color}). Edge width
-follows the absolute weight, scaled over the weights in the graph to 1.7-6
-px, and the layout pulls nodes together by the absolute weight, so a
-negative weight (as in a correlation network) counts by its size.}
+column giving a per-edge color (edges without one take
+\code{default_edge_color}). Edge width follows the absolute weight, scaled over
+the weights in the graph to 1.7-6 px, and the layout pulls nodes together
+by the absolute weight, so a negative weight (as in a correlation network)
+counts by its size.}
 
 \item{layout}{Either \code{"forceatlas2"} (run a layout when coordinates are
 missing) or \code{"precomputed"} (require and use \code{x}/\code{y} from \code{nodes}).}
@@ -63,32 +64,32 @@ the label of the smaller node is left out.}
 \code{A -> B} and \code{B -> A} are kept as distinct edges; when \code{FALSE} (the default)
 the graph is undirected and a reciprocal pair collapses to one line.}
 
-\item{palette}{Optional character vector of hex colors overriding the default
-categorical palette used for node groups.}
+\item{palette}{Optional character vector of hex colors that replaces the
+default categorical palette of the node groups.}
 
 \item{show_legend}{Draw a legend of the node groups, in a gutter on the
 right, when \code{nodes} has a \code{group} column.}
 
-\item{bounded_view}{Keep pan and zoom inside the graph: zooming out
-stops at the view that shows all of it, a pan stops at its edges, and
-zooming in stops at 1/10,000 of its range. \code{FALSE} lets the view move
-freely. Either way a double-click, or the reset button in the top
-right corner of the plot, goes back to the view of the whole graph.}
+\item{bounded_view}{Keep pan and zoom inside the graph: zooming out stops at
+the view that shows all of it, a pan stops at its edges, and zooming in
+stops at 1/10,000 of its range. \code{FALSE} lets the view move freely. Either
+way, a double-click or the reset button in the top right corner of the plot
+goes back to the view of the whole graph.}
 
-\item{theme}{Optional named list of theme overrides (colors, fonts, ...)
+\item{theme}{Optional named list of theme overrides (colors, fonts, ...),
 merged over the component defaults in the browser. \code{NULL} uses the default
 theme.
-Its \code{padding} entry is the space in px between the edge of the widget
-and the plot: one number for every side, or numbers named \code{top},
-\code{right}, \code{bottom} and \code{left} in a list or vector, a side left out
-keeping the default of 10.
+Its \code{padding} entry is the space in px between the edge of the widget and
+the plot: one number for every side, or numbers named \code{top}, \code{right},
+\code{bottom} and \code{left} in a list or vector. A side left out keeps the default
+of 10.
 Its \code{categorical} entry is an ordered palette: the colours go to the node
 groups in order, and names on the colours are not matched to them.
 A colour given as a CSS custom property, such as
-\code{background = "var(--bg)"}, takes the value the page gives it when the
-plot draws. After the page changes the property, what the plot drew on
-a canvas keeps the old colour until it draws again: resize the widget
-or render it again.}
+\code{background = "var(--bg)"}, takes the value the page gives it when the plot
+draws. When the page later changes the property, the parts drawn on a
+canvas keep the old colour until the plot draws again. To update them,
+resize the widget or render it again.}
 
 \item{width, height}{Widget dimensions (any valid CSS size).}
 
@@ -98,17 +99,17 @@ or render it again.}
 An \code{htmlwidget} object.
 }
 \description{
-A GPU-accelerated node-link diagram for large gene/protein interaction
-networks. Nodes and edges are rendered with WebGL (via sigma v3 over a
-graphology graph) so tens of thousands of elements stay interactive. When
-node coordinates are not supplied, a bounded ForceAtlas2 layout positions the
-nodes in the browser; otherwise the supplied \code{x}/\code{y} are used. Categorical
-node groups take the theme's palette: Okabe-Ito (colour-blind safe) for up
-to 8 groups, and a 20-colour palette past 8. Hovering a node
-highlights it and its neighbors; zoom and pan use sigma's camera. When the
-nodes have groups, a legend of the groups sits in a gutter on the right. In
-a Shiny app, clicking a node sets \verb{input$<id>_selected} to the clicked node
-id, and clicking the empty canvas clears it.
+\code{network()} draws a node-link diagram of a large gene or protein interaction
+network on the GPU. WebGL (via sigma v3 over a graphology graph) renders the
+nodes and edges, so tens of thousands of elements stay interactive. When the
+nodes have no coordinates, a bounded ForceAtlas2 layout places them in the
+browser; otherwise the given \code{x} and \code{y} are used. Categorical node groups
+take the theme's palette: Okabe-Ito (colour-blind safe) for up to 8 groups,
+and a 20-colour palette past 8. Hovering over a node highlights it and its
+neighbors, and zoom and pan use sigma's camera. When the nodes have groups, a
+legend of the groups sits in a gutter on the right. In a Shiny app, clicking
+a node sets \verb{input$<id>_selected} to the clicked node id, and clicking the
+empty canvas clears it.
 }
 \examples{
 set.seed(1)

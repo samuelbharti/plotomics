@@ -25,35 +25,34 @@ from ._base import (
 class Spatial(PlotomicsWidget):
     """Measurements plotted at their real coordinates, over the histology.
 
-    This is the layout of a spatial transcriptomics experiment: capture spots
-    on the slide, drawn on top of the H&E section they came from. For a spatial
-    assay the tissue *is* the axis, and a cluster tracing the edge of an
-    invasive front says something an embedding cannot.
+    This is the layout of a spatial transcriptomics experiment, with the
+    capture spots on the slide drawn on top of the H&E section they came from.
+    For a spatial assay the tissue is the axis, and a cluster that traces the
+    edge of an invasive front shows something an embedding cannot.
 
-    The image and the spots share one "contain" fit, computed once, so
-    histology and overlay cannot drift apart on resize, full-screen, or a
+    The image and the spots share one "contain" fit, computed once, so the
+    spots stay in place over the histology on resize, in full screen and on a
     high-DPI display.
 
-    ``color`` may be strings (categorical, discrete legend) or numbers
-    (continuous, sequential ramp with a colourbar), which is what lets one view
-    toggle between colouring by cluster and by a gene's expression. The
-    legend sits in a gutter right of the image, so it never covers the tissue.
+    ``color`` can be strings (categorical, discrete legend) or numbers
+    (continuous, sequential ramp with a colourbar), so one view can switch
+    between colouring by cluster and by a gene's expression. The legend sits in
+    a gutter to the right of the image, so it never covers the tissue.
 
     Scale
     -----
     Spots are drawn one at a time on a 2-D canvas, which suits a Visium-scale
-    slide of a few thousand spots. This is **not** a renderer for Xenium or
+    slide of a few thousand spots. The widget does not suit Xenium or
     CosMx-scale single-cell output: a million cells will not stay interactive
-    here. For that many points use :class:`~plotomics.Embedding`, which draws on
-    the GPU via regl-scatterplot, and accept that it has no image underlay.
-    Plotting both a histology image and a million single cells is not something
-    this package currently does.
+    here. For that many points, use :class:`~plotomics.Embedding`, which draws
+    on the GPU via regl-scatterplot but has no image underlay. This package
+    does not plot a histology image together with a million single cells.
 
     Parameters
     ----------
     data:
         A pandas ``DataFrame`` or mapping of arrays with numeric ``x`` and
-        ``y`` columns giving spot centres **in image pixel coordinates**.
+        ``y`` columns that give the spot centres in image pixel coordinates.
         Optional ``color`` and ``label`` columns. A missing ``color`` is drawn
         grey and keyed "NA", and a spot with a missing ``x`` or ``y`` is not
         drawn.
@@ -66,37 +65,37 @@ class Spatial(PlotomicsWidget):
         median distance from a spot to its nearest neighbour, so neighbouring
         spots touch.
     levels, colors:
-        Fix the categorical order and colours. ``None`` takes the categories
-        of a pandas ``Categorical`` color, else the distinct values (text in
+        Fix the categorical order and colours. ``None`` takes the categories of
+        a pandas ``Categorical`` color, else the distinct values (text in
         natural order, "2" before "10"; numbers by value), and the theme
-        palette. With ``levels`` given, ``colors`` needs one entry per level;
-        without, at least one per level.
+        palette. When ``levels`` is given, ``colors`` needs one entry per
+        level, and without ``levels`` at least one per level.
     color_mode:
         ``"auto"``, ``"categorical"`` or ``"continuous"``.
     colormap:
-        Sequential ramp for continuous colouring: ``"viridis"``, ``"rdbu"``,
+        Colour ramp for continuous colouring: ``"viridis"``, ``"rdbu"``,
         ``"ltc"`` (an earthy teal to sand to rust sequential ramp) or
         ``"ltcdiv"`` (its diverging counterpart, neutral cream at the midpoint).
     spot_scale:
-        Multiplier on the spot diameter; 1 draws true size.
+        Multiplier on the spot diameter. 1 draws the true size.
     spot_opacity, image_opacity:
         Opacities in ``[0, 1]``. Lower the spot opacity to read the histology
         underneath.
     show_image, show_legend:
         Toggle the underlay and the legend.
     theme:
-        Optional theme overrides forwarded to the JS renderer. Its
-        ``padding`` entry is the space in px between the edge of the widget
-        and the plot: one number for every side, or a dict with any of the
-        keys ``top``, ``right``, ``bottom`` and ``left``, a side left out
-        keeping the default of 10.
-        Its ``categorical`` entry is an ordered palette, a list of colours
-        that go to the categories in order; colours are not matched by name.
+        Optional theme overrides, forwarded to the JS renderer.
+        Its ``padding`` entry is the space in px between the edge of the widget
+        and the plot: one number for every side, or a dict with any of the keys
+        ``top``, ``right``, ``bottom`` and ``left``. A side left out keeps the
+        default of 10.
+        Its ``categorical`` entry is an ordered palette: a list of colours that
+        go to the categories in order. Colours are not matched by name.
         A colour given as a CSS custom property, such as
         ``"background": "var(--bg)"``, takes the value the page gives it when
-        the plot draws. After the page changes the property, what the plot
-        drew on a canvas keeps the old colour until it draws again: resize
-        the widget or display it again.
+        the plot draws. When the page later changes the property, the parts
+        drawn on a canvas keep the old colour until the plot draws again. To
+        update them, resize the widget or display it again.
     height:
         Initial widget height in CSS pixels.
 
