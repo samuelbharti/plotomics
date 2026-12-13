@@ -48,6 +48,10 @@ updates:
       interval: weekly
       day: monday
     open-pull-requests-limit: 5
+    # pyproject.toml gives lower bounds, and a new release that already
+    # fits a bound needs no change. Raising "anywidget>=0.9.0" to 0.11
+    # would make every user upgrade with no code that needs it.
+    versioning-strategy: increase-if-necessary
     groups:
       pip-minor-patch:
         update-types:
