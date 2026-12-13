@@ -14,12 +14,12 @@ knitr::opts_chunk$set(
 )
 ```
 
-plotomics ships GPU-accelerated visualization widgets for bioinformatics data.
-Every widget is an htmlwidget: it works in the RStudio Viewer, R Markdown,
-Quarto documents, and Shiny apps out of the box.
+plotomics has GPU-accelerated visualization widgets for bioinformatics data.
+Every widget is an htmlwidget and works in the RStudio Viewer, R Markdown,
+Quarto documents and Shiny apps with no extra setup.
 
-This vignette walks through four common plot types with synthetic data so you
-can run every example without any external files.
+This vignette walks through four common plot types on synthetic data, and
+every example runs without any external files.
 
 ## Volcano plot
 
@@ -38,9 +38,9 @@ de <- data.frame(
 volcano(de, fc_threshold = 1, label_top_n = 5)
 ```
 
-The widget renders all 5 000 points on the GPU, so even with hundreds of
-thousands of genes the plot stays interactive. Threshold lines and gene labels
-are vector overlays drawn on top.
+The widget renders all 5 000 points on the GPU, so the plot stays interactive
+even with hundreds of thousands of points. Threshold lines and gene labels are
+vector overlays drawn on top.
 
 ## Expression heatmap
 
@@ -56,9 +56,9 @@ colnames(mat) <- paste0("sample", seq_len(50))
 bioheatmap(mat, z_score = TRUE, colormap = "rdbu")
 ```
 
-Setting `z_score = TRUE` normalizes each row before coloring, which is useful
-when comparing expression levels across genes with different baselines. The
-`"rdbu"` colormap gives a red-white-blue diverging scale centered at zero.
+`z_score = TRUE` normalizes each row before coloring, which helps when you
+compare expression levels across genes with different baselines. The `"rdbu"`
+colormap is a red-white-blue diverging scale centered at zero.
 
 ## Dot plot
 
@@ -86,8 +86,8 @@ control the layout without sorting the data frame itself.
 
 ## UMAP / t-SNE embedding
 
-`embedding()` renders a 2-D scatter of reduced-dimension coordinates. Points
-are drawn with WebGL, so several hundred thousand cells stay smooth.
+`embedding()` renders a 2-D scatter of reduced-dimension coordinates. Because
+WebGL draws the points, several hundred thousand cells stay smooth.
 
 ```{r embedding, eval = FALSE}
 set.seed(3)
@@ -102,11 +102,11 @@ embedding(emb, point_size = 4)
 
 When `color` is a factor, the legend order and colour assignment follow the
 factor levels. This matches the `drop = FALSE` convention in ggplot2: unused
-levels are preserved and the palette stays stable across subsets.
+levels are kept and the palette stays stable across subsets.
 
 ## Shiny usage
 
-Every widget comes with a `*Output()` / `render*()` pair for Shiny. A minimal
+Every widget has a `*Output()` / `render*()` pair for Shiny. A minimal
 app:
 ```{r shiny, eval = FALSE}
 library(shiny)
@@ -128,6 +128,6 @@ shinyApp(ui, server)
 
 ## Next steps
 
-All 15 widgets follow the same pattern: pass a data frame (or matrix), set
-options, get back an htmlwidget. See the function reference for the full list
-and their parameters.
+All 15 widgets work the same way: pass a data frame (or matrix), set options
+and get back an htmlwidget. The function reference lists every widget and its
+parameters.

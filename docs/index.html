@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>plotomics: interactive omics figures for R, Python and the web</title>
-<meta name="description" content="Interactive omics figures for R, Python and the web: volcano plots, heatmaps, dot plots, violins, embeddings, spatial tissue maps, oncoprints, lollipops, Kaplan-Meier curves, signature profiles, UpSet plots, treemaps, networks, Hi-C maps and genome browsers, drawn with WebGL and canvas from one TypeScript core." />
+<meta name="description" content="plotomics draws interactive omics figures for R, Python and the web: volcano plots, heatmaps, dot plots, violins, embeddings, spatial tissue maps, oncoprints, lollipops, Kaplan-Meier curves, signature profiles, UpSet plots, treemaps, networks, Hi-C maps and genome browsers, all with WebGL and canvas from one TypeScript core." />
 <link rel="icon" href="favicon.svg" type="image/svg+xml" />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -333,10 +333,10 @@
     <img class="hero-logo" src="logo.svg" alt="" width="174" height="200" />
     <div>
       <h1>plotomics</h1>
-      <p class="tagline">Interactive omics figures for R, Python and the web.</p>
+      <p class="tagline">It draws interactive omics figures in R, in Python and on the web.</p>
       <p class="subtext">
         <span>Volcano plots, heatmaps, embeddings, oncoprints, survival curves, networks and genome browsers.</span>
-        <span>WebGL and canvas rendering from one TypeScript core, wrapped for Shiny, Jupyter and plain web pages.</span>
+        <span>One TypeScript core renders them with WebGL and canvas, wrapped for Shiny, Jupyter and plain web pages.</span>
       </p>
     </div>
   </div>
@@ -352,8 +352,8 @@
         <a href="https://github.com/posit-dev/shinyreact">shinyreact</a> (<a href="https://github.com/samuelbharti/plotomics-live">source</a>).
       </p>
       <p class="lead">
-        plotomics is a set of visualization widgets for omics data, built on one TypeScript
-        rendering core and wrapped for R with <a href="https://www.htmlwidgets.org/">htmlwidgets</a>
+        plotomics is a set of visualization widgets for omics data. They share one TypeScript
+        rendering core, wrapped for R with <a href="https://www.htmlwidgets.org/">htmlwidgets</a>
         and for Python with <a href="https://anywidget.dev/">anywidget</a>. Rendering runs on
         WebGL or canvas, and Python sends numeric columns to the browser as a binary buffer instead
         of JSON, so plots stay interactive at hundreds of thousands of points.
@@ -379,8 +379,8 @@
           </div>
           <p>Load it with <code>library(plotomics)</code>. Widgets render in the RStudio Viewer,
             R Markdown, Quarto and Shiny.</p>
-          <p class="note">R carries 15 of the 17 components. The genome browser pair, igv.js and
-            Gosling, is JavaScript and Python only, because their bundles push the installed R
+          <p class="note">The R package has 15 of the 17 components. The two genome browsers, igv.js
+            and Gosling, are JavaScript and Python only: their bundles push the installed R
             package past the 5 MB limit that CRAN sets.</p>
         </div>
         <div>
@@ -392,7 +392,7 @@
               <svg class="done" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M20 6 9 17l-5-5"/></svg>
             </button>
           </div>
-          <p>Works in Jupyter, JupyterLab, Colab, VS Code, marimo, Shiny for Python and
+          <p>It works in Jupyter, JupyterLab, Colab, VS Code, marimo, Shiny for Python and
             Streamlit.</p>
         </div>
         <div>
@@ -404,7 +404,7 @@
               <svg class="done" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M20 6 9 17l-5-5"/></svg>
             </button>
           </div>
-          <p>Headless factories with tree-shakeable subpath imports, for example
+          <p>The package has headless factories and tree-shakeable subpath imports, such as
             <code>plotomics/embedding</code>.</p>
         </div>
       </div>
@@ -415,7 +415,7 @@
       <p>These seven plots run live in the page, on synthetic data, with the code that the R and
         Python packages ship. On every tab, hover over a mark to read its values. In the
         embedding, the volcano, the network and the Hi-C map, scroll to zoom in and drag to pan
-        while zoomed; the reset button in the corner, or a double-click, brings back the whole
+        while zoomed. The reset button in the corner, or a double-click, brings back the whole
         plot. In the embedding, hold Shift and drag to lasso cells, and in the network, click a
         node to select it.</p>
       <div id="demo" class="demo">
@@ -447,7 +447,7 @@
     </section>
 
     <section id="how-it-is-built" aria-labelledby="built-title">
-      <h2 id="built-title">How it is built</h2>
+      <h2 id="built-title">Design</h2>
       <div class="blocks">
         <div class="block">
           <svg aria-hidden="true" viewBox="0 0 64 64" fill="none" stroke="#2761e3" stroke-width="2.2" stroke-linejoin="round">
@@ -457,7 +457,7 @@
             <g fill="#2761e3" stroke="none" font-family="Source Sans 3, Arial, sans-serif" font-weight="700" font-size="8.5" text-anchor="middle"><text x="11" y="14.5">R</text><text x="32" y="14.5">Py</text><text x="53" y="14.5">JS</text></g>
             <text x="32" y="50" fill="#fff" stroke="none" font-family="Source Sans 3, Arial, sans-serif" font-weight="700" font-size="8.5" text-anchor="middle">TS</text>
           </svg>
-          <p><strong>One core for three languages.</strong> Each component is written once, in
+          <p><strong>One core serves three languages.</strong> Each component is written once, in
             TypeScript. The R package wraps it with htmlwidgets and the Python package with
             anywidget, so the wrappers stay thin and an R figure and a Python figure come from the
             same code. <a href="https://github.com/samuelbharti/plotomics/blob/main/docs/architecture.md">Read the architecture</a>.</p>
@@ -468,9 +468,9 @@
             <g fill="#2761e3" stroke="none" font-family="ui-monospace, Consolas, monospace" font-weight="700" font-size="10.5"><text x="9" y="22" textLength="46" lengthAdjust="spacingAndGlyphs">0110 1011</text><text x="9" y="34" textLength="46" lengthAdjust="spacingAndGlyphs">1001 0110</text></g>
             <path d="M14 50h34m-6-6 6 6-6 6" stroke-linecap="round"/>
           </svg>
-          <p><strong>Numeric columns sent as binary.</strong> Python packs numeric columns into one
+          <p><strong>Numeric columns travel as binary.</strong> Python packs numeric columns into one
             buffer that the browser reads as typed arrays, with nothing to parse. A million floats
-            are 4 MB that way, against about 20 MB of JSON. R sends JSON arrays, and both paths end
+            take 4 MB that way, against about 20 MB of JSON. R sends JSON arrays, and both paths end
             in the same data object. <a href="https://github.com/samuelbharti/plotomics/blob/main/docs/architecture.md#data-transport">See the data transport</a>.</p>
         </div>
         <div class="block">
@@ -479,7 +479,7 @@
             <path d="M22 14V6m10 8V6m10 8V6M22 58v-8m10 8v-8m10 8v-8M14 22H6m8 10H6m8 10H6M58 22h-8m8 10h-8m8 10h-8"/>
             <g fill="#2761e3" stroke="none"><circle cx="24" cy="38" r="2.6"/><circle cx="29" cy="29" r="2.6"/><circle cx="35" cy="33" r="2.6"/><circle cx="40" cy="24" r="2.6"/><circle cx="31" cy="41" r="2.6"/></g>
           </svg>
-          <p><strong>GPU rendering.</strong> The scatter plots, the expression heatmap and the Hi-C
+          <p><strong>Rendering runs on the GPU.</strong> The scatter plots, the expression heatmap and the Hi-C
             map draw with WebGL through regl-scatterplot and regl, the network through sigma, and the
             Gosling viewer through PIXI.js. The other plots draw on a 2D canvas. No component makes
             one DOM node per data point.
@@ -490,9 +490,9 @@
             <path d="M12 4h28l12 12v44H12z" fill="#e3ebfc"/><path d="M40 4v12h12"/>
             <g fill="#2761e3" stroke="none" font-family="Source Sans 3, Arial, sans-serif" font-weight="700" text-anchor="middle"><text x="32" y="33" font-size="11">SVG</text><text x="32" y="47" font-size="11">PNG</text></g>
           </svg>
-          <p><strong>Vector text, SVG and PNG export.</strong> Axes, legends and labels are SVG drawn
-            over the canvas, so text stays sharp. Each component exports SVG and PNG with those parts
-            in place. Two are limited by their upstream engine: the Gosling viewer exports PNG only,
+          <p><strong>Plots export to SVG and PNG.</strong> Axes, legends and labels are SVG drawn
+            over the canvas, so the text stays sharp, and every export keeps them in place. Two
+            components are limited by their upstream engine: the Gosling viewer exports PNG only,
             and the igv.js viewer SVG only.
             <a href="https://www.samuelbharti.com/plotomics/js/interfaces/plotomics_core.PlotomicsInstance.html">See the export methods</a>.</p>
         </div>
@@ -504,10 +504,10 @@
             <text x="22.5" y="36" fill="#2761e3" stroke="none" font-family="Source Sans 3, Arial, sans-serif" font-weight="700" font-size="11" text-anchor="middle">Aa</text>
             <text x="41.5" y="36" fill="#fff" stroke="none" font-family="Source Sans 3, Arial, sans-serif" font-weight="700" font-size="11" text-anchor="middle">Aa</text>
           </svg>
-          <p><strong>Themes.</strong> A theme sets the colours, the font, the font size and the
-            padding, and every text size scales with the font size. A colour can be a CSS variable
-            such as <code>var(--bg)</code>, read on the plot's element, and the core ships a dark
-            theme. <a href="https://www.samuelbharti.com/plotomics/js/interfaces/plotomics_core.PlotomicsTheme.html">See the theme options</a>.</p>
+          <p><strong>A theme controls the look.</strong> It sets the colours, the font, the font size
+            and the padding, and every text size scales with the font size. A colour can be a CSS
+            variable such as <code>var(--bg)</code>, read on the plot's element. The core ships a
+            dark theme. <a href="https://www.samuelbharti.com/plotomics/js/interfaces/plotomics_core.PlotomicsTheme.html">See the theme options</a>.</p>
         </div>
         <div class="block">
           <svg aria-hidden="true" viewBox="0 0 64 64" fill="none" stroke="#2761e3" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
@@ -515,7 +515,7 @@
             <g fill="#2761e3" stroke="none"><circle cx="24" cy="20" r="2.6"/><circle cx="33" cy="16" r="2.6"/><circle cx="40" cy="24" r="2.6"/><circle cx="29" cy="27" r="2.6"/><circle cx="46" cy="18" r="2.6"/></g>
             <path d="M44 42c-2 9-10 13-24 13M26 49l-6 6 6 6"/>
           </svg>
-          <p><strong>Selections sent back to R and Python.</strong> A lasso on the embedding sets
+          <p><strong>Selections come back to R and Python.</strong> A lasso on the embedding sets
             <code>input$&lt;id&gt;_selected</code> in a Shiny app and <code>widget.selected</code> in
             Python, and a click on a network node does the same with the node's id.
             <a href="https://www.samuelbharti.com/plotomics/r/reference/embedding-shiny.html">See the Shiny bindings</a>.</p>
@@ -527,7 +527,7 @@
             <rect x="6" y="42" width="16" height="16" fill="#e3ebfc"/><rect x="24" y="42" width="16" height="16" fill="#2761e3"/><rect x="42" y="42" width="16" height="16" fill="#9db8f2"/>
             <text x="32" y="35.5" fill="#2761e3" stroke="none" font-family="Source Sans 3, Arial, sans-serif" font-weight="700" font-size="9" text-anchor="middle">NA</text>
           </svg>
-          <p><strong>Missing values drawn as missing.</strong> <code>NA</code>, <code>NaN</code> and
+          <p><strong>Missing values stay missing.</strong> <code>NA</code>, <code>NaN</code> and
             <code>Inf</code> from R, and <code>None</code>, <code>NaN</code> and pandas
             <code>NA</code> from Python, reach the browser as missing. Every plot shows them as a grey
             cell, an open ring, an "NA" legend key or no mark, never as 0.
@@ -609,8 +609,8 @@ createVolcano(el, { data: { columns: { x, y } } });</code></pre>
   <section id="gallery" class="band" aria-labelledby="gallery-title">
     <div class="wrap wide">
       <h2 id="gallery-title">Gallery</h2>
-      <p>All 17 components, grouped as in the R reference. Each image is the component's own
-        export of synthetic data, and the links under it open its reference page in each
+      <p>The gallery shows all 17 components, grouped as in the R reference. Each image is the
+        component's own export of synthetic data, and the links under it open its reference page in each
         language.</p>
 
       <div class="gallery-group">
@@ -853,9 +853,9 @@ createVolcano(el, { data: { columns: { x, y } } });</code></pre>
     <section id="motivation" aria-labelledby="motivation-title">
       <h2 id="motivation-title">Motivation</h2>
       <p>
-        I built plotomics because I kept hitting the same wall in my own work. A 500,000-cell
-        embedding or a 20,000-gene volcano plot is common today. Most plotting tools were built for
-        a few thousand marks. Past that count, a figure stops being readable before the data stops
+        I built plotomics because my own data kept outgrowing my plotting tools. A 500,000-cell
+        embedding or a 20,000-gene volcano plot is common today, and most plotting tools were built
+        for a few thousand marks. Past that count, a figure stops being readable before the data stops
         being interesting.
       </p>
       <p>
@@ -865,11 +865,11 @@ createVolcano(el, { data: { columns: { x, y } } });</code></pre>
         correct without reading both.
       </p>
       <p>
-        So I write each component once and wrap it thinly for both languages, so the notebook and
-        the paper agree. plotomics is not a general plotting library by design, and for a small,
+        So I write each component once and wrap it thinly for both languages, and the notebook and
+        the paper then agree. plotomics is deliberately not a general plotting library: for a small,
         static figure, better tools already exist.
         <a href="https://github.com/samuelbharti/plotomics/blob/main/docs/motivation.md">Read the
-        full motivation</a> for the goals, the non-goals, how it compares with ComplexHeatmap,
+        full motivation</a> for the goals and non-goals, a comparison with ComplexHeatmap,
         maftools, survminer, Seurat and scanpy, and when to use one of those instead.
       </p>
     </section>
@@ -880,7 +880,7 @@ createVolcano(el, { data: { columns: { x, y } } });</code></pre>
         For the scatter alone, plotly comes close. <code>plotly.js</code> has a WebGL trace,
         <code>scattergl</code>, and it draws a million points. The default SVG
         <code>scatter</code> trace is the one that emits one DOM node per point and gives out in
-        the low tens of thousands. The differences are narrower:
+        the low tens of thousands. The differences that remain are narrower:
       </p>
       <ul>
         <li>Since plotly.py 6.0, plotly's Python binding encodes numpy arrays as base64 text
@@ -891,8 +891,8 @@ createVolcano(el, { data: { columns: { x, y } } });</code></pre>
           a Kaplan-Meier curve with an aligned number-at-risk table, an UpSet matrix and an SBS96
           profile are each a large custom build in plotly, and one function call here.</li>
         <li>plotly's R and Python APIs are separate surfaces that drift. Here both wrappers pack
-          the same payload for the same renderer, so an R figure and a Python figure cannot
-          disagree.</li>
+          the same payload for the same renderer, so an R figure and a Python figure are drawn by
+          the same code.</li>
       </ul>
       <p>
         Against that, plotly is far more general, more mature and better documented. For a chart
@@ -984,7 +984,7 @@ createVolcano(el, { data: { columns: { x, y } } });</code></pre>
 }</code></pre>
       </div>
       <p>That DOI is the Zenodo concept DOI: it always resolves to the newest release. Zenodo also
-        gives each version a DOI of its own, for when you need to pin the exact release you ran.
+        gives each version a DOI of its own: use that one to pin the exact release you ran.
         In R, <code>citation("plotomics")</code> gives the entry with this DOI, and
         <a href="https://github.com/samuelbharti/plotomics/blob/main/CITATION.cff">CITATION.cff</a>
         carries the same metadata for GitHub's "Cite this repository" button.</p>
@@ -997,8 +997,8 @@ createVolcano(el, { data: { columns: { x, y } } });</code></pre>
     <p>plotomics is released under the
       <a href="https://github.com/samuelbharti/plotomics/blob/main/LICENSE">MIT License</a>.
       It is written by <a href="https://www.samuelbharti.com">Samuel Bharti</a>.</p>
-    <p>Barret Schloerke and Carson Sievert advise the work as thesis advisors. Posit Software, PBC
-      funded early work on the package and holds its copyright together with the author.</p>
+    <p>Barret Schloerke and Carson Sievert are the thesis advisors for this work. Posit Software,
+      PBC funded early work on the package and holds its copyright together with the author.</p>
   </div>
 </footer>
 
