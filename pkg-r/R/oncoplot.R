@@ -32,7 +32,15 @@
 #'   with two or more different classes is drawn as `"Multi-hit"`, in dark grey,
 #'   which is added to the classes when it occurs.
 #' @param class_colors Character vector of hex colours, one per entry of
-#'   `classes`. `NULL` uses the component's categorical palette.
+#'   `classes`. `NULL` gives each common class a fixed colour, so a class keeps
+#'   its colour from plot to plot. The common classes are those of MAF files
+#'   (`Missense_Mutation`, `Nonsense_Mutation`, `Frame_Shift_Del`,
+#'   `Frame_Shift_Ins`, `Splice_Site`, `In_Frame_Del`, `In_Frame_Ins`,
+#'   `Nonstop_Mutation`, `Translation_Start_Site`), the copy-number classes
+#'   (`Amplification`, `Gain`, `Deep_Deletion`, `Shallow_Deletion`), `Fusion`
+#'   and `Multi-hit`, with their usual other names, such as `Truncating` or
+#'   `Amp`. A name matches in any case, and spaces, underscores and hyphens
+#'   count as the same. Other classes take colours that no common class uses.
 #' @param burden Numeric vector, one value per sample, for the top barplot.
 #'   Defaults to the number of altered genes per sample.
 #' @param annotations Optional list of clinical strips. Each element is a list
@@ -54,6 +62,11 @@
 #' @param cell_gap_x,cell_gap_y Gap between cells as a fraction of cell size.
 #'   Set both to `0` for a solid block once a cohort is wide enough that the
 #'   gaps take more pixels than the cells.
+#' @param max_cell_width,max_cell_height Largest width and height of a cell,
+#'   in px. Without a cap, a few samples or genes would stretch each cell into
+#'   a large block. The grid then ends short of the widget, and the frequency
+#'   bars, the strips, the sample count and the legend follow it. `NULL` or
+#'   `Inf` turns a cap off.
 #' @param theme Optional named list of theme overrides, merged over the
 #'   component defaults in the browser.
 #'   Its `padding` entry is the space in px between the edge of the widget and
@@ -61,8 +74,8 @@
 #'   `bottom` and `left` in a list or vector. A side left out keeps the default
 #'   of 10.
 #'   Its `categorical` entry is an ordered palette: the colours go to the
-#'   alteration classes in order, and names on the colours are not matched to
-#'   them.
+#'   alteration classes in order, in place of the fixed colours of the common
+#'   classes, and names on the colours are not matched to them.
 #'   A colour given as a CSS custom property, such as
 #'   `background = "var(--bg)"`, takes the value the page gives it when the plot
 #'   draws. When the page later changes the property, the parts drawn on a
@@ -100,10 +113,14 @@ oncoplot <- function(alterations,
                      theme = NULL,
                      width = NULL,
                      height = NULL,
-                     element_id = NULL) {
+                     element_id = NULL,
+                     max_cell_width = 48,
+                     max_cell_height = 32) {
   if (!is.data.frame(alterations)) {
     stop("`alterations` must be a data frame.", call. = FALSE)
   }
+  bv_check_cell_cap(max_cell_width, "max_cell_width")
+  bv_check_cell_cap(max_cell_height, "max_cell_height")
   need <- c("gene", "sample", "class")
   if (!all(need %in% names(alterations))) {
     stop("`alterations` must contain columns `gene`, `sample` and `class`.",
@@ -266,7 +283,11 @@ oncoplot <- function(alterations,
     xLabel = x_label,
     burdenLabel = burden_label,
     cellGapX = cell_gap_x,
-    cellGapY = cell_gap_y
+    cellGapY = cell_gap_y,
+    # Plain numbers: a named vector would reach the browser as an object.
+    # NULL, and Inf, reach it as null: no cap.
+    maxCellWidth = bv_cell_cap(max_cell_width),
+    maxCellHeight = bv_cell_cap(max_cell_height)
   )
   if (!is.null(theme)) options$theme <- theme
 
@@ -414,3 +435,27 @@ renderOncoplot <- function(expr, env = parent.frame(), quoted = FALSE) {
 # The class for a gene and sample altered in two or more different ways.
 MULTI_HIT <- "Multi-hit"
 MULTI_HIT_COLOR <- "#3A3A3A"
+
+#' Stop unless a cell size cap is `NULL` or one positive number
+#'
+#' `Inf` counts as a positive number: it turns the cap off, as `NULL` does.
+#'
+#' @param x The cap.
+#' @param name The argument name, for the error.
+#' @noRd
+bv_check_cell_cap <- function(x, name) {
+  if (!is.null(x) &&
+    (!is.numeric(x) || length(x) != 1L || is.na(x) || x <= 0)) {
+    stop(sprintf("`%s` has to be a single positive number.", name),
+      call. = FALSE
+    )
+  }
+}
+
+#' A cell size cap as the browser reads it: a plain number, or NULL
+#'
+#' @param x A cap that passed `bv_check_cell_cap()`.
+#' @noRd
+bv_cell_cap <- function(x) {
+  if (is.null(x)) NULL else as.numeric(x)
+}

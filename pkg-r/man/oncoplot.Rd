@@ -26,7 +26,9 @@ oncoplot(
   theme = NULL,
   width = NULL,
   height = NULL,
-  element_id = NULL
+  element_id = NULL,
+  max_cell_width = 48,
+  max_cell_height = 32
 )
 }
 \arguments{
@@ -53,7 +55,15 @@ with two or more different classes is drawn as \code{"Multi-hit"}, in dark grey,
 which is added to the classes when it occurs.}
 
 \item{class_colors}{Character vector of hex colours, one per entry of
-\code{classes}. \code{NULL} uses the component's categorical palette.}
+\code{classes}. \code{NULL} gives each common class a fixed colour, so a class keeps
+its colour from plot to plot. The common classes are those of MAF files
+(\code{Missense_Mutation}, \code{Nonsense_Mutation}, \code{Frame_Shift_Del},
+\code{Frame_Shift_Ins}, \code{Splice_Site}, \code{In_Frame_Del}, \code{In_Frame_Ins},
+\code{Nonstop_Mutation}, \code{Translation_Start_Site}), the copy-number classes
+(\code{Amplification}, \code{Gain}, \code{Deep_Deletion}, \code{Shallow_Deletion}), \code{Fusion}
+and \code{Multi-hit}, with their usual other names, such as \code{Truncating} or
+\code{Amp}. A name matches in any case, and spaces, underscores and hyphens
+count as the same. Other classes take colours that no common class uses.}
 
 \item{burden}{Numeric vector, one value per sample, for the top barplot.
 Defaults to the number of altered genes per sample.}
@@ -90,8 +100,8 @@ the plot: one number for every side, or numbers named \code{top}, \code{right},
 \code{bottom} and \code{left} in a list or vector. A side left out keeps the default
 of 10.
 Its \code{categorical} entry is an ordered palette: the colours go to the
-alteration classes in order, and names on the colours are not matched to
-them.
+alteration classes in order, in place of the fixed colours of the common
+classes, and names on the colours are not matched to them.
 A colour given as a CSS custom property, such as
 \code{background = "var(--bg)"}, takes the value the page gives it when the plot
 draws. When the page later changes the property, the parts drawn on a
@@ -101,6 +111,12 @@ resize the widget or render it again.}
 \item{width, height}{Widget dimensions (any valid CSS size).}
 
 \item{element_id}{Optional explicit DOM id.}
+
+\item{max_cell_width, max_cell_height}{Largest width and height of a cell,
+in px. Without a cap, a few samples or genes would stretch each cell into
+a large block. The grid then ends short of the widget, and the frequency
+bars, the strips, the sample count and the legend follow it. \code{NULL} or
+\code{Inf} turns a cap off.}
 }
 \value{
 An \code{htmlwidget} object.
