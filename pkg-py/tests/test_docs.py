@@ -20,8 +20,8 @@ def _code_blocks(text: str, lang: str) -> list[str]:
 
 
 def test_readme_names_classes_not_modules():
-    # `igv()` and `gosling()` name modules in Python; calling one raises
-    # TypeError. The README names the classes.
+    # `igv()` names a module in Python; calling it raises TypeError. The
+    # README names the classes.
     text = README.read_text(encoding="utf-8")
     for name in sorted(set(re.findall(r"`([A-Za-z_]\w*)(?:\(\))?`", text))):
         obj = getattr(plotomics, name, None)

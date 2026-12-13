@@ -160,7 +160,6 @@
   /* In three columns, a line too long for a wide font wraps, never hides.
      In the narrower layouts below, code scrolls instead. */
   @media (min-width: 1181px) { .use-cols pre { white-space: pre-wrap; } }
-  .note { color: var(--muted); }
 
   /* Live demo */
   .demo { margin-top: 1.2rem; }
@@ -360,7 +359,7 @@
       </p>
       <p class="lead">
         The same figure works in a Jupyter notebook, a Shiny app, the RStudio Viewer, Quarto or a
-        plain web page. <a href="#try">Try seven of the components live</a> below, or see all 17
+        plain web page. <a href="#try">Try seven of the components live</a> below, or see all 16
         in the <a href="#gallery">gallery</a>.
       </p>
     </section>
@@ -379,9 +378,6 @@
           </div>
           <p>Load it with <code>library(plotomics)</code>. Widgets render in the RStudio Viewer,
             R Markdown, Quarto and Shiny.</p>
-          <p class="note">The R package has 15 of the 17 components. The two genome browsers, igv.js
-            and Gosling, are JavaScript and Python only: their bundles push the installed R
-            package past the 5 MB limit that CRAN sets.</p>
         </div>
         <div>
           <h3>Python</h3>
@@ -480,9 +476,8 @@
             <g fill="#2761e3" stroke="none"><circle cx="24" cy="38" r="2.6"/><circle cx="29" cy="29" r="2.6"/><circle cx="35" cy="33" r="2.6"/><circle cx="40" cy="24" r="2.6"/><circle cx="31" cy="41" r="2.6"/></g>
           </svg>
           <p><strong>Rendering runs on the GPU.</strong> The scatter plots, the expression heatmap and the Hi-C
-            map draw with WebGL through regl-scatterplot and regl, the network through sigma, and the
-            Gosling viewer through PIXI.js. The other plots draw on a 2D canvas. No component makes
-            one DOM node per data point.
+            map draw with WebGL through regl-scatterplot and regl, and the network through sigma. The
+            other plots draw on a 2D canvas. No component makes one DOM node per data point.
             <a href="https://github.com/samuelbharti/plotomics/blob/main/docs/architecture.md#rendering-strategy-per-component">See the engine of each component</a>.</p>
         </div>
         <div class="block">
@@ -491,9 +486,8 @@
             <g fill="#2761e3" stroke="none" font-family="Source Sans 3, Arial, sans-serif" font-weight="700" text-anchor="middle"><text x="32" y="33" font-size="11">SVG</text><text x="32" y="47" font-size="11">PNG</text></g>
           </svg>
           <p><strong>Plots export to SVG and PNG.</strong> Axes, legends and labels are SVG drawn
-            over the canvas, so the text stays sharp, and every export keeps them in place. Two
-            components are limited by their upstream engine: the Gosling viewer exports PNG only,
-            and the igv.js viewer SVG only.
+            over the canvas, so the text stays sharp, and every export keeps them in place. One
+            component is limited by its upstream engine: the igv.js viewer exports SVG only.
             <a href="https://www.samuelbharti.com/plotomics/js/interfaces/plotomics_core.PlotomicsInstance.html">See the export methods</a>.</p>
         </div>
         <div class="block">
@@ -609,7 +603,7 @@ createVolcano(el, { data: { columns: { x, y } } });</code></pre>
   <section id="gallery" class="band" aria-labelledby="gallery-title">
     <div class="wrap wide">
       <h2 id="gallery-title">Gallery</h2>
-      <p>The gallery shows all 17 components, grouped as in the R reference. Each image is the
+      <p>The gallery shows all 16 components, grouped as in the R reference. Each image is the
         component's own export of synthetic data, and the links under it open its reference page in each
         language.</p>
 
@@ -826,21 +820,9 @@ createVolcano(el, { data: { columns: { x, y } } });</code></pre>
               <h4>Genome viewer (igv.js)</h4>
               <p>A track browser for BAM, BigWig, VCF, BED and refGene data, streamed by igv.js.</p>
               <p class="refs">
-                <span>Not in the R package</span>
+                <a href="https://www.samuelbharti.com/plotomics/r/reference/igv.html">R <code>igv()</code></a>
                 <a href="https://www.samuelbharti.com/plotomics/py/plotomics.html#IGV">Python <code>IGV</code></a>
                 <a href="https://www.samuelbharti.com/plotomics/js/variables/plotomics.createIgv.html">JS <code>createIgv</code></a>
-              </p>
-            </div>
-          </article>
-          <article class="card">
-            <img src="gallery/gosling.webp" width="800" height="600" loading="lazy" decoding="async" alt="Circular Gosling view of chr1 to chr8, with a ring of signal bars outside a ring of coloured segments." />
-            <div class="card-body">
-              <h4>Genome viewer (Gosling)</h4>
-              <p>Declarative genomics figures from a Gosling spec: circos, ideograms, linked views.</p>
-              <p class="refs">
-                <span>Not in the R package</span>
-                <a href="https://www.samuelbharti.com/plotomics/py/plotomics.html#Gosling">Python <code>Gosling</code></a>
-                <a href="https://www.samuelbharti.com/plotomics/js/variables/plotomics.createGosling.html">JS <code>createGosling</code></a>
               </p>
             </div>
           </article>
@@ -896,7 +878,7 @@ createVolcano(el, { data: { columns: { x, y } } });</code></pre>
       </ul>
       <p>
         Against that, plotly is far more general, more mature and better documented. For a chart
-        that is not one of the 17 components, plotly is the better tool.
+        that is not one of the 16 components, plotly is the better tool.
       </p>
     </section>
 

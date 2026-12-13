@@ -50,8 +50,8 @@ figures are drawn by the same code.
    ready to use.
 3. The output is ready for publication, not a screenshot. Axes, guides, labels
    and legends are a vector overlay, and components implement `exportSVG` and
-   `exportPNG` (the Gosling viewer exports PNG only, and the igv.js viewer SVG
-   only). The figure you explore is the figure you submit.
+   `exportPNG` (the igv.js viewer exports SVG only). The figure you explore is
+   the figure you submit.
 4. The components run where you already work. The same object renders in
    Jupyter, JupyterLab, marimo, Colab, VS Code, Shiny for Python, Streamlit,
    the RStudio Viewer, R Markdown, Quarto, classic Shiny, and a plain web page.
@@ -87,8 +87,10 @@ It is not a data browser either, with no session state, no annotation
 workflow and no multi-modal linked-view application. You embed its widgets in
 something you built.
 
-And it does not replace genome browsers. The igv.js and Gosling components are
-thin wrappers around those projects, which already stream and tile properly.
+And it does not replace genome browsers. The igv.js component is a thin
+wrapper around igv.js, which already streams and tiles properly. Gosling's own
+packages draw Gosling figures: gosling.js, and the `gosling` package on PyPI
+from the gosling-lang team.
 
 ## Comparison with established packages
 
@@ -106,7 +108,7 @@ its defaults encode more accumulated taste.
 | Violin, dot plot | `Seurat`, `scanpy` plotting | Those are integrated with their own object models, which is a real advantage. plotomics takes plain data frames and works from either language. |
 | Embeddings | `Seurat`/`scanpy`, `cellxgene`, `Vitessce` | `cellxgene` and `Vitessce` are full browsers with many more features. plotomics is an embeddable widget. |
 | Generic interactive charts | `plotly`, `bokeh`, `altair`/Vega | Vastly more general. `plotly.js` reaches similar scatter scale through its `scattergl` trace; the differences are transport and prebuilt domain figures, not raw capability. See below. |
-| Genome tracks | `igv.js`, `Gosling` | Not a comparison; plotomics wraps them. |
+| Genome tracks | `igv.js` | Not a comparison; plotomics wraps it. |
 | Hi-C | `HiGlass`, `cooltools` | `HiGlass` is the serious tiled-server solution. plotomics builds a level-of-detail pyramid in the browser and needs no tile server, which is simpler but bounded by memory. |
 
 The claims above follow from the architecture and are not benchmarked. There is

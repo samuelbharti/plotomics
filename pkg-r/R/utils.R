@@ -3,9 +3,9 @@
 # and Jupyter. The RStudio viewer and a browser fill the window.
 plotomics_heights <- c(
   clustermap = 560, dotplot = 560, embedding = 480, heatmap = 480,
-  hic = 480, km = 520, lollipop = 440, network = 480, oncoplot = 560,
-  profile = 380, spatial = 560, treemap = 480, upset = 520, violin = 560,
-  volcano = 480
+  hic = 480, igv = 480, km = 520, lollipop = 440, network = 480,
+  oncoplot = 560, profile = 380, spatial = 560, treemap = 480, upset = 520,
+  violin = 560, volcano = 480
 )
 
 plotomics_height <- function(name) {

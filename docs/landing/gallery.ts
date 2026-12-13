@@ -8,7 +8,6 @@ import { igvDemoOptions } from "../../pkg-js/dev/demo-data.js";
 import { createClustermap } from "../../pkg-js/src/components/clustermap.js";
 import { createDotplot } from "../../pkg-js/src/components/dotplot.js";
 import { createEmbedding } from "../../pkg-js/src/components/embedding.js";
-import { createGosling } from "../../pkg-js/src/components/gosling.js";
 import { createHeatmap } from "../../pkg-js/src/components/heatmap.js";
 import { createHic } from "../../pkg-js/src/components/hic.js";
 import { createIgv } from "../../pkg-js/src/components/igv.js";
@@ -31,7 +30,6 @@ import {
   geneNetwork,
   geneSets,
   geneSetTree,
-  goslingSpec,
   markerPanel,
   monocyteVolcano,
   pbmcCells,
@@ -91,7 +89,6 @@ const MAKERS: Record<string, (el: HTMLElement) => Plot> = {
       options: { transform: "log", label: "chr (synthetic)" },
     }),
   igv: (el) => createIgv(el, { options: igvDemoOptions }),
-  gosling: (el) => createGosling(el, { options: { spec: goslingSpec() } }),
 };
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -161,21 +158,6 @@ async function capture(
     if (!svg) throw new Error("igv.js did not load its tracks");
     await wait(1500);
     return svgToPNG(plot.exportSVG?.() ?? svg, width, height);
-  }
-  if (name === "gosling") {
-    // exportPNG gives null until Gosling has mounted. Its tracks draw a
-    // moment after that.
-    const first = await poll(() => plot.exportPNG?.(1) ?? null, 30_000);
-    if (!first) throw new Error("Gosling did not mount");
-    await wait(2000);
-    // Gosling exports its view at its own size, square for a circular
-    // view, so it is centred on a card-sized image.
-    const k = window.devicePixelRatio;
-    const png = await plot.exportPNG?.(k);
-    if (!png) return null;
-    const bitmap = await createImageBitmap(png);
-    const size = { width: bitmap.width / k, height: bitmap.height / k };
-    return letterbox(bitmap, size, width, height);
   }
   // Every other plot draws within a few frames; the scatter plots fit their
   // view again 120 ms after the last resize.

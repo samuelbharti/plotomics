@@ -75,9 +75,10 @@ reference:
   - treemap
   - network
 - title: Genome and chromatin
-  desc: Contact matrices.
+  desc: Contact matrices and a genome browser.
   contents:
   - hic
+  - igv
 - title: Data helpers
   desc: >
     Precompute the inputs the widgets consume. The widgets draw, they do not

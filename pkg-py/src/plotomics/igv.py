@@ -32,10 +32,11 @@ class IGV(PlotomicsWidget):
         Optional initial locus, e.g. ``"chr8:127,736,588-127,739,371"``, or a
         gene symbol.
     tracks:
-        A sequence of igv.js track configuration dicts (each with at least a
-        ``url``). Used when ``config`` is ``None``. Tracks are additive: a
-        track already shown is not loaded again, a changed track loads as a
-        new one, and a track left out stays shown.
+        A list of igv.js track configuration dicts (each with at least a
+        ``url``). Used when ``config`` is ``None``. Wrap a single track in a
+        list too. Tracks are additive: a track already shown is not loaded
+        again, a changed track loads as a new one, and a track left out stays
+        shown.
     config:
         Optional full igv.js browser configuration dict. When it is given, it
         is passed through unchanged, and ``genome``, ``locus`` and ``tracks``
@@ -69,6 +70,18 @@ class IGV(PlotomicsWidget):
         height: int = 480,
         **kwargs: Any,
     ) -> None:
+        # The checks and their messages are the ones R's igv() has.
+        if config is not None and not isinstance(config, Mapping):
+            raise ValueError("`config` needs to be a dict (an igv.js browser config).")
+        if tracks is not None and not _is_track_list(tracks):
+            raise ValueError(
+                "`tracks` needs to be a list of igv.js track configurations."
+            )
+        if genome is not None and not isinstance(genome, str):
+            raise ValueError("`genome` needs to be one string, or None for no genome.")
+        if locus is not None and not isinstance(locus, str):
+            raise ValueError("`locus` needs to be one string.")
+
         options: dict[str, Any] = {}
         if config is not None:
             options["config"] = dict(config)
@@ -88,3 +101,17 @@ class IGV(PlotomicsWidget):
             _height=height,
             **kwargs,
         )
+
+
+def _is_track_list(tracks: Any) -> bool:
+    """Whether ``tracks`` is a sequence of non-empty mappings.
+
+    A single track given without a list around it is a dict, and an empty
+    dict is no track, so both are refused, as in R. A string is a sequence
+    too, but not of tracks.
+    """
+    return (
+        isinstance(tracks, Sequence)
+        and not isinstance(tracks, (str, bytes))
+        and all(isinstance(t, Mapping) and len(t) > 0 for t in tracks)
+    )

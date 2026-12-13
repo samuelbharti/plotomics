@@ -28,10 +28,10 @@ issue is being actively exploited, say so clearly and it will be prioritised.
 ## Scope
 
 plotomics renders data you give it in a browser context. The most likely class of
-issue is one where untrusted input — gene labels, sample names, tooltip content,
-a Gosling or igv.js spec — reaches the DOM in a way that allows script injection.
-Reports of that kind are in scope and welcome.
+issue is one where untrusted input, such as gene labels, sample names, tooltip
+content or an igv.js config, reaches the DOM in a way that allows script
+injection. Reports of that kind are in scope and welcome.
 
-Vulnerabilities in the bundled upstream engines (igv.js, Gosling.js, sigma,
-regl, PixiJS) are best reported to those projects directly. If you tell us about
-one, we will track the upgrade here.
+Vulnerabilities in the bundled upstream engines (igv.js, sigma, regl) are best
+reported to those projects directly. If you tell us about one, we will track
+the upgrade here.

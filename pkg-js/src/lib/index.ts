@@ -32,12 +32,6 @@ export {
 } from "../components/embedding.js";
 
 export {
-  createGosling,
-  defaultGoslingOptions,
-  type GoslingOptions,
-} from "../components/gosling.js";
-
-export {
   createHeatmap,
   defaultHeatmapOptions,
   type HeatmapOptions,

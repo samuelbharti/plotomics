@@ -60,26 +60,24 @@ const inst = createEmbedding(el, {
 ```
 
 The barrel import (`import { createVolcano } from "plotomics"`) loads every
-component, so the bundler has to resolve all eight optional peers, including
+component, so the bundler has to resolve all four optional peers, including
 those of components you never use. The package sets `"sideEffects": false`,
 which lets a bundler drop the unused code, but only after it has resolved
 those imports. Without the peers the build stops: esbuild cannot resolve
-`gosling.js`, `react`, `react-dom/client`, `igv/dist/igv.esm.js`,
-`graphology`, `graphology-layout-forceatlas2`, `sigma` and `sigma/rendering`,
-and Vite reports exports missing from them. Use the barrel only when all the
-peers are installed.
+`igv/dist/igv.esm.js`, `graphology`, `graphology-layout-forceatlas2`, `sigma`
+and `sigma/rendering`, and Vite reports exports missing from them. Use the
+barrel only when all the peers are installed.
 
 ## Browser and bundler
 
 The components draw into the page, so they need a browser (or another DOM),
-and the package ships ES modules for a bundler such as Vite or esbuild. Six
+and the package ships ES modules for a bundler such as Vite or esbuild. Five
 entries cannot be imported in plain Node, so a server-side render cannot
 import them either:
 
 | Import | Fails in plain Node through |
 | --- | --- |
 | `plotomics/volcano`, `plotomics/embedding` | `regl-scatterplot` |
-| `plotomics/gosling` | `higlass-text`, which `gosling.js` loads |
 | `plotomics/igv` | `igv` |
 | `plotomics/network` | `sigma` |
 | `plotomics` (the barrel) | all of the above |
@@ -159,15 +157,14 @@ reuse the colour scales.
 ## Optional engine peer dependencies
 
 The heavy rendering engines are optional `peerDependencies`, so
-`npm install plotomics` does not pull them all in. Fourteen of the seventeen
+`npm install plotomics` does not pull them all in. Fourteen of the sixteen
 components render on `regl`, the canvas 2-D context or `d3`, all bundled as
-regular dependencies, and need nothing extra. The other three need an engine
+regular dependencies, and need nothing extra. The other two need an engine
 installed alongside:
 
 | Import | Install alongside |
 | --- | --- |
 | `/volcano`, `/embedding`, `/heatmap`, `/clustermap`, `/hic`, `/treemap`, `/dotplot`, `/violin`, `/spatial`, `/oncoplot`, `/lollipop`, `/km`, `/profile`, `/upset` | *(nothing extra)* |
-| `plotomics/gosling` | `gosling.js pixi.js react react-dom` |
 | `plotomics/igv` | `igv` |
 | `plotomics/network` | `sigma graphology graphology-layout-forceatlas2` |
 
@@ -178,45 +175,6 @@ module at build time. Install only the engines your app uses:
 # e.g. an app that uses the network graph
 npm install plotomics sigma graphology graphology-layout-forceatlas2
 ```
-
-`react` and `react-dom` are optional peers that only `plotomics/gosling`
-needs: Gosling.js is a React component, and the Gosling component mounts it
-with React. No other plotomics component uses React. Gosling.js 1.0.7 supports
-React 16 through 18 and pixi.js 6, so those peer ranges stop short of the
-current majors.
-
-### React 19
-
-npm checks an optional peer whenever the project has that package. In a
-project on React 19, `npm install plotomics` therefore stops with an
-`ERESOLVE` error, even when the project never imports `plotomics/gosling`.
-Until Gosling.js supports React 19
-([#72](https://github.com/samuelbharti/plotomics/issues/72)), add an override
-to the `package.json` of the project. It gives plotomics the React of the
-project and keeps the peer check for every other package:
-
-```json
-"overrides": {
-  "plotomics": {
-    "react": "$react",
-    "react-dom": "$react-dom"
-  }
-}
-```
-
-The other way is `--legacy-peer-deps`, which turns the peer check off for
-every package. It holds for one install only: a later plain `npm install`
-stops with `ERESOLVE` again. Pass it on every install, or set it once in the
-`.npmrc` of the project:
-
-```sh
-npm install plotomics --legacy-peer-deps
-# or, for every install:
-echo "legacy-peer-deps=true" >> .npmrc
-```
-
-Every component except `plotomics/gosling` then works with React 19.
-`plotomics/gosling` still needs React 18.
 
 ## Documentation
 

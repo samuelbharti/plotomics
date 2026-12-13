@@ -1,9 +1,8 @@
 import { defineConfig } from "vitest/config";
 import { playwright } from "@vitest/browser-playwright";
 
-// Smoke tests for the two genome browser components. gosling.js and igv.js
-// need a real DOM and WebGL, so these tests run in headless Chromium and the
-// Node run in vitest.config.ts skips them.
+// Tests that need a real DOM, a canvas and WebGL, igv.js among them, run
+// in headless Chromium. The Node run in vitest.config.ts skips them.
 //
 // Run with `pnpm test:browser`. The first run needs the browser:
 //   pnpm exec playwright install chromium

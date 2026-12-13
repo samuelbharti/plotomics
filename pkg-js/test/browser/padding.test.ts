@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { page } from "vitest/browser";
-import { createGosling } from "../../src/components/gosling.js";
 import { createIgv } from "../../src/components/igv.js";
 import { createNetwork } from "../../src/components/network.js";
 import {
@@ -265,7 +264,7 @@ describe.each(PLOTS)("$name with the theme padding", (plot) => {
   });
 });
 
-describe("IGV and Gosling with the default padding", () => {
+describe("IGV with the default padding", () => {
   const config = {
     reference: {
       id: "tiny",
@@ -276,86 +275,35 @@ describe("IGV and Gosling with the default padding", () => {
     loadDefaultGenomes: false,
     locus: "chrT:1-1200",
   };
-  const spec = {
-    tracks: [
-      {
-        data: {
-          type: "json",
-          chromosomeField: "chrom",
-          genomicFields: ["start", "end"],
-          values: [{ chrom: "chr1", start: 1e7, end: 6e7, score: 1 }],
-        },
-        mark: "rect",
-        x: { field: "start", type: "genomic" },
-        xe: { field: "end", type: "genomic" },
-        color: { field: "score", type: "quantitative" },
-        width: 300,
-        height: 60,
-      },
-    ],
-  };
-  for (const [name, make] of [
-    ["igv", (el: HTMLElement) => createIgv(el, { options: { config } })],
-    ["gosling", (el: HTMLElement) => createGosling(el, { options: { spec } })],
-  ] as const) {
-    it(`keeps ${name} inside the padding of its host`, async () => {
-      const el = document.createElement("div");
-      el.style.cssText = `width:${W}px;height:400px;`;
-      document.body.appendChild(el);
-      instances.push(make(el) as PlotomicsInstance<unknown>);
-      const host = el.firstElementChild as HTMLElement;
-      const a = area(el, DEFAULT_PADDING);
-      // The boxes of what the library draws in the host, which igv.js puts
-      // in a shadow root, and those of them outside the padding. Gosling
-      // first draws a placeholder of its own size, so this waits for the
-      // spec's.
-      const drawn = () =>
-        Array.from((host.shadowRoot ?? host).children)
-          .map((c) => c.getBoundingClientRect())
-          .filter((r) => r.height > 0);
-      const out = () =>
-        drawn().filter(
-          (r) =>
-            r.left < a.left - 0.5 ||
-            r.top < a.top - 0.5 ||
-            r.right > a.right + 0.5 ||
-            r.bottom > a.bottom + 0.5,
-        ).length;
-      await expect
-        .poll(() => (drawn().length > 0 ? out() : -1), {
-          timeout: 30_000,
-          interval: 100,
-        })
-        .toBe(0);
-    });
-  }
-
-  it("sits the Gosling views 60 px in, or the host padding and the padding set", async () => {
-    // Before the fix Gosling's own 60 px came on top of the host's 10.
-    for (const [padding, want] of [
-      [undefined, 60],
-      [30, 40],
-    ] as const) {
-      const el = document.createElement("div");
-      el.style.cssText = `width:${W}px;height:400px;`;
-      document.body.appendChild(el);
-      instances.push(
-        createGosling(el, {
-          options: padding === undefined ? { spec } : { spec, padding },
-        }) as PlotomicsInstance<unknown>,
-      );
-      // Gosling first draws a placeholder of its own; the spec's views are
-      // 300 px wide.
-      const views = () =>
-        el.querySelector(".higlass-wrapper")?.getBoundingClientRect();
-      await expect
-        .poll(() => views()?.width, { timeout: 30_000, interval: 100 })
-        .toBe(300);
-      const e = el.getBoundingClientRect();
-      const v = views() as DOMRect;
-      expect(v.left - e.left).toBeCloseTo(want, 0);
-      expect(v.top - e.top).toBeCloseTo(want, 0);
-    }
+  it("keeps igv inside the padding of its host", async () => {
+    const el = document.createElement("div");
+    el.style.cssText = `width:${W}px;height:400px;`;
+    document.body.appendChild(el);
+    instances.push(
+      createIgv(el, { options: { config } }) as PlotomicsInstance<unknown>,
+    );
+    const host = el.firstElementChild as HTMLElement;
+    const a = area(el, DEFAULT_PADDING);
+    // The boxes of what igv.js draws in the shadow root of the host, and
+    // those of them outside the padding.
+    const drawn = () =>
+      Array.from((host.shadowRoot ?? host).children)
+        .map((c) => c.getBoundingClientRect())
+        .filter((r) => r.height > 0);
+    const out = () =>
+      drawn().filter(
+        (r) =>
+          r.left < a.left - 0.5 ||
+          r.top < a.top - 0.5 ||
+          r.right > a.right + 0.5 ||
+          r.bottom > a.bottom + 0.5,
+      ).length;
+    await expect
+      .poll(() => (drawn().length > 0 ? out() : -1), {
+        timeout: 30_000,
+        interval: 100,
+      })
+      .toBe(0);
   });
 
   it("keeps the host padding in the IGV SVG export", async () => {

@@ -113,7 +113,6 @@ output. By component:
 | heatmap | WebGL: the matrix is a float texture sampled in a shader | `regl` |
 | hic | WebGL plus a level-of-detail pyramid, no tile server | `regl` |
 | network | WebGL graph rendering | `sigma` v3, `graphology`, `graphology-layout-forceatlas2` |
-| gosling | WebGL via PIXI | `gosling.js` |
 | igv | streams and tiles internally | `igv.js` |
 | clustermap | canvas 2-D `ImageData`, one pixel per cell, then scaled | `ml-hclust` for the linkage only |
 | treemap | canvas 2-D | `d3-hierarchy` for the squarified layout |

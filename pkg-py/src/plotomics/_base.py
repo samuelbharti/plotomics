@@ -356,16 +356,9 @@ class PlotomicsWidget(anywidget.AnyWidget):
     of the clicked node (a string), or None, in a Network. Observe it with
     ``widget.observe(fn, names="selected")``.
     """
-    # Whether ``options["theme"]`` is a plotomics theme, whose padding is
-    # checked. Gosling takes a Gosling theme there.
-    _plotomics_theme = True
-
     @traitlets.validate("options")
     def _validate_options(self, proposal: Any) -> dict[str, Any]:
-        options = proposal["value"]
-        if not self._plotomics_theme:
-            return options
-        return _check_theme_padding(options)
+        return _check_theme_padding(proposal["value"])
 
     def export(self, fmt: str = "png") -> None:
         """Download the current on-screen view as ``"png"`` or ``"svg"``.

@@ -33,9 +33,9 @@ jobs:
         run: |
           npx tsc --noEmit -p docs/landing
           node scripts/build-landing.mjs "$RUNNER_TEMP/landing"
-      # gosling.js and igv.js load only in a real browser, so the Node tests
-      # above never import them. A dependency bump that breaks either one
-      # passes every earlier step. These tests mount both in headless Chromium.
+      # igv.js loads only in a real browser, so the Node tests above never
+      # import it. A dependency bump that breaks it passes every earlier step.
+      # These tests mount it, and the other components, in headless Chromium.
       - name: Install Chromium for the browser tests
         run: pnpm --filter plotomics exec playwright install --with-deps --only-shell chromium
       - run: pnpm -r --filter "./pkg-js/**" test:browser
