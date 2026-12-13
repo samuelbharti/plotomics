@@ -55,6 +55,8 @@ export interface ScatterplotView {
   set(properties: Record<string, unknown>): Promise<void>;
   get(property: string): unknown;
   reset(): unknown;
+  /** Draw on the next frame. */
+  redraw?(): void;
 }
 
 /** The parts of a d3 scale these helpers use. */
@@ -394,6 +396,41 @@ export function boundCamera(
         void scatterplot.set({ cameraView: camera.view });
       }
     },
+  };
+}
+
+/**
+ * Hold back the pan and zoom input of `scatterplot` while `held()` is true,
+ * and apply it on the first frame after.
+ *
+ * The camera collects wheel and drag input as it arrives and applies it on
+ * the next frame. A fit moves the camera to its start view a frame or more
+ * after it starts, and would throw away input applied in between, such as
+ * a zoom made just as a resize settles. While held, the camera keeps
+ * collecting input and applies none of it. The first frame after applies
+ * all of it, on top of the view the fit placed. regl-scatterplot draws a
+ * frame only when asked, and the input asked for the frames drawn while it
+ * was held, so that frame asks again: it draws the new view and reports it.
+ *
+ * A scatterplot with no camera to read is left as it is.
+ */
+export function holdCamera(
+  scatterplot: ScatterplotView,
+  held: () => boolean,
+): void {
+  const camera = scatterplot.get("camera") as ScatterCamera | undefined;
+  if (!camera || typeof camera.tick !== "function") return;
+  const tick = camera.tick;
+  let waited = false;
+  camera.tick = () => {
+    if (held()) {
+      waited = true;
+      return false;
+    }
+    const moved = tick();
+    if (waited && moved) scatterplot.redraw?.();
+    waited = false;
+    return moved;
   };
 }
 

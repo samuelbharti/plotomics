@@ -7,6 +7,7 @@ import {
   isStartView,
   atView,
   frameView,
+  holdCamera,
   toNdc,
 } from "../src/core/scatter.js";
 
@@ -105,6 +106,44 @@ describe("scatter helpers", () => {
     await new Promise((resolve) => setTimeout(resolve, 10));
     expect(calls).toEqual([true, false]);
     quiet.mockRestore();
+  });
+
+  it("holds the camera's input while held, and applies and draws it after", () => {
+    // A camera that applies the input collected since its last tick.
+    let input = 0;
+    let applied = 0;
+    const camera = {
+      tick: () => {
+        const moved = input > 0;
+        applied += input;
+        input = 0;
+        return moved;
+      },
+    };
+    const redraw = vi.fn();
+    let held = true;
+    holdCamera(
+      {
+        set: async () => {},
+        reset: () => {},
+        get: (property) => (property === "camera" ? camera : undefined),
+        redraw,
+      },
+      () => held,
+    );
+    input = 3;
+    expect(camera.tick()).toBe(false);
+    expect(camera.tick()).toBe(false);
+    expect(applied).toBe(0);
+    held = false;
+    expect(camera.tick()).toBe(true);
+    expect(applied).toBe(3);
+    expect(redraw).toHaveBeenCalledTimes(1);
+    // Later input applies at once, and the draw it asked for is enough.
+    input = 1;
+    expect(camera.tick()).toBe(true);
+    expect(applied).toBe(4);
+    expect(redraw).toHaveBeenCalledTimes(1);
   });
 
   it("calls once, after the last of a run of calls has gone quiet", () => {
