@@ -126,13 +126,13 @@ describe("oncoplot in a browser", () => {
     for (const c of levels) expect(classColours).not.toContain(c);
 
     // Hover the second sample's cell in the strip: S2 is Basal (code 0).
-    const gridW = 600 - left - 96;
-    const x = left + gridW * (1.5 / 3);
-    const tip = hoverAt(el, x, gridBottom + 6 + 6);
+    // Three samples leave each cell at its default cap, 48 px wide.
+    const cellW = 48;
+    const tip = hoverAt(el, left + cellW * 1.5, gridBottom + 6 + 6);
     expect(tip).toContain("S2");
     expect(tip).toContain("Subtype: Basal");
     // S3 has no value.
-    expect(hoverAt(el, left + gridW * (2.5 / 3), gridBottom + 12)).toContain(
+    expect(hoverAt(el, left + cellW * 2.5, gridBottom + 12)).toContain(
       "Subtype: NA",
     );
   });
@@ -150,10 +150,9 @@ describe("oncoplot in a browser", () => {
     const tp53 = svgTexts(el).find(
       (t) => t.textContent === "TP53",
     ) as SVGTextElement;
-    // Centre of the first cell: TP53 in S1.
+    // Centre of the first cell, 48 px wide: TP53 in S1.
     const left = 96;
-    const gridW = 600 - left - 96;
-    const x = left + gridW / 6;
+    const x = left + 48 / 2;
     const y = Number(tp53.getAttribute("y")) - 3;
     const [r, g, b] = ctx.getImageData(
       Math.floor(x * ratio),
@@ -206,20 +205,23 @@ describe("oncoplot in a browser", () => {
     ).toBe(true);
   });
 
-  it("prints a small float burden maximum without rounding it to 0", () => {
+  it("labels small float burdens without rounding them to 0", () => {
     const el = container();
     const tmb = Float32Array.from([0.004, 0.002, 0.001]);
     instances.push(createOncoplot(el, { data: smallData(Array.from(tmb)) }));
     expect(svgTexts(el).map((t) => t.textContent)).toContain("0.004");
   });
 
-  it("prints a float burden maximum without float32 noise", () => {
+  it("labels float burdens without float32 noise", () => {
     const el = container();
-    const tmb = Float32Array.from([12.3, 1, 2]);
+    const tmb = Float32Array.from([0.3, 0.1, 0.2]);
     instances.push(createOncoplot(el, { data: smallData(Array.from(tmb)) }));
-    const labels = svgTexts(el).map((t) => t.textContent);
-    expect(labels).toContain("12.3");
-    expect(labels.some((s) => s?.startsWith("12.30000"))).toBe(false);
+    const ticks = svgTexts(el)
+      .map((t) => t.textContent ?? "")
+      .filter((s) => /^[\d.]+$/.test(s));
+    expect(Number(ticks[0])).toBe(0);
+    expect(Number(ticks[ticks.length - 1])).toBeGreaterThanOrEqual(0.3);
+    for (const s of ticks) expect(s).toMatch(/^\d+(\.\d{1,2})?$/);
   });
 
   it("labels every k-th gene when rows are too short for all", () => {
@@ -299,5 +301,108 @@ describe("oncoplot sample count", () => {
   it("writes a label the caller set as given", () => {
     expect(make(1, "tumours")).toBe("1 tumours");
     expect(make(3, "patients")).toBe("3 patients");
+  });
+});
+
+describe("oncoplot with a small grid", () => {
+  /** The y of a text, by its content. */
+  const yOf = (el: HTMLElement, s: string) =>
+    Number(
+      svgTexts(el)
+        .find((t) => t.textContent === s)
+        ?.getAttribute("y"),
+    );
+  /** The fill of the legend swatch beside a label, on the same row. */
+  const swatch = (el: HTMLElement, label: string) => {
+    const t = svgTexts(el).find((n) => n.textContent === label);
+    const x = Number(t?.getAttribute("x"));
+    const y = Number(t?.getAttribute("y"));
+    return Array.from(el.querySelectorAll("svg rect"))
+      .find(
+        (r) =>
+          Math.abs(Number(r.getAttribute("x")) + 13 - x) < 0.5 &&
+          Math.abs(Number(r.getAttribute("y")) + 9 - y) < 0.5,
+      )
+      ?.getAttribute("fill")
+      ?.toLowerCase();
+  };
+
+  it("stops the cells at 48 x 32 px and moves the rest up to the grid", () => {
+    const el = container(600, 400);
+    instances.push(createOncoplot(el, { data: smallData() }));
+    // Each row is 32 px tall. Before the cap each was about 115 px.
+    expect(yOf(el, "KRAS") - yOf(el, "TP53")).toBe(32);
+    // The frequency values follow the grid of 3 x 48 px.
+    const pct = svgTexts(el).filter((t) => t.textContent?.endsWith("%"));
+    expect(pct.length).toBe(2);
+    for (const t of pct) {
+      expect(Number(t.getAttribute("x"))).toBeLessThan(96 + 3 * 48 + 96);
+    }
+    // The legend sits under the sample count, not at the bottom.
+    const count = yOf(el, "3 samples");
+    const legend = yOf(el, "Missense_Mutation");
+    expect(legend).toBeGreaterThan(count);
+    expect(legend - count).toBeLessThan(40);
+  });
+
+  it("fills the room as before when the caps are off", () => {
+    const el = container(600, 400);
+    instances.push(
+      createOncoplot(el, {
+        data: smallData(),
+        options: { maxCellWidth: null, maxCellHeight: null },
+      }),
+    );
+    expect(yOf(el, "KRAS") - yOf(el, "TP53")).toBeGreaterThan(32);
+  });
+
+  it("draws round burden ticks from 0 over gridlines", () => {
+    const el = container(600, 400);
+    instances.push(createOncoplot(el, { data: smallData([7, 3, 1]) }));
+    const ticks = svgTexts(el)
+      .map((t) => t.textContent ?? "")
+      .filter((s) => /^\d+$/.test(s));
+    expect(ticks[0]).toBe("0");
+    expect(ticks.length).toBeGreaterThanOrEqual(2);
+    // Round values with the top one above the largest burden.
+    expect(Number(ticks[ticks.length - 1])).toBeGreaterThanOrEqual(7);
+    // A gridline in the gap between the first two bars, level with the
+    // top tick.
+    const canvas = el.querySelector("canvas") as HTMLCanvasElement;
+    const ctx = canvas.getContext("2d") as CanvasRenderingContext2D;
+    const ratio = canvas.width / canvas.clientWidth;
+    const topTick = svgTexts(el).find(
+      (t) => t.textContent === ticks[ticks.length - 1],
+    ) as SVGTextElement;
+    // The label's baseline sits 0.35 of its size below the line.
+    const y = Math.round(Number(topTick.getAttribute("y")) - 0.35 * 11);
+    const [r, g, b] = ctx.getImageData(
+      Math.floor((96 + 48) * ratio),
+      Math.floor((y + 0.5) * ratio),
+      1,
+      1,
+    ).data;
+    expect([r, g, b]).toEqual([0xe5, 0xe7, 0xeb]);
+  });
+
+  it("gives a class the same colour in every plot", () => {
+    const a = container(600, 400);
+    const b = container(600, 400);
+    const first = smallData();
+    const second = smallData();
+    second.meta.classes = [...CLASSES].reverse();
+    instances.push(createOncoplot(a, { data: first }));
+    instances.push(createOncoplot(b, { data: second }));
+    for (const c of CLASSES) expect(swatch(b, c)).toBe(swatch(a, c));
+    expect(swatch(a, "Missense_Mutation")).toBe("#009e73");
+    expect(swatch(a, "Nonsense_Mutation")).toBe("#d55e00");
+  });
+
+  it("draws taller strips in stronger colours", () => {
+    const el = container(600, 400);
+    instances.push(createOncoplot(el, { data: smallData() }));
+    // One strip name to the next is one strip: 18 px, up from 13.
+    expect(yOf(el, "Stage") - yOf(el, "Subtype")).toBeCloseTo(18);
+    expect(swatch(el, "Basal")).toBe("#4e79a7");
   });
 });
