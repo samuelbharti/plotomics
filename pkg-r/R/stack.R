@@ -151,8 +151,13 @@ stack_plots <- function(...,
   dependencies <- list()
   children <- lapply(seq_along(plots), function(i) {
     w <- plots[[i]]
-    # Each plot as its own widget would send it.
-    if (is.function(w$preRenderHook)) w <- w$preRenderHook(w)
+    # Each plot as its own widget would send it, but with every column as
+    # JSON: the stack reads the data of a plot from R as JSON, and a
+    # column sent as binary would go in a buffer the stack leaves out.
+    if (is.function(w$preRenderHook)) {
+      old <- options(plotomics.binary = FALSE)
+      w <- tryCatch(w$preRenderHook(w), finally = options(old))
+    }
     dependencies <<- c(
       dependencies, list(stack_bundle(kinds[[i]])), w$dependencies
     )
