@@ -62,7 +62,13 @@ every entry whose name ends in \code{Color} or \code{Colors}, such as \code{altC
 \code{nucleotideColors}, in \code{tracks} and in \code{config$tracks}.
 
 igv.js draws its own tracks, so the widget takes no plotomics \code{theme}. It
-keeps the default padding of 10 px around the browser.
+shows the look of the default theme: track names without boxes in the
+muted text colour and font, the ruler, the ideogram and the data axes in
+quiet greys, features that have no colour of their own in the first theme
+colour, and the theme background. A reference with no cytoband file shows
+no ideogram, unless \code{config} sets \code{showIdeogram}. The SVG and PNG exports
+show the same look. With no genome, the widget shows "No genome loaded".
+It keeps the default padding of 10 px around the browser.
 }
 \examples{
 # The hg38 genome at the MYC locus

@@ -18,7 +18,13 @@
 #' `nucleotideColors`, in `tracks` and in `config$tracks`.
 #'
 #' igv.js draws its own tracks, so the widget takes no plotomics `theme`. It
-#' keeps the default padding of 10 px around the browser.
+#' shows the look of the default theme: track names without boxes in the
+#' muted text colour and font, the ruler, the ideogram and the data axes in
+#' quiet greys, features that have no colour of their own in the first theme
+#' colour, and the theme background. A reference with no cytoband file shows
+#' no ideogram, unless `config` sets `showIdeogram`. The SVG and PNG exports
+#' show the same look. With no genome, the widget shows "No genome loaded".
+#' It keeps the default padding of 10 px around the browser.
 #'
 #' @param genome Genome identifier understood by igv.js (e.g. `"hg38"`,
 #'   `"hg19"`, `"mm10"`). Used when `config` is `NULL`. `NULL` sends no

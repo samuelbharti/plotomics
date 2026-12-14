@@ -21,6 +21,16 @@
  * equal counts never hide each other and the top of a stem is the residue's
  * total.
  *
+ * A head large enough to hold its count shows it, in a colour that reads on
+ * the head. The variant labels sit above the plot by default, rotated and
+ * joined to their stems by thin leader lines that fan out sideways where
+ * hotspots crowd (see {@link spreadLabels}); `labelLayout: "beside"` puts
+ * each next to its head, which suits small widgets, and a widget with no
+ * room for labels above the plot falls back to it. The count axis is
+ * linear, square-root or log10 (`yScale`, see {@link countAxis}). Heads and
+ * stems of rare variants are drawn lighter, so a dense run of one-off
+ * variants reads as a quiet band along the baseline.
+ *
  * When `meta.labelIndex` is given, it decides which stems get a text label.
  * Label choice is a judgement call, and a renderer that makes it on its own is
  * how two views of one dataset end up labelling different hotspots, so the R
@@ -64,6 +74,7 @@ import {
   spaceTicks,
   zeroTicks,
   fitZeroTicks,
+  formatTick,
   formatTicks,
   defaultTheme,
   type TextSizes,
@@ -71,6 +82,7 @@ import {
   textWidth as measureText,
   fitText,
   categoricalColors,
+  rgbToHex,
 } from "../core/index.js";
 import { guardDestroy, textDescent } from "../core/dom.js";
 import {
@@ -96,6 +108,28 @@ export interface LollipopOptions {
    * `label_top_n` in R and Python.
    */
   labelTopN: number;
+  /**
+   * Where the variant labels go. "above", the default, sets them above the
+   * plot, rotated, each joined to its stem by a thin leader line that fans
+   * out sideways where hotspots crowd, so no two labels touch. Their room
+   * comes from the top of the plot. A label too long for that room is cut
+   * with an ellipsis, or left out when fewer than three of its characters
+   * would show, and when the labels do not all fit across the plot, the
+   * least recurrent are left out. "beside" puts each label next to its
+   * head, or a few rows above it, which suits small widgets. When no label
+   * fits above the plot, as in a small widget, the labels go beside their
+   * heads.
+   */
+  labelLayout: "above" | "beside";
+  /**
+   * Scale of the count axis: "linear" (the default), "sqrt" or "log"
+   * (log10). A square-root or log axis spreads out the low counts when a
+   * few hotspots dwarf the rest. The log axis starts at 1, so a variant
+   * seen once sits on the baseline; counts below 1, such as frequencies,
+   * start it at the power of ten under the smallest count. Any other value
+   * reads as "linear".
+   */
+  yScale: "linear" | "sqrt" | "log";
   /** Colour of the bare backbone between domains. */
   backboneColor: string;
   stemColor: string;
@@ -114,6 +148,8 @@ export const defaultLollipopOptions: LollipopOptions = {
   showDomains: true,
   showLegend: true,
   labelTopN: 12,
+  labelLayout: "above",
+  yScale: "linear",
   backboneColor: "#E6DCC8",
   stemColor: "#93a1b8",
   yLabel: "samples",
@@ -150,6 +186,33 @@ const PTM_H = 14;
 const LABEL_H = 12;
 /** Label rows a label may climb above its own head to find free space. */
 const LABEL_MAX_ROWS = 4;
+/** Angle of the labels above the plot, in degrees up from the horizontal. */
+const LABEL_ANGLE = 60;
+/** The largest share of the plot height the labels above it may take. */
+const LABEL_ROOM_SHARE = 0.3;
+/**
+ * Opacity of a head, and of a stem, for the rarest variants and for the
+ * most recurrent ones; see {@link headWeight}. A head is drawn opaque, in
+ * its colour at this opacity over the background, so a head over another
+ * keeps its own colour.
+ */
+const HEAD_ALPHA = [0.5, 0.92] as const;
+const STEM_ALPHA = [0.35, 1] as const;
+
+/** The opacity step of a head: 0 for the rarest to 8 for a hotspot. */
+function headStep(count: number, maxCount: number): number {
+  return Math.round(headWeight(count, maxCount) * 8);
+}
+
+/** The opacity of a head, in eighths of the way from rare to a hotspot. */
+function headAlpha(count: number, maxCount: number): number {
+  return (
+    HEAD_ALPHA[0] +
+    ((HEAD_ALPHA[1] - HEAD_ALPHA[0]) * headStep(count, maxCount)) / 8
+  );
+}
+/** Weight of the text of the counts in the heads. */
+const COUNT_WEIGHT = "600";
 /**
  * Intervals the count axis aims for at most. A round step can give a few
  * more, as {@link zeroTicks} covers the tallest stem with whole steps.
@@ -161,22 +224,23 @@ const DOMAIN_TEXT_DARK = "#233038";
 /**
  * The domain fills when `meta.domainColors` is not given. They take the place
  * of `theme.categorical`, which colours the variant classes. The tones are
- * muted, and no default class colour uses them, so a domain never reads as a
- * variant class. Each is light enough for a dark domain name. Neighbours, the
- * eighth and the first included, differ by a CIEDE2000 of 26 or more in normal
- * vision, and in deuteranopia and protanopia as Machado et al. (2009) simulate
- * them. The colours repeat past the eighth domain. The R and Python docs of
- * `domain_colors` list them.
+ * solid but deeper than the default class colours, and none of them is a
+ * default class colour, so a domain never reads as a variant class. Each is
+ * dark enough for the light domain name, at a contrast of 4.5 to 1 or more.
+ * Neighbours, the eighth and the first included, differ by a CIE76 distance
+ * of 25 or more in normal vision, and in deuteranopia and protanopia as
+ * Machado et al. (2009) simulate them. The colours repeat past the eighth
+ * domain. The R and Python docs of `domain_colors` list them.
  */
 export const DOMAIN_PALETTE: readonly string[] = [
-  "#9F95C3", // lavender
-  "#B2C28C", // pale olive
-  "#84B2C0", // powder blue
-  "#AD9967", // khaki
-  "#B6BAD4", // pale periwinkle
-  "#CE9B79", // terracotta
-  "#7EA3D4", // cornflower
-  "#7DAB88", // sage
+  "#6A5FA8", // violet
+  "#A8584F", // brick
+  "#467684", // grey teal
+  "#8E6C1F", // ochre
+  "#3F74A3", // steel blue
+  "#62722A", // olive
+  "#8C4F86", // plum
+  "#A85A22", // burnt orange
 ];
 /** Fewest characters of a cut domain name, before its ellipsis. */
 const DOMAIN_MIN_CHARS = 3;
@@ -261,6 +325,12 @@ export function layoutLollipop(
   tickWidth = 0,
   /** Width in px of the label of the last residue tick. */
   endWidth = 0,
+  /**
+   * Room above the stem area in px, such as the room of the labels above
+   * the plot and their leader lines. By default the room of a head and two
+   * label rows.
+   */
+  topRoom?: number,
 ): LollipopLayout {
   const t = lollipopText(sizes);
   // The y tick labels sit between the rotated y title and the stems.
@@ -272,7 +342,10 @@ export function layoutLollipop(
   const right = Math.max(16, Math.ceil(endWidth / 2) + 2);
   // Room above the tallest stem for its head and two label rows, so a label
   // on the most recurrent variant never rides the top edge.
-  const top = Math.max(40, 2 * t.labelH + 16);
+  const top =
+    topRoom !== undefined && Number.isFinite(topRoom) && topRoom >= 0
+      ? topRoom
+      : Math.max(40, 2 * t.labelH + 16);
   const legendH =
     opts.showLegend && legendRows > 0 ? legendRows * t.legendRowH + 4 : 0;
   const ptmH = opts.showPtms ? PTM_H : 0;
@@ -311,6 +384,33 @@ export function headRadius(
   if (maxCount <= 0) return min;
   const t = Math.sqrt(Math.max(0, count) / maxCount);
   return min + t * (max - min);
+}
+
+/**
+ * How much a head stands out, from near 0 for the rarest variants to 1
+ * for those with 16% of the largest count or more: the head radius scale
+ * (the square root of the count share) over 0.4, capped at 1. The head
+ * and its stem are drawn lighter as it falls, so a dense run of one-off
+ * variants reads as a quiet band along the baseline.
+ */
+export function headWeight(count: number, maxCount: number): number {
+  if (!(maxCount > 0) || !(count > 0)) return 0;
+  return Math.min(1, Math.sqrt(count / maxCount) / 0.4);
+}
+
+/**
+ * Whether a count `width` px wide, in digits of `size` px, fits inside a head
+ * of radius `radius` with a pixel to spare: the box of the digits, as tall as
+ * 0.72 of the size, lies in the circle.
+ */
+export function countFits(
+  width: number,
+  size: number,
+  radius: number,
+): boolean {
+  const hx = width / 2 + 1;
+  const hy = 0.36 * size + 1;
+  return hx * hx + hy * hy <= radius * radius;
 }
 
 /**
@@ -592,6 +692,199 @@ export function countTicks(
   });
 }
 
+/** A scale of the count axis. */
+export type LollipopYScale = "linear" | "sqrt" | "log";
+
+/** The count axis: where each count sits, and the ticks it labels. */
+export interface CountAxis {
+  /** The tick values, from the baseline up. */
+  ticks: number[];
+  /** The label of each tick. */
+  labels: string[];
+  /** The count at the baseline: 0, or the start of a log axis. */
+  floor: number;
+  /** The count at the top of the axis. */
+  top: number;
+  /**
+   * Where a count sits, as a share of the stem height: 0 at the floor and
+   * 1 at the top. A count under the floor of a log axis sits on it.
+   */
+  at(count: number): number;
+}
+
+/**
+ * The count axis of stems up to `max` on an axis `lengthPx` tall. A linear
+ * axis takes the round steps of {@link countTicks}. A square-root axis runs
+ * from 0, and a log10 axis from its floor: 1, or for counts below 1 the
+ * power of ten at or under `minPositive`, the smallest count above 0. Both
+ * end at the round top a linear axis would take, at least twice the floor
+ * of a log axis. Between the floor and the top they label 1, 2 and 5 times
+ * the powers of ten, the powers first, then the fives and the twos, each
+ * when it keeps `minGapPx` from every label taken. The floor and the top
+ * keep `endGapPx` between them, or the top stands alone.
+ */
+export function countAxis(
+  scale: LollipopYScale,
+  max: number,
+  lengthPx: number,
+  minGapPx: number,
+  opts: { integer?: boolean; endGapPx?: number; minPositive?: number } = {},
+): CountAxis {
+  const integer = opts.integer ?? true;
+  const endGap = opts.endGapPx ?? minGapPx;
+  if (scale !== "sqrt" && scale !== "log") {
+    const t = countTicks(max, lengthPx, minGapPx, integer, endGap);
+    return {
+      ticks: t.ticks,
+      labels: formatTicks(t.ticks, t.step),
+      floor: 0,
+      top: t.top,
+      at: (v) => (t.top > 0 && Number.isFinite(v) ? v / t.top : 0),
+    };
+  }
+  const round = zeroTicks(max, COUNT_TICKS, { integer });
+  let top = round.top;
+  let topStep = round.step;
+  let floor = 0;
+  if (scale === "log") {
+    const low = opts.minPositive;
+    floor =
+      low !== undefined && Number.isFinite(low) && low > 0 && low < 1
+        ? 10 ** Math.floor(Math.log10(low) + 1e-9)
+        : 1;
+    floor = Number(floor.toPrecision(12));
+    if (!(top >= 2 * floor)) {
+      top = 2 * floor;
+      topStep = floor;
+    }
+  }
+  const span = Math.log10(top / (floor || 1));
+  const at =
+    scale === "sqrt"
+      ? (v: number) =>
+          Number.isFinite(v) ? Math.sqrt(Math.max(0, v) / top) : 0
+      : (v: number) =>
+          Number.isFinite(v)
+            ? Math.log10(Math.max(v, floor) / floor) / span
+            : 0;
+  // 1, 2 and 5 times the powers of ten between the floor and the top: the
+  // powers first, then the fives, then the twos, each class from the top
+  // down.
+  const lowest =
+    scale === "log"
+      ? floor
+      : integer
+        ? 1
+        : 10 ** (Math.floor(Math.log10(top)) - 2);
+  const candidates: { v: number; rank: number }[] = [];
+  for (
+    let e = Math.floor(Math.log10(lowest) + 1e-9);
+    10 ** e < top && e < 400;
+    e += 1
+  ) {
+    for (const [m, rank] of [
+      [1, 0],
+      [5, 1],
+      [2, 2],
+    ] as const) {
+      const v = Number((m * 10 ** e).toPrecision(12));
+      if (v > floor && v >= lowest * (1 - 1e-9) && v < top * (1 - 1e-9)) {
+        candidates.push({ v, rank });
+      }
+    }
+  }
+  candidates.sort((a, b) => a.rank - b.rank || b.v - a.v);
+  const y = (v: number) => at(v) * lengthPx;
+  const kept: number[] =
+    lengthPx >= endGap ? [floor, top] : lengthPx > 0 ? [top] : [];
+  if (kept.length) {
+    for (const { v } of candidates) {
+      if (kept.every((k) => Math.abs(y(k) - y(v)) >= minGapPx)) kept.push(v);
+    }
+  }
+  kept.sort((a, b) => a - b);
+  const labels = kept.map((v) =>
+    v === 0
+      ? "0"
+      : v === top
+        ? formatTick(v, topStep)
+        : formatTick(v, 10 ** Math.floor(Math.log10(v) + 1e-9)),
+  );
+  return { ticks: kept, labels, floor, top, at };
+}
+
+/**
+ * Anchor positions for labels set side by side, such as the rotated labels
+ * above a lollipop: as close as they can be to their `ideal` positions, in
+ * the same order, with `gap` or more between neighbours, none left of `lo`,
+ * and each at or left of its bound in `hi` (one number for all). The
+ * positions that move least in the squared sense, found by pooling
+ * neighbours that would cross, as in isotonic regression. `ideal` has to be in
+ * increasing order. Null when the labels cannot all fit.
+ */
+export function spreadLabels(
+  ideal: readonly number[],
+  gap: number,
+  lo: number,
+  hi: number | readonly number[],
+): number[] | null {
+  const n = ideal.length;
+  if (n === 0) return [];
+  const bound = (i: number) =>
+    typeof hi === "number" ? hi : ((hi[i] as number | undefined) ?? Infinity);
+  // With q_i = p_i - i * gap, the gaps hold when q never decreases.
+  const blocks: { sum: number; n: number }[] = [];
+  for (let i = 0; i < n; i += 1) {
+    blocks.push({ sum: (ideal[i] as number) - i * gap, n: 1 });
+    for (;;) {
+      const b = blocks[blocks.length - 1] as { sum: number; n: number };
+      const a = blocks[blocks.length - 2];
+      if (!a || a.sum / a.n <= b.sum / b.n) break;
+      a.sum += b.sum;
+      a.n += b.n;
+      blocks.pop();
+    }
+  }
+  const q: number[] = [];
+  for (const b of blocks) for (let k = 0; k < b.n; k += 1) q.push(b.sum / b.n);
+  // A label's bound also holds every label left of it.
+  const upper = new Array<number>(n);
+  let m = Infinity;
+  for (let i = n - 1; i >= 0; i -= 1) {
+    m = Math.min(m, bound(i) - i * gap);
+    upper[i] = m;
+  }
+  if (!((upper[0] as number) >= lo)) return null;
+  return q.map(
+    (v, i) => Math.min(Math.max(v, lo), upper[i] as number) + i * gap,
+  );
+}
+
+/**
+ * The reach of a label `width` px wide in text of `size` px, rotated up by
+ * `angle` degrees about its anchor, which sits on the middle of its first
+ * letter: how far its font box goes left, right, up and down of the anchor.
+ */
+export function rotatedLabelExtent(
+  width: number,
+  size: number,
+  angle = LABEL_ANGLE,
+): { left: number; right: number; up: number; down: number } {
+  const a = (angle * Math.PI) / 180;
+  const sin = Math.sin(a);
+  const cos = Math.cos(a);
+  // Across the text, the font box runs from 0.73 of the size above the
+  // middle line of the letters to 0.61 below it.
+  const above = (ASCENT - 0.35) * size;
+  const below = (DESCENT + 0.35) * size;
+  return {
+    left: above * sin,
+    right: width * cos + below * sin,
+    up: width * sin + above * cos,
+    down: below * cos,
+  };
+}
+
 /**
  * Colour of a domain name on a domain filled with `fill`: dark text on a
  * light fill, such as yellow or sky blue, and light text on a dark one.
@@ -657,6 +950,44 @@ export function visibleSpans(
     parts = next;
   }
   return parts.sort((p, q) => q[1] - q[0] - (p[1] - p[0]) || p[0] - q[0]);
+}
+
+/** The labels above the plot, placed, and the rows of their leader lines. */
+interface AbovePlan {
+  /**
+   * Each label: its variant, its text (cut to fit), the x of its stem and
+   * the x of its anchor, in the order of the anchors.
+   */
+  items: { i: number; text: string; x: number; p: number }[];
+  /** y of the anchors, on the middle line of the letters. */
+  anchorY: number;
+  /** Where the leader lines start to fan out, and where they reach their stems' x. */
+  fanTop: number;
+  fanBottom: number;
+  /** Room the labels and their leader lines take above the stems. */
+  room: number;
+}
+
+/**
+ * Fill a rectangle with its corners rounded to `r` px, or square on a
+ * canvas that cannot round them.
+ */
+function fillRounded(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  r: number,
+) {
+  const rr = Math.max(0, Math.min(r, w / 2, h / 2));
+  if (rr > 0 && typeof ctx.roundRect === "function") {
+    ctx.beginPath();
+    ctx.roundRect(x, y, w, h, rr);
+    ctx.fill();
+  } else {
+    ctx.fillRect(x, y, w, h);
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -741,12 +1072,49 @@ export const createLollipop: PlotomicsFactory<LollipopOptions> = (
   let wholeCounts = true;
   // The count axis, fitted to the stem area on each render. The stems are
   // scaled against its round top.
-  let yAxis = zeroTicks(1, 1, { integer: true });
+  let yAxis: CountAxis = countAxis("linear", 1, 1, 1);
+  // The smallest count above 0 of a drawn variant, where a log axis of
+  // counts below 1 starts.
+  let minCount: number | undefined;
+  // The labels above the plot, placed for the current draw: null in the
+  // "beside" layout, or when there is no label to draw.
+  let above: AbovePlan | null = null;
+  // The room above the stems those labels take; undefined for the default.
+  let topRoom: number | undefined;
+  /** Each drawn head in drawing order, measured once a render. */
+  let headGeo: { i: number; x: number; y: number; r: number }[] = [];
+  /** The widest count label, measured once a render. */
+  let tickWidthCache: number | undefined;
+  /** Text widths measured in this render, by size and text. */
+  let widthCache = new Map<string, number>();
+  /**
+   * The drawn heads by cell of a grid `headCell` px wide, as indices into
+   * `headGeo`, to find the heads near a point. The cells run down each
+   * column in turn (see cellAt).
+   */
+  let headGrid: (number[] | undefined)[] = [];
+  let headCell = 1;
+  let gridCols = 1;
+  let gridRows = 1;
+  /**
+   * The index in `headGrid` of the cell in column `gx` and row `gy`. A cell
+   * off the grid counts as the nearest one on it, so a head drawn outside
+   * the plot is still found, with the heads near the edge.
+   */
+  function cellAt(gx: number, gy: number): number {
+    const cx = Math.min(gridCols - 1, Math.max(0, gx));
+    const cy = Math.min(gridRows - 1, Math.max(0, gy));
+    return cx * gridRows + cy;
+  }
+  /** The scale of the count axis; anything but "sqrt" or "log" is linear. */
+  const yScale = (): LollipopYScale =>
+    opts.yScale === "sqrt" || opts.yScale === "log" ? opts.yScale : "linear";
   function restack() {
     stack = stackVariants(positions(), counts());
     const c = counts();
     const pos = positions();
     countMax = 0;
+    minCount = undefined;
     wholeCounts = true;
     for (let i = 0; i < c.length; i += 1) {
       // A variant with no position is not drawn, so it sets no scale.
@@ -754,6 +1122,9 @@ export const createLollipop: PlotomicsFactory<LollipopOptions> = (
       countMax = Math.max(countMax, countOf(c[i]));
       const v = c[i] as number;
       if (Number.isFinite(v) && !Number.isInteger(v)) wholeCounts = false;
+      if (Number.isFinite(v) && v > 0) {
+        minCount = minCount === undefined ? v : Math.min(minCount, v);
+      }
     }
     stackMax = 0;
     for (const t of stack.top) stackMax = Math.max(stackMax, t);
@@ -799,10 +1170,17 @@ export const createLollipop: PlotomicsFactory<LollipopOptions> = (
   }
 
   function textWidth(s: string, size: number): number {
-    return measureText(s, size, theme.fontFamily);
+    const key = `${size}\u0001${s}`;
+    let w = widthCache.get(key);
+    if (w === undefined) {
+      w = measureText(s, size, theme.fontFamily);
+      widthCache.set(key, w);
+    }
+    return w;
   }
   /** `s` cut with an ellipsis to fit `maxW` px at `size`. */
   function fit(s: string, maxW: number, size: number): string {
+    if (textWidth(s, size) <= maxW) return s;
     return fitText(s, maxW, size, theme.fontFamily);
   }
   /**
@@ -852,7 +1230,52 @@ export const createLollipop: PlotomicsFactory<LollipopOptions> = (
         probe.fillRect(0, 0, 1, 1);
       }
     }
-    const d = probe.getImageData(0, 0, 1, 1).data;
+    return probeHex();
+  }
+  /**
+   * The colour of a head, as a hex colour: its fill at `alpha` over the
+   * background `bg`, both as the canvas reads them (see canvasColours), and
+   * over a page that shows through where they do not cover it, as the probe
+   * of a domain fill reads it. The canvas reads every colour as "#rrggbb" or
+   * "rgba(r, g, b, a)", so the mix needs no pixel read; null for a
+   * background that paints nothing.
+   */
+  function shownHead(bg: string | null, fill: string, alpha: number): string {
+    const under = bg === null ? [0, 0, 0, 0] : canvasRGBA(bg);
+    const over = canvasRGBA(fill);
+    // The fill over the background, then the head at `alpha` between the
+    // background and that.
+    const a0 = under[3] as number;
+    const a1 = over[3] as number;
+    const a = a1 + a0 * (1 - a1);
+    return rgbToHex(
+      [0, 1, 2].map((k) => {
+        const b = a0 > 0 ? (under[k] as number) : 0;
+        const full =
+          a > 0 ? ((over[k] as number) * a1 + b * a0 * (1 - a1)) / a : 0;
+        return b + (full - b) * alpha;
+      }) as [number, number, number],
+    );
+  }
+  /**
+   * A measure of counts at `size` px in the weight of the counts, for use
+   * at once: it sets the font of the probe one time, as setting a font
+   * takes longer than measuring a short text, and the next call sets
+   * another. A generic family goes first, as in textWidth, so a family the
+   * canvas cannot parse still measures at `size`.
+   */
+  function countMeter(size: number): (label: string) => number {
+    if (!probe) {
+      return (label) =>
+        measureText(label, size, theme.fontFamily, COUNT_WEIGHT);
+    }
+    probe.font = `${COUNT_WEIGHT} ${size}px sans-serif`;
+    probe.font = `${COUNT_WEIGHT} ${size}px ${theme.fontFamily}`;
+    return (label) => probe.measureText(label).width;
+  }
+  /** The probe's pixel as a hex colour. */
+  function probeHex(): string {
+    const d = probe?.getImageData(0, 0, 1, 1).data ?? [255, 255, 255];
     return `#${[d[0], d[1], d[2]]
       .map((v) => (v ?? 0).toString(16).padStart(2, "0"))
       .join("")}`;
@@ -864,13 +1287,29 @@ export const createLollipop: PlotomicsFactory<LollipopOptions> = (
   function frame(legendRows: number): LollipopLayout {
     // The widest label of any count axis the stems could get, so the left
     // gutter, and with it the legend rows, do not depend on the stem height.
-    let tickWidth = 0;
-    for (let n = 1; n <= COUNT_TICKS; n += 1) {
-      const t = zeroTicks(maxStack(), n, { integer: wholeCounts });
-      for (const label of formatTicks(t.ticks, t.step)) {
+    let tickWidth = tickWidthCache ?? 0;
+    const widest = (labels: readonly string[]) => {
+      for (const label of labels) {
         tickWidth = Math.max(tickWidth, textWidth(label, sizes.label));
       }
+    };
+    if (tickWidthCache !== undefined) {
+      // Measured already in this render.
+    } else if (yScale() === "linear") {
+      for (let n = 1; n <= COUNT_TICKS; n += 1) {
+        const t = zeroTicks(maxStack(), n, { integer: wholeCounts });
+        widest(formatTicks(t.ticks, t.step));
+      }
+    } else {
+      // Every label the axis can take: on a long enough axis, all of them.
+      widest(
+        countAxis(yScale(), maxStack(), 1e9, 0, {
+          integer: wholeCounts,
+          minPositive: minCount,
+        }).labels,
+      );
     }
+    tickWidthCache = tickWidth;
     return layoutLollipop(
       width,
       height,
@@ -879,6 +1318,7 @@ export const createLollipop: PlotomicsFactory<LollipopOptions> = (
       sizes,
       tickWidth,
       textWidth(String(plen()), sizes.label),
+      topRoom,
     );
   }
   /**
@@ -938,10 +1378,118 @@ export const createLollipop: PlotomicsFactory<LollipopOptions> = (
     return items.length ? (items[items.length - 1]?.row ?? 0) + 1 : 0;
   }
 
+  /**
+   * Place the labels above the plot in the frame `f`, whose left margin and
+   * width do not depend on the room above the stems. Each label is cut to
+   * the longest that keeps the labels within a share of the height, and
+   * the anchors are spread so no two labels touch (see spreadLabels). When
+   * they do not all fit across the plot, the least recurrent are left out.
+   * A label cut to fewer than three characters is left out too. Null in the
+   * "beside" layout, with no label to draw, or with no room for one.
+   */
+  function planAbove(f: LollipopLayout): AbovePlan | null {
+    if (opts.labelLayout === "beside" || !width || !height) return null;
+    const L = plen();
+    if (L <= 1) return null;
+    const pos = positions();
+    const cnt = counts();
+    const labs = labels();
+    const idx = labelIndex().filter(
+      (i) => i >= 0 && i < pos.length && (labs[i] ?? "") !== "" && !missing(i),
+    );
+    if (!idx.length) return null;
+    // Most recurrent first: the order labels are kept in when not all fit.
+    idx.sort(
+      (a, b) =>
+        countOf(cnt[b]) - countOf(cnt[a]) ||
+        (pos[a] as number) - (pos[b] as number),
+    );
+    const size = sizes.label;
+    const sin = Math.sin((LABEL_ANGLE * Math.PI) / 180);
+    // Under the labels: 2 px to the leader line, 3 px of it straight down,
+    // the fan, and room for the tallest head.
+    const fanMax = Math.round(2 * size);
+    const below = 1 + 2 + 3 + fanMax + 2 + opts.maxHeadRadius + 1;
+    const empty = rotatedLabelExtent(0, size);
+    const maxW =
+      (Math.floor(LABEL_ROOM_SHARE * height) - below - empty.up) / sin;
+    if (!(maxW > 0)) return null;
+    const x = (r: number) => f.left + ((r - 1) / Math.max(1, L - 1)) * f.innerW;
+    // Neighbouring rotated labels keep a letter height and 2 px between
+    // them, across their slant.
+    const gap = (size + 2) / sin;
+    const lo = f.left + empty.left;
+    // No more labels than the width holds, so the rest need no measuring.
+    const most = Math.max(0, Math.floor((width - lo) / gap) + 1);
+    let items: {
+      i: number;
+      text: string;
+      x: number;
+      base: number;
+      w: number;
+    }[] = [];
+    for (const i of idx) {
+      if (items.length >= most) break;
+      const whole = labs[i] ?? "";
+      const t = fit(whole, maxW, size);
+      // A cut label keeps three characters and the ellipsis, or goes.
+      if (t === "" || (t !== whole && Array.from(t).length <= 3)) continue;
+      items.push({
+        i,
+        text: t,
+        x: x(pos[i] as number),
+        base: stack.base[i] as number,
+        w: textWidth(t, size),
+      });
+    }
+    let byX = items;
+    let spots: number[] | null = null;
+    while (items.length) {
+      byX = [...items].sort(
+        (a, b) => a.x - b.x || a.base - b.base || a.i - b.i,
+      );
+      spots = spreadLabels(
+        byX.map((it) => it.x),
+        gap,
+        lo,
+        byX.map((it) => width - rotatedLabelExtent(it.w, size).right),
+      );
+      if (spots) break;
+      items = items.slice(0, -1);
+    }
+    if (!spots || !items.length) return null;
+    const at = spots;
+    let up = 0;
+    let shift = 0;
+    byX.forEach((it, k) => {
+      up = Math.max(up, rotatedLabelExtent(it.w, size).up);
+      shift = Math.max(shift, Math.abs((at[k] as number) - it.x));
+    });
+    const anchorY = 1 + Math.ceil(up);
+    const fanTop = anchorY + 5;
+    // A fan as tall as about a third of the widest shift, so a line that
+    // moves far does not lie flat.
+    const fan =
+      shift < 0.5 ? 0 : Math.min(fanMax, Math.max(6, Math.round(shift / 3)));
+    const fanBottom = fanTop + fan;
+    return {
+      items: byX.map((it, k) => ({
+        i: it.i,
+        text: it.text,
+        x: it.x,
+        p: at[k] as number,
+      })),
+      anchorY,
+      fanTop,
+      fanBottom,
+      room: fanBottom + 2 + opts.maxHeadRadius + 1,
+    };
+  }
+
   const px = (residue: number) =>
     layout.left + ((residue - 1) / Math.max(1, plen() - 1)) * layout.innerW;
   const py = (count: number) =>
-    layout.baseline - (count / yAxis.top) * layout.stemH;
+    layout.baseline - yAxis.at(count) * layout.stemH;
 
   // ---- pointer ----
   const lastPointer = { x: 0, y: 0 };
@@ -1072,16 +1620,23 @@ export const createLollipop: PlotomicsFactory<LollipopOptions> = (
   function render() {
     const ctx = canvas.getContext("2d");
     if (!ctx || !width || !height) return;
+    headGeo = [];
+    tickWidthCache = undefined;
+    widthCache = new Map();
+    headGrid = [];
     restack();
+    // The labels above the plot first: their room comes off the top, and
+    // the margins they are placed between do not depend on it.
+    topRoom = undefined;
+    above = planAbove(frame(0));
+    topRoom = above?.room;
     layout = frame(legendRows());
     // As many round counts as the stem area holds without crowding.
-    yAxis = countTicks(
-      maxStack(),
-      layout.stemH,
-      sizes.label + 5,
-      wholeCounts,
-      sizes.label + 2,
-    );
+    yAxis = countAxis(yScale(), maxStack(), layout.stemH, sizes.label + 5, {
+      integer: wholeCounts,
+      endGapPx: sizes.label + 2,
+      minPositive: minCount,
+    });
     ctx.clearRect(0, 0, width, height);
     if (setCanvasColour(ctx, "fillStyle", theme.background, el)) {
       ctx.fillRect(0, 0, width, height);
@@ -1100,7 +1655,7 @@ export const createLollipop: PlotomicsFactory<LollipopOptions> = (
       ctx.lineWidth = 1;
       ctx.beginPath();
       for (const v of yAxis.ticks) {
-        if (v <= 0) continue;
+        if (v <= yAxis.floor) continue;
         // On a half pixel, so the 1 px line fills one row of pixels.
         const y = Math.round(py(v)) + 0.5;
         ctx.moveTo(layout.left, y);
@@ -1113,13 +1668,51 @@ export const createLollipop: PlotomicsFactory<LollipopOptions> = (
     // null for one that paints nothing, whose marks are left out.
     const read = canvasColours(el);
 
+    {
+      const pos = positions();
+      const mc = maxCount();
+      for (const i of stack.order) {
+        if (missing(i)) continue;
+        headGeo.push({
+          i,
+          x: px(pos[i] as number),
+          y: py(stack.top[i] as number),
+          r: radius(i, mc),
+        });
+      }
+    }
+
+    // The leader lines of the labels above the plot, under the stems and
+    // heads: from under each label, down, sideways through the fan to the
+    // x of its stem, and down to the head on top of the stem.
+    const leader = above ? read(theme.muted) : null;
+    if (above && leader) {
+      const tops = stemTops();
+      ctx.save();
+      ctx.strokeStyle = leader;
+      ctx.globalAlpha = 0.7;
+      ctx.lineWidth = 0.8;
+      ctx.lineJoin = "round";
+      ctx.beginPath();
+      for (const it of above.items) {
+        const end = tops.get(positions()[it.i] as number);
+        const headTop = end ? end.y - end.r - 2 : above.fanBottom;
+        ctx.moveTo(it.p, above.anchorY + 2);
+        ctx.lineTo(it.p, above.fanTop);
+        ctx.lineTo(it.x, above.fanBottom);
+        ctx.lineTo(it.x, Math.max(above.fanBottom, headTop));
+      }
+      ctx.stroke();
+      ctx.restore();
+    }
+
     // Backbone.
     const bandH = layout.backboneBottom - layout.backboneTop;
     const midY = layout.backboneTop + bandH / 2;
     const backbone = read(opts.backboneColor);
     if (backbone) {
       ctx.fillStyle = backbone;
-      ctx.fillRect(layout.left, midY - 4, layout.innerW, 8);
+      fillRounded(ctx, layout.left, midY - 4, layout.innerW, 8, 4);
     }
 
     // Domain rectangles.
@@ -1136,7 +1729,14 @@ export const createLollipop: PlotomicsFactory<LollipopOptions> = (
         }
         const x0 = px(d.start);
         const x1 = px(d.end);
-        ctx.fillRect(x0, layout.backboneTop, Math.max(1, x1 - x0), bandH);
+        fillRounded(
+          ctx,
+          x0,
+          layout.backboneTop,
+          Math.max(1, x1 - x0),
+          bandH,
+          3,
+        );
       }
     }
 
@@ -1165,40 +1765,217 @@ export const createLollipop: PlotomicsFactory<LollipopOptions> = (
     const ccols = classColors();
     const mc = maxCount();
 
+    const cnt = counts();
+    // A stem is lighter the rarer its variant (see headWeight). The stems
+    // are drawn in a few steps of opacity, each step one path.
     const stem = read(opts.stemColor);
     if (stem) {
       ctx.strokeStyle = stem;
       ctx.lineWidth = 1;
-      ctx.beginPath();
+      const steps: number[][] = [[], [], [], []];
+      const last = steps.length - 1;
       for (const i of stack.order) {
         if (missing(i)) continue;
-        const x = px(pos[i] as number);
-        ctx.moveTo(x, py(stack.base[i] as number));
-        ctx.lineTo(x, py(stack.top[i] as number));
+        const k = Math.round(headWeight(countOf(cnt[i]), mc) * last);
+        steps[k]?.push(i);
       }
-      ctx.stroke();
+      steps.forEach((rows, k) => {
+        if (!rows.length) return;
+        ctx.globalAlpha =
+          STEM_ALPHA[0] + ((STEM_ALPHA[1] - STEM_ALPHA[0]) * k) / last;
+        ctx.beginPath();
+        for (const i of rows) {
+          const x = px(pos[i] as number);
+          ctx.moveTo(x, py(stack.base[i] as number));
+          ctx.lineTo(x, py(stack.top[i] as number));
+        }
+        ctx.stroke();
+      });
+      ctx.globalAlpha = 1;
     }
 
-    // Bottom head first, so a stacked head is drawn over the one below.
-    for (const i of stack.order) {
-      if (missing(i)) continue;
-      const x = px(pos[i] as number);
-      const y = py(stack.top[i] as number);
-      const r = radius(i, mc);
+    // Bottom head first, so a stacked head is drawn over the one below. A
+    // rare variant's head is lighter, and a thin ring of the background
+    // parts a head from those it lies over, so overlapping heads stay
+    // distinct: a disc of the background a little wider than the head goes
+    // down first. Heads drawn so far sit in a grid of cells as wide as the
+    // largest head, so each looks for the heads under it in the cells
+    // around its own.
+    const ring = read(theme.background);
+    // The colour of a class at each opacity step, mixed once.
+    const tints = new Map<string, string[]>();
+    const cell = 2 * Math.max(opts.maxHeadRadius, opts.minHeadRadius, 1) + 1;
+    headCell = cell;
+    gridCols = Math.floor(width / cell) + 1;
+    gridRows = Math.floor(height / cell) + 1;
+    const drawn: (number[] | undefined)[] = new Array(gridCols * gridRows);
+    headGrid = drawn;
+    const over = (h: { x: number; y: number; r: number }): boolean => {
+      const cx = Math.floor(h.x / cell);
+      const cy = Math.floor(h.y / cell);
+      for (let dx = -1; dx <= 1; dx += 1) {
+        for (let dy = -1; dy <= 1; dy += 1) {
+          for (const k of drawn[cellAt(cx + dx, cy + dy)] ?? []) {
+            const o = headGeo[k] as { x: number; y: number; r: number };
+            const d = h.r + o.r;
+            if ((o.x - h.x) ** 2 + (o.y - h.y) ** 2 < d * d) return true;
+          }
+        }
+      }
+      return false;
+    };
+    const TAU = Math.PI * 2;
+    headGeo.forEach((h, k) => {
+      const i = h.i;
       // A missing class (null) takes the colour of a missing level.
       const c = cls[i];
       const ci = c === undefined ? -1 : clsList.indexOf(c);
       const head = read(ci >= 0 ? (ccols[ci] as string) : theme.foreground);
-      if (!head) continue;
-      ctx.fillStyle = head;
-      ctx.globalAlpha = 0.92;
+      if (!head) return;
+      const step = headStep(countOf(cnt[i]), mc);
+      let row = tints.get(head);
+      if (!row) {
+        row = [];
+        tints.set(head, row);
+      }
+      let tint = row[step];
+      if (tint === undefined) {
+        tint = shownHead(ring, head, headAlpha(countOf(cnt[i]), mc));
+        row[step] = tint;
+      }
+      if (ring && over(h)) {
+        ctx.fillStyle = ring;
+        ctx.beginPath();
+        ctx.arc(h.x, h.y, h.r + 0.75, 0, TAU);
+        ctx.fill();
+      }
+      ctx.fillStyle = tint;
       ctx.beginPath();
-      ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.arc(h.x, h.y, h.r, 0, TAU);
       ctx.fill();
-      ctx.globalAlpha = 1;
-    }
+      const at = cellAt(Math.floor(h.x / cell), Math.floor(h.y / cell));
+      const list = drawn[at];
+      if (list) list.push(k);
+      else drawn[at] = [k];
+    });
 
     renderOverlay();
+  }
+
+  /**
+   * The head on top of each stem, by residue: its centre's y and its
+   * radius. The leader line of a label above the plot ends on it.
+   */
+  function stemTops(): Map<number, { y: number; r: number; top: number }> {
+    const pos = positions();
+    const out = new Map<number, { y: number; r: number; top: number }>();
+    for (const h of headGeo) {
+      const p = pos[h.i] as number;
+      const top = stack.top[h.i] as number;
+      const seen = out.get(p);
+      // The order puts the head drawn on top last.
+      if (!seen || top >= seen.top) out.set(p, { y: h.y, r: h.r, top });
+    }
+    return out;
+  }
+
+  /**
+   * Write each head's count inside it when the count fits there and no head
+   * drawn later covers it, in light or dark text, whichever reads on the
+   * head as the canvas shows it.
+   */
+  function drawCounts() {
+    const cnt = counts();
+    const mc = maxCount();
+    const size = sizes.small;
+    const cls = vclasses();
+    const clsList = classes();
+    const ccols = classColors();
+    const read = canvasColours(el);
+    const bg = read(theme.background);
+    type Head = { i: number; x: number; y: number; r: number };
+    const heads: Head[] = headGeo;
+    const reach = Math.max(opts.maxHeadRadius, opts.minHeadRadius) + 1;
+    const cell = headCell;
+    const inks = new Map<string, string>();
+    const widths = new Map<string, number>();
+    const measure = countMeter(size);
+    // No digit is narrower than a quarter of the size on each side of its
+    // middle, so a smaller head holds no count.
+    const least = Math.hypot(0.25 * size + 1, 0.36 * size + 1);
+    const group = document.createElementNS(SVG_NS, "g");
+    heads.forEach((h, k) => {
+      if (h.r < least) return;
+      const value = countOf(cnt[h.i]);
+      const label = fmtCount(value);
+      let w = widths.get(label);
+      if (w === undefined) {
+        w = measure(label);
+        widths.set(label, w);
+      }
+      if (!countFits(w, size, h.r)) return;
+      const box = {
+        x0: h.x - w / 2,
+        x1: h.x + w / 2,
+        y0: h.y - 0.36 * size,
+        y1: h.y + 0.36 * size,
+      };
+      // A head drawn later over the digits would hide them. The heads that
+      // could reach the digits sit in the grid cells around them.
+      const gx0 = Math.floor((box.x0 - reach) / cell);
+      const gx1 = Math.floor((box.x1 + reach) / cell);
+      const gy0 = Math.floor((box.y0 - reach) / cell);
+      const gy1 = Math.floor((box.y1 + reach) / cell);
+      for (let gx = gx0; gx <= gx1; gx += 1) {
+        for (let gy = gy0; gy <= gy1; gy += 1) {
+          for (const o of headGrid[cellAt(gx, gy)] ?? []) {
+            if (o <= k) continue;
+            const other = heads[o] as Head;
+            const cx = Math.min(Math.max(other.x, box.x0), box.x1);
+            const cy = Math.min(Math.max(other.y, box.y0), box.y1);
+            if ((other.x - cx) ** 2 + (other.y - cy) ** 2 < other.r ** 2) {
+              return;
+            }
+          }
+        }
+      }
+      // A missing class (null) takes the colour of a missing level.
+      const c = cls[h.i];
+      const ci = c === undefined ? -1 : clsList.indexOf(c);
+      const fill = read(ci >= 0 ? (ccols[ci] as string) : theme.foreground);
+      // No count on a head the canvas does not draw.
+      if (!fill) return;
+      const shown = shownHead(bg, fill, headAlpha(value, mc));
+      let ink = inks.get(shown);
+      if (ink === undefined) {
+        ink = domainTextColor(shown);
+        inks.set(shown, ink);
+      }
+      const t = text(h.x, h.y + midline(size), label, ink, "middle", size);
+      t.setAttribute("font-weight", COUNT_WEIGHT);
+      group.appendChild(t);
+    });
+    if (group.firstChild) svg.appendChild(group);
+  }
+
+  /** Draw the labels above the plot, rotated about their anchors. */
+  function drawAbove(plan: AbovePlan) {
+    const size = sizes.label;
+    for (const it of plan.items) {
+      const t = text(
+        it.p,
+        plan.anchorY + midline(size),
+        it.text,
+        theme.foreground,
+        "start",
+        size,
+      );
+      t.setAttribute(
+        "transform",
+        `rotate(${-LABEL_ANGLE} ${it.p} ${plan.anchorY})`,
+      );
+      svg.appendChild(t);
+    }
   }
 
   /**
@@ -1220,7 +1997,7 @@ export const createLollipop: PlotomicsFactory<LollipopOptions> = (
 
     // y axis: a label at each round count, where its gridline runs, all
     // in the unit the largest needs.
-    const yLabels = formatTicks(yAxis.ticks, yAxis.step);
+    const yLabels = yAxis.labels;
     yAxis.ticks.forEach((v, i) => {
       svg.appendChild(
         text(
@@ -1233,15 +2010,17 @@ export const createLollipop: PlotomicsFactory<LollipopOptions> = (
         ),
       );
     });
-    // The y title is centred on the stems and may reach down to the axis.
+    // The y title is centred on the stems and may reach down to the axis,
+    // and up to the top, or to the leader lines of the labels above.
     const yTitleCy = layout.top + layout.stemH / 2;
+    const titleTop = above ? above.fanBottom : 2;
     svg.appendChild(
       rotatedText(
         tx.titleX,
         yTitleCy,
         fit(
           opts.yLabel,
-          2 * Math.min(yTitleCy - 2, layout.axisY - yTitleCy),
+          2 * Math.min(yTitleCy - titleTop, layout.axisY - yTitleCy),
           sizes.axisTitle,
         ),
         theme.muted,
@@ -1289,8 +2068,13 @@ export const createLollipop: PlotomicsFactory<LollipopOptions> = (
       });
     }
 
-    // Variant labels for the stems the caller selected, most recurrent
-    // first. The head on top of a stem is labelled just above itself, then
+    drawCounts();
+    if (above) drawAbove(above);
+
+    // In the "beside" layout, and when no label fits above the plot,
+    // variant labels for the stems the caller selected, most recurrent
+    // first. The head on top of a stem is labelled
+    // just above itself, then
     // beside itself, then up to three rows higher with a leader line. A head
     // lower in a stack is labelled only beside itself, since a label above
     // it would sit over another variant's head. A label with no free spot is
@@ -1301,7 +2085,7 @@ export const createLollipop: PlotomicsFactory<LollipopOptions> = (
     const idx = labelIndex().filter(
       (i) => i >= 0 && i < pos.length && (labs[i] ?? "") !== "" && !missing(i),
     );
-    if (idx.length) {
+    if (idx.length && !above) {
       const mc = maxCount();
       idx.sort(
         (a, b) =>
@@ -1600,6 +2384,19 @@ export const createLollipop: PlotomicsFactory<LollipopOptions> = (
 };
 
 // ---- small utilities ----
+/**
+ * Red, green, blue (0 to 255) and alpha (0 to 1) of a colour as a canvas
+ * reads it back: "#rrggbb" when opaque, "rgba(r, g, b, a)" otherwise.
+ */
+function canvasRGBA(colour: string): number[] {
+  if (colour.startsWith("#")) {
+    return [1, 3, 5]
+      .map((k) => Number.parseInt(colour.slice(k, k + 2), 16))
+      .concat(1);
+  }
+  const v = (colour.match(/-?[\d.]+(?:e-?\d+)?/g) ?? []).map(Number);
+  return [v[0] ?? 0, v[1] ?? 0, v[2] ?? 0, v[3] ?? 1];
+}
 /**
  * Pfam names run long ("P53 DNA-binding domain"); keep the informative head.
  * A missing name is empty. The trailing word is found without a regular

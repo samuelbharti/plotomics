@@ -1,0 +1,6 @@
+chrT	0	300	p12	gpos50
+chrT	300	500	p11	gneg
+chrT	500	560	p10	acen
+chrT	560	620	q10	acen
+chrT	620	900	q11	gpos100
+chrT	900	1200	q12	gneg
