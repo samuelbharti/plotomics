@@ -204,7 +204,7 @@ const COLOUR_ATTRS = ["fill", "stroke", "stop-color", "flood-color"];
  * drawn away from the page, as an image or as a file, shows the colours of
  * the screen. Returns `svg`.
  */
-function resolvePageColours(svg: SVGSVGElement, el: Element): SVGSVGElement {
+export function resolvePageColours<T extends Element>(svg: T, el: Element): T {
   const seen = new Map<string, string>();
   for (const node of [svg, ...Array.from(svg.querySelectorAll("*"))]) {
     for (const name of COLOUR_ATTRS) {
@@ -227,7 +227,7 @@ function resolvePageColours(svg: SVGSVGElement, el: Element): SVGSVGElement {
  * any scale. With `el`, the colours that depend on the page are read
  * there first (see `resolvePageColours`).
  */
-async function svgImage(
+export async function svgImage(
   svg: SVGSVGElement,
   view: { x: number; y: number; width: number; height: number },
   outW: number,

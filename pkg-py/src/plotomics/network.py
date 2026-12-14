@@ -15,6 +15,7 @@ from ._base import (
     _column,
     _require_flag,
     _text_or_none,
+    _titles,
     _to_float32,
     pack_columns,
 )
@@ -27,10 +28,10 @@ class Network(PlotomicsWidget):
     tens of thousands of elements stay interactive. When the nodes have no
     coordinates, a bounded ForceAtlas2 layout places them in the browser;
     otherwise the given ``x`` and ``y`` are used. Categorical node groups take
-    the theme's palette: Okabe-Ito (colour-blind safe) for up to 8 groups, and
-    a 20-colour palette past 8. Hovering over a node highlights it and its
-    neighbors. When the nodes have groups, a legend of the groups sits in a
-    gutter on the right.
+    the theme's palette: Paul Tol's bright palette (colour-blind safe) for up
+    to 7 groups, and a 20-colour palette past 7. Hovering over a node
+    highlights it and its neighbors. When the nodes have groups, a legend of
+    the groups sits in a gutter on the right.
 
     Parameters
     ----------
@@ -102,6 +103,13 @@ class Network(PlotomicsWidget):
         update them, resize the widget or display it again.
     height:
         Initial widget height in CSS pixels.
+    title, subtitle, caption:
+        Optional text around the plot, each a single string. The title goes
+        at the top left in semibold, and the subtitle under it in a muted
+        colour, on up to two lines. The caption goes at the bottom left in a
+        smaller muted font, such as for the source of the data. The plot
+        takes the height they leave, and the PNG and SVG exports keep them.
+        ``None``, the default, draws none.
 
     Notes
     -----
@@ -150,6 +158,9 @@ class Network(PlotomicsWidget):
         bounded_view: bool = True,
         theme: dict | None = None,
         height: int = 480,
+        title: str | None = None,
+        subtitle: str | None = None,
+        caption: str | None = None,
         **kwargs: Any,
     ) -> None:
         bounded_view = _require_flag(bounded_view, "bounded_view")
@@ -270,7 +281,7 @@ class Network(PlotomicsWidget):
             buffer=buffer,
             schema=schema,
             data={"columns": json_columns, "meta": meta},
-            options=options,
+            options=_titles(options, title, subtitle, caption),
             _height=height,
             **kwargs,
         )

@@ -16,6 +16,7 @@
     "lineWidth": 2,
     "xLabel": "time",
     "yLabel": "overall survival",
+    "legendPosition": "top",
     "theme": { "categorical": ["#e6194b", "#7F7F7F", "#4363d8"] }
   }
 }

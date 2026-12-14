@@ -227,6 +227,19 @@ plot back. `bounded_view = FALSE` in R, `bounded_view=False` in Python and
 `boundedView: false` in JavaScript turn the limits off on the volcano,
 embedding and network. In JavaScript, `resetView()` resets the view.
 
+### Titles
+
+Every plot takes a `title`, a `subtitle` and a `caption`, in R, Python and
+JavaScript. The title and the subtitle go above the plot and the caption
+under it, all at the left edge, and the PNG and SVG exports keep them.
+
+```r
+fit <- survival::survfit(survival::Surv(time, status) ~ sex,
+                         data = survival::lung)
+km(fit, title = "Overall survival", subtitle = "Lung cancer, by sex",
+   caption = "Source: survival::lung")
+```
+
 ## Examples
 
 The examples folder has three runnable apps, each with its own README:

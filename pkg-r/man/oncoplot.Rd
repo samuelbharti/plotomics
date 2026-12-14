@@ -29,7 +29,10 @@ oncoplot(
   element_id = NULL,
   max_cell_width = 48,
   max_cell_height = 32,
-  show_sample_labels = FALSE
+  show_sample_labels = FALSE,
+  title = NULL,
+  subtitle = NULL,
+  caption = NULL
 )
 }
 \arguments{
@@ -129,6 +132,13 @@ below the annotation strips. The names are drawn only when the cells are
 wide enough: every name when a cell is as wide as the text is tall and
 2 px, every second, third or fourth name when the cells are a little
 narrower, and none past that. Off by default.}
+
+\item{title, subtitle, caption}{Optional text around the plot, each a
+single string. The title goes at the top left in semibold, and the
+subtitle under it in a muted colour, on up to two lines. The caption goes
+at the bottom left in a smaller muted font, such as for the source of the
+data. The plot takes the height they leave, and the PNG and SVG exports
+keep them. \code{NULL} or \code{NA}, the default, draws none.}
 }
 \value{
 An \code{htmlwidget} object.

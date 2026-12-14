@@ -25,7 +25,9 @@
 #'   Defaults to order of appearance.
 #' @param group_colors One hex colour per group. `NULL` uses the component's
 #'   categorical palette.
-#' @param title Optional title drawn above the header band.
+#' @param title Optional title over the plot, a single string, at the top
+#'   left in semibold, as the `title` of every plot. `NULL` or `NA`, the
+#'   default, draws none.
 #' @param bar_width Fraction of each slot the bar occupies, in `(0, 1]`.
 #' @param as_fraction `TRUE` to show each value as a share of the total, in
 #'   place of the raw count. Every finite value then has to be 0 or more.
@@ -47,6 +49,12 @@
 #'   resize the widget or render it again.
 #' @param width,height Widget dimensions (any valid CSS size).
 #' @param element_id Optional explicit DOM id.
+#' @param subtitle,caption Optional text around the plot, each a single
+#'   string. The subtitle goes under the title in a muted colour, on up to two
+#'   lines. The caption goes at the bottom left in a smaller muted font, such
+#'   as for the source of the data. The plot takes the height they leave, and
+#'   the PNG and SVG exports keep them. `NULL` or `NA`, the default, draws
+#'   none.
 #' @return An `htmlwidget` object.
 #' @examples
 #' df <- data.frame(
@@ -68,7 +76,9 @@ bioprofile <- function(data,
                        theme = NULL,
                        width = NULL,
                        height = NULL,
-                       element_id = NULL) {
+                       element_id = NULL,
+                       subtitle = NULL,
+                       caption = NULL) {
   if (!is.data.frame(data)) {
     stop("`data` must be a data frame.", call. = FALSE)
   }
@@ -122,7 +132,8 @@ bioprofile <- function(data,
       meta$groupColors <- I(bv_colour(as.character(group_colors)))
     }
   }
-  if (!is.null(title)) meta$title <- as.character(title)[1]
+  title <- bv_title_text(title, "title")
+  if (!is.null(title)) meta$title <- title
 
   options <- list(
     barWidth = bar_width,
@@ -133,6 +144,7 @@ bioprofile <- function(data,
   )
   if (!is.null(theme)) options$theme <- theme
 
+  options <- bv_titles(options, subtitle = subtitle, caption = caption)
   plotomics_widget(
     "profile", columns,
     meta = meta,

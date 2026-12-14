@@ -18,6 +18,12 @@ export {
   darkTheme,
   resolveTheme,
   OKABE_ITO,
+  TOL_BRIGHT,
+  TOL_MUTED,
+  TABLEAU_10,
+  type PaletteName,
+  PALETTES,
+  namedPalette,
   type TextSizes,
   textSizes,
   PALETTE_20,
@@ -90,6 +96,20 @@ export {
   fitLegend,
   legendCandidates,
   legendLabelsFit,
+  type LegendPosition,
+  type LegendShape,
+  type LegendItem,
+  type LegendSpec,
+  type LegendEntry,
+  type LegendBox,
+  type LegendDrawOptions,
+  type LegendHandle,
+  type Emphasis,
+  FADED_OPACITY,
+  layoutLegend,
+  drawLegend,
+  fromLegend,
+  createEmphasis,
 } from "./legend.js";
 
 export {
@@ -138,3 +158,34 @@ export {
   snapRatio,
   rangeTicks,
 } from "./ticks.js";
+
+export {
+  type TitleOptions,
+  type TitleTexts,
+  type TitleLine,
+  type TitleLayout,
+  type TitleSource,
+  wrapText,
+  layoutTitles,
+  withTitles,
+} from "./titles.js";
+
+export { HALO_WIDTH, addHalo } from "./halo.js";
+
+export {
+  type AxisStyle,
+  TICK_LENGTH,
+  GRID_OPACITY,
+  axisStyle,
+} from "./axis.js";
+
+export {
+  TRANSITION_MS,
+  type Tweenable,
+  type Transition,
+  type TransitionOptions,
+  easeCubicInOut,
+  prefersReducedMotion,
+  tween,
+  animate,
+} from "./transition.js";

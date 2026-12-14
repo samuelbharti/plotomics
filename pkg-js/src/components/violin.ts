@@ -62,6 +62,7 @@ import {
   formatTicks,
   formatValue,
 } from "../core/index.js";
+import { type TitleOptions, withTitles } from "../core/titles.js";
 import { guardDestroy } from "../core/dom.js";
 import {
   canvasColours,
@@ -71,7 +72,7 @@ import {
   setCanvasColour,
 } from "../core/paint.js";
 
-export interface ViolinOptions {
+export interface ViolinOptions extends TitleOptions {
   /** Fraction of a cell's width the widest violin fills, in (0, 1].
    * When rows are short next to the column width (many features, or a
    * short or wide widget), `violinAspect` can make it fill less. */
@@ -427,7 +428,7 @@ export function violinPolygon(
 // Factory
 // ---------------------------------------------------------------------------
 
-export const createViolin: PlotomicsFactory<ViolinOptions> = (el, initial) => {
+const createUntitled: PlotomicsFactory<ViolinOptions> = (el, initial) => {
   let opts: ViolinOptions = mergeOptions(defaultViolinOptions, initial.options);
   let theme = resolveTheme(opts.theme);
   let sizes = textSizes(theme);
@@ -919,6 +920,10 @@ export const createViolin: PlotomicsFactory<ViolinOptions> = (el, initial) => {
 
   return guardDestroy(instance);
 };
+
+// The plot, with the title, the subtitle and the caption of
+// TitleOptions drawn around it.
+export const createViolin = withTitles(createUntitled);
 
 // ---- small utilities ----
 function uniq(col: readonly string[]): string[] {

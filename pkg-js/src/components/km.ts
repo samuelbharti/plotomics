@@ -61,7 +61,17 @@ import {
   textWidth,
   fitText,
   categoricalColors,
+  type LegendPosition,
+  type LegendSpec,
+  type LegendHandle,
+  layoutLegend,
+  drawLegend,
+  createEmphasis,
+  fromLegend,
+  FADED_OPACITY,
+  axisStyle,
 } from "../core/index.js";
+import { type TitleOptions, withTitles } from "../core/titles.js";
 import { guardDestroy } from "../core/dom.js";
 import {
   canvasColours,
@@ -69,7 +79,7 @@ import {
   setCanvasColour,
 } from "../core/paint.js";
 
-export interface KmOptions {
+export interface KmOptions extends TitleOptions {
   /** Shade the pointwise confidence band when `lower`/`upper` are present. */
   showCI: boolean;
   /** Mark censoring times with a tick on the curve. */
@@ -81,12 +91,22 @@ export interface KmOptions {
    */
   showRiskTable: boolean;
   /**
-   * Draw the stratum legend, in a band above the panel. It takes the
-   * height the risk table and the curves leave it: the strata past the
-   * rows that fit are counted in a "+N more" note, and a plot with no
-   * room for one row draws no legend.
+   * Draw the stratum legend, where `legendPosition` puts it. It takes the
+   * room the risk table and the curves leave it: the strata past the rows
+   * that fit are counted in a "+N more" entry, and a plot with no room for
+   * one entry draws no legend. Hovering an entry, or a curve, fades the
+   * other strata; a click pins it, and a second click, or a click on empty
+   * space, clears it.
    */
   showLegend: boolean;
+  /**
+   * Where the legend goes: "top" (the default), a band above the panel;
+   * "bottom", under the risk table; "right", a column right of the panel;
+   * or "none". A legend above or below takes at most a fifth of the height
+   * and leaves the panel two thirds of the height it has without one; one
+   * at the right takes at most 30% of the width.
+   */
+  legendPosition: LegendPosition;
   /**
    * Start the y axis at zero (the honest default), not at the lowest point of
    * the lowest curve. A zoomed y axis exaggerates the separation of the curves,
@@ -103,9 +123,10 @@ export interface KmOptions {
   xLabel: string;
   yLabel: string;
   /**
-   * A title for the stratum legend, drawn in bold before its first entry,
-   * such as the name of the variable the strata come from. Empty, the
-   * default, draws none.
+   * A title for the stratum legend, in semibold, such as the name of the
+   * variable the strata come from: before the first entry, with a colon,
+   * in a legend above or below the plot, and above the entries in one at
+   * the right. Empty, the default, draws none.
    */
   legendTitle: string;
   theme: Partial<PlotomicsTheme>;
@@ -116,6 +137,7 @@ export const defaultKmOptions: KmOptions = {
   showCensors: true,
   showRiskTable: true,
   showLegend: true,
+  legendPosition: "top",
   yFromZero: true,
   lineWidth: 2,
   xLabel: "time",
@@ -133,20 +155,20 @@ const MAX_LEFT_SHARE = 0.35;
 const CENSOR_TICK = 4;
 /** Least height of the curve panel, in px. */
 const MIN_PANEL = 40;
-/** Largest share of the height that the legend above the panel takes. */
+/** Largest share of the height that a legend above or below the panel takes. */
 const LEGEND_SHARE = 0.2;
 /** Least share of its height with no legend that the panel keeps. */
 const LEGEND_KEEP = 2 / 3;
-/** Side of a legend swatch, and the space from it to its name, in px. */
-const SWATCH = 8;
-const SWATCH_GAP = 4;
-/** Space between two legend entries on a row, in px. */
-const LEGEND_GAP = 12;
-/**
- * Least width of a legend entry cut short to make room for the "+N more"
- * note: the swatch and a few letters.
- */
-const MIN_ENTRY = SWATCH + SWATCH_GAP + 24;
+/** Space between a legend above the panel and the "100%" label, in px. */
+const LEGEND_TOP_GAP = 4;
+/** Space between the risk table or the axis and a legend below, in px. */
+const LEGEND_BOTTOM_GAP = 10;
+/** Widest a legend at the right gets, as a share of the element width. */
+const LEGEND_RIGHT_SHARE = 0.3;
+/** Space between the panel's right edge and a legend at the right, in px. */
+const LEGEND_SIDE_GAP = 12;
+/** How near the pointer has to come to a curve to pick it, in px. */
+const CURVE_HIT = 6;
 /** Least space between two time labels, or two risk-table counts, in px. */
 const COLUMN_GAP = 6;
 /** Steps of the survival ticks, in whole percentages, finest first. */
@@ -201,14 +223,41 @@ function kmText(s: TextSizes) {
     minRowH: Math.ceil(s.label) + 1,
     /** Space between a stratum name and the column of counts at time 0. */
     labelGap: 2 * s.small,
-    /** Distance between the baselines of two legend rows. */
-    legendStep: Math.round(s.label + 4),
   };
 }
 
 // ---------------------------------------------------------------------------
 // Pure helpers (unit-tested without a GPU; see test/km.test.ts)
 // ---------------------------------------------------------------------------
+
+/** How {@link layoutKm} fits the stratum legend. */
+export interface KmLegendFit {
+  /**
+   * Where the legend goes: in a band above the panel, under the axis and
+   * the risk table, or in a gutter right of them.
+   */
+  position: "top" | "bottom" | "right";
+  /**
+   * The size in px of the legend in a room `maxWidth` x `maxHeight` px,
+   * such as the size {@link layoutLegend} gives; 0 x 0 when it does not
+   * fit.
+   */
+  fit(maxWidth: number, maxHeight: number): { width: number; height: number };
+}
+
+/** Where the stratum legend goes, in {@link KmLayout}. */
+export interface KmLegendPlace {
+  position: "top" | "bottom" | "right";
+  /** Left edge, in px in the plot box. */
+  x: number;
+  /** Top edge, in px in the plot box. */
+  y: number;
+  width: number;
+  height: number;
+  /** The room the legend was fitted in, to lay it out again for drawing. */
+  maxWidth: number;
+  maxHeight: number;
+}
 
 export interface KmLayout {
   left: number;
@@ -228,14 +277,8 @@ export interface KmLayout {
   table: boolean;
   /** Whether the "number at risk" heading is drawn over the table. */
   tableHeading: boolean;
-  /**
-   * The legend entries in the band above the panel: the index of the
-   * stratum each shows, or -1 for the "+N more" note, the x of its left
-   * edge, the baseline of its text and the width it may take.
-   */
-  legend: { index: number; x: number; y: number; width: number }[];
-  /** Strata the legend leaves out, counted in its "+N more" note. */
-  legendMore: number;
+  /** Where the legend goes; null for no legend. */
+  legend: KmLegendPlace | null;
   /** Whether the time labels are drawn under the axis. */
   xTicks: boolean;
   /** Whether the x title is drawn under the time labels. */
@@ -244,18 +287,21 @@ export interface KmLayout {
 
 /**
  * Frame the curve panel, with the number-at-risk table, one row per
- * stratum, under the axis and the legend in a band above the panel.
- * Nothing goes past the element. The table comes first: its rows tighten
- * to fit, then it drops its heading, and when even that does not fit under
- * a panel MIN_PANEL px high the table is left out. Without a table the x
- * title goes first, then the time labels, and only then does the panel
- * shrink. The legend comes last and takes its height from the panel alone:
- * at most LEGEND_SHARE of the element, while the panel keeps MIN_PANEL px
- * and LEGEND_KEEP of the height it has with no legend. The strata past the
- * rows that fit go into a "+N more" note, and with no room for one row
- * there is no legend. The left gutter grows with the longest stratum name
- * in the table, up to a share of the width; longer names are shortened
- * when drawn.
+ * stratum, under the axis and the legend where `legend` puts it. Nothing
+ * goes past the element. The table comes first: its rows tighten to fit,
+ * then it drops its heading, and when even that does not fit under a panel
+ * MIN_PANEL px high the table is left out. Without a table the x title
+ * goes first, then the time labels, and only then does the panel shrink.
+ *
+ * The legend comes last. Above the panel or under the table it takes its
+ * height from the panel alone: at most LEGEND_SHARE of the element, while
+ * the panel keeps MIN_PANEL px and LEGEND_KEEP of the height it has with
+ * no legend, so the table keeps its rows. At the right it takes a gutter at
+ * most LEGEND_RIGHT_SHARE of the width, beside the panel and the table.
+ * The legend gets the room left and gives its size (see
+ * {@link KmLegendFit}); one that does not fit takes no room. The left
+ * gutter grows with the longest stratum name in the table, up to a share
+ * of the width; longer names are shortened when drawn.
  */
 export function layoutKm(
   width: number,
@@ -272,10 +318,8 @@ export function layoutKm(
   tickWidth = 0,
   /** Width in px of the widest text centred on the last time tick. */
   endWidth = 0,
-  /** Width in px of each legend entry, swatch and name; none for no legend. */
-  legendWidths: readonly number[] = [],
-  /** Width in px of the widest "+N more" note the legend may need. */
-  moreWidth = 0,
+  /** Where the legend goes and how big it is; none for no legend. */
+  legend?: KmLegendFit,
 ): KmLayout {
   const t = kmText(sizes);
   const wantTable = opts.showRiskTable && nGroups > 0 && hasCounts;
@@ -296,96 +340,131 @@ export function layoutKm(
       )
     : minLeft;
   // The last tick label is centred on the right edge of the panel.
-  const right = Math.max(16, Math.ceil(endWidth / 2) + 2);
+  let right = Math.max(16, Math.ceil(endWidth / 2) + 2);
   // Room above the panel for the top half of the "100%" tick label.
   const topGap = Math.max(14, Math.ceil((ASCENT - 0.35) * sizes.label) + 2);
 
-  // The table and the axis labels come first, laid out with no legend. The
-  // table takes a row per stratum, at the least row height, under a panel
-  // of the least height: with its heading, else without it, else the table
-  // is left out. Without a table, the room under that panel holds the time
-  // labels and the x title, else the labels alone, else neither.
-  const room = height - topGap - MIN_PANEL;
-  const tableHeading = wantTable && room >= t.gap + nGroups * t.minRowH;
-  const table =
-    tableHeading || (wantTable && room >= t.gapBare + nGroups * t.minRowH);
-  const left = table ? tableLeft : minLeft;
-  const gap = tableHeading ? t.gap : t.gapBare;
-  const xTitle = table || room >= t.axisOnly;
-  const xTicks = xTitle || room >= t.ticksOnly;
-  const riskH = table
-    ? gap + nGroups * t.rowH
-    : xTitle
-      ? t.axisOnly
-      : xTicks
-        ? t.ticksOnly
-        : t.floorLabel;
-  // The panel keeps half the element when the tightest rows fit under that,
-  // and the rows open up to their full height as the room allows. Without
-  // a table the panel takes the height the axis leaves: below the least
-  // height only when the axis has no labels left to drop.
-  const tightest = table ? gap + nGroups * t.minRowH : riskH;
-  const axisY = table
-    ? Math.max(
-        topGap + MIN_PANEL,
-        height - riskH,
-        Math.min(height * 0.5, height - tightest),
-      )
-    : height - riskH;
-
-  // The legend band over the panel: the first baseline sits a font box
-  // below the top, and the band ends 4 px above the "100%" label.
-  const band = (rows: number) =>
-    rows > 0
-      ? Math.ceil(ASCENT * sizes.label) +
-        (rows - 1) * t.legendStep +
-        Math.ceil(DESCENT * sizes.label) +
-        4
-      : 0;
-  // The band takes its height from the panel alone, so the table and the
-  // axis stay as they are: the panel keeps its least height and a share of
-  // the height it has with no legend, and the band takes at most a share of
-  // the element.
-  const alone = axisY - topGap;
-  const most = Math.min(
-    alone - Math.max(MIN_PANEL, LEGEND_KEEP * alone),
-    LEGEND_SHARE * height,
-  );
-  let maxRows = 0;
-  while (maxRows < legendWidths.length && band(maxRows + 1) <= most) {
-    maxRows += 1;
+  let place: KmLegendPlace | null = null;
+  // A legend at the right takes a gutter of its own, right of the last
+  // time label and the counts under it, and starts level with the panel.
+  if (legend?.position === "right") {
+    const maxWidth = Math.floor(width * LEGEND_RIGHT_SHARE);
+    const maxHeight = height - topGap;
+    const size =
+      maxWidth > 0 && maxHeight > 0
+        ? legend.fit(maxWidth, maxHeight)
+        : { width: 0, height: 0 };
+    if (size.width > 0 && size.height > 0) {
+      right += LEGEND_SIDE_GAP + size.width;
+      place = {
+        position: "right",
+        x: width - size.width,
+        y: topGap,
+        width: size.width,
+        height: size.height,
+        maxWidth,
+        maxHeight,
+      };
+    }
   }
-  const legend = flowLegend(
-    legendWidths,
-    width - left - right,
-    maxRows,
-    moreWidth,
-  );
-  const top = topGap + band(legend.rows);
-  const avail = height - axisY - gap;
-  const riskRowH = table
-    ? Math.min(t.rowH, Math.max(t.minRowH, avail / nGroups))
-    : t.rowH;
-  const first = Math.ceil(ASCENT * sizes.label);
+
+  /**
+   * The table and the axis labels in an element `h` px high, laid out with
+   * no legend. The table takes a row per stratum, at the least row height,
+   * under a panel of the least height: with its heading, else without it,
+   * else the table is left out. Without a table, the room under that panel
+   * holds the time labels and the x title, else the labels alone, else
+   * neither.
+   */
+  const frame = (h: number) => {
+    const room = h - topGap - MIN_PANEL;
+    const tableHeading = wantTable && room >= t.gap + nGroups * t.minRowH;
+    const table =
+      tableHeading || (wantTable && room >= t.gapBare + nGroups * t.minRowH);
+    const gap = tableHeading ? t.gap : t.gapBare;
+    const xTitle = table || room >= t.axisOnly;
+    const xTicks = xTitle || room >= t.ticksOnly;
+    const riskH = table
+      ? gap + nGroups * t.rowH
+      : xTitle
+        ? t.axisOnly
+        : xTicks
+          ? t.ticksOnly
+          : t.floorLabel;
+    // The panel keeps half the element when the tightest rows fit under
+    // that, and the rows open up to their full height as the room allows.
+    // Without a table the panel takes the height the axis leaves: below the
+    // least height only when the axis has no labels left to drop.
+    const tightest = table ? gap + nGroups * t.minRowH : riskH;
+    const axisY = table
+      ? Math.max(topGap + MIN_PANEL, h - riskH, Math.min(h * 0.5, h - tightest))
+      : h - riskH;
+    const avail = h - axisY - gap;
+    const riskRowH = table
+      ? Math.min(t.rowH, Math.max(t.minRowH, avail / nGroups))
+      : t.rowH;
+    return { table, tableHeading, gap, xTitle, xTicks, axisY, riskRowH };
+  };
+  let f = frame(height);
+  let top = topGap;
+
+  // A legend above the panel or under the table takes its height from the
+  // panel alone, so the table and the axis keep their rows: the panel
+  // keeps its least height and a share of the height it has with no
+  // legend, and the legend takes at most a share of the element.
+  if (legend && legend.position !== "right") {
+    const alone = f.axisY - topGap;
+    const most = Math.min(
+      alone - Math.max(MIN_PANEL, LEGEND_KEEP * alone),
+      LEGEND_SHARE * height,
+    );
+    const left = f.table ? tableLeft : minLeft;
+    const maxWidth = width - left - right;
+    const gap = legend.position === "top" ? LEGEND_TOP_GAP : LEGEND_BOTTOM_GAP;
+    const maxHeight = most - gap;
+    const size =
+      maxWidth > 0 && maxHeight > 0
+        ? legend.fit(maxWidth, maxHeight)
+        : { width: 0, height: 0 };
+    if (size.width > 0 && size.height > 0) {
+      if (legend.position === "top") {
+        // The band ends a few px above the "100%" label.
+        top = topGap + size.height + gap;
+        place = {
+          position: "top",
+          x: left,
+          y: 0,
+          ...size,
+          maxWidth,
+          maxHeight,
+        };
+      } else {
+        // The panel, the axis and the table move up over the legend.
+        f = frame(height - size.height - gap);
+        place = {
+          position: "bottom",
+          x: f.table ? tableLeft : minLeft,
+          y: height - size.height,
+          ...size,
+          maxWidth,
+          maxHeight,
+        };
+      }
+    }
+  }
   return {
-    left,
+    left: f.table ? tableLeft : minLeft,
     right,
     top,
-    axisY,
-    plotH: Math.max(1, axisY - top),
-    riskTop: axisY + gap,
-    riskRowH,
-    table,
-    tableHeading,
-    legend: legend.entries.map((e) => ({
-      index: e.index,
-      x: left + e.x,
-      y: first + e.row * t.legendStep,
-      width: e.width,
-    })),
-    legendMore: legend.more,
-    xTicks,
-    xTitle,
+    axisY: f.axisY,
+    plotH: Math.max(1, f.axisY - top),
+    riskTop: f.axisY + f.gap,
+    riskRowH: f.riskRowH,
+    table: f.table,
+    tableHeading: f.tableHeading,
+    legend: place,
+    xTicks: f.xTicks,
+    xTitle: f.xTitle,
   };
 }
 
@@ -556,71 +635,6 @@ export function timeTicks(max: number, target = 6): number[] {
 }
 
 /**
- * Lay legend entries `widths` px wide out in rows `room` px wide, in order,
- * with LEGEND_GAP px between two entries on a row. An entry starts a new
- * row when it does not fit on the current one, and an entry wider than the
- * room is cut to it. When the entries need more than `maxRows` rows, the
- * last row ends with a "+N more" note `moreWidth` px wide, and N counts the
- * entries with no place before it; a lone entry on that row is cut short
- * to make room for the note. A legend that cannot show one entry and the
- * note shows nothing.
- */
-export function flowLegend(
-  widths: readonly number[],
-  room: number,
-  maxRows: number,
-  moreWidth: number,
-): {
-  /** Each entry shown: its index, or -1 for the note, x, row and width. */
-  entries: { index: number; x: number; row: number; width: number }[];
-  rows: number;
-  more: number;
-} {
-  type Slot = { index: number; x: number; row: number; width: number };
-  const none = { entries: [], rows: 0, more: 0 };
-  if (widths.length === 0 || maxRows < 1 || !(room > 0)) return none;
-  const entries: Slot[] = [];
-  let x = 0;
-  let row = 0;
-  for (let i = 0; i < widths.length; i += 1) {
-    const w = Math.min(widths[i] as number, room);
-    if (x > 0 && x + w > room) {
-      row += 1;
-      x = 0;
-    }
-    entries.push({ index: i, x, row, width: w });
-    x += w + LEGEND_GAP;
-  }
-  if (row < maxRows) return { entries, rows: row + 1, more: 0 };
-
-  const lastRow = maxRows - 1;
-  const kept = entries.filter((e) => e.row <= lastRow);
-  const note = Math.min(moreWidth, room);
-  let noteX = 0;
-  for (;;) {
-    const e = kept[kept.length - 1];
-    if (!e) return none;
-    // Every entry of the last row has given way: the note starts it.
-    if (e.row < lastRow) break;
-    const end = e.x + e.width + LEGEND_GAP;
-    if (end + note <= room) {
-      noteX = end;
-      break;
-    }
-    const cut = room - LEGEND_GAP - note;
-    if (e.x === 0 && cut >= MIN_ENTRY) {
-      e.width = cut;
-      noteX = cut + LEGEND_GAP;
-      break;
-    }
-    kept.pop();
-  }
-  const more = widths.length - kept.length;
-  kept.push({ index: -1, x: noteX, row: lastRow, width: note });
-  return { entries: kept, rows: maxRows, more };
-}
-
-/**
  * The columns that keep their labels, by index. A column is a time label
  * and the risk-table counts under it, centred at `xs`, in rising order, and
  * `widths` px wide; a column keeps its label when it keeps `gapPx` from the
@@ -689,7 +703,7 @@ export function thinColumns(
 // Factory
 // ---------------------------------------------------------------------------
 
-export const createKm: PlotomicsFactory<KmOptions> = (el, initial) => {
+const createUntitled: PlotomicsFactory<KmOptions> = (el, initial) => {
   let opts: KmOptions = mergeOptions(defaultKmOptions, initial.options);
   let theme = resolveTheme(opts.theme);
   let sizes = textSizes(theme);
@@ -705,6 +719,18 @@ export const createKm: PlotomicsFactory<KmOptions> = (el, initial) => {
    */
   let shownColours: (string | null)[] = [];
   let shownForeground: string | null = null;
+  /**
+   * The stratum emphasized from the legend or the curves, which keeps its
+   * colour while the others fade. A change repaints the canvas and the
+   * legend's opacities, and leaves the legend's elements in place, so the
+   * one under the pointer stays the same element.
+   */
+  const emphasis = createEmphasis((active) => {
+    paint();
+    legendShown?.setActive(active);
+  });
+  /** The legend drawn last; null with none. */
+  let legendShown: LegendHandle | null = null;
 
   el.style.position = el.style.position || "relative";
   const canvas = document.createElement("canvas");
@@ -923,14 +949,78 @@ export const createKm: PlotomicsFactory<KmOptions> = (el, initial) => {
   function hasRiskCounts(): boolean {
     return Boolean(data.meta?.riskCounts && data.meta?.riskTimes);
   }
-  /** Whether the legend is drawn with a title before its first entry. */
-  function legendTitled(): boolean {
-    return (
-      opts.showLegend &&
-      groups().length > 1 &&
-      typeof opts.legendTitle === "string" &&
-      opts.legendTitle !== ""
-    );
+  /**
+   * Where the legend goes: "none" with one curve or with `showLegend` off,
+   * and "top" for a position it does not know.
+   */
+  function legendPosition(): LegendPosition {
+    if (!opts.showLegend || groups().length < 2) return "none";
+    const p = opts.legendPosition;
+    return p === "right" || p === "bottom" || p === "none" ? p : "top";
+  }
+  /** The legend of the strata, in a room `maxWidth` x `maxHeight` px. */
+  function legendSpec(
+    position: LegendPosition,
+    maxWidth: number,
+    maxHeight: number,
+  ): LegendSpec {
+    const cols = groupColors();
+    return {
+      items: groups().map((g, i) => ({
+        key: g,
+        label: g,
+        color: cols[i] ?? theme.foreground,
+      })),
+      position,
+      title: typeof opts.legendTitle === "string" ? opts.legendTitle : "",
+      shape: "line",
+      lineWidth: opts.lineWidth,
+      maxWidth,
+      maxHeight,
+      theme,
+    };
+  }
+  /**
+   * The stratum whose curve runs within CURVE_HIT px of the point `x`,
+   * `y` in the plot box, the nearest one; null for none. Only drawn
+   * curves count.
+   */
+  function curveAt(x: number, y: number): string | null {
+    if (
+      y < layout.top - CURVE_HIT ||
+      y > layout.axisY + CURVE_HIT ||
+      x < layout.left - CURVE_HIT ||
+      x > width - layout.right + CURVE_HIT
+    ) {
+      return null;
+    }
+    const tmax = maxTime();
+    const lo = yMin();
+    const gl = groups();
+    let best: string | null = null;
+    let bestD = CURVE_HIT;
+    for (const c of curves()) {
+      const gi = gl.indexOf(c.group);
+      if (!(gi >= 0 ? shownColours[gi] : shownForeground)) continue;
+      for (let i = 0; i < c.t.length; i += 1) {
+        const x0 = sx(c.t[i] as number, tmax);
+        const x1 = i + 1 < c.t.length ? sx(c.t[i + 1] as number, tmax) : x0;
+        const y0 = sy(c.s[i] as number, lo);
+        // The flat step to the next point, then the drop at it.
+        const dx = Math.max(x0 - x, 0, x - x1);
+        let d = Math.hypot(dx, y0 - y);
+        if (i + 1 < c.t.length) {
+          const y1 = sy(c.s[i + 1] as number, lo);
+          const dy = Math.max(Math.min(y0, y1) - y, 0, y - Math.max(y0, y1));
+          d = Math.min(d, Math.hypot(x1 - x, dy));
+        }
+        if (d < bestD) {
+          bestD = d;
+          best = c.group;
+        }
+      }
+    }
+    return best;
   }
   /**
    * Each stratum's curve: its points in time order, from 100% at time 0
@@ -981,7 +1071,15 @@ export const createKm: PlotomicsFactory<KmOptions> = (el, initial) => {
   function onMove(e: MouseEvent) {
     lastPointer.x = e.clientX;
     lastPointer.y = e.clientY;
+    // The legend reports the entry under the pointer itself.
+    if (fromLegend(e)) {
+      tooltip.hide();
+      return;
+    }
     const { x: mx, y: my } = plot.pointer(e.clientX, e.clientY);
+    const hit = curveAt(mx, my);
+    canvas.style.cursor = hit === null ? "" : "pointer";
+    emphasis.hover(hit);
     if (
       my < layout.top ||
       my > layout.axisY ||
@@ -1045,9 +1143,17 @@ export const createKm: PlotomicsFactory<KmOptions> = (el, initial) => {
   }
   function onLeave() {
     tooltip.hide();
+    emphasis.hover(null);
+  }
+  /** A click on a curve pins its stratum; a click on empty space clears it. */
+  function onClick(e: MouseEvent) {
+    if (fromLegend(e)) return;
+    const { x, y } = plot.pointer(e.clientX, e.clientY);
+    emphasis.click(curveAt(x, y));
   }
   el.addEventListener("mousemove", onMove);
   el.addEventListener("mouseleave", onLeave);
+  el.addEventListener("click", onClick);
 
   // ---- rendering ----
   function layoutCanvas() {
@@ -1066,12 +1172,8 @@ export const createKm: PlotomicsFactory<KmOptions> = (el, initial) => {
     const ctx = canvas.getContext("2d");
     if (!ctx || !width || !height) return;
     const gl = groups();
-    // The legend names the strata when there is more than one, after its
-    // title when it has one.
-    const legend = opts.showLegend && gl.length > 1;
-    const titleWidth = legendTitled()
-      ? [textWidth(opts.legendTitle, sizes.label, theme.fontFamily, "600")]
-      : [];
+    // The legend names the strata when there is more than one.
+    const position = legendPosition();
     layout = layoutKm(
       width,
       height,
@@ -1082,21 +1184,39 @@ export const createKm: PlotomicsFactory<KmOptions> = (el, initial) => {
       sizes,
       labelWidth("100%"),
       endWidth(maxTime()),
-      legend
-        ? [...titleWidth, ...gl.map((g) => SWATCH + SWATCH_GAP + labelWidth(g))]
-        : [],
-      legend ? labelWidth(`+${gl.length - 1} more`) : 0,
+      position === "none"
+        ? undefined
+        : {
+            position,
+            fit: (w, h) => layoutLegend(legendSpec(position, w, h)),
+          },
     );
+    paint();
+    renderOverlay();
+  }
+
+  /**
+   * Draw the canvas: the gridlines, the bands, the curves and the
+   * censoring ticks, in the layout of the last render. A stratum the
+   * emphasis does not pick fades, and the one it picks is drawn last, over
+   * the others.
+   */
+  function paint() {
+    const ctx = canvas.getContext("2d");
+    if (!ctx || !width || !height) return;
+    const gl = groups();
     ctx.clearRect(0, 0, width, height);
     if (setCanvasColour(ctx, "fillStyle", theme.background, el)) {
       ctx.fillRect(0, 0, width, height);
     }
     const lo = yMin();
+    const ax = axisStyle(theme);
 
     // y gridlines first, so the bands and the curves are drawn over them. A
     // grid colour that paints nothing, such as "none", draws no line.
-    if (setCanvasColour(ctx, "strokeStyle", theme.grid, el)) {
-      ctx.lineWidth = 1;
+    if (setCanvasColour(ctx, "strokeStyle", ax.gridColor, el)) {
+      ctx.lineWidth = ax.gridWidth;
+      ctx.globalAlpha = ax.gridOpacity;
       ctx.beginPath();
       for (const v of gridValues(lo)) {
         // On a half pixel, so the 1 px line fills one row of pixels.
@@ -1105,13 +1225,14 @@ export const createKm: PlotomicsFactory<KmOptions> = (el, initial) => {
         ctx.lineTo(width - layout.right, y);
       }
       ctx.stroke();
+      ctx.globalAlpha = 1;
     }
 
     const tArr = times();
-    if (!tArr.length) {
-      renderOverlay();
-      return;
-    }
+    if (!tArr.length) return;
+    const active = emphasis.active;
+    const fade = (group: string | undefined) =>
+      active !== null && group !== active ? FADED_OPACITY : 1;
     const tmax = maxTime();
     const cols = groupColors();
     // Each colour as the canvas reads it, var() and currentColor included;
@@ -1187,7 +1308,7 @@ export const createKm: PlotomicsFactory<KmOptions> = (el, initial) => {
             ctx.lineTo(sx(dn[i] as number, tmax), sy(dn[i + 1] as number, lo));
           }
           ctx.closePath();
-          ctx.globalAlpha = 0.14;
+          ctx.globalAlpha = 0.14 * fade(sr.group);
           ctx.fillStyle = col;
           ctx.fill();
           ctx.globalAlpha = 1;
@@ -1195,13 +1316,17 @@ export const createKm: PlotomicsFactory<KmOptions> = (el, initial) => {
       }
     }
 
-    // Curves.
+    // Curves, the emphasized one last.
     ctx.lineWidth = opts.lineWidth;
     ctx.lineJoin = "round";
-    for (const sr of series) {
+    const order = [...series].sort(
+      (a, b) => Number(a.group === active) - Number(b.group === active),
+    );
+    for (const sr of order) {
       const col = colourOf(gl.indexOf(sr.group));
       const pts = stepPoints(sr.t, sr.s);
       if (!col || !pts.length) continue;
+      ctx.globalAlpha = fade(sr.group);
       ctx.strokeStyle = col;
       ctx.beginPath();
       ctx.moveTo(sx(pts[0] as number, tmax), sy(pts[1] as number, lo));
@@ -1224,6 +1349,7 @@ export const createKm: PlotomicsFactory<KmOptions> = (el, initial) => {
         if (!censorShown(i)) continue;
         const col = colourOf(cg ? gl.indexOf(cg[i] as string) : 0);
         if (!col) continue;
+        ctx.globalAlpha = fade(cg ? cg[i] : series[0]?.group);
         ctx.strokeStyle = col;
         const x = sx(ct[i] as number, tmax);
         const y = sy(cs[i] as number, lo);
@@ -1233,9 +1359,8 @@ export const createKm: PlotomicsFactory<KmOptions> = (el, initial) => {
         ctx.stroke();
       }
     }
+    ctx.globalAlpha = 1;
     ctx.restore();
-
-    renderOverlay();
   }
 
   /**
@@ -1272,16 +1397,40 @@ export const createKm: PlotomicsFactory<KmOptions> = (el, initial) => {
     const lo = yMin();
     const tx = kmText(sizes);
 
-    // y tick labels, as percentages; the gridlines are on the canvas, under
-    // the bands and the curves.
+    const ax = axisStyle(theme);
+    // The y axis: its line, and a tick and a label, as a percentage, at each
+    // gridline. The gridlines are on the canvas, under the bands and the
+    // curves.
+    const yAxisX = Math.round(layout.left) - 0.5;
+    svg.appendChild(
+      line(
+        yAxisX,
+        layout.top,
+        yAxisX,
+        layout.axisY,
+        ax.domainColor,
+        ax.domainWidth,
+      ),
+    );
     for (const v of gridValues(lo)) {
       const y = sy(v, lo);
+      const tickY = Math.round(y) + 0.5;
+      svg.appendChild(
+        line(
+          yAxisX - ax.tickLength,
+          tickY,
+          yAxisX,
+          tickY,
+          ax.tickColor,
+          ax.tickWidth,
+        ),
+      );
       svg.appendChild(
         text(
           layout.left - 8,
           y + midline(sizes.label),
           survivalLabel(v),
-          theme.muted,
+          ax.labelColor,
           "end",
           sizes.label,
         ),
@@ -1304,7 +1453,8 @@ export const createKm: PlotomicsFactory<KmOptions> = (el, initial) => {
         layout.axisY,
         width - layout.right,
         layout.axisY,
-        theme.axis,
+        ax.domainColor,
+        ax.domainWidth,
       ),
     );
     const { ticks, decimals } = timeAxis(tmax);
@@ -1317,13 +1467,22 @@ export const createKm: PlotomicsFactory<KmOptions> = (el, initial) => {
     const kept = layout.xTicks ? keptTimes(ticks, decimals, tmax, table) : [];
     for (const t of kept) {
       const x = sx(t, tmax);
-      svg.appendChild(line(x, layout.axisY, x, layout.axisY + 4, theme.axis));
+      svg.appendChild(
+        line(
+          x,
+          layout.axisY,
+          x,
+          layout.axisY + ax.tickLength,
+          ax.tickColor,
+          ax.tickWidth,
+        ),
+      );
       svg.appendChild(
         text(
           x,
           layout.axisY + tx.tick,
           timeLabel(t, decimals),
-          theme.muted,
+          ax.labelColor,
           "middle",
           sizes.label,
         ),
@@ -1397,55 +1556,21 @@ export const createKm: PlotomicsFactory<KmOptions> = (el, initial) => {
       }
     }
 
-    // Legend, in the band above the panel, where it covers no curve. The
-    // strata past the rows it holds are counted in a "+N more" note. A
-    // title comes first, as entry 0.
-    const titled = legendTitled();
-    for (const e of layout.legend) {
-      if (e.index < 0) {
-        svg.appendChild(
-          text(
-            e.x,
-            e.y,
-            fit(`+${layout.legendMore} more`, e.width),
-            theme.muted,
-            "start",
-            sizes.label,
-          ),
-        );
-        continue;
-      }
-      if (titled && e.index === 0) {
-        const name = fitText(
-          opts.legendTitle,
-          e.width,
-          sizes.label,
-          theme.fontFamily,
-          "600",
-        );
-        const t = text(e.x, e.y, name, theme.muted, "start", sizes.label);
-        t.setAttribute("font-weight", "600");
-        svg.appendChild(t);
-        continue;
-      }
-      const gi = titled ? e.index - 1 : e.index;
-      const sw = document.createElementNS(SVG_NS, "rect");
-      sw.setAttribute("x", String(e.x));
-      sw.setAttribute("y", String(e.y - midline(sizes.label) - SWATCH / 2));
-      sw.setAttribute("width", String(SWATCH));
-      sw.setAttribute("height", String(SWATCH));
-      sw.setAttribute("fill", cols[gi] ?? theme.foreground);
-      svg.appendChild(sw);
-      svg.appendChild(
-        text(
-          e.x + SWATCH + SWATCH_GAP,
-          e.y,
-          fit(gl[gi] ?? "", e.width - SWATCH - SWATCH_GAP),
-          theme.foreground,
-          "start",
-          sizes.label,
-        ),
+    // The legend, where layoutKm placed it, clear of the curves. Hovering
+    // an entry or clicking it emphasizes its stratum.
+    legendShown = null;
+    if (layout.legend) {
+      const place = layout.legend;
+      const box = layoutLegend(
+        legendSpec(place.position, place.maxWidth, place.maxHeight),
       );
+      legendShown = drawLegend(svg, box, {
+        x: place.x,
+        y: place.y,
+        active: emphasis.active,
+        onHover: (key) => emphasis.hover(key),
+        onClick: (key) => emphasis.click(key),
+      });
     }
 
     const pLabel = data.meta?.pLabel as string | undefined;
@@ -1505,6 +1630,7 @@ export const createKm: PlotomicsFactory<KmOptions> = (el, initial) => {
     x2: number,
     y2: number,
     stroke: string,
+    strokeWidth = 1,
   ) {
     const l = document.createElementNS(SVG_NS, "line");
     l.setAttribute("x1", String(x1));
@@ -1512,7 +1638,7 @@ export const createKm: PlotomicsFactory<KmOptions> = (el, initial) => {
     l.setAttribute("x2", String(x2));
     l.setAttribute("y2", String(y2));
     l.setAttribute("stroke", stroke);
-    l.setAttribute("stroke-width", "1");
+    l.setAttribute("stroke-width", String(strokeWidth));
     return l;
   }
 
@@ -1529,6 +1655,8 @@ export const createKm: PlotomicsFactory<KmOptions> = (el, initial) => {
 
   const instance: PlotomicsInstance<KmOptions> = {
     setData(next) {
+      // New data starts with no stratum emphasized.
+      emphasis.clear();
       data = next;
       render();
     },
@@ -1572,6 +1700,7 @@ export const createKm: PlotomicsFactory<KmOptions> = (el, initial) => {
       releaseContainer(el);
       el.removeEventListener("mousemove", onMove);
       el.removeEventListener("mouseleave", onLeave);
+      el.removeEventListener("click", onClick);
       tooltip.destroy();
       plot.remove();
     },
@@ -1579,6 +1708,10 @@ export const createKm: PlotomicsFactory<KmOptions> = (el, initial) => {
 
   return guardDestroy(instance);
 };
+
+// The plot, with the title, the subtitle and the caption of
+// TitleOptions drawn around it.
+export const createKm = withTitles(createUntitled);
 
 // ---- small utilities ----
 /** A stratum's curve, as the plot draws it (see curves in createKm). */

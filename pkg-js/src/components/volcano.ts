@@ -52,6 +52,7 @@ import {
   fitText,
   formatValue,
 } from "../core/index.js";
+import { type TitleOptions, withTitles } from "../core/titles.js";
 import { guardDestroy } from "../core/dom.js";
 import { fitAxisTicks } from "../core/ticks.js";
 import {
@@ -63,7 +64,7 @@ import createScatterplot from "regl-scatterplot";
 import { scaleLinear } from "d3-scale";
 import { ticks as d3ticks } from "d3-array";
 
-export interface VolcanoOptions {
+export interface VolcanoOptions extends TitleOptions {
   /** Cutoff on |log2 fold change| for calling a gene up or down. */
   fcThreshold: number;
   /** p-value cutoff (compared on the -log10 scale). */
@@ -552,10 +553,10 @@ export function niceTicks(domain: [number, number], count = 6): number[] {
 // Factory
 // ---------------------------------------------------------------------------
 
-export const createVolcano: PlotomicsFactory<
-  VolcanoOptions,
-  VolcanoInstance
-> = (el, initial) => {
+const createUntitled: PlotomicsFactory<VolcanoOptions, VolcanoInstance> = (
+  el,
+  initial,
+) => {
   let opts: VolcanoOptions = mergeOptions(
     defaultVolcanoOptions,
     initial.options,
@@ -1535,6 +1536,10 @@ export const createVolcano: PlotomicsFactory<
 
   return guardDestroy(instance);
 };
+
+// The plot, with the title, the subtitle and the caption of
+// TitleOptions drawn around it.
+export const createVolcano = withTitles(createUntitled);
 
 // ---- small utilities ----
 function escapeHTML(s: string): string {
