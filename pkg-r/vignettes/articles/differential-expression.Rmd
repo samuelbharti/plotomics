@@ -1,0 +1,165 @@
+---
+title: "Differential expression results"
+---
+
+```{r setup, include = FALSE}
+knitr::opts_chunk$set(collapse = TRUE, comment = "#>")
+```
+
+This article starts from the results table of a differential expression
+test and draws a volcano plot of every gene, a heatmap of the top genes,
+and both linked, so a selection in the volcano shows in the heatmap.
+
+The results come from the airway study (Himes et al. 2014): airway smooth
+muscle cells from four donors, each treated with dexamethasone and left
+untreated. DESeq2 tested treated against untreated with the design
+`~ cell + dex`, so the donor effect is accounted for.
+
+## The DESeq2 test
+
+The test behind the results is below, shortened from
+`scripts/demo-data/make_data.R` in the plotomics repository. It is not run
+here, since DESeq2 and the airway data package are large installs; its
+output is kept in the repository, and the next section reads it.
+
+```{r deseq2, eval = FALSE}
+library(DESeq2)
+library(airway)
+
+data("airway", package = "airway")
+airway$dex <- relevel(airway$dex, ref = "untrt")
+dds <- DESeqDataSet(airway, design = ~ cell + dex)
+dds <- dds[rowSums(counts(dds) >= 10) >= 3, ]
+dds <- DESeq(dds)
+res <- results(dds, contrast = c("dex", "trt", "untrt"))
+
+de <- data.frame(
+  gene = rowData(dds)$gene_name,
+  baseMean = res$baseMean,
+  log2FoldChange = res$log2FoldChange,
+  padj = res$padj
+)
+de <- de[!is.na(de$padj), ]
+vsd <- assay(vst(dds, blind = FALSE))
+```
+
+## Read the results table
+
+[`example-data.R`](https://github.com/samuelbharti/plotomics/blob/main/pkg-r/vignettes/articles/example-data.R)
+reads the kept results: one row per gene with an adjusted p-value, with
+the gene symbol, the mean count, the log2 fold change and the adjusted
+p-value. A table from edgeR or limma works the same way once its columns
+are named.
+
+```{r data}
+library(plotomics)
+source("example-data.R")
+
+de <- airway_results()
+head(de[order(de$padj), ])
+```
+
+## Volcano plot
+
+`volcano()` reads `x`, the log2 fold change, `y`, the significance on the
+-log10 scale, and `label`, the gene symbol for the tooltip and the labels.
+
+```{r volcano}
+points <- data.frame(
+  x = de$log2FoldChange,
+  y = -log10(de$padj),
+  label = de$gene
+)
+volcano(
+  points,
+  fc_threshold = 1,
+  p_threshold = 0.01,
+  label_top_n = 10,
+  y_label = "-log10 adjusted p-value",
+  title = "Dexamethasone against untreated",
+  subtitle = "airway smooth muscle cells, DESeq2, 16,596 genes"
+)
+```
+
+Genes past both thresholds are coloured as up or down. Up to ten of the
+most significant genes on each side get a label, where there is room.
+Hover a point for its gene, fold change and p-value.
+
+## Label the genes you follow
+
+`select_labels` labels named genes whatever their rank. CRISPLD2 is the
+gene Himes et al. followed up, and the others are known targets of the
+glucocorticoid receptor.
+
+```{r select}
+volcano(
+  points,
+  fc_threshold = 1,
+  p_threshold = 0.01,
+  label_top_n = 0,
+  select_labels = c("CRISPLD2", "DUSP1", "KLF15", "PER1", "TSC22D3", "FKBP5"),
+  y_label = "-log10 adjusted p-value",
+  title = "Glucocorticoid receptor targets",
+  subtitle = "airway smooth muscle cells, DESeq2, 16,596 genes"
+)
+```
+
+## Heatmap of the top genes
+
+The heatmap needs expression across the samples, not the test results:
+here the variance-stabilised counts (`vsd` above) of the 40 genes with the
+smallest adjusted p-value, scaled by gene. `clustermap()` clusters the
+genes and the samples, and the annotation strips show the donor and the
+treatment of each sample.
+
+```{r clustermap}
+expr <- airway_top_genes()
+samples <- attr(expr, "samples")
+clustermap(
+  expr,
+  colormap = "rdbu",
+  legend_title = "z-score",
+  col_annotations = data.frame(
+    donor = samples$cell,
+    treatment = samples$dex,
+    row.names = samples$sample
+  ),
+  title = "Top dexamethasone genes, clustered",
+  subtitle = "airway, 40 genes by 8 samples, variance-stabilised counts, z-score of each gene",
+  height = 760
+)
+```
+
+The samples split by treatment first, and the genes split into those that
+go up and those that go down.
+
+## Volcano and heatmap linked
+
+[`link_plots()`](../reference/link_plots.html) matches the points of the
+volcano to the rows of the heatmap by gene symbol: the volcano names its
+points by `label`, and the heatmap names its rows by their row names. Drag
+with Shift held to draw a lasso around points in the volcano, and their
+rows stay bright in the heatmap while the others fade. Hover a gene in
+either plot to outline it in the other. The columns are put in a fixed
+order here, untreated samples first, so the effect of the drug reads from
+left to right.
+
+```{r linked}
+untreated_first <- order(samples$dex != "untrt", samples$cell)
+link_plots(
+  volcano(points, label_top_n = 6, y_label = "-log10 adjusted p-value",
+          title = "Dexamethasone against untreated",
+          subtitle = "airway, DESeq2, 16,596 genes", height = 440),
+  bioheatmap(expr[, untreated_first], colormap = "rdbu",
+             legend_title = "z-score",
+             title = "Top dexamethasone genes by sample",
+             subtitle = "airway, 40 genes, untreated samples first, z-score of each gene",
+             height = 680)
+)
+```
+
+In a Shiny app, `input$<output_id>_selected` holds the rows of the selected
+genes, so `de[input$vol_selected + 1, ]` is their part of the results
+table. The [Shiny article](shiny.html) shows the whole app.
+
+Data: airway (Himes et al. 2014), via Bioconductor, tested with DESeq2.

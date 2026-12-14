@@ -2,7 +2,7 @@
 #
 # Demonstrates the plotomics htmlwidgets in a plain Shiny app. Each tab wires a
 # component's `<name>Output()` / `render<Name>()` bindings to reactive controls
-# on the server. This is the *classic* htmlwidgets path — distinct from the
+# on the server. This is the *classic* htmlwidgets path, next to the
 # React-frontend example in ../shiny-react-embedding.
 #
 # Run (from the repo root, after building the JS once):
@@ -18,76 +18,54 @@ if (requireNamespace("plotomics", quietly = TRUE)) {
   pkgload::load_all(file.path("..", "..", "pkg-r"), quiet = TRUE)
 }
 
+# ---- generated datasets (built once; the controls only tweak options) ----
+#
+# The data come from the generators of the examples on the help pages, in
+# pkg-r/man-roxygen. They are shaped like real omics data, but no gene, cell
+# or sample in them is real.
+for (.f in list.files(file.path("..", "..", "pkg-r", "man-roxygen"),
+                      pattern = "[.]R$", full.names = TRUE)) {
+  source(.f)
+}
+
 set.seed(1)
 
-# ---- fixed synthetic datasets (built once; the controls only tweak options) --
-
-# Volcano: effect size (x = log2FC) vs significance (y = -log10 p).
-.n <- 20000
-.fc <- rnorm(.n, sd = 2.2)
+# Volcano: a DESeq2-like test of 20,000 genes, 4 samples against 4.
+.de <- generate_de(20000)
 volcano_df <- data.frame(
-  x = .fc,
-  y = pmax(0, abs(.fc) * 0.9 + rnorm(.n, sd = 1.2)),
-  label = paste0("GENE", seq_len(.n))
+  x = .de$log2FoldChange,
+  y = -log10(.de$padj),
+  label = .de$gene
 )
 
-# Embedding: 6 gaussian blobs on a ring, with a categorical cluster label and a
-# continuous value so both coloring modes can be shown.
-.ne <- 8000
-.k <- 6
-.cl <- sample(.k, .ne, replace = TRUE)
+# Embedding: 8,000 cells in 12 types, with the cell type for categorical
+# colour and MBP, a gene of the oligodendrocytes, for continuous colour.
+.cells <- generate_cells(8000)
 embedding_df <- data.frame(
-  x = cos(2 * pi * .cl / .k) * 6 + rnorm(.ne, sd = 1.2),
-  y = sin(2 * pi * .cl / .k) * 6 + rnorm(.ne, sd = 1.2),
-  cluster = paste("cluster", .cl),
-  value = .cl + rnorm(.ne, sd = 0.4),
-  label = paste0("cell", seq_len(.ne))
+  x = .cells$x,
+  y = .cells$y,
+  cluster = .cells$cell_type,
+  value = .cells$MBP,
+  label = .cells$barcode
 )
 
-# Heatmap: genes x samples with a raised block diagonal + noise.
-.nr <- 200
-.nc <- 80
-.blk <- 5
-.rb <- floor((seq_len(.nr) - 1) / .nr * .blk)
-.cb <- floor((seq_len(.nc) - 1) / .nc * .blk)
-heatmap_mat <- outer(.rb, .cb, function(a, b) ifelse(a == b, 2.5, 0)) +
-  matrix(rnorm(.nr * .nc), .nr, .nc)
-rownames(heatmap_mat) <- paste0("gene", seq_len(.nr))
-colnames(heatmap_mat) <- paste0("S", seq_len(.nc))
+# Heatmap: 200 genes in modules, in 16 samples from 4 donors at 4 times.
+heatmap_mat <- generate_bulk()$expr
 
-# Network: communities with dense intra- / sparse inter-community edges.
-.nn <- 1500
-.comm <- 6
-.grp <- sample(.comm, .nn, replace = TRUE)
-.ids <- paste0("N", seq_len(.nn))
-net_nodes <- data.frame(
-  id = .ids, size = runif(.nn, 2, 8), group = paste("module", .grp)
+# Network: 1,500 genes in 6 modules, with hubs.
+.net <- generate_network(1500)
+net_nodes <- .net$nodes
+net_edges <- .net$edges
+
+# Treemap: the cells of the embedding, by class and then by type.
+.counts <- table(.cells$cell_type)
+.class <- .cells$class[match(names(.counts), .cells$cell_type)]
+tree_df <- data.frame(
+  id = c("root", unique(.class), names(.counts)),
+  parent = c("", rep("root", length(unique(.class))), .class),
+  value = c(rep(0, 1 + length(unique(.class))), as.integer(.counts)),
+  label = c("All cells", unique(.class), names(.counts))
 )
-.by <- split(seq_len(.nn), .grp)
-.ei <- rep(seq_len(.nn), each = 3)
-.ej <- vapply(.ei, function(i) {
-  if (runif(1) < 0.05) {
-    sample.int(.nn, 1)
-  } else {
-    peers <- .by[[as.character(.grp[i])]]
-    peers[sample.int(length(peers), 1)]
-  }
-}, integer(1))
-net_edges <- data.frame(source = .ids[.ei], target = .ids[.ej])
-net_edges <- net_edges[net_edges$source != net_edges$target, ]
-
-# Treemap: pathways -> genes hierarchy (flat id / parent / value / label).
-.id <- "root"; .parent <- ""; .value <- 0; .lab <- "All pathways"
-for (p in seq_len(10)) {
-  pid <- paste0("P", p)
-  .id <- c(.id, pid); .parent <- c(.parent, "root")
-  .value <- c(.value, 0); .lab <- c(.lab, paste("Pathway", p))
-  cnt <- max(1L, as.integer(round(300 * runif(1, 0.4, 1.6))))
-  gid <- paste0("g", p, "_", seq_len(cnt))
-  .id <- c(.id, gid); .parent <- c(.parent, rep(pid, cnt))
-  .value <- c(.value, round(1 + runif(cnt)^3 * 400)); .lab <- c(.lab, gid)
-}
-tree_df <- data.frame(id = .id, parent = .parent, value = .value, label = .lab)
 
 # ---- UI ----
 side <- function(...) sidebarPanel(width = 3, ...)
@@ -100,7 +78,7 @@ ui <- navbarPage(
     sidebarLayout(
       side(
         sliderInput("v_fc", "|log2FC| threshold", 0, 4, 1, 0.1),
-        sliderInput("v_p", "p-value threshold", 0.001, 0.1, 0.05, 0.001),
+        sliderInput("v_p", "Adjusted p-value threshold", 0.001, 0.1, 0.05, 0.001),
         sliderInput("v_top", "Label top N", 0, 30, 8, 1)
       ),
       main(volcanoOutput("volcano", height = "640px"))
@@ -111,7 +89,8 @@ ui <- navbarPage(
     sidebarLayout(
       side(
         radioButtons("e_by", "Color by",
-          c("Cluster (categorical)" = "cluster", "Value (continuous)" = "value")),
+          c("Cell type (categorical)" = "cluster",
+            "MBP expression (continuous)" = "value")),
         radioButtons("e_mode", "Drag mode",
           c("Pan / zoom" = "panZoom", "Lasso select" = "lasso")),
         sliderInput("e_ps", "Point size", 1, 8, 3, 0.5),
@@ -160,7 +139,7 @@ server <- function(input, output, session) {
   output$volcano <- renderVolcano(
     volcano(volcano_df,
       fc_threshold = input$v_fc, p_threshold = input$v_p,
-      label_top_n = input$v_top)
+      label_top_n = input$v_top, y_label = "-log10 adjusted p-value")
   )
 
   output$embedding <- renderEmbedding({

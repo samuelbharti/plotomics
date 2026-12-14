@@ -124,17 +124,38 @@ under the pointer. The wheel zooms the positions, a drag pans them, and a
 double-click or the reset button shows them all again.
 }
 \examples{
+# Generated ChIP-seq coverage: the reads in each bin at the positions `pos`,
+# with a peak at each position in `peaks` over a low background. The data
+# are not real. Peak heights are log-normal, so a few peaks stand out, the
+# background drifts slowly along the region, and the counts are Poisson
+# draws around both.
+generate_signal <- function(pos, peaks, width = 300) {
+  drift <- stats::filter(rnorm(length(pos)), rep(1 / 400, 400), circular = TRUE)
+  mu <- 2 * exp(8 * as.numeric(drift))
+  height <- rlnorm(length(peaks), log(30), 0.7)
+  for (k in seq_along(peaks)) {
+    mu <- mu + height[k] * exp(-((pos - peaks[k]) / width)^2 / 2)
+  }
+  rpois(length(pos), mu)
+}
+
 set.seed(1)
-# Library size per sample, as bars coloured by condition.
-reads <- setNames(runif(12, 20, 40), paste0("S", 1:12))
+# Library size per sample, as bars coloured by condition. Library sizes
+# vary about log-normally around their median.
+reads <- setNames(round(rlnorm(12, log(30), 0.25), 1), paste0("S", 1:12))
 track(reads, group = rep(c("treated", "control"), each = 6),
-  y_label = "reads (M)", legend_title = "condition"
+  y_label = "reads (M)", legend_title = "condition",
+  title = "Library size per sample",
+  subtitle = "generated data, 12 samples"
 )
 
-# Coverage along a chromosome, as an area.
-pos <- seq(1e6, 2e6, by = 100)
-track(20 + 10 * sin(pos / 5e4) + rnorm(length(pos)),
-  x = pos, type = "area", y_label = "coverage"
+# ChIP-seq coverage along a chromosome, as an area.
+pos <- seq(1e6, 2e6, by = 50)
+coverage <- generate_signal(pos, peaks = sample(pos, 30))
+track(coverage,
+  x = pos, type = "area", y_label = "reads per 50 bp",
+  title = "ChIP-seq peaks along 1 Mb",
+  subtitle = "generated data, 30 peaks in 20,001 bins of 50 bp"
 )
 }
 \seealso{

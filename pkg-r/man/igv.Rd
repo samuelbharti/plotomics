@@ -85,15 +85,16 @@ It keeps the default padding of 10 px around the browser.
 igv(genome = "hg38", locus = "chr8:127,736,588-127,739,371")
 
 \donttest{
-# A public bigWig track from ENCODE on top
+# The CTCF ChIP-seq signal of GM12878 cells from ENCODE on top, read by
+# the browser from the ENCODE bucket on Amazon S3
 igv(
   genome = "hg38",
-  locus = "chr8:127,736,588-127,739,371",
+  locus = "chr8:127,690,000-127,790,000",
   tracks = list(list(
-    name = "CTCF",
+    name = "CTCF, GM12878 (ENCODE ENCFF734CUT)",
     url = paste0(
-      "https://www.encodeproject.org/files/ENCFF356YES/",
-      "@@download/ENCFF356YES.bigWig"
+      "https://encode-public.s3.amazonaws.com/2020/10/01/",
+      "a42c46dc-c33f-4906-8469-ba93e2cf30d3/ENCFF734CUT.bigWig"
     ),
     format = "bigWig",
     color = "steelblue4"

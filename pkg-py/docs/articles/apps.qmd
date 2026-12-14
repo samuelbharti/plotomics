@@ -1,0 +1,154 @@
+---
+title: Plots in notebooks and apps
+---
+
+A plotomics plot is an [anywidget](https://anywidget.dev), so it shows
+wherever Jupyter widgets show, and it sends its selection back to Python
+wherever the host passes widget state back. This page puts one plot, the
+UMAP of PBMC 3k, in each of four hosts.
+
+Every section uses this frame of cells, read with scanpy as in
+[Single-cell data with scanpy](single-cell.qmd), with the columns
+`Embedding` reads, and the title and subtitle of the plot:
+
+```{python}
+#| include: false
+import scanpy as sc
+from example_data import SCANPY_DIR
+
+sc.settings.datasetdir = SCANPY_DIR
+```
+
+```{python}
+import pandas as pd
+import scanpy as sc
+from plotomics import Embedding
+
+adata = sc.datasets.pbmc3k_processed()
+umap = pd.DataFrame({
+    "x": adata.obsm["X_umap"][:, 0],
+    "y": adata.obsm["X_umap"][:, 1],
+    "color": adata.obs["louvain"].values,
+    "label": adata.obs_names,
+})
+title = "Peripheral blood cell types"
+subtitle = "PBMC 3k, 2,638 cells, UMAP"
+```
+
+## Jupyter, JupyterLab, VS Code and Colab
+
+A plot is the last value of a cell, or goes to `display()`. A lasso
+selection (drag with Shift held) fills `selected` with the rows of the
+selected cells, and `observe` runs a function on each new selection.
+
+```{python}
+plot = Embedding(umap, legend_position="data", title=title, subtitle=subtitle)
+plot
+```
+
+```{python}
+#| eval: false
+def show_selection(change):
+    print(umap.iloc[change["new"]]["color"].value_counts())
+
+plot.observe(show_selection, names="selected")
+```
+
+A notebook saved with its widget state shows the plots again when it is
+opened, or converted to HTML, with no kernel. These docs are built that
+way.
+
+## marimo
+
+`mo.ui.anywidget` wraps the plot so marimo reruns the cells that read it.
+Its `value` holds the traits of the plot, the selection among them.
+
+```{python}
+#| eval: false
+import marimo as mo
+
+plot = mo.ui.anywidget(
+    Embedding(umap, legend_position="data", title=title, subtitle=subtitle)
+)
+plot
+```
+
+```{python}
+#| eval: false
+umap.iloc[plot.value["selected"]]
+```
+
+## Shiny for Python
+
+[shinywidgets](https://github.com/posit-dev/py-shinywidgets) renders the
+plot: `output_widget()` goes in the UI and `@render_widget` on the server.
+`reactive_read()` makes the selection a reactive value.
+
+```bash
+pip install plotomics shiny shinywidgets pandas scanpy
+```
+
+```{python}
+#| eval: false
+from shiny import App, render, ui
+from shinywidgets import output_widget, reactive_read, render_widget
+
+app_ui = ui.page_fluid(
+    output_widget("cells", height="560px"),
+    ui.output_text("picked"),
+)
+
+def server(input, output, session):
+    @render_widget
+    def cells():
+        return Embedding(umap, legend_position="data", title=title,
+                         subtitle=subtitle, height=560)
+
+    @render.text
+    def picked():
+        rows = reactive_read(cells.widget, "selected") or []
+        return f"{len(rows)} cells selected"
+
+app = App(app_ui, server)
+```
+
+[examples/py-shiny](https://github.com/samuelbharti/plotomics/tree/main/examples/py-shiny)
+in the repository is a full app with a tab for each of five plots.
+
+## Streamlit
+
+Streamlit has no widget manager of its own. `ipywidgets.embed` writes the
+plot as a page with its data in it, and `components.html` shows that page.
+The plot is fully interactive in the browser, but its selection does not
+come back to Python.
+
+Two settings make the page work inside the frame of `components.html`.
+`drop_defaults=False` keeps the plot's JavaScript in the page, and the
+first line of the head tells the widget loader to fetch its files by full
+URL.
+
+```bash
+pip install plotomics streamlit ipywidgets pandas scanpy
+```
+
+```{python}
+#| eval: false
+import io
+
+import streamlit.components.v1 as components
+from ipywidgets.embed import embed_minimal_html
+
+HEAD = (
+    '<head><script>var require = {baseUrl: "https://cdn.jsdelivr.net/npm/"};</script>'
+    "<script data-jupyter-widgets-cdn-only></script>"
+)
+
+plot = Embedding(umap, legend_position="data", title=title, subtitle=subtitle,
+                 height=560)
+page = io.StringIO()
+embed_minimal_html(page, views=[plot], title="UMAP", drop_defaults=False)
+components.html(page.getvalue().replace("<head>", HEAD, 1), height=600)
+```
+
+Data: PBMC 3k from 10x Genomics (CC BY 4.0), as processed in the scanpy
+tutorial.

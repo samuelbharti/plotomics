@@ -85,36 +85,131 @@ Shiny.
 }
 
 \examples{
+# Generated bulk RNA-seq data: the log2 expression of 200 genes in 16
+# samples, from 4 donors sampled before a treatment and 2, 8 and 24 hours
+# after it. The genes and samples are not real. The genes fall in modules
+# that move together: an early response that peaks at 2 hours, a late
+# response that builds up to 24 hours, cell cycle genes that fall, genes on
+# the sex chromosomes that split the donors, and stable genes. Each gene
+# also differs a little by donor, and its noise grows as its expression
+# falls.
+generate_bulk <- function() {
+  times <- c("0h", "2h", "8h", "24h")
+  samples <- data.frame(
+    donor = rep(paste0("D", 1:4), times = 4),
+    time = factor(rep(times, each = 4), levels = times),
+    reads = round(rlnorm(16, log(30), 0.25), 1)
+  )
+  rownames(samples) <- paste(samples$donor, samples$time)
+  h <- as.integer(samples$time)
+  # The log2 change of each module in each sample.
+  activity <- rbind(
+    "early response" = c(0, 3, 1.2, 0.3)[h],
+    "late response" = c(0, 0.3, 1.8, 2.8)[h],
+    "cell cycle" = c(0, 0, -0.7, -2)[h],
+    "sex-linked" = ifelse(samples$donor \%in\% c("D1", "D3"), 2, -2),
+    "stable" = rep(0, 16)
+  )
+  module <- rep(rownames(activity), c(40, 50, 50, 12, 48))
+  n <- length(module)
+  base <- rnorm(n, mean = 7, sd = 1.8)
+  # Genes on the X go up where genes on the Y go down.
+  loading <- runif(n, 0.6, 1.4) *
+    ifelse(module == "sex-linked", sample(c(-1, 1), n, replace = TRUE), 1)
+  donor <- matrix(rnorm(n * 4, sd = 0.25), n)[, rep(1:4, times = 4)]
+  noise <- matrix(rnorm(n * 16), n) * (0.15 + 1.5 / pmax(base, 1))
+  expr <- base + loading * activity[module, ] + donor + noise
+  dimnames(expr) <- list(sprintf("gene\%03d", seq_len(n)), rownames(samples))
+  genes <- data.frame(
+    module = factor(module, levels = rownames(activity)),
+    row.names = rownames(expr)
+  )
+  list(expr = round(expr, 3), samples = samples, genes = genes)
+}
+
 set.seed(1)
-m <- matrix(rnorm(20 * 12), 20, 12,
-  dimnames = list(paste0("gene", 1:20), paste0("S", 1:12))
-)
-# A bar over each column of the heatmap.
+bulk <- generate_bulk()
+reads <- setNames(bulk$samples$reads, rownames(bulk$samples))
+# A bar over each column of the heatmap: the library size of each sample.
 stack_plots(
-  track(colSums(abs(m)), y_label = "total"),
-  bioheatmap(m),
-  sizes = c(1, 3)
+  track(reads, group = bulk$samples$time, y_label = "reads (M)"),
+  bioheatmap(bulk$expr, z_score = TRUE),
+  sizes = c(1, 3),
+  height = 640,
+  title = "Library size and expression of each sample",
+  subtitle = "generated data, 200 genes in 16 samples (4 donors, 4 times)"
 )
 
-# A second track beside the rows: a stack in a stack.
+# A second track beside the rows: a stack in a stack. The side track
+# gives the mean expression of each gene.
 stack_plots(
-  track(colSums(abs(m))),
+  track(reads, y_label = "reads (M)"),
   stack_plots(
-    bioheatmap(m),
-    track(rowMeans(m), orientation = "vertical"),
+    bioheatmap(bulk$expr, z_score = TRUE),
+    track(rowMeans(bulk$expr), orientation = "vertical",
+      x_label = "mean log2"
+    ),
     direction = "horizontal", sizes = c(4, 1)
   ),
-  sizes = c(1, 3)
+  sizes = c(1, 3),
+  height = 640,
+  title = "Library size, expression and mean expression",
+  subtitle = "generated data, 200 genes in 16 samples (4 donors, 4 times)"
 )
 
-# Coverage over a Hi-C map: the track follows the map's zoom.
-n <- 100
-d <- abs(outer(seq_len(n), seq_len(n), `-`))
-pos <- seq(1e6, by = 1000, length.out = 1000)
+# Generated Hi-C contacts of a region in 10 kb bins. The region is not real.
+# Contacts fall as a power of the distance between two bins, are higher
+# inside topologically associating domains (TADs, here 80 to 400 kb long),
+# and peak where the two borders of a TAD meet in a loop. The counts are
+# Poisson draws, so the far corners of the map are sparse and noisy.
+generate_hic <- function(n = 200) {
+  # The borders of the TADs, as bins from 0.
+  borders <- cumsum(sample(8:40, n, replace = TRUE))
+  borders <- c(0, borders[borders < n])
+  tad <- findInterval(seq_len(n) - 1, borders)
+  i <- row(diag(n))
+  j <- col(diag(n))
+  mu <- 2000 * (abs(i - j) + 1)^-1.1 * ifelse(tad[i] == tad[j], 2.5, 1)
+  # A loop between the two borders of each whole TAD.
+  for (k in seq_len(length(borders) - 1)) {
+    a <- borders[k] + 1
+    b <- borders[k + 1]
+    mu <- mu * (1 + 4 * exp(-((i - a)^2 + (j - b)^2) / 2))
+  }
+  contacts <- matrix(rpois(n * n, mu), n)
+  contacts[lower.tri(contacts)] <- t(contacts)[lower.tri(contacts)]
+  list(contacts = contacts, borders = borders)
+}
+# Generated ChIP-seq coverage: the reads in each bin at the positions `pos`,
+# with a peak at each position in `peaks` over a low background. The data
+# are not real. Peak heights are log-normal, so a few peaks stand out, the
+# background drifts slowly along the region, and the counts are Poisson
+# draws around both.
+generate_signal <- function(pos, peaks, width = 300) {
+  drift <- stats::filter(rnorm(length(pos)), rep(1 / 400, 400), circular = TRUE)
+  mu <- 2 * exp(8 * as.numeric(drift))
+  height <- rlnorm(length(peaks), log(30), 0.7)
+  for (k in seq_along(peaks)) {
+    mu <- mu + height[k] * exp(-((pos - peaks[k]) / width)^2 / 2)
+  }
+  rpois(length(pos), mu)
+}
+
+# CTCF ChIP-seq coverage over a Hi-C map, with a peak at each border of
+# a domain and a few more. The track follows the map's zoom.
+region <- generate_hic(150)
+start <- 1e6
+pos <- seq(start, by = 100, length.out = 15000)
+peaks <- c(start + 10000 * region$borders[-1], sample(pos, 8))
 stack_plots(
-  track(runif(1000, 10, 30), x = pos, type = "area"),
-  hic(1000 / (d + 1), bin_size = 10000, start = 1e6),
-  sizes = c(1, 3)
+  track(generate_signal(pos, peaks), x = pos, type = "area",
+    y_label = "CTCF reads"
+  ),
+  hic(region$contacts, bin_size = 10000, start = start),
+  sizes = c(1, 3),
+  height = 640,
+  title = "CTCF binding at the borders of chromatin domains",
+  subtitle = "generated data, 1.5 Mb in 150 bins of 10 kb"
 )
 }
 \seealso{

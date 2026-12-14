@@ -128,11 +128,35 @@ interaction fast when zoomed out. The axes (genomic coordinate ticks) and the
 colorbar are drawn as vector overlays. No tile server is needed.
 }
 \examples{
+# Generated Hi-C contacts of a region in 10 kb bins. The region is not real.
+# Contacts fall as a power of the distance between two bins, are higher
+# inside topologically associating domains (TADs, here 80 to 400 kb long),
+# and peak where the two borders of a TAD meet in a loop. The counts are
+# Poisson draws, so the far corners of the map are sparse and noisy.
+generate_hic <- function(n = 200) {
+  # The borders of the TADs, as bins from 0.
+  borders <- cumsum(sample(8:40, n, replace = TRUE))
+  borders <- c(0, borders[borders < n])
+  tad <- findInterval(seq_len(n) - 1, borders)
+  i <- row(diag(n))
+  j <- col(diag(n))
+  mu <- 2000 * (abs(i - j) + 1)^-1.1 * ifelse(tad[i] == tad[j], 2.5, 1)
+  # A loop between the two borders of each whole TAD.
+  for (k in seq_len(length(borders) - 1)) {
+    a <- borders[k] + 1
+    b <- borders[k + 1]
+    mu <- mu * (1 + 4 * exp(-((i - a)^2 + (j - b)^2) / 2))
+  }
+  contacts <- matrix(rpois(n * n, mu), n)
+  contacts[lower.tri(contacts)] <- t(contacts)[lower.tri(contacts)]
+  list(contacts = contacts, borders = borders)
+}
+
 set.seed(1)
-n <- 200
-# distance-decay background contact matrix
-d <- abs(outer(seq_len(n), seq_len(n), `-`))
-m <- 1000 / (d + 1)^1.2 + matrix(runif(n * n), n, n)
-m <- (m + t(m)) / 2 # symmetrize
-hic(m, bin_size = 10000, chrom = "chr1")
+region <- generate_hic(200)
+hic(region$contacts,
+  bin_size = 10000, chrom = "chr1",
+  title = "Chromatin contacts in domains",
+  subtitle = "generated data, 2 Mb in 200 bins of 10 kb"
+)
 }

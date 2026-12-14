@@ -1,0 +1,23 @@
+The table has one row per gene and cell type: the mean log-normalised
+expression sets the colour and the percent of cells with any count sets
+the size.
+
+```{python}
+from plotomics import Dotplot
+from example_data import pbmc_marker_summary
+
+summary = pbmc_marker_summary()
+genes = ["IL7R", "CD3D", "CCL5", "NKG7", "GNLY", "MS4A1", "CD79A", "LYZ",
+         "S100A8", "CD14", "FCGR3A", "LST1", "HLA-DPB1", "CST3", "PPBP", "PF4"]
+shown = summary[summary["gene"].isin(genes)]
+Dotplot(
+    shown.rename(columns={"cell_type": "cluster", "mean": "value"}),
+    genes=genes,
+    title="Marker genes by cell type",
+    subtitle="PBMC 3k, 2,638 cells. Dot size is the share of cells that express the gene.",
+    height=640,
+)
+```
+
+Data: PBMC 3k from 10x Genomics (CC BY 4.0), as processed in the scanpy
+tutorial.

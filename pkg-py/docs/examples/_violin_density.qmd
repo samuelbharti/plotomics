@@ -1,0 +1,24 @@
+One density per gene and cell type, keyed `"gene|cell type"`. The result
+holds the grids, the densities and the medians that
+[`Violin`](Violin.qmd) takes.
+
+```{python}
+from plotomics import Violin, violin_density
+from example_data import pbmc_cells
+
+cells = pbmc_cells()
+values = {
+    f"{gene}|{cell_type}": cells.loc[cells["cell_type"] == cell_type, gene]
+    for gene in ["LYZ", "CD14", "FCGR3A"]
+    for cell_type in ["CD14+ Monocytes", "FCGR3A+ Monocytes", "Dendritic cells"]
+}
+d = violin_density(values, per_feature_grid=True)
+print(d["density"].shape, d["grids"].shape)
+Violin(d["data"], grid=d["grid"], grids=d["grids"], density=d["density"],
+       median=d["median"], title="Myeloid marker expression",
+       subtitle="PBMC 3k, monocytes and dendritic cells, log-normalised expression",
+       height=420)
+```
+
+Data: PBMC 3k from 10x Genomics (CC BY 4.0), as processed in the scanpy
+tutorial.

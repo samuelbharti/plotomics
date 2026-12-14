@@ -115,22 +115,36 @@
 #'   data. The plot takes the height they leave, and the PNG and SVG exports
 #'   keep them. `NULL` or `NA`, the default, draws none.
 #' @return An `htmlwidget` object.
+#' @example man-roxygen/ex-tissue.R
 #' @examples
-#' # The image here is a drawn stand-in, built as a data URI so the example
-#' # needs no file. A real slide passes the path or URL of its image.
-#' svg <- paste0(
-#'   "<svg xmlns='http://www.w3.org/2000/svg' width='300' height='300'>",
-#'   "<rect width='300' height='300' fill='#F4ECF0'/>",
-#'   "<ellipse cx='150' cy='130' rx='115' ry='95' fill='#D9A9C4'/>",
-#'   "</svg>"
-#' )
-#' tissue <- paste0("data:image/svg+xml,", utils::URLencode(svg, reserved = TRUE))
+#'
+#' set.seed(1)
+#' section <- generate_spots()
+#' spots <- section$spots
 #' df <- data.frame(
-#'   x = c(100, 150, 200), y = c(120, 160, 90),
-#'   color = c("Cluster 1", "Cluster 2", "Cluster 1")
+#'   x = spots$x,
+#'   y = spots$y,
+#'   color = spots$layer,
+#'   label = spots$barcode
 #' )
-#' spatial(df, image = tissue, img_width = 300, img_height = 300,
-#'         spot_diameter = 8)
+#' # section$image is a drawn stand-in for the histology. A real slide
+#' # passes the path or URL of its image. Spots 55 um wide at 0.1 px per um
+#' # are 5.5 px wide.
+#' spatial(df,
+#'   image = section$image, img_width = 600, img_height = 600,
+#'   spot_diameter = 5.5,
+#'   title = "Layers of a cortex section",
+#'   subtitle = "generated data, 2,618 spots on a Visium-like grid"
+#' )
+#'
+#' # The same spots coloured by MBP, a gene of the white matter.
+#' df$color <- spots$MBP
+#' spatial(df,
+#'   image = section$image, img_width = 600, img_height = 600,
+#'   spot_diameter = 5.5,
+#'   title = "MBP expression",
+#'   subtitle = "generated data, log-normalised counts of 2,618 spots"
+#' )
 #' @export
 spatial <- function(data,
                     image = NULL,

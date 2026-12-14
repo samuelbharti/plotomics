@@ -128,27 +128,29 @@
 #'   data. The plot takes the height they leave, and the PNG and SVG exports
 #'   keep them. `NULL` or `NA`, the default, draws none.
 #' @return An `htmlwidget` object.
+#' @example man-roxygen/ex-bulk.R
 #' @examples
-#' set.seed(1)
-#' # Two blocks of genes, one with a raised mean and one with a lowered mean.
-#' mat <- rbind(
-#'   matrix(rnorm(20 * 10, mean = 2), nrow = 20),
-#'   matrix(rnorm(20 * 10, mean = -2), nrow = 20)
-#' )
-#' rownames(mat) <- paste0("gene", seq_len(nrow(mat)))
-#' colnames(mat) <- paste0("s", seq_len(ncol(mat)))
-#' clustermap(mat, colormap = "rdbu", z_score = TRUE)
 #'
-#' # Cut the rows into two groups, and draw two annotations of the samples.
-#' samples <- data.frame(
-#'   batch = rep(c("A", "B"), each = 5),
-#'   depth = seq(10, 28, by = 2),
-#'   row.names = colnames(mat)
+#' set.seed(1)
+#' bulk <- generate_bulk()
+#' clustermap(bulk$expr,
+#'   colormap = "rdbu", z_score = TRUE,
+#'   title = "Genes and samples clustered by expression",
+#'   subtitle = "generated data, 200 genes in 16 samples (4 donors, 4 times)"
 #' )
-#' clustermap(mat,
-#'   colormap = "rdbu", z_score = TRUE, row_split = 2,
-#'   col_annotations = samples,
-#'   annotation_colors = list(batch = c(A = "#4E79A7", B = "#F28E2B"))
+#'
+#' # Cut the rows into four groups, and draw the module of each gene and the
+#' # donor, time and library size (reads, in millions) of each sample.
+#' clustermap(bulk$expr,
+#'   colormap = "rdbu", z_score = TRUE, row_split = 4,
+#'   row_annotations = bulk$genes,
+#'   col_annotations = bulk$samples,
+#'   annotation_colors = list(
+#'     time = c("0h" = "#C6DBEF", "2h" = "#6BAED6", "8h" = "#2171B5",
+#'              "24h" = "#08306B")
+#'   ),
+#'   title = "Gene clusters and the modules they come from",
+#'   subtitle = "generated data, 200 genes in 16 samples (4 donors, 4 times)"
 #' )
 #' @export
 clustermap <- function(mat,

@@ -1,0 +1,192 @@
+---
+title: Mutations from a MAF file
+---
+
+This article starts from the two files a cancer cohort usually comes with:
+a MAF file of somatic mutations and a clinical table. From them it draws an
+oncoplot of the most mutated genes, a lollipop plot of the mutations along
+one protein, and Kaplan-Meier curves of overall survival.
+
+The cohort is TCGA LAML: 193 patients with acute myeloid leukaemia whose
+tumours carry at least one mutation in the MAF, and 200 in the clinical
+table, as shipped in maftools. The survival curves need lifelines.
+
+```bash
+pip install plotomics pandas lifelines
+```
+
+## Read the MAF and the clinical table
+
+A MAF file is a tab-separated table with one row per mutation, and pandas
+reads it as one. The two files below are the ones in the maftools
+repository; read your own the same way, with its path in place of the URL.
+
+```{python}
+import pandas as pd
+
+MAFTOOLS = "https://raw.githubusercontent.com/PoisonAlien/maftools/master/inst/extdata/"
+maf = pd.read_csv(MAFTOOLS + "tcga_laml.maf.gz", sep="\t", comment="#")
+clinical = pd.read_csv(MAFTOOLS + "tcga_laml_annot.tsv", sep="\t")
+maf[["Hugo_Symbol", "Tumor_Sample_Barcode", "Variant_Classification",
+     "Protein_Change"]].head()
+```
+
+Silent mutations and those outside the coding sequence do not change the
+protein, so the plots keep the classes maftools counts as non-synonymous.
+
+```{python}
+coding = maf[maf["Variant_Classification"].isin([
+    "Missense_Mutation", "Nonsense_Mutation", "Frame_Shift_Del",
+    "Frame_Shift_Ins", "Splice_Site", "In_Frame_Del", "In_Frame_Ins",
+    "Nonstop_Mutation", "Translation_Start_Site",
+])]
+coding["Variant_Classification"].value_counts()
+```
+
+## Oncoplot of the most mutated genes
+
+`Oncoplot` takes one row per altered gene and sample, with columns `gene`,
+`sample` and `class`. The 20 genes mutated in the most patients make the
+rows.
+
+Without `samples`, the plot shows only the patients with a mutation in one
+of these genes. To keep every patient of the clinical table, the ones with
+none of these mutations as empty columns, pass them all as `samples`, in
+the order [`memo_sort()`](../reference/oncoplot.memo_sort.qmd) gives:
+the patients with mutations in the top genes first. The frequencies on the
+right then divide by the whole cohort. The FAB subtype of each patient goes
+in as an annotation strip.
+
+```{python}
+from plotomics import Oncoplot
+from plotomics.oncoplot import memo_sort
+
+top = coding.groupby("Hugo_Symbol")["Tumor_Sample_Barcode"].nunique().nlargest(20)
+alts = coding[coding["Hugo_Symbol"].isin(top.index)]
+genes, patients = memo_sort(
+    None,
+    list(clinical["Tumor_Sample_Barcode"]),
+    list(alts["Hugo_Symbol"]),
+    list(alts["Tumor_Sample_Barcode"]),
+)
+
+Oncoplot(
+    pd.DataFrame({
+        "gene": alts["Hugo_Symbol"],
+        "sample": alts["Tumor_Sample_Barcode"],
+        "class": alts["Variant_Classification"],
+    }),
+    genes=genes,
+    samples=patients,
+    annotations=[{
+        "name": "FAB subtype",
+        "values": clinical.set_index("Tumor_Sample_Barcode")["FAB_classification"],
+    }],
+    title="Mutated genes in acute myeloid leukaemia",
+    subtitle="TCGA LAML, 20 genes by 200 patients",
+    height=660,
+)
+```
+
+The genes are in order of frequency. A patient with two different classes
+in one gene shows as a multi-hit. Hover a cell for the patient, the gene
+and the class.
+
+## Mutations along DNMT3A
+
+A lollipop plot places each protein change at its residue. The position is
+the number in `Protein_Change` (`p.R882H` is residue 882), and the height is
+the number of patients with that change. The protein length and the Pfam
+domains come from the domain table that maftools ships, which the
+`example_data` module of these docs reads.
+
+```{python}
+from example_data import laml_protein
+from plotomics import Lollipop
+
+hits = coding[(coding["Hugo_Symbol"] == "DNMT3A") & coding["Protein_Change"].notna()]
+variants = (
+    hits.assign(
+        position=hits["Protein_Change"].str.extract(r"(\d+)", expand=False).astype(int),
+        label=hits["Protein_Change"].str.removeprefix("p."),
+    )
+    .groupby(["position", "label", "Variant_Classification"])
+    .size()
+    .reset_index(name="count")
+    .rename(columns={"Variant_Classification": "class"})
+)
+length, domains = laml_protein("DNMT3A")
+Lollipop(
+    variants,
+    length=length,
+    gene="DNMT3A",
+    domains=domains,
+    label_top_n=5,
+    title="DNMT3A mutations along the protein",
+    subtitle="TCGA LAML, 51 coding mutations in 47 patients, 912 amino acids",
+)
+```
+
+The recurrent changes at R882 stand out in the methyltransferase domain.
+
+## Survival by FAB subtype
+
+`Km` draws curves fitted elsewhere, so the fit stays in your hands. Here
+lifelines fits one Kaplan-Meier curve per FAB subtype, and each curve goes
+in with its confidence band. The censored patients get a tick at their last
+follow-up, and the at-risk table counts the patients still followed every
+12 months. Twelve patients have no follow-up time (`-Inf` in the table) and
+one has no FAB subtype, so they are left out.
+
+```{python}
+import numpy as np
+from lifelines import KaplanMeierFitter
+from lifelines.statistics import multivariate_logrank_test
+from plotomics import Km
+
+known = np.isfinite(clinical["days_to_last_followup"])
+surv = clinical[known & clinical["FAB_classification"].notna()]
+surv = surv.assign(months=surv["days_to_last_followup"] / 30.44)
+risk_times = [0, 12, 24, 36, 48, 60]
+
+curves, censored, at_risk = [], [], []
+for subtype, group in surv.groupby("FAB_classification"):
+    fit = KaplanMeierFitter().fit(group["months"], group["Overall_Survival_Status"])
+    band = fit.confidence_interval_survival_function_
+    curves.append(pd.DataFrame({
+        "time": fit.survival_function_.index,
+        "surv": fit.survival_function_.iloc[:, 0].to_numpy(),
+        "lower": band.iloc[:, 0].to_numpy(),
+        "upper": band.iloc[:, 1].to_numpy(),
+        "group": subtype,
+    }))
+    lost = group.loc[group["Overall_Survival_Status"] == 0, "months"]
+    censored.append(pd.DataFrame({
+        "time": lost,
+        "surv": fit.survival_function_at_times(lost).to_numpy(),
+        "group": subtype,
+    }))
+    at_risk.append([(group["months"] >= t).sum() for t in risk_times])
+
+test = multivariate_logrank_test(
+    surv["months"], surv["FAB_classification"], surv["Overall_Survival_Status"]
+)
+Km(
+    pd.concat(curves),
+    censor=pd.concat(censored),
+    risk_times=risk_times,
+    risk_counts=at_risk,
+    p_label=f"log-rank p = {test.p_value:.2g}",
+    x_label="months",
+    legend_title="FAB subtype",
+    title="Overall survival by FAB subtype",
+    subtitle=f"TCGA LAML, {len(surv)} patients in {len(curves)} FAB subtypes",
+)
+```
+
+Hover the plot to read the estimate, its band and the number at risk of
+each subtype at that time. A click on a subtype in the legend fades the
+others until a second click.
+
+Data: TCGA LAML, with its clinical table and the protein domains, as
+shipped in maftools.

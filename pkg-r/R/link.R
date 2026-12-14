@@ -34,25 +34,48 @@
 #'   has.
 #' @return The plots in a tag list that prints them together, or, given one
 #'   plot, that plot.
+#' @example man-roxygen/ex-cells.R
 #' @examples
+#'
 #' set.seed(1)
-#' cells <- data.frame(
-#'   x = c(rnorm(50), rnorm(50, 4)),
-#'   y = rnorm(100),
-#'   label = paste0("cell", 1:100),
-#'   color = rep(c("A", "B"), each = 50)
+#' cells <- generate_cells(2000)
+#' umap <- data.frame(
+#'   x = cells$x,
+#'   y = cells$y,
+#'   color = cells$cell_type,
+#'   label = cells$barcode
 #' )
-#' spots <- data.frame(
-#'   x = runif(100, 0, 300), y = runif(100, 0, 300),
-#'   label = paste0("cell", 100:1),
-#'   color = rep(c("B", "A"), each = 50)
+#' # The same cells in a section of the cortex, in um: each type at its depth
+#' # under the surface. The rows are in another order, and the barcodes in
+#' # `label` match each cell across the two plots.
+#' section <- data.frame(
+#'   x = runif(2000, 0, 1500),
+#'   y = 2400 * cells$depth,
+#'   color = cells$cell_type,
+#'   label = cells$barcode
+#' )[sample(2000), ]
+#' link_plots(
+#'   embedding(umap,
+#'     title = "Cell types",
+#'     subtitle = "generated data, 2,000 cells in 12 types"
+#'   ),
+#'   spatial(section,
+#'     spot_diameter = 15,
+#'     title = "The same cells in the tissue",
+#'     subtitle = "generated data, surface of the cortex at the top"
+#'   )
 #' )
-#' link_plots(embedding(cells), spatial(spots))
 #'
 #' # The same cells coloured two ways: a zoom in one moves the other.
-#' scores <- transform(cells, color = round(y, 2))
 #' link_plots(
-#'   embedding(cells), embedding(scores),
+#'   embedding(umap,
+#'     title = "Cell types",
+#'     subtitle = "generated data, 2,000 cells in 12 types"
+#'   ),
+#'   embedding(transform(umap, color = cells$MBP),
+#'     title = "MBP expression",
+#'     subtitle = "generated data, log-normalised counts"
+#'   ),
 #'   channels = c("select", "hover", "view")
 #' )
 #' @export

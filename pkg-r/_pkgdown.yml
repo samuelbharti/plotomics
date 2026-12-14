@@ -29,10 +29,9 @@ authors:
     roles: [aut, cre, ths, fnd]
 
 navbar:
-  # Naming the structure replaces pkgdown's default rather than adding to it.
-  # `intro` links the plotomics.Rmd vignette as Get Started, `articles` covers
-  # any future vignette, and `news` must stay listed or NEWS.md builds with
-  # nothing linking to it.
+  # Naming the structure replaces pkgdown's default. `intro` links the
+  # plotomics.Rmd vignette as Get Started, `articles` is the menu of the
+  # articles listed below, and `news` stays listed so NEWS.md has a link.
   structure:
     left: [intro, reference, articles, news]
     right: [search, site, github]
@@ -44,6 +43,18 @@ navbar:
       icon: fab fa-github
       href: https://github.com/samuelbharti/plotomics
       aria-label: GitHub repository
+
+# The workflow articles in vignettes/articles/ are built for the website
+# only: .Rbuildignore keeps them out of the package, since they read the
+# data files in docs/data/ of the repository.
+articles:
+- title: Workflows
+  navbar: ~
+  contents:
+  - articles/single-cell
+  - articles/differential-expression
+  - articles/cancer-genomics
+  - articles/shiny
 
 reference:
 - title: Expression and abundance
