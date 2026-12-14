@@ -87,7 +87,7 @@ resize the widget or render it again.}
 \item{violin_aspect}{The largest width of the widest violin, as a multiple of
 its row height. A violin much wider than its row is tall reads as a flat
 band. The cap never makes a violin narrower than four times the label text
-size (44 px at the default font size), so the violins stay visible with
+size (52 px at the default font size), so the violins stay visible with
 many features. It also never makes a violin wider than \code{violin_width} of
 its cell. \code{NULL} turns the cap off.}
 

@@ -60,12 +60,12 @@ describe("layoutTitles", () => {
       role: "title",
       text: "Overall survival",
       x: 10,
-      size: 15,
+      size: 18,
     });
     // The font box of the title starts at the top padding.
-    expect((t?.y ?? 0) - 1.08 * 15).toBeGreaterThanOrEqual(10);
+    expect((t?.y ?? 0) - 1.08 * 18).toBeGreaterThanOrEqual(10);
     // The plot starts under the title's font box and a 10 px gap.
-    expect(l.top).toBe(Math.ceil(1.08 * 15) + Math.ceil(0.26 * 15) + 10);
+    expect(l.top).toBe(Math.ceil(1.08 * 18) + Math.ceil(0.26 * 18) + 10);
     expect(l.bottom).toBe(0);
   });
 
@@ -74,46 +74,46 @@ describe("layoutTitles", () => {
     const l = layoutTitles({ title: "T", subtitle: words }, 600, 400, theme);
     const subs = l.lines.filter((x) => x.role === "subtitle");
     expect(subs).toHaveLength(2);
-    expect(subs[0]?.size).toBe(12);
+    expect(subs[0]?.size).toBe(14);
     const title = l.lines[0];
     expect(subs[0]?.y).toBeGreaterThan(title?.y ?? 0);
     expect(subs[1]?.y).toBeGreaterThan(subs[0]?.y ?? 0);
     expect(subs[1]?.text.endsWith("…")).toBe(true);
     // Each line fits between the left and the right padding.
     for (const s of subs) {
-      expect(s.text.length * 12 * 0.58).toBeLessThanOrEqual(580);
+      expect(s.text.length * 14 * 0.58).toBeLessThanOrEqual(580);
     }
     // The block grows by the second line.
     const one = layoutTitles({ title: "T", subtitle: "word" }, 600, 400, theme);
-    expect(l.top - one.top).toBe(Math.ceil(1.34 * 12));
+    expect(l.top - one.top).toBe(Math.ceil(1.34 * 14));
   });
 
   it("starts the subtitle at the top padding when there is no title", () => {
     const l = layoutTitles({ subtitle: "n = 412" }, 600, 400, theme);
     expect(l.lines).toHaveLength(1);
-    expect(l.lines[0]?.y).toBe(10 + Math.ceil(1.08 * 12));
+    expect(l.lines[0]?.y).toBe(10 + Math.ceil(1.08 * 14));
   });
 
   it("puts the caption at the bottom padding, and takes its room from the bottom", () => {
     const l = layoutTitles({ caption: "Source: TCGA" }, 600, 400, theme);
     const c = l.lines[0];
-    expect(c).toMatchObject({ role: "caption", x: 10, size: 10.5 });
+    expect(c).toMatchObject({ role: "caption", x: 10, size: 12 });
     // Its font box ends at the bottom padding.
-    expect((c?.y ?? 0) + Math.ceil(0.26 * 10.5)).toBe(390);
+    expect((c?.y ?? 0) + Math.ceil(0.26 * 12)).toBe(390);
     expect(l.top).toBe(0);
-    expect(l.bottom).toBe(8 + Math.ceil(1.08 * 10.5) + Math.ceil(0.26 * 10.5));
+    expect(l.bottom).toBe(8 + Math.ceil(1.08 * 12) + Math.ceil(0.26 * 12));
   });
 
   it("follows the theme padding and font size", () => {
     const l = layoutTitles({ title: "T", caption: "C" }, 600, 400, {
       ...theme,
       padding: { left: 30, top: 20, bottom: 5 },
-      fontSize: 24,
+      fontSize: 28,
     });
-    expect(l.lines[0]).toMatchObject({ x: 30, size: 30 });
-    expect((l.lines[0]?.y ?? 0) - Math.ceil(1.08 * 30)).toBe(20);
-    expect(l.lines[1]).toMatchObject({ x: 30, size: 21 });
-    expect((l.lines[1]?.y ?? 0) + Math.ceil(0.26 * 21)).toBe(395);
+    expect(l.lines[0]).toMatchObject({ x: 30, size: 36 });
+    expect((l.lines[0]?.y ?? 0) - Math.ceil(1.08 * 36)).toBe(20);
+    expect(l.lines[1]).toMatchObject({ x: 30, size: 24 });
+    expect((l.lines[1]?.y ?? 0) + Math.ceil(0.26 * 24)).toBe(395);
   });
 
   it("cuts a long title to one line with an ellipsis", () => {

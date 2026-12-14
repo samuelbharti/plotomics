@@ -62,6 +62,7 @@ import {
   type PlotomicsTheme,
   type RampName,
   resolveTheme,
+  defaultTheme,
   textSizes,
   createTooltip,
   createPlotBox,
@@ -250,9 +251,14 @@ const LEGEND_PAD = 8;
 const LEGEND_BAND_SHARE = 0.2;
 /** Width of the colour bar, in px. */
 const BAR_W = 10;
-/** Top of the colour bar, and its height when the widget has room. */
+/**
+ * Top of the colour bar, and its height when the widget has room. The
+ * height is for the default label size and scales with the labels, so the
+ * bar holds as many of them at any font size.
+ */
 const BAR_TOP = 18;
-const BAR_MAX = 90;
+const BAR_MAX = 106;
+const DEFAULT_LABEL = textSizes(defaultTheme).label;
 /** The most intervals between the colour bar's ticks. */
 const BAR_TICKS = 4;
 /**
@@ -1602,7 +1608,8 @@ const createUntitled: PlotomicsFactory<SpatialOptions, SpatialInstance> = (
     const naRow = naRowHeight(fs);
     const least = Math.round(fs * 2);
     const missing = legend.missing && avail - naRow >= least;
-    const barH = Math.min(BAR_MAX, avail - (missing ? naRow : 0));
+    const barMax = Math.round((BAR_MAX * fs) / DEFAULT_LABEL);
+    const barH = Math.min(barMax, avail - (missing ? naRow : 0));
     const minGapPx = 1.6 * fs;
     // The gutter holds the NA key whether or not the height leaves it room.
     const gutterFor = (labelW: number) =>
@@ -1623,7 +1630,7 @@ const createUntitled: PlotomicsFactory<SpatialOptions, SpatialInstance> = (
     let maxCount = 1;
     for (let count = 1; count <= BAR_TICKS; count += 1) {
       const t = domainTicks(legend.lo, legend.hi, count);
-      if (count > 1 && (t.step / span) * BAR_MAX < minGapPx) break;
+      if (count > 1 && (t.step / span) * barMax < minGapPx) break;
       const tw = widest(formatTicks(t.ticks, t.step));
       if (count > 1 && gutterFor(Math.max(labelW, tw)) > cap) break;
       labelW = Math.max(labelW, tw);
@@ -1825,7 +1832,7 @@ const createUntitled: PlotomicsFactory<SpatialOptions, SpatialInstance> = (
     }
   }
 
-  /** Side of a legend swatch: 9 px next to the default 11 px labels. */
+  /** Side of a legend swatch: 11 px next to the default 13 px labels. */
   function swatchSize(): number {
     return Math.round((sizes.label * 9) / 11);
   }

@@ -79,7 +79,7 @@ describe("km helpers", () => {
     expect(l.plotH).toBeGreaterThanOrEqual(40);
     expect(l.table).toBe(false);
     // Eight strata fit at the tightest rows, so the panel keeps half.
-    expect(layoutKm(800, 340, 8, { showRiskTable: true }).axisY).toBe(170);
+    expect(layoutKm(800, 380, 8, { showRiskTable: true }).axisY).toBe(190);
     // Twelve strata at 300 px: the rows tighten to fit.
     const tight = layoutKm(800, 300, 12, { showRiskTable: true });
     expect(tight.table).toBe(true);
@@ -121,8 +121,9 @@ describe("km rows, labels and layout", () => {
   it("widens the left gutter for long stratum names and skips an empty table", () => {
     const narrow = layoutKm(800, 600, 3, { showRiskTable: true }, true, 30);
     const wide = layoutKm(800, 600, 3, { showRiskTable: true }, true, 120);
-    expect(narrow.left).toBe(58);
-    expect(wide.left).toBeGreaterThanOrEqual(120 + 18);
+    // The name, 22 px to the counts and 8 px more: 60 px.
+    expect(narrow.left).toBe(60);
+    expect(wide.left).toBeGreaterThanOrEqual(120 + 22);
     // No counts: no table, so the curves keep the height.
     const noCounts = layoutKm(800, 600, 3, { showRiskTable: true }, false, 120);
     expect(noCounts.axisY).toBeGreaterThan(wide.axisY);
@@ -297,13 +298,13 @@ describe("km layout at short heights", () => {
   });
 
   it("drops the table heading first, then the table", () => {
-    // The plot box of an 800 x 150 px element: two rows fit under the panel
+    // The plot box of an 800 x 170 px element: two rows fit under the panel
     // without the heading.
-    const bare = layoutKm(780, 130, 2, { showRiskTable: true });
+    const bare = layoutKm(780, 150, 2, { showRiskTable: true });
     expect(bare.table).toBe(true);
     expect(bare.tableHeading).toBe(false);
     // At 120 px they do not, and the gutter for the names goes too.
-    const none = layoutKm(780, 100, 2, { showRiskTable: true }, true, 120);
+    const none = layoutKm(780, 120, 2, { showRiskTable: true }, true, 120);
     expect(none.table).toBe(false);
     expect(none.left).toBe(58);
     expect(none.plotH).toBeGreaterThanOrEqual(40);
@@ -364,14 +365,17 @@ describe("km layout at short heights", () => {
         expect(l.x + l.width).toBeLessThanOrEqual(780 - on.right);
         // The legend ends above the top half of the "100%" label, centred
         // on the top of the panel, and takes at most a fifth of the height.
-        expect(l.y + l.height).toBeLessThanOrEqual(on.top - (1.08 - 0.35) * 11);
+        const label = textSizes(defaultTheme).label;
+        expect(l.y + l.height).toBeLessThanOrEqual(
+          on.top - (1.08 - 0.35) * label,
+        );
         expect(l.height).toBeLessThanOrEqual(0.2 * h);
       }
     }
-    // At 280 px there is room for a legend; at 200 px the table keeps its
+    // At 280 px there is room for a legend; at 260 px the table keeps its
     // rows and there is no room left for one.
     expect(lay(280, top).legend).not.toBeNull();
-    const short = lay(200, top);
+    const short = lay(260, top);
     expect(short.table).toBe(true);
     expect(short.legend).toBeNull();
     // No legend, no band: the panel starts where it did.

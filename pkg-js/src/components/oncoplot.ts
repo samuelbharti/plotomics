@@ -712,7 +712,7 @@ export function sampleLabelEvery(
 /**
  * Whether the "0" of the burden axis, just above the grid, keeps clear of
  * the name of the first gene, centred on rows `cellH` px tall. Below about
- * 10 px rows at the default text size the two touch, and the "0" is left
+ * 13 px rows at the default text size the two touch, and the "0" is left
  * out; its gridline stays.
  */
 export function burdenZeroFits(
@@ -1118,8 +1118,9 @@ const createUntitled: PlotomicsFactory<OncoplotOptions> = (el, initial) => {
   /**
    * The legends laid out for `position`, one under the other. Above or
    * below the plot they take rows as wide as the room right of the gene
-   * names, at most a fifth of the height; at the right, a column at most a
-   * quarter of the width, as tall as the room beside the grid.
+   * names, at most a fifth of the height or the room a grid at its cell caps
+   * leaves; at the right, a column at most a quarter of the width, as tall
+   * as the room beside the grid.
    */
   function layoutLegends(position: LegendPosition) {
     const specs = legendSpecs(position);
@@ -1136,9 +1137,36 @@ const createUntitled: PlotomicsFactory<OncoplotOptions> = (el, initial) => {
     return stackLegends(
       specs,
       Math.max(1, width - geneLabelWidth() - 8),
-      Math.max(rowH, height * LEGEND_ROW_SHARE),
+      Math.max(rowH, height * LEGEND_ROW_SHARE, spareHeight(position)),
       0,
     );
+  }
+  /**
+   * The height that a grid at its cell caps leaves free with no legend, less
+   * the gap a legend above or below the plot keeps. A legend that fills it
+   * leaves the grid its size.
+   */
+  function spareHeight(position: LegendPosition): number {
+    const none = { position: "none", width: 0, height: 0 } as const;
+    const frame = (sampleH: number) =>
+      layoutOncoplot(
+        width,
+        height,
+        nrows(),
+        ncols(),
+        annotations().length,
+        opts,
+        geneLabelWidth(),
+        1,
+        sizes,
+        sampleH,
+        none,
+      );
+    let bare = frame(0);
+    const sampleH = sampleBand(bare.cellW);
+    if (sampleH > 0) bare = frame(sampleH);
+    const gap = position === "top" ? LEGEND_TOP_GAP : LEGEND_BOTTOM_ROOM;
+    return Math.floor(bare.slackH - gap);
   }
 
   // ---- pointer ----

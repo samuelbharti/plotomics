@@ -356,8 +356,8 @@ describe("clustermap layout from its labels", () => {
     expect(some.labelW).toBe(70);
     expect(some.labelH).toBe(60);
     // Capped for very long labels.
-    expect(computeLayout(800, 560, flags, 500, 500).labelW).toBe(140);
-    expect(computeLayout(800, 560, flags, 500, 500).labelH).toBe(120);
+    expect(computeLayout(800, 560, flags, 500, 500).labelW).toBe(165);
+    expect(computeLayout(800, 560, flags, 500, 500).labelH).toBe(142);
   });
 
   it("gives the colour bar the gutter it is measured to need", () => {
@@ -379,9 +379,9 @@ describe("clustermap layout from its labels", () => {
       78,
       textSizes({ fontSize: 16 }),
     );
-    // 140 and 120 px for 11 px labels, times 14.7 / 11.
-    expect(l.labelW).toBe(187);
-    expect(l.labelH).toBe(160);
+    // 165 and 142 px for 13 px labels, times 14.9 / 13.
+    expect(l.labelW).toBe(189);
+    expect(l.labelH).toBe(163);
   });
 
   it("puts the colour bar right of the row labels and gives the height back", () => {
