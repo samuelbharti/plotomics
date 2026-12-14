@@ -1999,7 +1999,9 @@
         "showSetSizes": true,
         "showCounts": true,
         "dotRadius": 5,
-        "yLabel": "intersection size"
+        "yLabel": "intersection size",
+        "colorBy": "set",
+        "legendPosition": "top"
       }
     },
     "binary": {
@@ -2014,7 +2016,9 @@
         "showSetSizes": true,
         "showCounts": true,
         "dotRadius": 5,
-        "yLabel": "intersection size"
+        "yLabel": "intersection size",
+        "colorBy": "set",
+        "legendPosition": "top"
       },
       "buffer": "AAAAAAAAREAAAAAAAAA5QAAAAAAAAChAAAAAAAAAHEABAAAAAQABAQAAAQEAAAAAAAAAAAAATkAAAAAAAABJQAAAAAAAAD5A",
       "schema": {

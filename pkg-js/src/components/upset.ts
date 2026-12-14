@@ -13,10 +13,20 @@
  * artefact.
  *
  * Bars, dots and the gridlines under them are drawn on a canvas. Labels and
- * axes are an SVG overlay. Bars and filled dots take the theme's axis
- * colour, a dark grey, and every other set row lies on a light band. The
- * bar axis has a thin line, short ticks pointing out of the plot and light
- * gridlines (see axisStyle).
+ * axes are an SVG overlay. By default each set takes a colour of the
+ * theme's categorical palette, in the order of the sets: its set-size bar,
+ * its filled dots and the bar of the intersection of that set alone. The
+ * bars of intersections of two or more sets and the lines between filled
+ * dots take the bar colour, the theme's axis colour, a dark grey, so their
+ * heights compare on one colour. `colorBy` can instead colour the bars by
+ * the number of sets they join, with a legend, or leave every mark in the
+ * bar colour. Every other set row lies on a light band. The bar axis has a
+ * thin line, short ticks pointing out of the plot and light gridlines (see
+ * axisStyle).
+ *
+ * `highlight` points out intersections by the names of their sets: the
+ * bar, the filled dots and the line between them of each one take its own
+ * colour, over any `colorBy` colour.
  *
  * With many sets the matrix takes more of the height, so every row holds
  * its set name at the label size, and the bars give up height for it down
@@ -64,23 +74,46 @@ import {
   formatTick,
   formatTicks,
   formatValue,
-  tickUnit,
-  stepDecimals,
   defaultTheme,
   type TextSizes,
   textSizes,
   textWidth as measureText,
   fitText,
+  categoricalColors,
+  viridis,
+  rgbToHex,
+  PALETTE_100,
+  type LegendBox,
+  type LegendPosition,
+  layoutLegend,
+  drawLegend,
 } from "../core/index.js";
 import { type TitleOptions, withTitles } from "../core/titles.js";
 import { guardDestroy } from "../core/dom.js";
 import {
   bytesToColour,
-  canvasColour,
+  canvasColours,
   colourBytes,
+  contrastRatio,
   hideUnreadableColours,
+  luminance,
   setCanvasColour,
 } from "../core/paint.js";
+
+/**
+ * What gives the bars and the filled dots their colour; see
+ * {@link UpsetOptions.colorBy}.
+ */
+export type UpsetColorBy = "set" | "degree" | "none";
+
+/**
+ * An intersection to point out, named by its sets in any order: one name,
+ * an array of names, or `{ sets, color }` with the colour to draw it in.
+ */
+export type UpsetHighlight =
+  | string
+  | readonly string[]
+  | { sets: string | readonly string[]; color?: string | null };
 
 export interface UpsetOptions extends TitleOptions {
   /**
@@ -104,11 +137,75 @@ export interface UpsetOptions extends TitleOptions {
   /** Radius of a matrix dot in pixels. */
   dotRadius: number;
   /**
-   * Fill for the intersection bars, the filled dots and the line that joins
-   * them, and for the set-size bars, which draw it lighter. Null takes the
-   * theme's axis colour, a dark grey in the default theme.
+   * Fill for the marks that `colorBy` leaves uncoloured. With "none" that
+   * is every intersection bar, filled dot and line that joins them, and the
+   * set-size bars, which draw it lighter. With "set" it is the bars of
+   * intersections of two or more sets and the lines between filled dots.
+   * With "degree" it is the filled dots, their lines and the set-size bars,
+   * drawn lighter. Null takes the theme's axis colour, a dark grey in the
+   * default theme.
    */
   barColor: string | null;
+  /**
+   * What gives the marks their colour.
+   *
+   * - "set", the default: each set takes a colour of the theme's
+   *   categorical palette, in the order of the sets, as the other plots
+   *   take it for that many groups (see `categoricalColors`). Its set-size
+   *   bar, its filled dots and the bar of the intersection of that set
+   *   alone take it. The bars of intersections of two or more sets and the
+   *   lines between filled dots take `barColor`, so their heights compare
+   *   on one colour. When a set or highlight colour of a filled dot has less
+   *   contrast than {@link DOT_CONTRAST} with its row, every filled dot in a
+   *   set or highlight colour takes a thin ring in `barColor`, or in the
+   *   theme foreground when `barColor` reads faintly too, if its radius is
+   *   at least {@link RING_MIN} px. When such a colour of a bar has less
+   *   with the background, every bar in a set or highlight colour takes a
+   *   1 px edge in the same colour, if it is at least {@link EDGE_MIN} px
+   *   across and high. One faint colour edges them all, so no set looks
+   *   picked out.
+   * - "degree": each intersection bar takes a colour by the number of sets
+   *   it joins, from a viridis ramp that runs light to dark on a light
+   *   background and dark to light on a dark one, so the bars that join the
+   *   most sets stand out most. The set rows keep `barColor`. A legend
+   *   titled "Number of sets" goes where `legendPosition` puts it.
+   * - "none": every bar and filled dot takes `barColor`, the look of
+   *   earlier releases.
+   *
+   * Any other value counts as "set".
+   */
+  colorBy: UpsetColorBy;
+  /**
+   * Colours by set name for "set" mode, over those of the palette. A set
+   * left out keeps its palette colour. A name that is no set is named in a
+   * console warning.
+   */
+  setColors: Readonly<Record<string, string>> | null;
+  /**
+   * Intersections to point out, each named by its sets in any order. The
+   * bar, the filled dots and the line between them of the intersection of
+   * exactly those sets take the colour given, over any `colorBy` colour.
+   * An entry with no colour takes the first colour of the theme's palette
+   * that differs clearly from every colour the plot already draws with,
+   * the bar colour included. A later entry for the same intersection wins
+   * over an earlier one. A name that is no set is named in a console
+   * warning.
+   *
+   * ```ts
+   * highlight: [["TP53", "PIK3CA"], { sets: ["CDH1"], color: "#d62728" }]
+   * ```
+   */
+  highlight: readonly UpsetHighlight[] | null;
+  /**
+   * Where the legend of `colorBy: "degree"` goes: "top", the default, over
+   * the bars, on the line of the note in the top right corner when it fits
+   * there and in a row of its own when it does not; "bottom", in a row
+   * under the matrix; "right", in a column right of the bars; or "none".
+   * A row or a column takes the room it needs off the plot, up to a fifth
+   * of the height in a row and a quarter of the width at the right. The
+   * other modes draw no legend.
+   */
+  legendPosition: LegendPosition;
   /**
    * Fill for dots not in the intersection. Null takes a light grey: the
    * theme's grid colour a fifth of the way to its muted colour, so the dots
@@ -126,6 +223,10 @@ export const defaultUpsetOptions: UpsetOptions = {
   dotRadius: 5,
   barColor: null,
   emptyDotColor: null,
+  colorBy: "set",
+  setColors: null,
+  highlight: null,
+  legendPosition: "top",
   yLabel: "intersection size",
   theme: {},
 };
@@ -160,10 +261,26 @@ const SET_BAR_ALPHA = 0.55;
 /** The share of the empty-dot grey taken from the muted colour. */
 const EMPTY_DOT_MIX = 0.2;
 /**
+ * The least contrast (WCAG 2) a filled dot in a set colour or a highlight
+ * colour has with each colour behind it before it takes a ring: the floor
+ * WCAG 2.1 sets for the marks a reader has to see.
+ */
+export const DOT_CONTRAST = 3;
+/**
  * The smallest share of the height the intersection bars keep when many
  * sets take the rest for the matrix, or `barFraction` when that is less.
  */
 const BAR_FLOOR = 0.25;
+/** The title of the legend of "degree" mode. */
+const DEGREE_TITLE = "Number of sets";
+/** Space in px between a legend above or below the plot and the plot. */
+const LEGEND_GAP = 8;
+/** Space in px between the bars and a legend at their right. */
+const LEGEND_GAP_RIGHT = 12;
+/** The widest a legend at the right gets, as a share of the width. */
+const LEGEND_RIGHT_SHARE = 0.25;
+/** The tallest a legend above or below the plot gets, as a share of the height. */
+const LEGEND_ROW_SHARE = 0.2;
 
 /**
  * The height of a matrix row that holds a set name at `size` px: the
@@ -225,6 +342,34 @@ export interface UpsetLayout {
  */
 const RIGHT = 2;
 const BOTTOM = 6;
+
+/**
+ * The room in px a legend takes off each side of the plot. `inline` is a
+ * legend in the line over the bars, beside the note in the corner, which
+ * takes no room.
+ */
+interface Room {
+  top: number;
+  right: number;
+  bottom: number;
+  inline: boolean;
+}
+const NO_ROOM: Room = { top: 0, right: 0, bottom: 0, inline: false };
+const sameRoom = (a: Room, b: Room) =>
+  a.top === b.top &&
+  a.right === b.right &&
+  a.bottom === b.bottom &&
+  a.inline === b.inline;
+
+/** `l` moved down by `dy` px, under a legend above the plot. */
+function shiftLayout(l: UpsetLayout, dy: number): UpsetLayout {
+  return {
+    ...l,
+    top: l.top + dy,
+    barBaseline: l.barBaseline + dy,
+    totalY: l.totalY + dy,
+  };
+}
 
 /**
  * Frame the three panels. The left gutter holds set names and, when shown,
@@ -449,6 +594,73 @@ export function emptyDotBytes(
 }
 
 /**
+ * The colours a matrix dot can lie on, as RGB bytes: the plain row, the
+ * band behind every other row (the grid colour at {@link BAND_ALPHA} over
+ * the row) and the band of a hovered row (the grid colour whole). With no
+ * grid colour, the row alone.
+ */
+export function dotGrounds(
+  row: readonly number[],
+  grid: readonly number[] | null,
+): number[][] {
+  const plain = [row[0] ?? 0, row[1] ?? 0, row[2] ?? 0];
+  if (!grid) return [plain];
+  const whole = [grid[0] ?? 0, grid[1] ?? 0, grid[2] ?? 0];
+  const band = plain.map((c, k) =>
+    Math.round(c + BAND_ALPHA * ((whole[k] as number) - c)),
+  );
+  return [plain, band, whole];
+}
+
+/**
+ * Whether a filled dot of colour `fill`, as RGB bytes, takes a ring: when
+ * its contrast with any of `grounds` (see {@link dotGrounds}) is below
+ * {@link DOT_CONTRAST}.
+ */
+export function dotNeedsRing(
+  fill: readonly number[],
+  grounds: readonly (readonly number[])[],
+): boolean {
+  return grounds.some((g) => contrastRatio(fill, g) < DOT_CONTRAST);
+}
+
+/**
+ * The least width and height of a bar, in px, that takes an edge: 2 px of
+ * its colour show inside the 1 px edge.
+ */
+export const EDGE_MIN = 4;
+
+/**
+ * The least radius of a dot, in px, that takes a ring: a disc 4 px across
+ * of its colour shows inside the ring. A smaller dot, as in the 3 px
+ * columns of every intersection, would show the ring colour alone.
+ */
+export const RING_MIN = 3;
+
+/**
+ * Whether the marks of one kind in a set or highlight colour take an edge
+ * in a plot: when any of their `colours`, as RGB bytes, reads faintly on
+ * any of `grounds` (see {@link dotNeedsRing}). One faint colour gives
+ * every such mark the edge, so no set looks picked out. The dots lie on
+ * the grounds of {@link dotGrounds}, the bars on the background alone.
+ */
+export function anyFaint(
+  colours: readonly (readonly number[])[],
+  grounds: readonly (readonly number[])[],
+): boolean {
+  return colours.some((c) => dotNeedsRing(c, grounds));
+}
+
+/**
+ * The width of the ring of a dot of radius `r`: a third of the radius,
+ * from 1 px to 1.5 px. The ring lies inside the dot, so a ringed dot
+ * keeps its size.
+ */
+export function ringWidth(r: number): number {
+  return Math.min(1.5, Math.max(1, r / 3));
+}
+
+/**
  * The note in the top right corner: how many intersections are drawn when
  * not all of them fit, and the universe size when the data gives one. Null
  * when there is neither. `short` leaves out the word "intersections", for a
@@ -469,6 +681,360 @@ export function cornerText(
   }
   if (total) parts.push(`${total.toLocaleString()} total`);
   return parts.length ? parts.join(" \u00b7 ") : null;
+}
+
+// ---------------------------------------------------------------------------
+// Colours (unit-tested without a GPU; see test/upset.test.ts)
+// ---------------------------------------------------------------------------
+
+/**
+ * Where the fewest and the most sets of "degree" mode fall on the viridis
+ * ramp. On a light background the fewest take a light green and the most a
+ * dark purple; on a dark one the fewest take a dark blue and the most a
+ * bright yellow. Either way the bars that join the most sets stand out most
+ * from the background, and the bar that stands out least still has a
+ * contrast of 2:1 with it, on white and on the dark theme.
+ */
+const DEGREE_RAMP_LIGHT: readonly [number, number] = [0.75, 0];
+const DEGREE_RAMP_DARK: readonly [number, number] = [0.2, 1];
+
+/**
+ * The smallest {@link colourDistance} a highlight with no colour of its own
+ * keeps from every other colour of the plot.
+ */
+export const HIGHLIGHT_DISTANCE = 100;
+
+/**
+ * The colour of each set in "set" mode: the theme's categorical palette for
+ * that many sets, in the order of the sets (see `categoricalColors`), with
+ * `setColors` over it by name. A set with no name (null) keeps its palette
+ * colour.
+ */
+export function upsetSetColours(
+  names: readonly (string | null)[],
+  palette: readonly string[] | undefined,
+  setColors?: Readonly<Record<string, string>> | null,
+): string[] {
+  const out = categoricalColors(palette, names.length);
+  if (!setColors || typeof setColors !== "object") return out;
+  return out.map((colour, k) => {
+    const name = names[k];
+    if (
+      name == null ||
+      !Object.prototype.hasOwnProperty.call(setColors, name)
+    ) {
+      return colour;
+    }
+    const own = setColors[name];
+    return typeof own === "string" && own.trim() ? own : colour;
+  });
+}
+
+/**
+ * The colour of each number of sets in "degree" mode, for the numbers in
+ * `degrees`, fewest first: from the viridis ramp, spread over it by value
+ * (see {@link DEGREE_RAMP_LIGHT}), so 1, 2 and 5 sets take its two ends and
+ * a point a quarter of the way along. A single number takes the middle of
+ * the ramp. `dark` turns the ramp round, for a dark background.
+ */
+export function degreeColours(
+  degrees: readonly number[],
+  dark = false,
+): Map<number, string> {
+  const levels = [...new Set(degrees.filter((d) => Number.isFinite(d)))].sort(
+    (a, b) => a - b,
+  );
+  const out = new Map<number, string>();
+  if (!levels.length) return out;
+  const lo = levels[0] as number;
+  const hi = levels[levels.length - 1] as number;
+  const [a, b] = dark ? DEGREE_RAMP_DARK : DEGREE_RAMP_LIGHT;
+  for (const d of levels) {
+    const t = hi > lo ? (d - lo) / (hi - lo) : 0.5;
+    out.set(d, rgbToHex(viridis(a + (b - a) * t)));
+  }
+  return out;
+}
+
+/**
+ * How different two colours look, from their red, green and blue bytes:
+ * the distance between them with each channel weighted by the mean red
+ * ("redmean"). 0 for the same colour and 765 for black and white.
+ */
+export function colourDistance(
+  a: readonly number[],
+  b: readonly number[],
+): number {
+  const r = ((a[0] ?? 0) + (b[0] ?? 0)) / 2;
+  const dr = (a[0] ?? 0) - (b[0] ?? 0);
+  const dg = (a[1] ?? 0) - (b[1] ?? 0);
+  const db = (a[2] ?? 0) - (b[2] ?? 0);
+  return Math.sqrt(
+    (2 + r / 256) * dr * dr + 4 * dg * dg + (2 + (255 - r) / 256) * db * db,
+  );
+}
+
+/** The bytes of a hex colour of 3, 4, 6 or 8 digits; null for any other. */
+export function hexBytes(colour: string): [number, number, number] | null {
+  const m = /^#([0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i.exec(colour.trim());
+  if (!m) return null;
+  const h = m[1] as string;
+  const one = h.length <= 4;
+  const at = (k: number) =>
+    one
+      ? Number.parseInt((h[k] as string).repeat(2), 16)
+      : Number.parseInt(h.slice(2 * k, 2 * k + 2), 16);
+  return [at(0), at(1), at(2)];
+}
+
+/**
+ * `count` colours for highlights given none: in order, the colours of
+ * `candidates` that differ by {@link HIGHLIGHT_DISTANCE} or more from every
+ * colour in `used` and from those picked before them. A candidate whose
+ * bytes `bytes` cannot read is passed over. When too few differ that
+ * much, the rest are the candidates that differ most.
+ */
+export function pickColours(
+  count: number,
+  candidates: readonly string[],
+  used: readonly (readonly number[])[],
+  bytes: (colour: string) => readonly number[] | null = hexBytes,
+): string[] {
+  const out: string[] = [];
+  if (count <= 0) return out;
+  const taken: (readonly number[])[] = [...used];
+  const pool: { colour: string; rgb: readonly number[] }[] = [];
+  for (const colour of candidates) {
+    const rgb = bytes(colour);
+    if (rgb) pool.push({ colour, rgb });
+  }
+  const gap = (rgb: readonly number[]) =>
+    taken.reduce(
+      (m, u) => Math.min(m, colourDistance(rgb, u)),
+      Number.POSITIVE_INFINITY,
+    );
+  for (const p of pool) {
+    if (out.length >= count) break;
+    if (gap(p.rgb) >= HIGHLIGHT_DISTANCE) {
+      out.push(p.colour);
+      taken.push(p.rgb);
+    }
+  }
+  while (out.length < count && pool.length) {
+    let best = pool[0] as (typeof pool)[number];
+    let most = -1;
+    for (const p of pool) {
+      const g = gap(p.rgb);
+      if (g > most) {
+        best = p;
+        most = g;
+      }
+    }
+    out.push(best.colour);
+    taken.push(best.rgb);
+  }
+  while (out.length < count) out.push(candidates[0] ?? "#000000");
+  return out;
+}
+
+/** An entry of `highlight` as read: the names of its sets, and its colour. */
+export interface UpsetHighlightSpec {
+  sets: string[];
+  /** The colour given; null for none. */
+  color: string | null;
+}
+
+/**
+ * The entries of `highlight` as the names of their sets and a colour. A
+ * string names one set, and an array of strings its sets; an object gives
+ * them as `sets`, and its colour as `color`. An entry that names no set
+ * is left out, and so is anything but an array.
+ */
+export function readHighlights(given: unknown): UpsetHighlightSpec[] {
+  if (!Array.isArray(given)) return [];
+  const out: UpsetHighlightSpec[] = [];
+  for (const entry of given) {
+    let sets: unknown = entry;
+    let color: unknown = null;
+    if (entry !== null && typeof entry === "object" && !Array.isArray(entry)) {
+      sets = (entry as { sets?: unknown }).sets;
+      color = (entry as { color?: unknown }).color;
+    }
+    const list =
+      typeof sets === "string" ? [sets] : Array.isArray(sets) ? sets : [];
+    const names = list.filter((s): s is string => typeof s === "string");
+    if (!names.length) continue;
+    out.push({
+      sets: names,
+      color: typeof color === "string" && color.trim() ? color : null,
+    });
+  }
+  return out;
+}
+
+/** The key of a list of set names, the same in any order. */
+function namesKey(names: readonly string[]): string {
+  return [...new Set(names)].sort().join("\u0000");
+}
+
+/**
+ * For each of the first `shown` intersections, the index in `highlights`
+ * of the last entry that names exactly its sets, or -1 for none. A set
+ * with no name (null) is named "NA", as the plot prints it.
+ */
+export function highlightIndex(
+  highlights: readonly UpsetHighlightSpec[],
+  names: readonly (string | null)[],
+  membership: ArrayLike<unknown> | undefined,
+  shown: number,
+): number[] {
+  const out = new Array<number>(Math.max(0, shown)).fill(-1);
+  if (!highlights.length) return out;
+  const wanted = new Map<string, number>();
+  highlights.forEach((h, j) => {
+    wanted.set(namesKey(h.sets), j);
+  });
+  for (let i = 0; i < out.length; i += 1) {
+    const members: string[] = [];
+    membershipRow(membership, i, names.length).forEach((on, k) => {
+      if (on) members.push(names[k] ?? "NA");
+    });
+    if (members.length) out[i] = wanted.get(namesKey(members)) ?? -1;
+  }
+  return out;
+}
+
+/** What {@link upsetColours} colours the marks from. */
+export interface UpsetColourInput {
+  colorBy: UpsetColorBy;
+  /** The set names, top to bottom. */
+  names: readonly (string | null)[];
+  membership: ArrayLike<unknown> | undefined;
+  /** How many intersections are drawn, from the first. */
+  shown: number;
+  /** The theme's categorical palette. */
+  palette: readonly string[] | undefined;
+  setColors?: Readonly<Record<string, string>> | null;
+  highlights?: readonly UpsetHighlightSpec[];
+  /** Whether the background is dark, which turns the degree ramp round. */
+  dark?: boolean;
+  /** The bar colour, which a highlight given no colour differs from. */
+  bar?: string | null;
+  /**
+   * The red, green and blue bytes of a colour, or null for one that
+   * cannot be read; {@link hexBytes} when left out.
+   */
+  bytes?: (colour: string) => readonly number[] | null;
+}
+
+/**
+ * The colours of the marks, from {@link upsetColours}. Null takes the bar
+ * colour, in `rows` and `bars`.
+ */
+export interface UpsetColours {
+  /** The colour of each set's set-size bar and filled dots. */
+  rows: (string | null)[];
+  /** The colour of each drawn intersection's bar. */
+  bars: (string | null)[];
+  /**
+   * The highlight colour of each drawn intersection, which its bar, its
+   * filled dots and the line between them take; null for one with none.
+   */
+  marked: (string | null)[];
+  /** Each number of sets the drawn bars join, with its colour, in "degree" mode. */
+  degrees: [number, string][];
+}
+
+/**
+ * The colour of every set row and every drawn intersection: the colours of
+ * `colorBy` (see {@link UpsetOptions.colorBy}), with the highlights over
+ * them. A highlight given no colour takes one of {@link pickColours}, from
+ * the palette the sets would take with one more group for each such
+ * highlight, then from {@link PALETTE_100}, that differs from the set
+ * colours, the degree colours, the bar colour and the colours of the other
+ * highlights. Each highlight with no colour takes the next of those in the
+ * order of the entries, drawn or not, so a column keeps its colour when
+ * another highlighted column no longer fits.
+ */
+export function upsetColours(input: UpsetColourInput): UpsetColours {
+  const { names, membership } = input;
+  const nSets = names.length;
+  const n = Math.max(0, input.shown);
+  const setCols =
+    input.colorBy === "set"
+      ? upsetSetColours(names, input.palette, input.setColors)
+      : null;
+  const rows = names.map((_, k) => setCols?.[k] ?? null);
+  const bars = new Array<string | null>(n).fill(null);
+  const marked = new Array<string | null>(n).fill(null);
+  const degreeOf = new Array<number>(n).fill(0);
+  const only = new Array<number>(n).fill(-1);
+  for (let i = 0; i < n; i += 1) {
+    const row = membershipRow(membership, i, nSets);
+    for (let k = 0; k < nSets; k += 1) {
+      if (!row[k]) continue;
+      degreeOf[i] = (degreeOf[i] as number) + 1;
+      only[i] = k;
+    }
+  }
+  let degrees: [number, string][] = [];
+  if (input.colorBy === "degree") {
+    const ramp = degreeColours(
+      degreeOf.filter((d) => d > 0),
+      input.dark,
+    );
+    degrees = [...ramp];
+    for (let i = 0; i < n; i += 1) {
+      bars[i] = ramp.get(degreeOf[i] as number) ?? null;
+    }
+  } else if (setCols) {
+    for (let i = 0; i < n; i += 1) {
+      if (degreeOf[i] === 1) bars[i] = setCols[only[i] as number] ?? null;
+    }
+  }
+  const highlights = input.highlights ?? [];
+  if (!highlights.length) return { rows, bars, marked, degrees };
+
+  const bytes = input.bytes ?? hexBytes;
+  const need = highlights.filter((h) => h.color === null).length;
+  let picks: string[] = [];
+  if (need > 0) {
+    const used: (readonly number[])[] = [];
+    for (const c of [
+      ...(setCols ?? []),
+      ...degrees.map((d) => d[1]),
+      input.bar ?? null,
+      ...highlights.map((h) => h.color),
+    ]) {
+      const rgb = c ? bytes(c) : null;
+      if (rgb) used.push(rgb);
+    }
+    const candidates = [
+      ...categoricalColors(input.palette, (setCols ? nSets : 0) + need),
+      ...PALETTE_100,
+    ];
+    picks = pickColours(need, candidates, used, bytes);
+  }
+  let next = 0;
+  const colours = highlights.map((h) => {
+    if (h.color !== null) return h.color;
+    const c = picks[next] as string;
+    next += 1;
+    return c;
+  });
+  const index = highlightIndex(highlights, names, membership, n);
+  for (let i = 0; i < n; i += 1) {
+    const j = index[i] as number;
+    if (j < 0) continue;
+    marked[i] = colours[j] as string;
+    bars[i] = colours[j] as string;
+  }
+  return { rows, bars, marked, degrees };
+}
+
+/** The colouring `colorBy` asks for: "set" for a value it does not know. */
+export function colorMode(value: unknown): UpsetColorBy {
+  return value === "degree" || value === "none" ? value : "set";
 }
 
 // ---------------------------------------------------------------------------
@@ -524,6 +1090,16 @@ const createUntitled: PlotomicsFactory<UpsetOptions> = (el, initial) => {
   let barSpan = 1;
   // Whether the counts above the bars are drawn, set by each render.
   let countsShown = false;
+  // The width of the frame the plot is drawn in, and how far down it
+  // starts: the plot box less the room the legend takes, set by each
+  // render.
+  let plotW = 0;
+  let frameTop = 0;
+  // The legend of "degree" mode and its top left corner, set by each
+  // render; null for none.
+  let legend: { box: LegendBox; x: number; y: number } | null = null;
+  // The console warnings already given, so each is given once.
+  const warned = new Set<string>();
   /** The colours and sizes the last draw drew the marks with. */
   interface Marks {
     /** The top of the intersection axis. */
@@ -535,10 +1111,43 @@ const createUntitled: PlotomicsFactory<UpsetOptions> = (el, initial) => {
     bar: string | null;
     empty: string | null;
     band: string | null;
+    /** The fill of each set's set-size bar and filled dots. */
+    rows: (string | null)[];
+    /** The opacity of the set-size bars. */
+    setAlpha: number;
+    /** The fill of each drawn intersection's bar. */
+    cols: (string | null)[];
+    /**
+     * The highlight colour of each drawn intersection, for its filled dots
+     * and the line between them: undefined for one not highlighted, null
+     * for one highlighted in a colour that paints nothing.
+     */
+    marked: (string | null | undefined)[];
     /** The axis end of the set-size bars; 0 when they are not drawn. */
     setMax: number;
+    /**
+     * The colour of the rings of the dots and the edges of the bars in a
+     * set or highlight colour (see {@link anyFaint}): the bar colour, or
+     * the theme foreground when the bar colour reads faintly too. Null for
+     * none.
+     */
+    ring: string | null;
+    /** Whether the filled dots of each set take the ring. */
+    ringRows: boolean[];
+    /** Whether the filled dots of each drawn intersection's highlight do. */
+    ringMarked: boolean[];
+    /** Whether the bar of each drawn intersection takes the edge. */
+    edgeCols: boolean[];
+    /** Whether the set-size bar of each set takes the edge. */
+    edgeSets: boolean[];
   }
   let marks: Marks | null = null;
+  // The rings of the dots drawn and not yet stroked: x, y and radius of
+  // each, in px (see strokeRings).
+  let rings: number[] = [];
+  // The edges of the bars drawn and not yet stroked: x, y, width and
+  // height of each, in px (see strokeEdges).
+  let edges: number[] = [];
   // The theme background as an opaque colour, for the fade of a hover; null
   // when it paints nothing or shows the page through, set by each render.
   let veil: string | null = null;
@@ -581,6 +1190,18 @@ const createUntitled: PlotomicsFactory<UpsetOptions> = (el, initial) => {
     lastPointer.y = e.clientY;
     const { x: mx, y: my } = plot.pointer(e.clientX, e.clientY);
     const s = sizes();
+    // Over the legend: no column and no set.
+    if (
+      legend &&
+      mx >= legend.x &&
+      mx <= legend.x + legend.box.width &&
+      my >= legend.y &&
+      my <= legend.y + legend.box.height
+    ) {
+      setHover(null);
+      tooltip.hide();
+      return;
+    }
     // Left of the matrix, on a set's row: the full name and its size, since
     // a long name is shortened on the plot.
     const names = sets();
@@ -689,6 +1310,8 @@ const createUntitled: PlotomicsFactory<UpsetOptions> = (el, initial) => {
       drawBar(ctx, m, i);
       drawColumn(ctx, m, i, mem);
     });
+    strokeRings(ctx, m);
+    strokeEdges(ctx, m);
     // A set-size bar is translucent, so drawn again over the fade it would
     // come out darker. The fade is cut away over it, so the plot shows
     // through as drawn; with no fade colour it is drawn again.
@@ -708,6 +1331,7 @@ const createUntitled: PlotomicsFactory<UpsetOptions> = (el, initial) => {
         Math.ceil(h) + 1,
       );
     });
+    strokeEdges(ctx, m);
   }
 
   /** Fade the text of the sets and columns that `keep` does not keep. */
@@ -784,11 +1408,14 @@ const createUntitled: PlotomicsFactory<UpsetOptions> = (el, initial) => {
       (m, n) => Math.max(m, textWidth(n ?? "NA", fontSizes.label)),
       0,
     );
-    const frame = (countWidth: number, shown: number) => {
+    // The frame the plot takes in the room a legend leaves it.
+    const frame = (countWidth: number, shown: number, room: Room) => {
+      plotW = width - room.right;
+      frameTop = room.top;
       const corner = cornerFor(shown, s.length);
-      return layoutUpset(
-        width,
-        height,
+      const l = layoutUpset(
+        plotW,
+        height - room.top - room.bottom,
         names.length,
         s.length,
         panelOpts,
@@ -797,6 +1424,7 @@ const createUntitled: PlotomicsFactory<UpsetOptions> = (el, initial) => {
         fontSizes,
         corner ? textWidth(corner, fontSizes.label) : 0,
       );
+      return room.top ? shiftLayout(l, room.top) : l;
     };
 
     ctx.clearRect(0, 0, width, height);
@@ -807,6 +1435,10 @@ const createUntitled: PlotomicsFactory<UpsetOptions> = (el, initial) => {
     veil = bg && bg[3] === 255 ? bytesToColour(bg) : null;
     const empty = !s.length || !names.length;
     warnNegative(s, ssAll);
+    // A dark background turns the degree ramp round; one that paints
+    // nothing counts as light.
+    const dark = !!bg && bg[3] === 255 && luminance(bg) < 0.18;
+    const position = empty ? "none" : legendPosition();
     // Whole-number ticks, as many as the bar axis holds without crowding,
     // up to the largest size drawn.
     const fitAxis = () =>
@@ -817,33 +1449,50 @@ const createUntitled: PlotomicsFactory<UpsetOptions> = (el, initial) => {
             minGapPx: fontSizes.label + 5,
             endGapPx: fontSizes.label + 2,
           });
-    const countsWidth = (a: { ticks: number[]; step: number }) => {
+    // The width of the widest set size, measured once a draw.
+    let sizesWidth: number | null = null;
+    const countsWidth = () => {
+      if (sizesWidth !== null) return sizesWidth;
       let w = 0;
       if (ssAll && panelOpts.showSetSizes) {
-        for (const label of setSizeLabels(ssAll, a)) {
+        for (const label of setSizeLabels(ssAll)) {
           w = Math.max(w, textWidth(label, fontSizes.label));
         }
       }
+      sizesWidth = w;
       return w;
     };
-    // The bar height does not depend on the width of the set sizes, so the
-    // axis comes first and the set sizes can print in its unit. Counts that
-    // widen the left gutter leave room for fewer columns, and the corner
-    // note that says so can take a line of its own, which shortens the
-    // bars: the axis is fitted again until the frame no longer changes.
+    // Set sizes that widen the left gutter leave room for fewer columns,
+    // and the corner note that says so can take a line of its own, which
+    // shortens the bars: the axis is fitted again until the frame no
+    // longer changes.
+    // The legend of "degree" mode lists the numbers of sets of the columns
+    // drawn, and takes room that can leave fewer of them, so it is fitted
+    // in the same passes.
     let countWidth = 0;
     let shown = s.length;
     let axis = zeroTicks(1, 4);
-    for (let pass = 0; pass < 4; pass += 1) {
-      layout = frame(countWidth, shown);
+    let room = NO_ROOM;
+    const passes = position === "none" ? 4 : 6;
+    for (let pass = 0; pass < passes; pass += 1) {
+      layout = frame(countWidth, shown, room);
       countsShown = !empty && countsFit(s, layout);
       barSpan = Math.max(1, layout.barH - 6 - (countsShown ? countRoom() : 0));
       axis = fitAxis();
-      const next = countsWidth(axis);
-      if (next === countWidth && layout.shown === shown) break;
+      const next = countsWidth();
+      const nextRoom = legendRoom(position, dark);
+      if (
+        next === countWidth &&
+        layout.shown === shown &&
+        sameRoom(room, nextRoom)
+      ) {
+        break;
+      }
       countWidth = next;
       shown = layout.shown;
+      room = nextRoom;
     }
+    legend = placeLegend(position, dark, room);
 
     // Gridlines first, so the bars are drawn over them, light as the axis
     // style draws them. A grid colour that paints nothing, such as "none",
@@ -857,7 +1506,7 @@ const createUntitled: PlotomicsFactory<UpsetOptions> = (el, initial) => {
         // On a half pixel, so the 1 px line fills one row of pixels.
         const y = Math.round(tickY(v, axis.top)) + 0.5;
         ctx.moveTo(layout.left, y);
-        ctx.lineTo(width - RIGHT, y);
+        ctx.lineTo(plotW - RIGHT, y);
       }
       ctx.stroke();
       ctx.globalAlpha = 1;
@@ -868,33 +1517,129 @@ const createUntitled: PlotomicsFactory<UpsetOptions> = (el, initial) => {
     }
 
     // The colours as the canvas reads them, var() and currentColor
-    // included. A bar colour that paints nothing leaves the bars, the
-    // filled dots, their spines and the set totals out. An empty-dot colour
-    // that paints nothing leaves the empty dots out, so an empty dot never
-    // takes the colour of a filled one. A grid colour that paints nothing
-    // leaves the bands out.
+    // included. A bar colour that paints nothing leaves out the marks that
+    // take it: with "none" the bars, the filled dots, their spines and the
+    // set totals. A set colour or a highlight colour that paints nothing
+    // leaves out the marks that take it in the same way. An empty-dot
+    // colour that paints nothing leaves the empty dots out, so an empty dot
+    // never takes the colour of a filled one. A grid colour that paints
+    // nothing leaves the bands out.
     const ss = setSizes();
-    const bar = canvasColour(barFill(), el);
+    const read = canvasColours(el);
+    const bar = read(barFill());
+    const mem = membership();
+    const mode = colorMode(opts.colorBy);
+    const highlights = readHighlights(opts.highlight);
+    warnNames(names, highlights);
+    const plan = upsetColours({
+      colorBy: mode,
+      names,
+      membership: mem,
+      shown: layout.shown,
+      palette: theme.categorical,
+      setColors: opts.setColors,
+      highlights,
+      dark,
+      bar: barFill(),
+      bytes: (c) => hexBytes(c) ?? colourBytes(c, el),
+    });
+    const rows = plan.rows.map((c) => (c === null ? bar : read(c)));
+    const marked = plan.marked.map((c) => (c === null ? undefined : read(c)));
+    const cols = plan.bars.map((c) => (c === null ? bar : read(c)));
+    // The set and highlight colours of the dots and the bars drawn. When
+    // one of them reads faintly, every mark of that kind in such a colour
+    // takes an edge (see anyFaint): the dots, against the row, its band
+    // and the band of a hovered row, a ring inside the dot; the bars,
+    // against the background, a 1 px edge inside the bar. The edge takes
+    // the bar colour when that reads, else the foreground. A mark in the
+    // bar colour never takes one, so "none" keeps its look. A background
+    // that paints nothing counts as white, as for `dark`.
+    const coloured =
+      plan.rows.some((c) => c !== null) || plan.marked.some((c) => c !== null);
+    const dotFills = new Set<string>();
+    const barFills = new Set<string>();
+    if (coloured) {
+      for (let i = 0; i < layout.shown; i += 1) {
+        const hl = marked[i];
+        if (plan.marked[i] !== null) {
+          if (hl) {
+            dotFills.add(hl);
+            barFills.add(hl);
+          }
+          continue;
+        }
+        membershipRow(mem, i, names.length).forEach((on, k) => {
+          const c = rows[k];
+          if (on && plan.rows[k] !== null && c) dotFills.add(c);
+        });
+        const c = cols[i];
+        if (mode === "set" && plan.bars[i] !== null && c) barFills.add(c);
+      }
+      if (panelOpts.showSetSizes && ss) {
+        plan.rows.forEach((c, k) => {
+          const r = rows[k];
+          if (c !== null && r && (ss[k] as number) > 0) barFills.add(r);
+        });
+      }
+    }
+    const page = bg && bg[3] === 255 ? bg : [255, 255, 255];
+    const grounds = coloured
+      ? dotGrounds(page, colourBytes(theme.grid, el))
+      : [];
+    const bytesOf = (c: string) => hexBytes(c) ?? colourBytes(c, el);
+    const bytesIn = (fills: Set<string>) =>
+      [...fills].flatMap((c) => {
+        const b = bytesOf(c);
+        return b ? [b] : [];
+      });
+    const ringDots = coloured && anyFaint(bytesIn(dotFills), grounds);
+    const edgeBars = coloured && anyFaint(bytesIn(barFills), [page]);
+    const barBytes = (ringDots || edgeBars) && bar ? bytesOf(bar) : null;
+    const ring = !(ringDots || edgeBars)
+      ? null
+      : barBytes && !dotNeedsRing(barBytes, grounds)
+        ? bar
+        : read(theme.foreground);
     const m: Marks = {
       max: axis.top,
       bw: Math.max(1, layout.colW * 0.68),
       r: Math.min(opts.dotRadius, layout.colW / 2 - 1, layout.rowH / 2 - 1),
       bar,
-      empty: canvasColour(emptyFill(), el),
-      band: canvasColour(theme.grid, el),
+      empty: read(emptyFill()),
+      band: read(theme.grid),
+      rows,
+      // A set colour is drawn whole, so the set-size bar, the dots and the
+      // bar of the set alone show one colour; the bar colour is lighter
+      // there.
+      setAlpha: mode === "set" ? 1 : SET_BAR_ALPHA,
+      cols,
+      marked,
       setMax:
-        bar && panelOpts.showSetSizes && ss
+        panelOpts.showSetSizes && ss && rows.some((c) => c !== null)
           ? zeroTicks(finiteMax(ss), 4, { integer: true }).top
           : 0,
+      ring,
+      // Only the set and highlight colours: a mark in the bar colour keeps
+      // the look of "none".
+      ringRows: plan.rows.map((c) => ringDots && c !== null),
+      ringMarked: plan.marked.map((c) => ringDots && c !== null),
+      edgeCols: plan.bars.map(
+        (c, i) =>
+          edgeBars &&
+          (plan.marked[i] !== null || (mode === "set" && c !== null)),
+      ),
+      edgeSets: plan.rows.map((c) => edgeBars && c !== null),
     };
     marks = m;
-    const mem = membership();
     for (let i = 0; i < layout.shown; i += 1) drawBar(ctx, m, i);
+    strokeEdges(ctx, m);
     // Membership matrix: a light band behind every other row, in the grid
     // colour at 60%, then the dots and the spine connecting the filled ones.
     for (let k = 0; k < names.length; k += 2) drawBand(ctx, m, k, BAND_ALPHA);
     for (let i = 0; i < layout.shown; i += 1) drawColumn(ctx, m, i, mem);
+    strokeRings(ctx, m);
     for (let k = 0; k < names.length; k += 1) drawSetBar(ctx, m, k);
+    strokeEdges(ctx, m);
 
     renderOverlay(axis);
   }
@@ -902,15 +1647,48 @@ const createUntitled: PlotomicsFactory<UpsetOptions> = (el, initial) => {
   /** The bar of intersection `i`. A size below 0 draws no bar. */
   function drawBar(ctx: CanvasRenderingContext2D, m: Marks, i: number) {
     const v = sizes()[i] as number;
-    if (!m.bar || !(v > 0)) return;
+    const fill = m.cols[i];
+    if (!fill || !(v > 0)) return;
     const h = (v / m.max) * barSpan;
-    ctx.fillStyle = m.bar;
-    ctx.fillRect(
-      layout.left + i * layout.colW + (layout.colW - m.bw) / 2,
-      layout.barBaseline - h,
-      m.bw,
-      h,
-    );
+    const x = layout.left + i * layout.colW + (layout.colW - m.bw) / 2;
+    const y = layout.barBaseline - h;
+    ctx.fillStyle = fill;
+    ctx.fillRect(x, y, m.bw, h);
+    if (m.edgeCols[i]) edgeOf(x, y, m.bw, h);
+  }
+
+  /**
+   * Keep the edge of a bar for {@link strokeEdges}: a 1 px line inside it,
+   * so the bar keeps its size. A bar under {@link EDGE_MIN} px across or
+   * high has no room for one: the edge would hide its colour, as in the
+   * 3 px columns of every intersection.
+   */
+  function edgeOf(x: number, y: number, w: number, h: number) {
+    if (w >= EDGE_MIN && h >= EDGE_MIN) {
+      edges.push(x + 0.5, y + 0.5, w - 1, h - 1);
+    }
+  }
+
+  /**
+   * The edges of the bars drawn since the last call, in one stroke of the
+   * ring colour.
+   */
+  function strokeEdges(ctx: CanvasRenderingContext2D, m: Marks) {
+    if (edges.length && m.ring) {
+      ctx.strokeStyle = m.ring;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      for (let j = 0; j < edges.length; j += 4) {
+        ctx.rect(
+          edges[j] as number,
+          edges[j + 1] as number,
+          edges[j + 2] as number,
+          edges[j + 3] as number,
+        );
+      }
+      ctx.stroke();
+    }
+    edges = [];
   }
 
   /** The band behind matrix row `k`, at opacity `alpha`. */
@@ -926,33 +1704,58 @@ const createUntitled: PlotomicsFactory<UpsetOptions> = (el, initial) => {
     ctx.fillRect(
       layout.left,
       layout.barBaseline + k * layout.rowH,
-      width - layout.left - RIGHT,
+      plotW - layout.left - RIGHT,
       layout.rowH,
     );
     ctx.globalAlpha = 1;
   }
 
-  /** The dot of column `i` in matrix row `k`, in the current fill. */
+  /**
+   * The dot of column `i` in matrix row `k`, in the current fill. With
+   * `ring`, its ring, inside it, waits for {@link strokeRings}.
+   */
   function drawDot(
     ctx: CanvasRenderingContext2D,
     m: Marks,
     i: number,
     k: number,
+    ring = false,
   ) {
+    const x = layout.left + (i + 0.5) * layout.colW;
+    const y = layout.barBaseline + (k + 0.5) * layout.rowH;
+    const r = Math.max(1, m.r);
     ctx.beginPath();
-    ctx.arc(
-      layout.left + (i + 0.5) * layout.colW,
-      layout.barBaseline + (k + 0.5) * layout.rowH,
-      Math.max(1, m.r),
-      0,
-      Math.PI * 2,
-    );
+    ctx.arc(x, y, r, 0, Math.PI * 2);
     ctx.fill();
+    if (ring && r >= RING_MIN) rings.push(x, y, r - ringWidth(r) / 2);
+  }
+
+  /**
+   * The rings of the dots drawn since the last call, in one stroke of the
+   * ring colour: one stroke for them all costs far less than one each.
+   */
+  function strokeRings(ctx: CanvasRenderingContext2D, m: Marks) {
+    if (rings.length && m.ring) {
+      ctx.strokeStyle = m.ring;
+      ctx.lineWidth = ringWidth(Math.max(1, m.r));
+      ctx.beginPath();
+      for (let j = 0; j < rings.length; j += 3) {
+        const x = rings[j] as number;
+        const y = rings[j + 1] as number;
+        const r = rings[j + 2] as number;
+        ctx.moveTo(x + r, y);
+        ctx.arc(x, y, r, 0, Math.PI * 2);
+      }
+      ctx.stroke();
+    }
+    rings = [];
   }
 
   /**
    * The dots of column `i`: the empty dots first, then the line that joins
    * the filled dots over them, then the filled dots, as UpSet draws them.
+   * The line takes the bar colour and each filled dot the colour of its
+   * set's row, or both the colour of the column's highlight.
    */
   function drawColumn(
     ctx: CanvasRenderingContext2D,
@@ -966,7 +1769,8 @@ const createUntitled: PlotomicsFactory<UpsetOptions> = (el, initial) => {
       ctx.fillStyle = m.empty;
       for (let k = 0; k < nSets; k += 1) if (!row[k]) drawDot(ctx, m, i, k);
     }
-    if (!m.bar) return;
+    const marked = m.marked[i];
+    const spine = marked === undefined ? m.bar : marked;
     let first = -1;
     let last = -1;
     for (let k = 0; k < nSets; k += 1) {
@@ -974,17 +1778,29 @@ const createUntitled: PlotomicsFactory<UpsetOptions> = (el, initial) => {
       if (first < 0) first = k;
       last = k;
     }
-    if (first >= 0 && last > first) {
+    if (spine && first >= 0 && last > first) {
       const cx = layout.left + (i + 0.5) * layout.colW;
-      ctx.strokeStyle = m.bar;
+      ctx.strokeStyle = spine;
       ctx.lineWidth = Math.max(1.5, m.r * 0.4);
       ctx.beginPath();
       ctx.moveTo(cx, layout.barBaseline + (first + 0.5) * layout.rowH);
       ctx.lineTo(cx, layout.barBaseline + (last + 0.5) * layout.rowH);
       ctx.stroke();
     }
-    ctx.fillStyle = m.bar;
-    for (let k = 0; k < nSets; k += 1) if (row[k]) drawDot(ctx, m, i, k);
+    let current: string | null = null;
+    for (let k = 0; k < nSets; k += 1) {
+      if (!row[k]) continue;
+      const fill = marked === undefined ? m.rows[k] : marked;
+      if (!fill) continue;
+      if (fill !== current) {
+        ctx.fillStyle = fill;
+        current = fill;
+      }
+      const ring =
+        !!m.ring &&
+        (marked === undefined ? m.ringRows[k] : m.ringMarked[i]) === true;
+      drawDot(ctx, m, i, k, ring);
+    }
   }
 
   /**
@@ -997,20 +1813,207 @@ const createUntitled: PlotomicsFactory<UpsetOptions> = (el, initial) => {
     k: number,
   ): [number, number, number, number] | null {
     const v = setSizes()?.[k] as number;
-    if (!(m.setMax > 0) || !(v > 0)) return null;
+    if (!(m.setMax > 0) || !(v > 0) || !m.rows[k]) return null;
     const w = (v / m.setMax) * (layout.setPanelW - 10);
     const y = layout.barBaseline + k * layout.rowH + layout.rowH * 0.2;
     return [layout.setPanelW - w, y, w, layout.rowH * 0.6];
   }
 
-  /** The set-size bar of set `k`, lighter than the intersection bars. */
+  /**
+   * The set-size bar of set `k`: in its set colour, or lighter than the
+   * intersection bars in the bar colour.
+   */
   function drawSetBar(ctx: CanvasRenderingContext2D, m: Marks, k: number) {
     const rect = setBarRect(m, k);
-    if (!m.bar || !rect) return;
-    ctx.fillStyle = m.bar;
-    ctx.globalAlpha = SET_BAR_ALPHA;
+    const fill = m.rows[k];
+    if (!fill || !rect) return;
+    ctx.fillStyle = fill;
+    ctx.globalAlpha = m.setAlpha;
     ctx.fillRect(...rect);
     ctx.globalAlpha = 1;
+    if (m.edgeSets[k]) edgeOf(...rect);
+  }
+
+  /** Where the legend of "degree" mode goes; "none" in the other modes. */
+  function legendPosition(): LegendPosition {
+    if (colorMode(opts.colorBy) !== "degree") return "none";
+    const p = opts.legendPosition;
+    return p === "right" || p === "bottom" || p === "none" ? p : "top";
+  }
+
+  /** The number of sets of each of the first `shown` intersections. */
+  function drawnDegrees(shown: number): number[] {
+    const nSets = sets().length;
+    const mem = membership();
+    const out: number[] = [];
+    for (let i = 0; i < shown; i += 1) {
+      let d = 0;
+      for (const on of membershipRow(mem, i, nSets)) if (on) d += 1;
+      if (d > 0) out.push(d);
+    }
+    return out;
+  }
+
+  /**
+   * The legend of "degree" mode for the columns the frame draws: a square
+   * in the colour of each number of sets, fewest first, under the title
+   * "Number of sets", in a room `maxWidth` x `maxHeight` px. Null when it
+   * has no entry, or no room for one.
+   */
+  function degreeLegend(
+    position: LegendPosition,
+    dark: boolean,
+    maxWidth: number,
+    maxHeight: number,
+  ): LegendBox | null {
+    const levels = degreeColours(drawnDegrees(layout.shown), dark);
+    if (!levels.size) return null;
+    const box = layoutLegend({
+      items: [...levels].map(([d, color]) => ({
+        key: String(d),
+        label: d.toLocaleString(),
+        color,
+      })),
+      position,
+      title: DEGREE_TITLE,
+      shape: "square",
+      maxWidth: Math.max(0, maxWidth),
+      maxHeight: Math.max(0, maxHeight),
+      theme,
+    });
+    return box.width > 0 && box.height > 0 ? box : null;
+  }
+
+  /**
+   * The room the legend takes off the plot, as the frame drawn last lists
+   * it: at the right at most a quarter of the width, and above or below
+   * the plot at most a fifth of the height, with a gap to the plot. A
+   * legend above the plot that fits on one line left of the note in the
+   * corner goes on that line, over the bars, and takes no room.
+   */
+  function legendRoom(position: LegendPosition, dark: boolean): Room {
+    if (position === "none") return NO_ROOM;
+    if (position === "right") {
+      const box = degreeLegend(
+        position,
+        dark,
+        Math.floor(width * LEGEND_RIGHT_SHARE),
+        height - layout.top,
+      );
+      return box
+        ? { ...NO_ROOM, right: box.width + LEGEND_GAP_RIGHT }
+        : NO_ROOM;
+    }
+    if (position === "top" && inlineLegend(dark)) {
+      return { ...NO_ROOM, inline: true };
+    }
+    const box = degreeLegend(
+      position,
+      dark,
+      width - layout.left - RIGHT,
+      height * LEGEND_ROW_SHARE,
+    );
+    if (!box) return NO_ROOM;
+    const h = box.height + LEGEND_GAP;
+    return position === "top"
+      ? { ...NO_ROOM, top: h }
+      : { ...NO_ROOM, bottom: h };
+  }
+
+  /**
+   * The legend laid out in the room the frame left it: right of the bars,
+   * level with their top, or above the bars or under the matrix, from
+   * the left of the matrix. Null with no room.
+   */
+  function placeLegend(
+    position: LegendPosition,
+    dark: boolean,
+    room: Room,
+  ): { box: LegendBox; x: number; y: number } | null {
+    if (position === "top" && room.inline) {
+      const box = inlineLegend(dark);
+      if (!box) return null;
+      const baseline = box.entries[0]?.y ?? 0;
+      return { box, x: layout.left, y: layout.totalY - baseline };
+    }
+    if (position === "right") {
+      if (!room.right) return null;
+      const box = degreeLegend(
+        position,
+        dark,
+        room.right - LEGEND_GAP_RIGHT,
+        height - layout.top,
+      );
+      return box ? { box, x: plotW + LEGEND_GAP_RIGHT, y: layout.top } : null;
+    }
+    const h = position === "top" ? room.top : room.bottom;
+    if (position === "none" || !h) return null;
+    const box = degreeLegend(
+      position,
+      dark,
+      width - layout.left - RIGHT,
+      h - LEGEND_GAP,
+    );
+    if (!box) return null;
+    return {
+      box,
+      x: layout.left,
+      y: position === "top" ? 0 : height - box.height,
+    };
+  }
+
+  /**
+   * The legend on the line of the note in the corner, over the bars: from
+   * the left of the bars to 12 px left of the note, on one line, with its
+   * baseline on that of the note. Null when it does not fit there, or
+   * when it would reach down past 5 px under the top of the bar panel,
+   * where the counts over the tallest bar can start.
+   */
+  function inlineLegend(dark: boolean): LegendBox | null {
+    const corner = cornerFor(layout.shown, sizes().length);
+    const end =
+      plotW - RIGHT - (corner ? textWidth(corner, fontSizes.label) : 0);
+    const box = degreeLegend(
+      "top",
+      dark,
+      end - (corner ? LEGEND_GAP_RIGHT : 0) - layout.left,
+      height * LEGEND_ROW_SHARE,
+    );
+    if (!box) return null;
+    const baseline = box.entries[0]?.y ?? 0;
+    const oneLine = box.entries.every((e) => e.y === baseline);
+    const top = layout.totalY - baseline;
+    return oneLine &&
+      box.more === 0 &&
+      top >= 0 &&
+      top + box.height <= layout.top + 5
+      ? box
+      : null;
+  }
+
+  /**
+   * Name in a console warning, once each, the names in `setColors` and in
+   * `highlight` that are no set.
+   */
+  function warnNames(
+    names: readonly (string | null)[],
+    highlights: readonly UpsetHighlightSpec[],
+  ) {
+    const known = new Set(names.map((n) => n ?? "NA"));
+    const report = (what: string, given: string[]) => {
+      const unknown = [...new Set(given)].filter((n) => !known.has(n));
+      if (!unknown.length) return;
+      const text = `plotomics upset: ${what} names no set: ${unknown.join(", ")}.`;
+      if (warned.has(text)) return;
+      warned.add(text);
+      console.warn(text);
+    };
+    const own = opts.setColors;
+    if (own && typeof own === "object") report("setColors", Object.keys(own));
+    report(
+      "highlight",
+      highlights.flatMap((h) => h.sets),
+    );
   }
 
   /** The universe size the data gives, if any. */
@@ -1024,7 +2027,7 @@ const createUntitled: PlotomicsFactory<UpsetOptions> = (el, initial) => {
    */
   function cornerFor(shown: number, n: number): string | null {
     const full = cornerText(shown, n, totalOf());
-    const room = width - RIGHT;
+    const room = plotW - RIGHT;
     if (!full || textWidth(full, fontSizes.label) <= room) return full;
     const short = cornerText(shown, n, totalOf(), true) as string;
     return fit(short, room, fontSizes.label);
@@ -1158,13 +2161,13 @@ const createUntitled: PlotomicsFactory<UpsetOptions> = (el, initial) => {
     const lowest = showCounts
       ? layout.barBaseline - 6 - Math.ceil(ASCENT * fontSizes.axisTitle) - 2
       : layout.barBaseline;
-    const yTitle = fit(opts.yLabel, lowest - 2, fontSizes.axisTitle);
+    const yTitle = fit(opts.yLabel, lowest - 2 - frameTop, fontSizes.axisTitle);
     const half = textWidth(yTitle, fontSizes.axisTitle) / 2;
     svg.appendChild(
       rotatedText(
         titleX(fontSizes),
         Math.max(
-          2 + half,
+          frameTop + 2 + half,
           Math.min(layout.top + layout.barH / 2, lowest - half),
         ),
         yTitle,
@@ -1200,7 +2203,7 @@ const createUntitled: PlotomicsFactory<UpsetOptions> = (el, initial) => {
           fontSizes.axisTitle,
         ),
       );
-      const sizeLabels = setSizeLabels(ss, axis);
+      const sizeLabels = setSizeLabels(ss);
       for (let k = 0; k < names.length; k += 1) {
         sizeTexts[k] = svg.appendChild(
           text(
@@ -1240,7 +2243,7 @@ const createUntitled: PlotomicsFactory<UpsetOptions> = (el, initial) => {
     if (corner) {
       svg.appendChild(
         text(
-          width - RIGHT,
+          plotW - RIGHT,
           layout.totalY,
           corner,
           theme.muted,
@@ -1249,6 +2252,7 @@ const createUntitled: PlotomicsFactory<UpsetOptions> = (el, initial) => {
         ),
       );
     }
+    if (legend) drawLegend(svg, legend.box, { x: legend.x, y: legend.y });
   }
 
   // ---- SVG helpers ----
@@ -1390,44 +2394,62 @@ function exactStep(values: number[]): number {
 }
 
 /**
- * The set size labels, printed as the intersection axis prints its ticks
- * (see formatTicks), so one figure never shows a number two ways: in the
- * unit of `axis` when that keeps every size exact with at most three
- * decimals, else in the unit the largest size needs. Each label is exact,
- * fractions included, on the largest power of ten that every size is a
- * multiple of. A missing size reads "NA".
+ * The set size labels: each size in full and exact, as the tooltip and the
+ * total print it, never in thousands ("k") or millions ("M"), where
+ * "33.455k" reads as a thousands separator in many languages. When the
+ * largest size has five whole digits or more, every size from 1,000 up
+ * takes thousands separators, so the column reads one way: "999",
+ * "1,000", "9,999", "33,455", "1,234,567". Below that none does, as the
+ * axis prints its ticks: "999", "1000", "9999". A fraction keeps the
+ * decimals that print it exactly, on the largest power of ten that every
+ * size is a multiple of. A missing size reads "NA".
  */
-function setSizeLabels(
-  sizes: ArrayLike<number>,
-  axis: { ticks: number[]; step: number },
-): string[] {
+export function setSizeLabels(sizes: ArrayLike<number>): string[] {
   const values = Array.from(sizes, (v) => (typeof v === "number" ? v : NaN));
   const step = exactStep(values);
-  let maxAbs = 0;
-  for (const v of axis.ticks) maxAbs = Math.max(maxAbs, Math.abs(v));
-  const unit = tickUnit(maxAbs, axis.step);
-  const scale = unit === "M" ? 1e6 : unit === "k" ? 1e3 : 1;
-  if (step > 0 && stepDecimals(step / scale) <= 3) {
-    return values.map((v) => groupThousands(formatTick(v, step, { unit })));
-  }
-  return formatTicks(values, step).map(groupThousands);
+  const labels = values.map((v) => formatTick(v, step, { unit: "" }));
+  const long = values.some((v) => Number.isFinite(v) && Math.abs(v) >= 1e4);
+  return long ? labels.map((label) => groupThousands(label, 4)) : labels;
 }
 
 /**
- * A plain number label with five or more whole digits, with thousands
- * separators: "2520345" reads "2,520,345", as the tooltip and the total
- * print it. A shorter one, such as "5000", stays as the axis prints its
- * ticks, so the two agree. Any other label, "2.5M" or "3e+9", comes back
- * as it is.
+ * A plain number label with `digits` or more whole digits, five by
+ * default, with thousands separators: "2520345" reads "2,520,345", as the
+ * tooltip and the total print it. A shorter one, such as "5000", stays as
+ * the axis prints its ticks, so the two agree. Any other label, "2.5M" or
+ * "3e+9", comes back as it is.
  */
-export function groupThousands(label: string): string {
-  const m = /^-?\d{5,}(\.(\d+))?$/.exec(label);
+export function groupThousands(label: string, digits = 5): string {
+  let plain = PLAIN_NUMBER.get(digits);
+  if (!plain) {
+    plain = new RegExp(`^-?\\d{${digits},}(\\.(\\d+))?$`);
+    PLAIN_NUMBER.set(digits, plain);
+  }
+  const m = plain.exec(label);
   if (!m) return label;
-  const decimals = m[2]?.length ?? 0;
-  return Number(label).toLocaleString(undefined, {
-    minimumFractionDigits: decimals,
-    maximumFractionDigits: decimals,
-  });
+  return grouped(m[2]?.length ?? 0).format(Number(label));
+}
+
+/** The pattern of a plain number label, by the whole digits it needs. */
+const PLAIN_NUMBER = new Map<number, RegExp>();
+/** Number formats with thousands separators, by their decimals. */
+const GROUPED = new Map<number, Intl.NumberFormat>();
+
+/**
+ * A number format with thousands separators and `decimals` decimals, in
+ * the language of the page, made once: making one takes far longer than
+ * using it.
+ */
+function grouped(decimals: number): Intl.NumberFormat {
+  let f = GROUPED.get(decimals);
+  if (!f) {
+    f = new Intl.NumberFormat(undefined, {
+      minimumFractionDigits: decimals,
+      maximumFractionDigits: decimals,
+    });
+    GROUPED.set(decimals, f);
+  }
+  return f;
 }
 
 /** The first `n` values of `values`. */

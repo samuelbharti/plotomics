@@ -12,6 +12,7 @@ import numpy as np
 from ._base import (
     STATIC,
     PlotomicsWidget,
+    _check_legend_position,
     _column,
     _reject_lazy,
     _require_flag,
@@ -33,6 +34,10 @@ class Upset(PlotomicsWidget):
     union, with no element counted twice, and a small ``A + B`` bar next to
     large ``A`` and ``B`` bars is evidence of mutual exclusivity, not an
     artefact.
+
+    Each set takes a colour of its own by default, on its set-size bar, its
+    dots and the bar of the intersection that holds it alone; see
+    ``color_by``. ``highlight`` colours chosen intersections on top.
 
     Hovering a column keeps its bar, its dots, and the names and set sizes of
     its sets at full strength, fades the rest, and gives its sets and its size
@@ -78,7 +83,9 @@ class Upset(PlotomicsWidget):
         Fills for the bars and filled dots, and for dots not in the
         intersection. ``None`` uses the theme: its axis colour, a dark grey,
         for the bars, and a light grey between its grid and muted colours for
-        the empty dots.
+        the empty dots. With ``color_by="none"``, ``bar_color`` fills every
+        bar and filled dot. With ``"set"`` or ``"degree"``, it fills only the
+        marks the mode leaves without a colour of their own.
     y_label:
         Axis label for the intersection bars.
     theme:
@@ -94,6 +101,46 @@ class Upset(PlotomicsWidget):
         update them, resize the widget or display it again.
     height:
         Initial widget height in CSS pixels.
+    color_by:
+        How to colour the plot. ``"set"``, the default, gives each set a colour
+        from the theme's categorical palette. The set-size bar, the filled dots
+        in the set's row and the bar of the intersection that holds the set
+        alone take it. Bars of two or more sets, and the lines between their
+        dots, keep the bar colour. When one set or highlight colour has less
+        than 3:1 contrast with the rows, every filled dot in a set or highlight
+        colour takes a thin ring in the bar colour. When one has less than 3:1
+        with the background, every bar in a set or highlight colour takes a
+        1 px edge in that colour. One faint colour edges them all, so no set
+        looks picked out. Dots under 3 px in radius and bars under 4 px across
+        or high get none, so their colour still shows. ``"degree"`` colours
+        each intersection bar by the number of sets it joins, light to dark on
+        a light theme and dark to light on a dark one, with a legend titled
+        "Number of sets". The set rows keep the bar colour. ``"none"`` draws
+        every mark in the bar colour, as earlier releases did.
+    set_colors:
+        Optional colours keyed by set name, such as
+        ``{"TP53": "firebrick"}``. They replace the palette colours of those
+        sets with ``color_by="set"``; the other modes leave the set rows in
+        the bar colour. A name that is no set is an error.
+    highlight:
+        Optional intersections to colour on top of any mode: their bar, their
+        filled dots and the line between the dots. A list whose entries are
+        each a list of set names, such as ``[["TP53", "PIK3CA"]]``, or a dict
+        with ``sets`` and a ``color``, such as
+        ``[{"sets": ["TP53", "PIK3CA"], "color": "firebrick"}]``. A string
+        entry names one set alone, so ``["TP53", "PIK3CA"]`` names two
+        intersections of one set each. The order of the names does not
+        count, and when two entries name the same intersection the later one
+        wins. An entry with no colour takes the first palette colour that
+        differs clearly from the colours already in the plot. A name that is
+        no set is an error, and an intersection that is not in the data gives
+        a warning.
+    legend_position:
+        Where the legend of ``color_by="degree"`` goes: ``"top"``, the
+        default, ``"right"``, ``"bottom"`` or ``"none"``. At the top it sits
+        on the line of the total in the corner when it fits there, and in a
+        row of its own above the plot when it does not. The other modes draw
+        no legend.
     title, subtitle, caption:
         Optional text around the plot, each a single string. The title goes
         at the top left in semibold, and the subtitle under it in a muted
@@ -108,6 +155,12 @@ class Upset(PlotomicsWidget):
     >>> m = np.array([[1, 0], [0, 1], [1, 1]])
     >>> Upset(pd.DataFrame({"size": [40, 25, 12]}), sets=["A", "B"],
     ...       membership=m)  # doctest: +SKIP
+
+    The number of sets on the bars, and the A + B bar in red:
+
+    >>> Upset(pd.DataFrame({"size": [40, 25, 12]}), sets=["A", "B"],
+    ...       membership=m, color_by="degree",
+    ...       highlight=[{"sets": ["A", "B"], "color": "red"}])  # doctest: +SKIP
     """
 
     _esm = STATIC / "upset.js"
@@ -129,6 +182,10 @@ class Upset(PlotomicsWidget):
         y_label: str = "intersection size",
         theme: dict | None = None,
         height: int = 520,
+        color_by: str = "set",
+        set_colors: Mapping[str, str] | None = None,
+        highlight: list[Any] | None = None,
+        legend_position: str = "top",
         title: str | None = None,
         subtitle: str | None = None,
         caption: str | None = None,
@@ -143,6 +200,8 @@ class Upset(PlotomicsWidget):
             raise ValueError("`data` must contain at least one row.")
         _nonnegative(size, "size")
         show_counts = _require_flag(show_counts, "show_counts")
+        color_by = _color_by(color_by)
+        legend_position = _check_legend_position(legend_position)
 
         # A missing name crosses as null, as R sends an NA; it reads "NA".
         names = _text_or_none(sets)
@@ -154,6 +213,8 @@ class Upset(PlotomicsWidget):
             raise ValueError("`membership` must have one row per intersection.")
         if m.shape[1] != len(names):
             raise ValueError("`membership` must have one column per set.")
+        colours = _set_colors(set_colors, names)
+        marked = _highlight(highlight, names, m)
 
         buffer, schema = pack_columns({"size": size})
 
@@ -177,7 +238,13 @@ class Upset(PlotomicsWidget):
             "showCounts": show_counts,
             "dotRadius": dot_radius,
             "yLabel": y_label,
+            "colorBy": color_by,
+            "legendPosition": legend_position,
         }
+        if colours is not None:
+            options["setColors"] = colours
+        if marked is not None:
+            options["highlight"] = marked
         if bar_color is not None:
             options["barColor"] = str(bar_color)
         if empty_dot_color is not None:
@@ -207,6 +274,93 @@ def _nonnegative(values: np.ndarray, name: str) -> None:
         raise ValueError(
             f"`{name}` has to be 0 or more; found {negative} negative value(s)."
         )
+
+
+def _color_by(value: Any) -> str:
+    """``value`` as a colour mode, or the error R gives."""
+    if not isinstance(value, str) or value not in ("set", "degree", "none"):
+        raise ValueError('`color_by` has to be one of "set", "degree" or "none".')
+    return value
+
+
+def _set_colors(value: Any, names: list[str | None]) -> dict[str, str] | None:
+    """Set colours keyed by set name, checked as R checks them.
+
+    A name that is no set stops with the message R gives. A missing set name
+    has no name to give a colour by.
+    """
+    if value is None:
+        return None
+    if not isinstance(value, Mapping) or not all(
+        isinstance(k, str) and k and isinstance(v, str) for k, v in value.items()
+    ):
+        raise ValueError("`set_colors` has to be a dict of colours keyed by set name.")
+    known = {n for n in names if n is not None}
+    unknown = [k for k in value if k not in known]
+    if unknown:
+        raise ValueError("`set_colors` names no set: " + ", ".join(unknown[:5]))
+    return {str(k): str(v) for k, v in value.items()} or None
+
+
+_HIGHLIGHT_SHAPE = (
+    "`highlight` has to be a list whose entries are each set names, "
+    "or a dict with `sets` and an optional `color`."
+)
+
+
+def _highlight(
+    value: Any, names: list[str | None], membership: np.ndarray
+) -> list[dict[str, Any]] | None:
+    """Highlighted intersections as the browser takes them, checked as R does.
+
+    Each entry becomes a dict with its set names as ``sets`` and, when one is
+    given, its colour as ``color``. A missing set name reads "NA", as the
+    plot prints it. A name that is no set stops, and an intersection not in
+    the data warns, with the messages R gives.
+    """
+    if value is None:
+        return None
+    if isinstance(value, np.ndarray):
+        value = value.tolist()
+    if not isinstance(value, (list, tuple)):
+        raise ValueError(_HIGHLIGHT_SHAPE)
+    out: list[dict[str, Any]] = []
+    for entry in value:
+        color = None
+        if isinstance(entry, Mapping):
+            if "sets" not in entry or any(k not in ("sets", "color") for k in entry):
+                raise ValueError(_HIGHLIGHT_SHAPE)
+            color = entry.get("color")
+            entry = entry["sets"]
+        if isinstance(entry, np.ndarray):
+            entry = entry.tolist()
+        sets = [entry] if isinstance(entry, str) else entry
+        if (
+            not isinstance(sets, (list, tuple))
+            or not sets
+            or not all(isinstance(s, str) for s in sets)
+            or (color is not None and not isinstance(color, str))
+        ):
+            raise ValueError(_HIGHLIGHT_SHAPE)
+        item: dict[str, Any] = {"sets": [str(s) for s in sets]}
+        if color is not None:
+            item["color"] = str(color)
+        out.append(item)
+    if not out:
+        return None
+
+    named = ["NA" if n is None else n for n in names]
+    unknown = list(dict.fromkeys(s for h in out for s in h["sets"] if s not in named))
+    if unknown:
+        raise ValueError("`highlight` names no set: " + ", ".join(unknown[:5]))
+    rows = {frozenset(named[k] for k in np.flatnonzero(row)) for row in membership}
+    absent = [" + ".join(h["sets"]) for h in out if frozenset(h["sets"]) not in rows]
+    if absent:
+        warnings.warn(
+            "`highlight` names no intersection in the data: " + ", ".join(absent[:5]),
+            stacklevel=3,
+        )
+    return out
 
 
 def _membership(membership: Any) -> np.ndarray:

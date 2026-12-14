@@ -152,6 +152,8 @@ export {
   defaultUpsetOptions,
   type UpsetOptions,
   type UpsetLayout,
+  type UpsetColorBy,
+  type UpsetHighlight,
 } from "../components/upset.js";
 
 export {

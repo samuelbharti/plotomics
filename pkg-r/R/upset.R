@@ -10,6 +10,10 @@
 #' `A` and `B` bars is evidence of mutual exclusivity, not an artefact.
 #' [upset_intersections()] computes them from a logical matrix.
 #'
+#' Each set takes a colour of its own by default, on its set-size bar, its
+#' dots and the bar of the intersection that holds it alone; see `color_by`.
+#' `highlight` colours chosen intersections on top.
+#'
 #' Hovering a column keeps its bar, its dots, and the names and set sizes of
 #' its sets at full strength, fades the rest, and gives its sets and its size in
 #' a tooltip. Hovering a set name or its set-size bar keeps that set's row and
@@ -43,7 +47,9 @@
 #' @param bar_color,empty_dot_color Fills for the bars and filled dots, and for
 #'   dots not in the intersection. `NULL` uses the theme: its axis colour, a
 #'   dark grey, for the bars, and a light grey between its grid and muted
-#'   colours for the empty dots.
+#'   colours for the empty dots. With `color_by = "none"`, `bar_color` fills
+#'   every bar and filled dot. With `"set"` or `"degree"`, it fills only the
+#'   marks the mode leaves without a colour of their own.
 #' @param y_label Axis label for the intersection bars.
 #' @param theme Optional named list of theme overrides.
 #'   Its `padding` entry is the space in px between the edge of the widget and
@@ -57,6 +63,41 @@
 #'   resize the widget or render it again.
 #' @param width,height Widget dimensions (any valid CSS size).
 #' @param element_id Optional explicit DOM id.
+#' @param color_by How to colour the plot:
+#'   * `"set"`, the default, gives each set a colour from the theme's
+#'     categorical palette. The set-size bar, the filled dots in the set's row
+#'     and the bar of the intersection that holds the set alone take it. Bars
+#'     of two or more sets, and the lines between their dots, keep the bar
+#'     colour. When one set or highlight colour has less than 3:1 contrast
+#'     with the rows, every filled dot in a set or highlight colour takes a
+#'     thin ring in the bar colour. When one has less than 3:1 with the
+#'     background, every bar in a set or highlight colour takes a 1 px edge
+#'     in that colour. One faint colour edges them all, so no set looks
+#'     picked out. Dots under 3 px in radius and bars under 4 px across or
+#'     high get none, so their colour still shows.
+#'   * `"degree"` colours each intersection bar by the number of sets it
+#'     joins, light to dark on a light theme and dark to light on a dark one,
+#'     with a legend titled "Number of sets". The set rows keep the bar colour.
+#'   * `"none"` draws every mark in the bar colour, as earlier releases did.
+#' @param set_colors Optional colours named by set, as a named character
+#'   vector or list, such as `c(TP53 = "firebrick")`. They replace the palette
+#'   colours of those sets with `color_by = "set"`; the other modes leave the
+#'   set rows in the bar colour. A name that is no set is an error.
+#' @param highlight Optional intersections to colour on top of any mode: their
+#'   bar, their filled dots and the line between the dots. A list whose
+#'   entries are each a character vector of set names, such as
+#'   `list(c("TP53", "PIK3CA"))`, or a list with `sets` and a `color`, such as
+#'   `list(list(sets = c("TP53", "PIK3CA"), color = "firebrick"))`. The order
+#'   of the names does not count, and when two entries name the same
+#'   intersection the later one wins. An entry with no colour takes the first
+#'   palette colour that differs clearly from the colours already in the plot.
+#'   A name that is no set is an error, and an intersection that is not in
+#'   the data gives a warning.
+#' @param legend_position Where the legend of `color_by = "degree"` goes:
+#'   `"top"`, the default, `"right"`, `"bottom"` or `"none"`. At the top it
+#'   sits on the line of the total in the corner when it fits there, and in a
+#'   row of its own above the plot when it does not. The other modes draw no
+#'   legend.
 #' @param title,subtitle,caption Optional text around the plot, each a
 #'   single string. The title goes at the top left in semibold, and the
 #'   subtitle under it in a muted colour, on up to two lines. The caption goes
@@ -67,6 +108,10 @@
 #' @examples
 #' m <- matrix(c(TRUE, FALSE, FALSE, TRUE, TRUE, TRUE), nrow = 3, byrow = TRUE)
 #' upset(data.frame(size = c(40, 25, 12)), sets = c("A", "B"), membership = m)
+#' # The number of sets on the bars, and the A + B bar in red.
+#' upset(data.frame(size = c(40, 25, 12)), sets = c("A", "B"), membership = m,
+#'       color_by = "degree", highlight = list(list(sets = c("A", "B"),
+#'                                                  color = "red")))
 #' @export
 upset <- function(data,
                   sets,
@@ -84,6 +129,10 @@ upset <- function(data,
                   height = NULL,
                   element_id = NULL,
                   show_counts = TRUE,
+                  color_by = "set",
+                  set_colors = NULL,
+                  highlight = NULL,
+                  legend_position = "top",
                   title = NULL,
                   subtitle = NULL,
                   caption = NULL) {
@@ -91,6 +140,8 @@ upset <- function(data,
     stop("`data` must be a data frame.", call. = FALSE)
   }
   show_counts <- bv_require_flag(show_counts, "show_counts")
+  color_by <- bv_upset_color_by(color_by)
+  legend_position <- bv_legend_position(legend_position)
   if (is.null(data$size)) {
     stop("`data` must contain a `size` column.", call. = FALSE)
   }
@@ -117,6 +168,8 @@ upset <- function(data,
   # TRUE, or any number other than 0, marks a member (2 and 0.5 alike); a
   # missing value does not.
   m <- !is.na(m) & m != 0
+  set_colors <- bv_upset_set_colors(set_colors, sets)
+  highlight <- bv_upset_highlight(highlight, sets, m)
 
   meta <- list(
     sets = I(sets),
@@ -138,8 +191,12 @@ upset <- function(data,
     showSetSizes = show_set_sizes,
     showCounts = show_counts,
     dotRadius = dot_radius,
-    yLabel = y_label
+    yLabel = y_label,
+    colorBy = color_by,
+    legendPosition = legend_position
   )
+  if (!is.null(set_colors)) options$setColors <- set_colors
+  if (!is.null(highlight)) options$highlight <- highlight
   if (!is.null(bar_color)) {
     options$barColor <- bv_colour(as.character(bar_color)[1])
   }
@@ -259,6 +316,124 @@ bv_upset_nonnegative <- function(x, name) {
     ), call. = FALSE)
   }
   invisible(x)
+}
+
+#' Stop unless `color_by` is a mode the plot knows
+#'
+#' @param x The value given.
+#' @return `x`.
+#' @keywords internal
+#' @noRd
+bv_upset_color_by <- function(x) {
+  if (!is.character(x) || length(x) != 1L || is.na(x) ||
+    !(x %in% c("set", "degree", "none"))) {
+    stop(
+      "`color_by` has to be one of \"set\", \"degree\" or \"none\".",
+      call. = FALSE
+    )
+  }
+  x
+}
+
+#' Set colours by name, as the browser takes them
+#'
+#' Python stops with the same message on a name that is no set.
+#'
+#' @param x `NULL`, or a character vector or list of colours named by set.
+#' @param sets The set names.
+#' @return `NULL`, or a list of colours named by set.
+#' @keywords internal
+#' @noRd
+bv_upset_set_colors <- function(x, sets) {
+  if (is.null(x) || length(x) == 0L) {
+    return(NULL)
+  }
+  keys <- names(x)
+  values <- if (is.list(x)) x else as.list(x)
+  single <- vapply(values, function(v) {
+    (is.character(v) || is.factor(v)) && length(v) == 1L && !is.na(v)
+  }, logical(1))
+  if (is.null(keys) || anyNA(keys) || !all(nzchar(keys)) || !all(single)) {
+    stop("`set_colors` has to be colours named by set.", call. = FALSE)
+  }
+  unknown <- setdiff(keys, sets[!is.na(sets)])
+  if (length(unknown) > 0L) {
+    stop(sprintf(
+      "`set_colors` names no set: %s",
+      paste(utils::head(unknown, 5), collapse = ", ")
+    ), call. = FALSE)
+  }
+  values <- lapply(values, function(v) bv_colour(as.character(v)))
+  names(values) <- keys
+  values
+}
+
+#' Highlighted intersections, as the browser takes them
+#'
+#' Each entry becomes a list with its set names as `sets` and, when one is
+#' given, its colour as `color`. A missing set name reads "NA", as the plot
+#' prints it. Python stops and warns with the same messages.
+#'
+#' @param x `NULL`, or a list whose entries are each a character vector of
+#'   set names, or a list with `sets` and an optional `color`.
+#' @param sets The set names.
+#' @param m The membership as a logical matrix, intersections x sets.
+#' @return `NULL`, or a list of entries.
+#' @keywords internal
+#' @noRd
+bv_upset_highlight <- function(x, sets, m) {
+  if (is.null(x) || (is.list(x) && length(x) == 0L)) {
+    return(NULL)
+  }
+  shape <- paste0(
+    "`highlight` has to be a list whose entries are each set names, ",
+    "or a list with `sets` and an optional `color`."
+  )
+  if (!is.list(x) || is.data.frame(x)) stop(shape, call. = FALSE)
+  out <- lapply(x, function(entry) {
+    color <- NULL
+    if (is.list(entry)) {
+      keys <- names(entry)
+      if (is.null(keys) || !("sets" %in% keys) ||
+        !all(keys %in% c("sets", "color"))) {
+        stop(shape, call. = FALSE)
+      }
+      color <- entry$color
+      entry <- entry$sets
+    }
+    if (is.factor(entry)) entry <- as.character(entry)
+    if (!is.character(entry) || length(entry) == 0L || anyNA(entry)) {
+      stop(shape, call. = FALSE)
+    }
+    if (length(color) == 1L && is.na(color)) color <- NULL
+    if (!is.null(color) && (length(color) != 1L ||
+      !(is.character(color) || is.factor(color)))) {
+      stop(shape, call. = FALSE)
+    }
+    one <- list(sets = I(entry))
+    if (!is.null(color)) one$color <- bv_colour(as.character(color))
+    one
+  })
+
+  named <- ifelse(is.na(sets), "NA", sets)
+  unknown <- setdiff(unlist(lapply(out, `[[`, "sets")), named)
+  if (length(unknown) > 0L) {
+    stop(sprintf(
+      "`highlight` names no set: %s",
+      paste(utils::head(unknown, 5), collapse = ", ")
+    ), call. = FALSE)
+  }
+  key <- function(s) paste(sort(unique(s)), collapse = "\r")
+  rows <- apply(m, 1L, function(r) key(named[r]))
+  absent <- !vapply(out, function(h) key(h$sets) %in% rows, logical(1))
+  if (any(absent)) {
+    shown <- vapply(out[absent], function(h) paste(h$sets, collapse = " + "), "")
+    warning(sprintf(
+      "`highlight` names no intersection in the data: %s",
+      paste(utils::head(shown, 5), collapse = ", ")
+    ), call. = FALSE)
+  }
+  out
 }
 
 #' Shiny bindings for upset

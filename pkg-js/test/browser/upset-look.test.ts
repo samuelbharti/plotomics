@@ -6,7 +6,9 @@ import type {
 } from "../../src/core/index.js";
 
 // The colours of the UpSet plot, its row bands, and the hover that keeps a
-// column or a set at full strength and fades the rest.
+// column or a set at full strength and fades the rest. The plot is drawn
+// with colorBy "none", every mark in the bar colour; upset-colours.test.ts
+// checks the colours by set, by degree and of highlights.
 
 /** Four intersections of three sets: {A}, {A, B}, {B, C}, {C}. */
 const data = {
@@ -37,7 +39,7 @@ function mount(theme: Partial<PlotomicsTheme> = light) {
   const el = document.createElement("div");
   el.style.cssText = "width:500px;height:400px;";
   document.body.appendChild(el);
-  const plot = createUpset(el, { data, options: { theme } });
+  const plot = createUpset(el, { data, options: { theme, colorBy: "none" } });
   instances.push(plot);
   return { el, plot };
 }

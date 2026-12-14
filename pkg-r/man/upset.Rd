@@ -21,6 +21,10 @@ upset(
   height = NULL,
   element_id = NULL,
   show_counts = TRUE,
+  color_by = "set",
+  set_colors = NULL,
+  highlight = NULL,
+  legend_position = "top",
   title = NULL,
   subtitle = NULL,
   caption = NULL
@@ -61,7 +65,9 @@ panel is left out either way.}
 \item{bar_color, empty_dot_color}{Fills for the bars and filled dots, and for
 dots not in the intersection. \code{NULL} uses the theme: its axis colour, a
 dark grey, for the bars, and a light grey between its grid and muted
-colours for the empty dots.}
+colours for the empty dots. With \code{color_by = "none"}, \code{bar_color} fills
+every bar and filled dot. With \code{"set"} or \code{"degree"}, it fills only the
+marks the mode leaves without a colour of their own.}
 
 \item{y_label}{Axis label for the intersection bars.}
 
@@ -82,6 +88,47 @@ resize the widget or render it again.}
 
 \item{show_counts}{Print each intersection size above its bar. The counts
 are drawn only when every one of them fits the width of its column.}
+
+\item{color_by}{How to colour the plot:
+\itemize{
+\item \code{"set"}, the default, gives each set a colour from the theme's
+categorical palette. The set-size bar, the filled dots in the set's row
+and the bar of the intersection that holds the set alone take it. Bars
+of two or more sets, and the lines between their dots, keep the bar
+colour. When one set or highlight colour has less than 3:1 contrast
+with the rows, every filled dot in a set or highlight colour takes a
+thin ring in the bar colour. When one has less than 3:1 with the
+background, every bar in a set or highlight colour takes a 1 px edge
+in that colour. One faint colour edges them all, so no set looks
+picked out. Dots under 3 px in radius and bars under 4 px across or
+high get none, so their colour still shows.
+\item \code{"degree"} colours each intersection bar by the number of sets it
+joins, light to dark on a light theme and dark to light on a dark one,
+with a legend titled "Number of sets". The set rows keep the bar colour.
+\item \code{"none"} draws every mark in the bar colour, as earlier releases did.
+}}
+
+\item{set_colors}{Optional colours named by set, as a named character
+vector or list, such as \code{c(TP53 = "firebrick")}. They replace the palette
+colours of those sets with \code{color_by = "set"}; the other modes leave the
+set rows in the bar colour. A name that is no set is an error.}
+
+\item{highlight}{Optional intersections to colour on top of any mode: their
+bar, their filled dots and the line between the dots. A list whose
+entries are each a character vector of set names, such as
+\code{list(c("TP53", "PIK3CA"))}, or a list with \code{sets} and a \code{color}, such as
+\code{list(list(sets = c("TP53", "PIK3CA"), color = "firebrick"))}. The order
+of the names does not count, and when two entries name the same
+intersection the later one wins. An entry with no colour takes the first
+palette colour that differs clearly from the colours already in the plot.
+A name that is no set is an error, and an intersection that is not in
+the data gives a warning.}
+
+\item{legend_position}{Where the legend of \code{color_by = "degree"} goes:
+\code{"top"}, the default, \code{"right"}, \code{"bottom"} or \code{"none"}. At the top it
+sits on the line of the total in the corner when it fits there, and in a
+row of its own above the plot when it does not. The other modes draw no
+legend.}
 
 \item{title, subtitle, caption}{Optional text around the plot, each a
 single string. The title goes at the top left in semibold, and the
@@ -105,6 +152,10 @@ union, with no element counted twice, and a small \code{A + B} bar next to large
 \code{A} and \code{B} bars is evidence of mutual exclusivity, not an artefact.
 \code{\link[=upset_intersections]{upset_intersections()}} computes them from a logical matrix.
 
+Each set takes a colour of its own by default, on its set-size bar, its
+dots and the bar of the intersection that holds it alone; see \code{color_by}.
+\code{highlight} colours chosen intersections on top.
+
 Hovering a column keeps its bar, its dots, and the names and set sizes of
 its sets at full strength, fades the rest, and gives its sets and its size in
 a tooltip. Hovering a set name or its set-size bar keeps that set's row and
@@ -113,4 +164,8 @@ the columns that hold the set.
 \examples{
 m <- matrix(c(TRUE, FALSE, FALSE, TRUE, TRUE, TRUE), nrow = 3, byrow = TRUE)
 upset(data.frame(size = c(40, 25, 12)), sets = c("A", "B"), membership = m)
+# The number of sets on the bars, and the A + B bar in red.
+upset(data.frame(size = c(40, 25, 12)), sets = c("A", "B"), membership = m,
+      color_by = "degree", highlight = list(list(sets = c("A", "B"),
+                                                 color = "red")))
 }
