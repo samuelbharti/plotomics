@@ -55,6 +55,15 @@ import {
   formatValue,
   isDivergingRamp,
   createResetButton,
+  axisStyle,
+  type LegendPosition,
+  type RampLegendBox,
+  type RampTicks,
+  layoutRampLegend,
+  drawRampLegend,
+  rampLegendWidth,
+  type Transition,
+  animate,
 } from "../core/index.js";
 import { type TitleOptions, withTitles } from "../core/titles.js";
 import { releaseRegl } from "../core/gl.js";
@@ -62,6 +71,13 @@ import { guardDestroy, uniqueId } from "../core/dom.js";
 import createREGL from "regl";
 import type { Regl, Texture2D, DrawCommand } from "regl";
 import { hideUnreadableColours, resolveColour } from "../core/paint.js";
+import {
+  type AxisView,
+  type PlotArea,
+  fitRange,
+  isRange,
+  onlyDomain,
+} from "../core/stack.js";
 
 /** Any colour ramp of the core: "viridis", "rdbu", "ltc" or "ltcdiv". */
 export type HicColormap = RampName;
@@ -107,6 +123,27 @@ export interface HicOptions extends TitleOptions {
    * and "contacts" otherwise.
    */
   legendTitle: string | null;
+  /**
+   * Where the colour bar goes: "right" (the default) beside the map,
+   * upright and as tall as the map; "top" or "bottom", flat in a band above
+   * the map or under its axis; or "none".
+   */
+  legendPosition: LegendPosition;
+  /**
+   * The range in view, in the units of the axes: genome coordinates for a
+   * map with a `binSize` or `start`, else bins. The map is square, so the
+   * range shows on both axes. `null` (the default) shows the whole map. A
+   * zoom, a pan, a reset or new data moves the view again. A stack sets it
+   * to line the map up with a track (see `createStack`).
+   */
+  xDomain: [number, number] | null;
+  /** As `xDomain`, which it gives way to when both are set. */
+  yDomain: [number, number] | null;
+  /**
+   * Called with the range in view on each axis, as `xDomain` takes it,
+   * after the user zooms, pans or resets the view. JavaScript only.
+   */
+  onView: ((view: AxisView) => void) | null;
   theme: Partial<PlotomicsTheme>;
 }
 
@@ -117,6 +154,11 @@ export interface HicInstance extends PlotomicsInstance<HicOptions> {
    * button does. Does nothing after `destroy()`.
    */
   resetView(): void;
+  /**
+   * Where the map is drawn in the element, and the range in view on each
+   * axis, as `xDomain` takes it.
+   */
+  plotArea(): PlotArea;
 }
 
 export const defaultHicOptions: HicOptions = {
@@ -128,6 +170,10 @@ export const defaultHicOptions: HicOptions = {
   symmetric: true,
   label: "",
   legendTitle: null,
+  legendPosition: "right",
+  xDomain: null,
+  yDomain: null,
+  onView: null,
   theme: {},
 };
 
@@ -136,7 +182,14 @@ const MARGIN = { top: 16, right: 96, bottom: 46, left: 60 };
 /** The largest share of the widget's width or height that a margin takes. */
 const MAX_MARGIN_SHARE = 0.35;
 const SVG_NS = "http://www.w3.org/2000/svg";
-const COLORBAR_W = 14;
+/** Gap between the map and a colour bar at the right. */
+const COLORBAR_GAP = 22;
+/** Right margin with no colour bar there, at the least. */
+const BARE_RIGHT = 16;
+/** Gap between a colour bar band and the map's axis. */
+const BAND_GAP = 10;
+/** The largest share of the height that a colour bar band takes. */
+const MAX_BAND_SHARE = 0.3;
 const COLORMAP_SIZE = 256;
 /** Smallest zoom window, in bins (or the whole matrix when it is smaller). */
 const MIN_VIEW_BINS = 4;
@@ -1088,6 +1141,7 @@ const createUntitled: PlotomicsFactory<HicOptions, HicInstance> = (
     !!data.columns.v;
 
   function applyData() {
+    stopReset();
     buildMatrix();
     viewLo = 0;
     viewHi = n > 0 ? n : 1;
@@ -1107,13 +1161,47 @@ const createUntitled: PlotomicsFactory<HicOptions, HicInstance> = (
    * keep a line and a half of text between their labels, with labels no
    * wider than `roomPx` where a coarser step gives them.
    */
-  const colorbarTicks = (lengthPx: number, roomPx: number) =>
+  const colorbarTicks: RampTicks = (lengthPx, room) =>
     hicColorbarTicks(scale.lo, scale.hi, opts.transform, lengthPx, {
-      minGapPx: 1.6 * sizes.label,
-      endGapPx: sizes.label + 2,
-      roomPx,
-      labelPx: (s) => tw(s, sizes.label),
+      minGapPx: room.gapPx,
+      endGapPx: room.endGapPx,
+      roomPx: room.roomPx,
+      labelPx: room.labelPx,
+    })
+      // A label wider than its room is left out with its tick, never cut:
+      // a cut label states no value, or the wrong one. The tooltip gives
+      // the value of a cell.
+      .filter((t) => t.label && room.labelPx(t.label) <= room.roomPx)
+      .map((t) => ({ at: t.at, label: t.label }));
+  /**
+   * Where the colour bar goes: "right" for a position it does not know.
+   */
+  function legendPosition(): LegendPosition {
+    const p = opts.legendPosition;
+    return p === "top" || p === "bottom" || p === "none" ? p : "right";
+  }
+  /** The colour bar at `position`, in a room `maxWidth` x `maxHeight`. */
+  function colorbar(
+    position: LegendPosition,
+    maxWidth: number,
+    maxHeight: number,
+  ): RampLegendBox {
+    const rampFn = RAMPS[opts.colormap] ?? RAMPS.viridis;
+    return layoutRampLegend({
+      position,
+      color: (t) => {
+        const [r, g, b] = rampFn(t);
+        return `rgb(${r | 0},${g | 0},${b | 0})`;
+      },
+      ticks: colorbarTicks,
+      title: colorbarTitle(),
+      maxWidth,
+      maxHeight,
+      // As tall as the map, at the right.
+      length: position === "right" ? maxHeight : undefined,
+      theme,
     });
+  }
   /** `s` cut with an ellipsis to fit `maxW` px at `size` px. */
   function fit(s: string, maxW: number, size: number): string {
     if (tw(s, size) <= maxW) return s;
@@ -1184,12 +1272,17 @@ const createUntitled: PlotomicsFactory<HicOptions, HicInstance> = (
   let tickRoom = 0;
   const margin = { ...MARGIN };
   // Whether each margin has room for its title.
-  const titleOn = { left: false, bottom: false, right: false };
+  const titleOn = { left: false, bottom: false };
+  // A colour bar band above or below the map, laid out by fitMargins.
+  let bandBox: RampLegendBox | null = null;
+  const band = { top: 0, bottom: 0 };
   /**
    * Widen the margins for the text: the left one for the tick labels, 8 px
    * from the plot, with the axis title upright left of them; the bottom one
    * for the tick labels and the axis title under them; the right one for the
-   * colour bar, its labels and its title, upright right of them. A margin
+   * colour bar, its labels and its title over it, or the top or the bottom
+   * one for a band with the colour bar, where `legendPosition` puts it. A
+   * margin
    * takes at most a share of the widget, so the map keeps the rest. A title
    * that would pass that share is left out, and labels that still do not fit
    * are cut.
@@ -1226,17 +1319,39 @@ const createUntitled: PlotomicsFactory<HicOptions, HicInstance> = (
       9 + 1.3 * label,
       titled ? 8 + 1.15 * titleSize : 0,
     );
-    // Every label the colour bar can take, as its length is not known yet.
-    let valueW = 0;
-    for (const t of hicColorbarLabels(scale.lo, scale.hi, opts.transform)) {
-      valueW = Math.max(valueW, tw(t, label));
+    margin.top = MARGIN.top;
+    band.top = 0;
+    band.bottom = 0;
+    bandBox = null;
+    const position = legendPosition();
+    if (position === "right") {
+      // Every label the colour bar can take, as its length is not known yet.
+      const barW = rampLegendWidth(
+        hicColorbarLabels(scale.lo, scale.hi, opts.transform),
+        colorbarTitle(),
+        theme,
+      );
+      margin.right = Math.min(
+        capW,
+        Math.max(MARGIN.right, COLORBAR_GAP + barW + 2),
+      );
+      return;
     }
-    [margin.right, titleOn.right] = withTitle(
-      MARGIN.right,
+    // Room for half of the last tick label under the map.
+    margin.right = Math.min(
       capW,
-      22 + COLORBAR_W + 4 + valueW + 2,
-      1.4 * titleSize + 4,
+      Math.max(BARE_RIGHT, Math.ceil(tickRoom / 2) + 4),
     );
+    if (position === "none") return;
+    bandBox = colorbar(
+      position,
+      width - margin.left - margin.right,
+      Math.floor(height * MAX_BAND_SHARE) - BAND_GAP,
+    );
+    if (!bandBox.height) return;
+    band[position] = bandBox.height + BAND_GAP;
+    if (position === "top") margin.top += band.top;
+    else margin.bottom += band.bottom;
   }
 
   // ---- pixel <-> bin mapping for the plot region ----
@@ -1362,17 +1477,19 @@ const createUntitled: PlotomicsFactory<HicOptions, HicInstance> = (
     while (svg.firstChild) svg.removeChild(svg.firstChild);
     if (!width || !height) return;
 
-    const ax = theme.axis;
+    const ax = axisStyle(theme);
     const fg = theme.foreground;
     const left = plotLeft();
     const top = plotTop();
     const size = plotSize();
     const { label: labelSize, axisTitle: titleSize } = sizes;
-    // Baseline of the bottom tick labels: under the 5 px ticks, with a gap.
-    const tickY = top + size + 7 + labelSize;
+    // Baseline of the bottom tick labels: under the ticks, with a gap.
+    const tickY = top + size + ax.tickLength + ax.tickPadding + labelSize;
 
     // Plot frame.
-    svg.appendChild(rectStroke(left, top, size, size, ax, 1.5));
+    svg.appendChild(
+      rectStroke(left, top, size, size, ax.domainColor, ax.domainWidth),
+    );
 
     if (n > 0) {
       // Fewer ticks when the labels are wider than the gaps between them: a
@@ -1396,17 +1513,30 @@ const createUntitled: PlotomicsFactory<HicOptions, HicInstance> = (
         const label = labels[i] as string;
         // bottom axis
         const x = binToPx(t);
-        svg.appendChild(line(x, top + size, x, top + size + 5, ax, 1));
-        svg.appendChild(text(x, tickY, label, ax, "middle", labelSize));
+        svg.appendChild(
+          line(
+            x,
+            top + size,
+            x,
+            top + size + ax.tickLength,
+            ax.tickColor,
+            ax.tickWidth,
+          ),
+        );
+        svg.appendChild(
+          text(x, tickY, label, ax.labelColor, "middle", labelSize),
+        );
         // left axis
         const y = top + ((t - viewLo) / (viewHi - viewLo)) * size;
-        svg.appendChild(line(left - 5, y, left, y, ax, 1));
+        svg.appendChild(
+          line(left - ax.tickLength, y, left, y, ax.tickColor, ax.tickWidth),
+        );
         svg.appendChild(
           text(
-            left - 8,
+            left - ax.tickLength - ax.tickPadding - 1,
             y + 0.35 * labelSize,
             fit(label, yRoom, labelSize),
-            ax,
+            ax.labelColor,
             "end",
             labelSize,
           ),
@@ -1460,83 +1590,33 @@ const createUntitled: PlotomicsFactory<HicOptions, HicInstance> = (
       svg.appendChild(yTitle);
     }
 
-    renderColorbar(left + size + 22, top, size);
+    renderColorbar(left, top, size);
   }
 
-  function renderColorbar(x: number, top: number, h: number) {
-    const grad = document.createElementNS(SVG_NS, "linearGradient");
-    // One id per instance: `url(#id)` resolves to the first match in the whole
-    // document, so a shared id would paint every colorbar with the first one.
-    const gid = `${uid}-cbar`;
-    grad.setAttribute("id", gid);
-    grad.setAttribute("x1", "0");
-    grad.setAttribute("y1", "1");
-    grad.setAttribute("x2", "0");
-    grad.setAttribute("y2", "0");
-    const rampFn = RAMPS[opts.colormap] ?? RAMPS.viridis;
-    for (let i = 0; i <= 8; i += 1) {
-      const t = i / 8;
-      const [r, g, b] = rampFn(t);
-      const stop = document.createElementNS(SVG_NS, "stop");
-      stop.setAttribute("offset", `${(t * 100).toFixed(0)}%`);
-      stop.setAttribute("stop-color", `rgb(${r | 0},${g | 0},${b | 0})`);
-      grad.appendChild(stop);
+  /**
+   * The colour bar where `legendPosition` puts it: right of the map, as
+   * tall as the map, its title over it; or in the band above the map or
+   * under its axis, from the left edge of the map.
+   */
+  function renderColorbar(left: number, top: number, size: number) {
+    // One id per instance: `url(#id)` resolves to the first match in the
+    // whole document, so a shared id would paint every bar with the first.
+    const id = `${uid}-cbar`;
+    const position = legendPosition();
+    if (position === "right") {
+      const x = left + size + COLORBAR_GAP;
+      const box = colorbar(position, width - 2 - x, size);
+      drawRampLegend(svg, box, { x, y: top, id });
+      return;
     }
-    const defs = document.createElementNS(SVG_NS, "defs");
-    defs.appendChild(grad);
-    svg.appendChild(defs);
-
-    const bar = document.createElementNS(SVG_NS, "rect");
-    bar.setAttribute("x", String(x));
-    bar.setAttribute("y", String(top));
-    bar.setAttribute("width", String(COLORBAR_W));
-    bar.setAttribute("height", String(h));
-    bar.setAttribute("fill", `url(#${gid})`);
-    bar.setAttribute("stroke", theme.axis);
-    bar.setAttribute("stroke-width", "1");
-    svg.appendChild(bar);
-
-    // Round values inside the scale, each centred on its place along the
-    // bar by a short tick, the high end at the top. A label wider than the
-    // room left in the widget is left out with its tick, never cut: a cut
-    // label states no value, or the wrong one. The tooltip gives the value
-    // of a cell.
-    const { label, axisTitle: titleSize } = sizes;
-    const vx = x + COLORBAR_W + 4;
-    const room = width - 2 - vx;
-    let valueW = 0;
-    for (const t of colorbarTicks(h, room)) {
-      const s = t.label;
-      if (!s || tw(s, label) > room) continue;
-      const y = top + (1 - t.at) * h;
-      svg.appendChild(
-        line(x + COLORBAR_W, y, x + COLORBAR_W + 3, y, theme.axis, 1),
-      );
-      svg.appendChild(
-        text(vx, y + 0.35 * label, s, theme.axis, "start", label),
-      );
-      valueW = Math.max(valueW, tw(s, label));
-    }
-    if (!titleOn.right) return;
-    // The title is turned to read downward, so its letters stand right of
-    // its baseline; it starts 4 px right of the widest label.
-    const tx = vx + valueW + 4 + 0.3 * titleSize;
-    const cy = top + h / 2;
-    // No longer than the bar, so it stays clear of the bottom title.
-    const cbTitle = text(
-      tx,
-      cy,
-      fit(
-        colorbarTitle(),
-        Math.min(h, 2 * Math.min(cy, height - cy) - 4),
-        titleSize,
-      ),
-      theme.foreground,
-      "middle",
-      titleSize,
-    );
-    cbTitle.setAttribute("transform", `rotate(90 ${tx} ${cy})`);
-    svg.appendChild(cbTitle);
+    const box = bandBox;
+    if (!box || !box.width || !box.height) return;
+    const x = Math.max(margin.left, Math.min(left, width - 2 - box.width));
+    const y =
+      position === "top"
+        ? top - margin.top
+        : top + size + margin.bottom - box.height;
+    drawRampLegend(svg, box, { x, y, id });
   }
 
   // ---- interaction: pan (drag) + zoom (wheel) ----
@@ -1555,6 +1635,7 @@ const createUntitled: PlotomicsFactory<HicOptions, HicInstance> = (
     // A drag pans the map only when it starts on the map.
     const at = plot.pointer(e.clientX, e.clientY);
     if (!overMap(at.x, at.y)) return;
+    stopReset();
     dragging = true;
     canvas.style.cursor = "grabbing";
     dragStart = { x: e.clientX, y: e.clientY, lo: viewLo, hi: viewHi };
@@ -1586,6 +1667,7 @@ const createUntitled: PlotomicsFactory<HicOptions, HicInstance> = (
       viewLo = lo;
       viewHi = hi;
       render();
+      reportView();
       return;
     }
     // Hover tooltip, only over the plot square: when zoomed, the margins map to
@@ -1624,6 +1706,7 @@ const createUntitled: PlotomicsFactory<HicOptions, HicInstance> = (
     const at = plot.pointer(e.clientX, e.clientY);
     if (!overMap(at.x, at.y)) return;
     e.preventDefault();
+    stopReset();
     const anchorX = pxToBin(at.x);
     const factor = e.deltaY > 0 ? 1.15 : 1 / 1.15;
     let span = (viewHi - viewLo) * factor;
@@ -1644,19 +1727,47 @@ const createUntitled: PlotomicsFactory<HicOptions, HicInstance> = (
     viewLo = lo;
     viewHi = hi;
     render();
+    reportView();
   };
 
   const onLeave = () => tooltip.hide();
   // A double-click goes back to the whole map.
   const onDblClick = () => resetView();
 
-  /** Show the whole map, the home view, unless it is shown. */
-  function resetView() {
-    if (n === 0 || (viewLo === 0 && viewHi === n)) return;
-    viewLo = 0;
-    viewHi = n;
-    render();
+  /** The animation of a reset of the view, while it runs. */
+  let resetMotion: Transition | null = null;
+  /** Stop a reset of the view where it is, as a wheel or a drag takes over. */
+  function stopReset() {
+    resetMotion?.cancel();
+    resetMotion = null;
   }
+  /**
+   * Go back to the whole map over `TRANSITION_MS`, or at once under reduced
+   * motion.
+   */
+  function resetView() {
+    stopReset();
+    if (n === 0 || (viewLo === 0 && viewHi === n)) return;
+    resetMotion = animate([viewLo, viewHi], [0, n], ([lo, hi], progress) => {
+      viewLo = lo as number;
+      viewHi = hi as number;
+      if (progress >= 1) resetMotion = null;
+      render();
+      reportView();
+    });
+  }
+
+  /** Show the range of `next.xDomain`, else `next.yDomain`, where given. */
+  function takeDomain(next: Partial<HicOptions>): boolean {
+    const d = isRange(next.xDomain) ? next.xDomain : next.yDomain;
+    if (!isRange(d) || n === 0) return false;
+    const bin = (u: number) => (genomic() ? (u - start) / binSize : u);
+    [viewLo, viewHi] = fitRange([bin(d[0]), bin(d[1])], 0, n, MIN_VIEW_BINS);
+    return true;
+  }
+  /** The range in view, in the units of the axes. */
+  const viewRange = (): [number, number] => [toAxis(viewLo), toAxis(viewHi)];
+  const reportView = () => opts.onView?.({ x: viewRange(), y: viewRange() });
 
   canvas.addEventListener("mousedown", onDown);
   canvas.addEventListener("dblclick", onDblClick);
@@ -1732,6 +1843,7 @@ const createUntitled: PlotomicsFactory<HicOptions, HicInstance> = (
     const m = measure(el);
     doResize(m.width, m.height);
     if (dense == null && (data.columns.values || data.columns.v)) applyData();
+    if (takeDomain(opts)) render();
   }
 
   const instance: HicInstance = {
@@ -1740,6 +1852,12 @@ const createUntitled: PlotomicsFactory<HicOptions, HicInstance> = (
       applyData();
     },
     setOptions(next) {
+      // A range from a stack moves the view, and nothing else.
+      if (onlyDomain(next)) {
+        opts = mergeOptions(opts, next);
+        if (takeDomain(next)) render();
+        return;
+      }
       const prev = opts;
       opts = mergeOptions(opts, next);
       theme = resolveTheme(opts.theme);
@@ -1769,6 +1887,7 @@ const createUntitled: PlotomicsFactory<HicOptions, HicInstance> = (
         resolveScale();
         invalidateLevels();
       }
+      takeDomain(next);
       // A new padding changes the plot box.
       doResize(outerW, outerH);
     },
@@ -1777,6 +1896,20 @@ const createUntitled: PlotomicsFactory<HicOptions, HicInstance> = (
     },
     resetView() {
       resetView();
+    },
+    plotArea() {
+      const size = plotSize();
+      const area: PlotArea = {
+        left: plot.padding.left + plotLeft(),
+        top: plot.padding.top + plotTop(),
+        width: size,
+        height: size,
+      };
+      if (n > 0) {
+        area.x = viewRange();
+        area.y = viewRange();
+      }
+      return area;
     },
     exportSVG() {
       // Hybrid figure: rasterized GPU matrix + vector axes/colorbar.
@@ -1827,6 +1960,7 @@ const createUntitled: PlotomicsFactory<HicOptions, HicInstance> = (
       });
     },
     destroy() {
+      stopReset();
       releaseContainer(el);
       canvas.removeEventListener("mousedown", onDown);
       canvas.removeEventListener("dblclick", onDblClick);

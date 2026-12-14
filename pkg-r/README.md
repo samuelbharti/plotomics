@@ -10,7 +10,7 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](https://github.com/samuelbharti/plotomics/blob/main/LICENSE)
 <!-- badges: end -->
 
-plotomics brings sixteen GPU- and canvas-accelerated bioinformatics widgets to
+plotomics brings seventeen GPU- and canvas-accelerated bioinformatics widgets to
 R through [htmlwidgets](https://www.htmlwidgets.org). A shared JavaScript core
 draws them. Every widget renders in the RStudio Viewer, R Markdown, Quarto and
 Shiny, and each has a matching `*Output()` / `render*()` pair for Shiny apps.
@@ -67,6 +67,7 @@ km(survival::survfit(survival::Surv(time, status) ~ sex,
 | Cohort and variant | `oncoplot()`, `lollipop()`, `km()`, `bioprofile()` |
 | Sets, hierarchies, networks | `upset()`, `treemap()`, `network()` |
 | Genome and chromatin | `hic()`, `igv()` |
+| Stacked plots | `stack_plots()`, `track()` |
 
 Three helpers prepare the data: `oncoplot_memo_sort()` gives the conventional
 oncoplot column order, `upset_intersections()` computes exclusive set
@@ -86,6 +87,29 @@ and zooming in at 1/10,000 of it. Once the view moves, a **Reset view** button
 shows in the top right corner of the plot, and a double-click also brings the
 whole plot back. `bounded_view = FALSE` turns the limits off on the volcano,
 embedding and network.
+
+## Stacking
+
+`stack_plots()` puts plots in one widget, lined up on a shared axis: one
+under the other on the x axis, or side by side on the y axis with
+`direction = "horizontal"`. A zoom in one plot moves the others, the stack
+draws one legend, and the export holds the whole figure. `bioheatmap()`,
+`clustermap()`, `hic()`, `lollipop()`, `track()` and another `stack_plots()`
+can go in a stack. `track()` draws the bars, line or area that sit over or
+beside the other plots, such as library size over the columns of a heatmap
+or coverage over a Hi-C map.
+
+``` r
+m <- matrix(rnorm(40 * 24), 40, 24,
+            dimnames = list(paste0("gene", 1:40), paste0("S", 1:24)))
+reads <- setNames(runif(24, 20, 40), colnames(m))
+stack_plots(
+  track(reads, group = rep(c("treated", "control"), each = 12),
+        y_label = "reads (M)"),
+  bioheatmap(m),
+  sizes = c(1, 4)
+)
+```
 
 ## Shiny
 

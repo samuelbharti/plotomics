@@ -7,9 +7,10 @@
  * the bytes as a DataView). This module decodes that buffer back into typed
  * arrays with no JS work per element.
  *
- * The R/htmlwidgets path sends plain JSON arrays (jsonlite), which arrive as
- * `number[]` and work everywhere a `Column` does. Both paths end in the same
- * {@link PlotomicsData} shape.
+ * The R/htmlwidgets path sends short columns as plain JSON arrays (jsonlite),
+ * which arrive as `number[]` and work everywhere a `Column` does, and large
+ * ones as base64 text of the same packed bytes, decoded with this module too.
+ * Both paths end in the same {@link PlotomicsData} shape.
  */
 
 export type Dtype =

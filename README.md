@@ -25,9 +25,10 @@ TypeScript core draws every figure, and thin wrappers bring it to R (via
 [anywidget](https://anywidget.dev/)).
 
 The core is built for large datasets. All rendering runs on WebGL or canvas
-(regl, canvas, sigma, igv.js), and from Python, numeric data reaches the
-browser as a binary buffer instead of JSON, so several hundred thousand
-features stay interactive. The components are made to be publication-ready.
+(regl, canvas, sigma, igv.js), and from both R and Python, large numeric data
+reaches the browser as binary instead of JSON numbers, so several hundred
+thousand features stay interactive. The components are made to be
+publication-ready.
 
 ## Installation
 
@@ -66,10 +67,10 @@ two copies drift. I draw a heatmap in R and a different one in a Python
 notebook, and I cannot say which one is correct without reading both.
 
 So I wrote each component once, in TypeScript, and wrapped it thinly for both
-languages. Every component renders on the GPU or a canvas, and Python sends its
-data as a binary buffer. It exports real SVG and PNG, not a screenshot. And the
-same object works in a Jupyter notebook, a Shiny app, the RStudio Viewer, Quarto
-or a plain web page.
+languages. Every component renders on the GPU or a canvas, and R and Python
+send large data as binary. It exports real SVG and PNG, not a screenshot. And
+the same object works in a Jupyter notebook, a Shiny app, the RStudio Viewer,
+Quarto or a plain web page.
 
 plotomics is deliberately not a general plotting library, and for a small,
 static figure, better tools already exist.
@@ -79,7 +80,7 @@ scanpy, and says when to use one of those instead.
 
 ## Components
 
-plotomics has sixteen components, and each one ships in all three
+plotomics has seventeen components, and each one ships in all three
 languages. Each language names them its own way: the R constructor is
 snake_case (`oncoplot()`), the Python class is PascalCase (`Oncoplot`) and the
 JS factory is `createOncoplot`.
@@ -94,7 +95,7 @@ exercised at that size, but the number is neither a benchmark nor a ceiling.
 |---|---|---|---|
 | Volcano plot (reference) | Volcano: log2 fold change vs. −log10 p, threshold guides, top-N labels | `regl-scatterplot` (WebGL point sprites), `d3-scale` | 200k points |
 | Expression heatmap | Sample × gene matrix, optional row z-score | `regl` (WebGL, matrix as a float texture sampled in a shader) | 1000 × 1000 = 1M cells |
-| Clustered heatmap | Clustered heatmap with dendrograms, the `seaborn.clustermap` / Morpheus layout | canvas 2-D `ImageData`, one pixel per cell then scaled; `ml-hclust` for linkage; SVG dendrograms | 120 × 60 |
+| Clustered heatmap | Clustered heatmap with dendrograms, the `seaborn.clustermap` / Morpheus layout | canvas 2-D `ImageData`, one pixel per cell then scaled; nearest-neighbour chain clustering; SVG dendrograms | 120 × 60 |
 | Marker gene dot plot | Dot plot, the `scanpy sc.pl.dotplot` / Seurat `DotPlot()` figure | canvas 2-D + SVG | features × groups |
 | Stacked violin | Stacked violin panel, `scanpy sc.pl.stacked_violin` / Seurat `VlnPlot()` | canvas 2-D + SVG; densities estimated upstream | scales with the density grid, not cells |
 | Embedding | UMAP, t-SNE and PCA score plots, with lasso selection | `regl-scatterplot` (WebGL point sprites), `d3-scale` | 150k harness, 500k in the example below |
@@ -107,6 +108,7 @@ exercised at that size, but the number is neither a benchmark nor a ceiling.
 | Gene treemap | Treemap of gene sets and pathway composition | canvas 2-D + `d3-hierarchy` (squarified layout) | 60k leaves |
 | Network graph | Force-directed PPI, co-expression and regulatory graphs | `sigma` v3 (WebGL) + `graphology` + `graphology-layout-forceatlas2` | 5k nodes |
 | Hi-C contact matrix | Hi-C / Micro-C contact maps | `regl` (WebGL) with a level-of-detail pyramid, no tile server | 1024 × 1024 ≈ 1M bins |
+| Signal track | Bars, a line or an area along the columns of a matrix or a genome range: library size, a score per gene, read coverage | canvas 2-D, one minimum and maximum per pixel column, + SVG axes | 1M points, 5,000 bars |
 | Genome viewer (igv.js) | Track browser: BAM, BigWig, VCF, BED, refGene | `igv.js`, streams and tiles internally | whole genome, server-streamed |
 
 `clustermap` and `heatmap` look alike but are built differently: the first is
@@ -131,6 +133,33 @@ image is `spatial`, which draws one canvas arc per spot and is sized for
 Visium-scale slides. It does not register a million single cells onto the
 histology today. That is a real limitation, not an oversight to work around.
 
+### Data transfer from R
+
+From R, coordinates like these go as float32 bytes, written as base64 text in
+the widget's JSON, and the browser decodes them into the same typed arrays.
+Every plot sends its numeric vectors of 1,000 values or more this way, and a
+text column with many repeats, such as cluster names, as numbered levels. The
+payload is about a quarter of its size as JSON numbers, and R writes it 3 to
+19 times faster (the R time is the time to write the payload as htmlwidgets
+does):
+
+| Plot | JSON | Binary | R time, JSON | R time, binary |
+|---|---|---|---|---|
+| embedding, 500,000 points in 40 clusters | 24.5 MB | 6.0 MB | 1.9 s | 0.14 s |
+| volcano, 200,000 genes with their names | 10.1 MB | 4.6 MB | 0.47 s | 0.14 s |
+| clustermap, 2,000 x 200 | 7.7 MB | 2.1 MB | 0.36 s | 0.03 s |
+| clustermap, 5,000 x 300 | 28.8 MB | 8.0 MB | 2.3 s | 0.12 s |
+| heatmap, 1,000 x 1,000 | 19.2 MB | 5.3 MB | 1.6 s | 0.09 s |
+| Hi-C, 1,024 x 1,024 | 19.0 MB | 5.6 MB | 1.8 s | 0.11 s |
+
+The volcano keeps its gene names as JSON text, so it shrinks less. A column
+Python sends as float64 goes as float64 from R too, and so does any column
+whose values float32 would change: values below about 1e-38, such as a
+p-value of 1e-300, and whole numbers past 16,777,216, such as genomic
+positions. A missing value arrives as NaN, which the plots read as they read
+the null of JSON. `options(plotomics.binary = FALSE)` sends everything as JSON
+text.
+
 ### Compared with plotly
 
 For the scatter, plotly can largely do this. `plotly.js` has a WebGL trace,
@@ -141,7 +170,9 @@ differences that remain are narrower:
 - Since plotly.py 6.0, plotly's Python binding encodes numpy arrays as base64
   text inside the figure JSON, and its R binding sends JSON numbers. From
   Python, plotomics sends numeric columns as one binary buffer through
-  anywidget, and the browser reads it as typed arrays. From R, both send JSON.
+  anywidget, and the browser reads it as typed arrays. From R, plotomics sends
+  large numeric vectors as base64 text inside the widget JSON, about a quarter
+  of the size of JSON numbers.
 - The domain figures here (an oncoprint with margins, a KM with an aligned risk
   table, an UpSet matrix, an SBS96 profile) are each a substantial custom build
   in plotly and one call here.
@@ -239,6 +270,78 @@ fit <- survival::survfit(survival::Surv(time, status) ~ sex,
 km(fit, title = "Overall survival", subtitle = "Lung cancer, by sex",
    caption = "Source: survival::lung")
 ```
+
+### Stacking
+
+`stack_plots()` in R and Python and `createStack()` in JavaScript put plots
+in one figure, lined up on a shared axis. A vertical stack, the default, puts
+the plots one under the other and lines up their x axes. A horizontal stack
+puts them side by side and lines up their y axes. A zoom or a pan in one plot
+moves the others, a double-click resets all of them, the stack draws one
+legend for all its plots, and the PNG and SVG exports hold the whole figure.
+`sizes` gives the share of each plot and `gap` the space between two plots,
+in px.
+
+The heatmap, clustermap, Hi-C map, lollipop plot and track can go in a
+stack, and so can another stack. The track draws bars, a line or an area.
+Over a heatmap it gives a value per column. Beside a heatmap, with
+`orientation = "vertical"` in a horizontal stack, it gives a value per row.
+Over a Hi-C map it shows coverage in genome coordinates, and over a
+clustermap it takes the order of the dendrogram leaves. A track over the
+columns and one beside the rows is a horizontal stack inside a vertical one.
+
+```r
+m <- matrix(rnorm(40 * 24), 40, 24,
+            dimnames = list(paste0("gene", 1:40), paste0("S", 1:24)))
+reads <- setNames(runif(24, 20, 40), colnames(m))
+stack_plots(
+  track(reads, group = rep(c("treated", "control"), each = 12),
+        y_label = "reads (M)"),
+  bioheatmap(m),
+  sizes = c(1, 4)
+)
+```
+
+```python
+import numpy as np
+from plotomics import Heatmap, Track, stack_plots
+
+rng = np.random.default_rng(1)
+m = rng.normal(size=(40, 24))
+reads = rng.uniform(20, 40, 24)
+stack_plots(
+    Track(reads, group=["treated"] * 12 + ["control"] * 12, y_label="reads (M)"),
+    Heatmap(m),
+    sizes=[1, 4],
+)
+```
+
+```js
+import { createStack } from "plotomics/core";
+import { createHeatmap } from "plotomics/heatmap";
+import { createTrack } from "plotomics/track";
+
+const nrows = 40;
+const ncols = 24;
+const values = Float32Array.from({ length: nrows * ncols }, () => Math.random() * 4 - 2);
+const reads = Array.from({ length: ncols }, () => 20 + Math.random() * 20);
+const group = reads.map((_, j) => (j < 12 ? "treated" : "control"));
+
+const stack = createStack(document.getElementById("plot"), {
+  sizes: [1, 4],
+  plots: [
+    (el) =>
+      createTrack(el, {
+        data: { columns: { y: reads, group } },
+        options: { yLabel: "reads (M)" },
+      }),
+    (el) => createHeatmap(el, { data: { columns: { values }, meta: { nrows, ncols } } }),
+  ],
+});
+```
+
+In Shiny, `stackOutput()` and `renderStack()` show a stack. In Python the
+stack is an anywidget, as the plots are.
 
 ## Examples
 

@@ -67,6 +67,9 @@
 #'   resize the widget or render it again.
 #' @param width,height Widget dimensions (any valid CSS size).
 #' @param element_id Optional explicit DOM id.
+#' @param legend_position Where the colour bar goes: `"right"`, the default,
+#'   upright beside the map and as tall as it; `"top"` or `"bottom"`, flat in
+#'   a band above the map or under its axis; or `"none"`.
 #' @param title,subtitle,caption Optional text around the plot, each a
 #'   single string. The title goes at the top left in semibold, and the
 #'   subtitle under it in a muted colour, on up to two lines. The caption goes
@@ -100,6 +103,7 @@ hic <- function(mat,
                 width = NULL,
                 height = NULL,
                 element_id = NULL,
+                legend_position = "right",
                 title = NULL,
                 subtitle = NULL,
                 caption = NULL) {
@@ -240,6 +244,7 @@ hic <- function(mat,
   if (!is.null(label)) options$label <- as.character(label)
   if (!is.null(legend_title)) options$legendTitle <- legend_title
   if (!is.null(theme)) options$theme <- theme
+  options$legendPosition <- bv_legend_position(legend_position)
 
   options <- bv_titles(options, title, subtitle, caption)
   plotomics_widget(

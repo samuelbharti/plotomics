@@ -67,22 +67,6 @@ events 3.3.0 (https://github.com/browserify/events)
   MIT. Copyright Joyent, Inc. and other Node contributors.
   In network.js.
 
-ml-hclust 4.0.0 and ml-distance-euclidean 3.0.1 (https://github.com/mljs)
-  MIT. Copyright (c) 2015 ml.js.
-  In clustermap.js.
-
-ml-distance-matrix 2.0.1 (https://github.com/mljs/distance-matrix)
-  MIT. Copyright (c) 2017 ml.js.
-  In clustermap.js.
-
-ml-matrix 6.13.0 (https://github.com/mljs/matrix)
-  MIT. Copyright (c) 2014 Michaël Zasso.
-  In clustermap.js.
-
-heap 0.2.7 (https://github.com/qiao/heap.js)
-  MIT. By Xueqiao Xu.
-  In clustermap.js.
-
 igv.js 3.8.10 (https://github.com/igvteam/igv.js)
   MIT. Copyright (c) 2014-2025 Broad Institute of MIT and Harvard, Regents of
   the University of California.

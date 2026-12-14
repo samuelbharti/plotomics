@@ -64,6 +64,10 @@
 #' @param link_key What the heatmap matches with the marks of linked plots:
 #'   `"row"` (the default when `NULL`) its rows, by their row names, or
 #'   `"column"` its columns, by their column names.
+#' @param legend_position Where the colour bar goes: `"right"`, the default,
+#'   upright beside the matrix; `"top"` or `"bottom"`, flat in a band above
+#'   the matrix or under its column labels, which gives the matrix the full
+#'   width; or `"none"`, as `show_colorbar = FALSE`.
 #' @param title,subtitle,caption Optional text around the plot, each a
 #'   single string. The title goes at the top left in semibold, and the
 #'   subtitle under it in a muted colour, on up to two lines. The caption goes
@@ -91,6 +95,7 @@ bioheatmap <- function(mat,
                        element_id = NULL,
                        link_group = NULL,
                        link_key = NULL,
+                       legend_position = "right",
                        title = NULL,
                        subtitle = NULL,
                        caption = NULL) {
@@ -146,6 +151,7 @@ bioheatmap <- function(mat,
   if (!is.null(theme)) options$theme <- theme
   options$linkKey <- bv_heatmap_link_key(link_key)
   options$linkGroup <- bv_link_group(link_group)
+  options$legendPosition <- bv_legend_position(legend_position)
 
   options <- bv_titles(options, title, subtitle, caption)
   plotomics_widget(

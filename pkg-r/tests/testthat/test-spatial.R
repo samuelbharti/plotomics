@@ -207,3 +207,22 @@ test_that("spatial() forwards the colour limits and the drawing order", {
   expect_error(spatial(d, vmin = "1"), "`vmin` has to be a single finite number")
   expect_error(spatial(d, high_on_top = NA), "high_on_top")
 })
+
+test_that("legend_position goes to the browser, and a bad one is an error", {
+  d <- spots_fixture()
+  expect_equal(spatial(d)$x$options$legendPosition, "right")
+  for (p in c("top", "bottom", "data", "none")) {
+    expect_equal(spatial(d, legend_position = p)$x$options$legendPosition, p)
+  }
+  for (bad in list("left", c("top", "data"), NA_character_, 1, NULL)) {
+    expect_error(spatial(d, legend_position = bad),
+      paste0('`legend_position` has to be one of "right", "top", "bottom", ',
+             '"data" or "none".'),
+      fixed = TRUE
+    )
+  }
+  expect_equal(
+    utils::tail(names(formals(spatial)), 4),
+    c("legend_position", "title", "subtitle", "caption")
+  )
+})

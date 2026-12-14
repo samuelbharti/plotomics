@@ -144,6 +144,40 @@ test_that("upset_intersections() keys each element by its sets, at 30 sets", {
   expect_equal(unname(r$set_sizes), unname(colSums(m)))
 })
 
+test_that("upset_intersections() keeps the largest sets with max_sets", {
+  # Sizes: A 3, B 1, C 3, D 2. The two largest are A and C, in column order;
+  # B and D are left out, and the intersections are counted over A and C
+  # alone.
+  m <- cbind(
+    A = c(TRUE, TRUE, TRUE, FALSE, FALSE, FALSE),
+    B = c(TRUE, FALSE, FALSE, FALSE, FALSE, FALSE),
+    C = c(FALSE, TRUE, TRUE, TRUE, FALSE, FALSE),
+    D = c(FALSE, FALSE, FALSE, TRUE, TRUE, FALSE)
+  )
+  expect_message(
+    r <- upset_intersections(m, max_sets = 2),
+    "Kept the 2 largest of 4 sets"
+  )
+  expect_equal(r$sets, c("A", "C"))
+  expect_equal(unname(r$set_sizes), c(3, 3))
+  # {A, C}: elements 2 and 3; {A}: element 1 (also in B); {C}: element 4
+  # (also in D). Element 5, in D alone, has no kept set.
+  expect_equal(r$size, c(2L, 1L, 1L))
+  expect_equal(
+    unname(r$membership * 1L),
+    rbind(c(1L, 1L), c(0L, 1L), c(1L, 0L))
+  )
+  expect_equal(r$total, 6L)
+  # A tie keeps the earlier column.
+  expect_message(r1 <- upset_intersections(m, max_sets = 1), "1 largest of 4")
+  expect_equal(r1$sets, "A")
+  expect_silent(r4 <- upset_intersections(m, max_sets = 4))
+  expect_equal(r4$sets, c("A", "B", "C", "D"))
+  expect_error(upset_intersections(m, max_sets = 0), "`max_sets` has to be NULL")
+  expect_error(upset_intersections(m, max_sets = 1.5), "positive whole number")
+  expect_error(upset_intersections(m, max_sets = "3"), "positive whole number")
+})
+
 test_that("upset_intersections() handles empty and unnamed input", {
   expect_error(upset_intersections(matrix(TRUE, 1, 1)), "column names")
   m <- matrix(FALSE, nrow = 3, ncol = 2, dimnames = list(NULL, c("A", "B")))

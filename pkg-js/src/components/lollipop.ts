@@ -31,6 +31,11 @@
  * stems of rare variants are drawn lighter, so a dense run of one-off
  * variants reads as a quiet band along the baseline.
  *
+ * The legend of the variant classes goes where `legendPosition` puts it.
+ * Hovering a class in it fades the heads, the stems and the labels of the
+ * other classes; a click on a class, or on a head, keeps its class picked
+ * out.
+ *
  * When `meta.labelIndex` is given, it decides which stems get a text label.
  * Label choice is a judgement call, and a renderer that makes it on its own is
  * how two views of one dataset end up labelling different hotspots, so the R
@@ -83,6 +88,17 @@ import {
   fitText,
   categoricalColors,
   rgbToHex,
+  type LegendBox,
+  type LegendHandle,
+  type LegendItem,
+  type LegendPosition,
+  type LegendSpec,
+  layoutLegend,
+  drawLegend,
+  createEmphasis,
+  fromLegend,
+  FADED_OPACITY,
+  axisStyle,
 } from "../core/index.js";
 import { type TitleOptions, withTitles } from "../core/titles.js";
 import { guardDestroy, textDescent } from "../core/dom.js";
@@ -91,6 +107,7 @@ import {
   hideUnreadableColours,
   setCanvasColour,
 } from "../core/paint.js";
+import type { PlotArea } from "../core/stack.js";
 
 export interface LollipopOptions extends TitleOptions {
   /** Radius of the smallest stem head, in pixels. */
@@ -103,6 +120,19 @@ export interface LollipopOptions extends TitleOptions {
   showDomains: boolean;
   /** Draw the variant-class legend. */
   showLegend: boolean;
+  /**
+   * Where the legend goes: "bottom" (the default), in rows under the
+   * residue axis; "top", in rows above the plot; "right", in a column
+   * right of the stems; or "none". It lists the variant classes in round
+   * swatches, and ends with a key of the modification track when there
+   * are sites. Above or below the plot it takes at most a fifth of the
+   * height, and at the right at most a quarter of the width; entries past
+   * the room are counted in a "+N more" entry. Hovering a class fades the
+   * heads, stems and labels of the other classes. A click on a class, or
+   * on a head, keeps its class picked out until a second click on it or a
+   * click on empty space.
+   */
+  legendPosition: LegendPosition;
   /**
    * How many of the most recurrent variants get a label when
    * `meta.labelIndex` is not given. The default, 12, is the default of
@@ -148,6 +178,7 @@ export const defaultLollipopOptions: LollipopOptions = {
   showPtms: true,
   showDomains: true,
   showLegend: true,
+  legendPosition: "bottom",
   labelTopN: 12,
   labelLayout: "above",
   yScale: "linear",
@@ -245,6 +276,18 @@ export const DOMAIN_PALETTE: readonly string[] = [
 ];
 /** Fewest characters of a cut domain name, before its ellipsis. */
 const DOMAIN_MIN_CHARS = 3;
+/** The key of the legend entry of the modification track. */
+const PTM_KEY = "ptm";
+/** Space between a legend above the plot and the labels or stems under it. */
+const LEGEND_TOP_GAP = 6;
+/** Space under the descent of the last row of a legend below the plot. */
+const LEGEND_BOTTOM_GAP = 2;
+/** Space between the stems and a legend at the right, in px. */
+const LEGEND_RIGHT_GAP = 12;
+/** Widest a legend at the right gets, as a share of the width. */
+const LEGEND_RIGHT_SHARE = 0.25;
+/** Largest share of the height a legend above or below the plot takes. */
+const LEGEND_ROW_SHARE = 0.2;
 /**
  * Room a line of text takes above and below its baseline, as a share of its
  * size. This covers the font box of the common system fonts.
@@ -261,7 +304,7 @@ function midline(size: number): number {
 
 /**
  * Where the text around the plot goes for the given text sizes: offsets
- * below the residue axis of its labels, its title and the first legend row,
+ * below the residue axis of its labels and its title,
  * and the size of the parts that hold text. Each line starts under the font
  * box of the line above it.
  */
@@ -276,8 +319,6 @@ function lollipopText(s: TextSizes) {
     title,
     /** Room under the residue axis for its labels and title. */
     axisText,
-    /** Baseline of the first legend row. */
-    legend: axisText + Math.ceil(ASCENT * s.label),
     /** Height of one legend row. */
     legendRowH: Math.round(s.label + 4),
     /** Height of a variant label box, and the step between label rows. */
@@ -309,10 +350,23 @@ export interface LollipopLayout {
   stemH: number;
 }
 
+/** The size of the legend {@link layoutLollipop} keeps room for. */
+export interface LollipopLegendSize {
+  /** Where the legend goes; "none" takes no room. */
+  position: LegendPosition;
+  /** Its width and height in px; a legend of 0 x 0 takes no room. */
+  width: number;
+  height: number;
+}
+
 /**
  * Frame the plot from the bottom up: legend rows, then the residue axis with
  * its tick labels and title below `axisY`, then the PTM track, the backbone,
  * and the stem area above it.
+ *
+ * With `legend`, the legend takes the room of its size where it goes: under
+ * the residue axis, above the plot, or right of the stems, and `legendRows`
+ * is not read. Without it, `legendRows` rows of legend go under the axis.
  */
 export function layoutLollipop(
   width: number,
@@ -332,6 +386,8 @@ export function layoutLollipop(
    * label rows.
    */
   topRoom?: number,
+  /** The size of the legend and where it goes; see above. */
+  legend?: LollipopLegendSize,
 ): LollipopLayout {
   const t = lollipopText(sizes);
   // The y tick labels sit between the rotated y title and the stems.
@@ -339,16 +395,30 @@ export function layoutLollipop(
     52,
     Math.ceil(t.titleX + DESCENT * sizes.axisTitle + 3 + tickWidth + 8),
   );
-  // The last residue label is centred on the right end of the axis.
-  const right = Math.max(16, Math.ceil(endWidth / 2) + 2);
+  const shown =
+    opts.showLegend && legend && legend.width > 0 && legend.height > 0
+      ? legend
+      : null;
+  // The last residue label is centred on the right end of the axis; a
+  // legend at the right comes after it.
+  const right =
+    Math.max(16, Math.ceil(endWidth / 2) + 2) +
+    (shown?.position === "right" ? shown.width + LEGEND_RIGHT_GAP : 0);
   // Room above the tallest stem for its head and two label rows, so a label
-  // on the most recurrent variant never rides the top edge.
+  // on the most recurrent variant never rides the top edge, under a legend
+  // above the plot.
   const top =
-    topRoom !== undefined && Number.isFinite(topRoom) && topRoom >= 0
+    (shown?.position === "top" ? shown.height + LEGEND_TOP_GAP : 0) +
+    (topRoom !== undefined && Number.isFinite(topRoom) && topRoom >= 0
       ? topRoom
-      : Math.max(40, 2 * t.labelH + 16);
-  const legendH =
-    opts.showLegend && legendRows > 0 ? legendRows * t.legendRowH + 4 : 0;
+      : Math.max(40, 2 * t.labelH + 16));
+  let legendH = 0;
+  if (legend) {
+    if (shown?.position === "bottom")
+      legendH = shown.height + LEGEND_BOTTOM_GAP;
+  } else if (opts.showLegend && legendRows > 0) {
+    legendH = legendRows * t.legendRowH + 4;
+  }
   const ptmH = opts.showPtms ? PTM_H : 0;
 
   const axisY = height - legendH - t.axisText;
@@ -635,29 +705,6 @@ export function ptmsAt(
     }
   }
   return best === null ? [] : ptms.filter((p) => p.position === best);
-}
-
-/**
- * Lay legend entries out in rows no wider than `maxWidth`. `widths` holds each
- * entry's full width, marker and text; `gap` separates entries in a row.
- */
-export function wrapRows(
-  widths: number[],
-  maxWidth: number,
-  gap = 14,
-): { x: number; row: number }[] {
-  const out: { x: number; row: number }[] = [];
-  let row = 0;
-  let x = 0;
-  for (const w of widths) {
-    if (x > 0 && x + w > maxWidth) {
-      row += 1;
-      x = 0;
-    }
-    out.push({ x, row });
-    x += w + gap;
-  }
-  return out;
 }
 
 /**
@@ -991,11 +1038,24 @@ function fillRounded(
   }
 }
 
+/** The handle {@link createLollipop} returns. */
+export interface LollipopInstance extends PlotomicsInstance<LollipopOptions> {
+  /**
+   * Where the stems are drawn in the element, and the residues from 1 to
+   * the protein length across it as `x`. A stack lines a track of residues
+   * up with them; the plot does not zoom, so the stack keeps that range.
+   */
+  plotArea(): PlotArea;
+}
+
 // ---------------------------------------------------------------------------
 // Factory
 // ---------------------------------------------------------------------------
 
-const createUntitled: PlotomicsFactory<LollipopOptions> = (el, initial) => {
+const createUntitled: PlotomicsFactory<LollipopOptions, LollipopInstance> = (
+  el,
+  initial,
+) => {
   let opts: LollipopOptions = mergeOptions(
     defaultLollipopOptions,
     initial.options,
@@ -1007,6 +1067,31 @@ const createUntitled: PlotomicsFactory<LollipopOptions> = (el, initial) => {
   let width = 0;
   let height = 0;
   let layout = layoutLollipop(0, 0, opts);
+  /** The legend of the last render and its corner; null for none. */
+  let legend: { box: LegendBox; x: number; y: number } | null = null;
+  /** The legend drawn last; null with none. */
+  let legendShown: LegendHandle | null = null;
+  /**
+   * The class picked out from the legend or by a click on a head, by its
+   * index as text, whose heads, stems and labels keep their colour while
+   * those of the other classes fade. A change draws the canvas again and
+   * sets the opacities of the labels and the legend, leaving the legend's
+   * elements in place, so the one under the pointer stays the same
+   * element. While `quiet`, as when new data clears it, nothing is drawn.
+   */
+  let quiet = false;
+  const emphasis = createEmphasis((active) => {
+    if (quiet) return;
+    paint();
+    fadeMarks();
+    legendShown?.setActive(active);
+  });
+  /**
+   * The overlay's marks of single variants, the counts in the heads and
+   * the labels with their leader lines, each with the key of its class,
+   * to fade with the class.
+   */
+  let classMarks: { key: string | null; el: SVGElement }[] = [];
 
   el.style.position = el.style.position || "relative";
   const canvas = document.createElement("canvas");
@@ -1063,6 +1148,11 @@ const createUntitled: PlotomicsFactory<LollipopOptions> = (el, initial) => {
   // single count (the head size scale) and the tallest stem (the y scale)
   // are kept with the stack, so each draw reads them once.
   let stack = stackVariants([], []);
+  /**
+   * The index of each variant's class in `meta.classes`, -1 for a class
+   * not listed there, kept with the stack.
+   */
+  let classIdx: number[] = [];
   let countMax = 1;
   let stackMax = 1;
   // Whether every count is a whole number, which gives the count axis
@@ -1111,6 +1201,15 @@ const createUntitled: PlotomicsFactory<LollipopOptions> = (el, initial) => {
     stack = stackVariants(positions(), counts());
     const c = counts();
     const pos = positions();
+    const cls = vclasses();
+    const first = new Map<string | null, number>();
+    classes().forEach((name, k) => {
+      if (!first.has(name)) first.set(name, k);
+    });
+    classIdx = Array.from({ length: c.length }, (_, i) => {
+      const name = cls[i];
+      return name === undefined ? -1 : (first.get(name) ?? -1);
+    });
     countMax = 0;
     minCount = undefined;
     wholeCounts = true;
@@ -1279,10 +1378,23 @@ const createUntitled: PlotomicsFactory<LollipopOptions> = (el, initial) => {
       .join("")}`;
   }
   /**
-   * The layout for the current size, data and text sizes, with `legendRows`
-   * rows of legend. Call {@link restack} first.
+   * The key of the class of variant `i`: the index of its class in
+   * `meta.classes` as text, or null for a class not listed there.
    */
-  function frame(legendRows: number): LollipopLayout {
+  function classKeyOf(i: number): string | null {
+    const k = classIdx[i] ?? -1;
+    return k >= 0 ? String(k) : null;
+  }
+  /** Whether the marks of variant `i` fade, as another class is picked out. */
+  function faded(i: number): boolean {
+    const active = emphasis.active;
+    return active !== null && classKeyOf(i) !== active;
+  }
+  /**
+   * The layout for the current size, data and text sizes, with the room of
+   * `legend`, none when left out. Call {@link restack} first.
+   */
+  function frame(legend?: LollipopLegendSize): LollipopLayout {
     // The widest label of any count axis the stems could get, so the left
     // gutter, and with it the legend rows, do not depend on the stem height.
     let tickWidth = tickWidthCache ?? 0;
@@ -1312,68 +1424,68 @@ const createUntitled: PlotomicsFactory<LollipopOptions> = (el, initial) => {
       width,
       height,
       opts,
-      legendRows,
+      0,
       sizes,
       tickWidth,
       textWidth(String(plen()), sizes.label),
       topRoom,
+      legend ?? { position: "none", width: 0, height: 0 },
     );
   }
   /**
-   * Each shown legend entry's x and row, and a "+N more" note when the
-   * entries need more rows than the legend may take: a fifth of the height,
-   * less any row that would leave the stems too short for the count labels
-   * 0 and the top.
+   * Where the legend goes: "none" with `showLegend` off, and "bottom" for
+   * a position it does not know.
    */
-  function legendLayout(): {
-    items: { x: number; row: number }[];
-    note: { x: number; row: number; text: string } | null;
-    /** The class names, each cut to fit a row. */
-    names: string[];
-  } {
-    const f = frame(0);
-    const maxW = Math.max(1, width - f.left - f.right);
-    // A missing class (null) reads "NA". The key of the modification track
-    // comes last.
-    const names = classes().map((c) => fit(c ?? "NA", maxW - 12, sizes.label));
+  function legendPosition(): LegendPosition {
+    if (!opts.showLegend) return "none";
+    const p = opts.legendPosition;
+    return p === "top" || p === "right" || p === "none" ? p : "bottom";
+  }
+  /**
+   * The legend in a room `maxWidth` x `maxHeight` px: the classes in round
+   * swatches, keyed by their index, and last the key of the modification
+   * track, when there are sites.
+   */
+  function legendSpec(
+    position: LegendPosition,
+    maxWidth: number,
+    maxHeight: number,
+  ): LegendSpec {
+    const cols = classColors();
+    // A missing class (null) reads "NA".
+    const items: LegendItem[] = classes().map((c, i) => ({
+      key: String(i),
+      label: c ?? "NA",
+      color: cols[i] ?? theme.foreground,
+    }));
     if (ptmKeyShown()) {
-      names.push(fit(ptmKeyText(ptms()), maxW - 12, sizes.label));
+      items.push({
+        key: PTM_KEY,
+        label: ptmKeyText(ptms()),
+        color: theme.muted,
+      });
     }
-    const widths = names.map((c) => 12 + textWidth(c, sizes.label));
-    const rowH = lollipopText(sizes).legendRowH;
-    // A fifth of the height, and no row that would leave the stems less
-    // room than the count labels 0 and the top need: the label size and
-    // 2 px, as the count axis asks of them.
-    let maxRows = Math.max(1, Math.floor((height * 0.2) / rowH));
-    const stemRoom = sizes.label + 2;
-    while (maxRows > 1 && frame(maxRows).stemH < stemRoom) maxRows -= 1;
-    const all = wrapRows(widths, maxW);
-    const items = all.filter((it) => it.row < maxRows);
-    if (items.length === all.length) return { items, note: null, names };
-    const last = maxRows - 1;
-    for (;;) {
-      const text = `+${all.length - items.length} more`;
-      const tail = items[items.length - 1];
-      const i = items.length - 1;
-      const x = tail && tail.row === last ? tail.x + (widths[i] ?? 0) + 14 : 0;
-      if (
-        x + textWidth(text, sizes.label) <= maxW ||
-        !tail ||
-        tail.row !== last
-      ) {
-        return { items, note: { x, row: last, text }, names };
-      }
-      items.pop();
-    }
+    return {
+      items,
+      position,
+      shape: "circle",
+      maxWidth,
+      maxHeight,
+      theme,
+    };
+  }
+  /** The height of a legend of `rows` rows, as the shared legend sets them. */
+  function legendRowsHeight(rows: number): number {
+    const s = sizes.label;
+    return (
+      Math.ceil(ASCENT * s) +
+      (rows - 1) * Math.round(s + 4) +
+      Math.ceil(DESCENT * s)
+    );
   }
   /** Whether the legend ends with a key for the modification track. */
   function ptmKeyShown(): boolean {
     return opts.showPtms && ptms().length > 0;
-  }
-  function legendRows(): number {
-    const { items, note } = legendLayout();
-    if (note) return note.row + 1;
-    return items.length ? (items[items.length - 1]?.row ?? 0) + 1 : 0;
   }
 
   /**
@@ -1491,15 +1603,13 @@ const createUntitled: PlotomicsFactory<LollipopOptions> = (el, initial) => {
 
   // ---- pointer ----
   const lastPointer = { x: 0, y: 0 };
-  function onMove(e: MouseEvent) {
-    lastPointer.x = e.clientX;
-    lastPointer.y = e.clientY;
-    const { x: mx, y: my } = plot.pointer(e.clientX, e.clientY);
-
-    // The head drawn on top wins: of the heads under the cursor, the last in
-    // drawing order. Near a head but on none, the nearest within 2 px.
+  /**
+   * The variant whose head is under a point: of the heads there, the last
+   * in drawing order, which is drawn on top. Near a head but on none, the
+   * nearest within 2 px. -1 for none.
+   */
+  function headAt(mx: number, my: number): number {
     const pos = positions();
-    const cnt = counts();
     const mc = maxCount();
     let best = -1;
     let near = -1;
@@ -1516,7 +1626,23 @@ const createUntitled: PlotomicsFactory<LollipopOptions> = (el, initial) => {
         near = i;
       }
     }
-    if (best < 0) best = near;
+    return best < 0 ? near : best;
+  }
+  function onMove(e: MouseEvent) {
+    lastPointer.x = e.clientX;
+    lastPointer.y = e.clientY;
+    // The legend reports the entry under the pointer itself.
+    if (fromLegend(e)) {
+      tooltip.hide();
+      return;
+    }
+    const { x: mx, y: my } = plot.pointer(e.clientX, e.clientY);
+    const pos = positions();
+    const cnt = counts();
+    const best = headAt(mx, my);
+    // A head of a class can be clicked to pick its class out.
+    canvas.style.cursor =
+      best >= 0 && classKeyOf(best) !== null ? "pointer" : "";
     if (best >= 0) {
       const p = pos[best] as number;
       const lab = labels()[best] ?? `p.${p}`;
@@ -1599,8 +1725,19 @@ const createUntitled: PlotomicsFactory<LollipopOptions> = (el, initial) => {
   function onLeave() {
     tooltip.hide();
   }
+  /**
+   * A click on a head picks its class out, as a click on the class in the
+   * legend does; a click on any other place clears it.
+   */
+  function onClick(e: MouseEvent) {
+    if (fromLegend(e)) return;
+    const { x, y } = plot.pointer(e.clientX, e.clientY);
+    const i = headAt(x, y);
+    emphasis.click(i >= 0 ? classKeyOf(i) : null);
+  }
   el.addEventListener("mousemove", onMove);
   el.addEventListener("mouseleave", onLeave);
+  el.addEventListener("click", onClick);
 
   // ---- rendering ----
   function layoutCanvas() {
@@ -1623,50 +1760,97 @@ const createUntitled: PlotomicsFactory<LollipopOptions> = (el, initial) => {
     widthCache = new Map();
     headGrid = [];
     restack();
-    // The labels above the plot first: their room comes off the top, and
-    // the margins they are placed between do not depend on it.
+    const tx = lollipopText(sizes);
+    const position = legendPosition();
+    const none: LollipopLegendSize = { position: "none", width: 0, height: 0 };
+    const sized = (b: LegendBox | null): LollipopLegendSize =>
+      b && b.width > 0 && b.height > 0
+        ? { position, width: b.width, height: b.height }
+        : none;
     topRoom = undefined;
-    above = planAbove(frame(0));
+    // A legend at the right narrows the stems, and one above the plot
+    // moves them down, so those come first.
+    let box: LegendBox | null = null;
+    if (position === "right") {
+      box = layoutLegend(
+        legendSpec(position, Math.floor(width * LEGEND_RIGHT_SHARE), height),
+      );
+    } else if (position === "top") {
+      const f = frame();
+      box = layoutLegend(
+        legendSpec(
+          position,
+          Math.max(1, width - f.left - f.right),
+          height * LEGEND_ROW_SHARE,
+        ),
+      );
+    }
+    let size = sized(box);
+    // The labels above the plot: their room comes off the top, and the
+    // margins they are placed between do not depend on it.
+    above = planAbove(frame(size));
     topRoom = above?.room;
-    layout = frame(legendRows());
+    if (position === "bottom") {
+      // A fifth of the height, and no row that would leave the stems less
+      // room than the count labels 0 and the top need: the label size and
+      // 2 px, as the count axis asks of them.
+      let rows = Math.max(
+        1,
+        Math.floor((height * LEGEND_ROW_SHARE) / tx.legendRowH),
+      );
+      const stemRoom = sizes.label + 2;
+      const rowsOf = (n: number): LollipopLegendSize => ({
+        position,
+        width: 1,
+        height: legendRowsHeight(n),
+      });
+      while (rows > 1 && frame(rowsOf(rows)).stemH < stemRoom) rows -= 1;
+      const f = frame();
+      box = layoutLegend(
+        legendSpec(
+          position,
+          Math.max(1, width - f.left - f.right),
+          legendRowsHeight(rows),
+        ),
+      );
+      size = sized(box);
+    }
+    layout = frame(size);
+    if (box && size.position === "right") {
+      // As tall as the room beside the stems, in the width it was given.
+      box = layoutLegend(legendSpec(position, size.width, height - layout.top));
+    }
+    legend =
+      box && box.width > 0 && box.height > 0 && size.position !== "none"
+        ? {
+            box,
+            x: position === "right" ? width - size.width : layout.left,
+            y:
+              position === "top"
+                ? 0
+                : position === "right"
+                  ? layout.top
+                  : layout.axisY + tx.axisText,
+          }
+        : null;
+    // The labels above the plot go under a legend above it.
+    if (above && size.position === "top") {
+      const dy = size.height + LEGEND_TOP_GAP;
+      above = {
+        ...above,
+        anchorY: above.anchorY + dy,
+        fanTop: above.fanTop + dy,
+        fanBottom: above.fanBottom + dy,
+      };
+    }
     // As many round counts as the stem area holds without crowding.
     yAxis = countAxis(yScale(), maxStack(), layout.stemH, sizes.label + 5, {
       integer: wholeCounts,
       endGapPx: sizes.label + 2,
       minPositive: minCount,
     });
-    ctx.clearRect(0, 0, width, height);
-    if (setCanvasColour(ctx, "fillStyle", theme.background, el)) {
-      ctx.fillRect(0, 0, width, height);
-    }
 
-    const L = plen();
-    if (L <= 1) {
-      renderOverlay();
-      return;
-    }
-
-    // Gridlines first, so the stems and heads are drawn over them. The
-    // baseline needs none: the backbone marks it. A grid colour that paints
-    // nothing, such as "none", draws no line.
-    if (setCanvasColour(ctx, "strokeStyle", theme.grid, el)) {
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      for (const v of yAxis.ticks) {
-        if (v <= yAxis.floor) continue;
-        // On a half pixel, so the 1 px line fills one row of pixels.
-        const y = Math.round(py(v)) + 0.5;
-        ctx.moveTo(layout.left, y);
-        ctx.lineTo(width - layout.right, y);
-      }
-      ctx.stroke();
-    }
-
-    // Each colour as the canvas reads it, var() and currentColor included;
-    // null for one that paints nothing, whose marks are left out.
-    const read = canvasColours(el);
-
-    {
+    if (plen() > 1) {
       const pos = positions();
       const mc = maxCount();
       for (const i of stack.order) {
@@ -1679,28 +1863,74 @@ const createUntitled: PlotomicsFactory<LollipopOptions> = (el, initial) => {
         });
       }
     }
+    paint();
+    renderOverlay();
+  }
+
+  /**
+   * Draw the canvas in the layout of the last render: the gridlines, the
+   * leader lines of the labels above the plot, the backbone, the domains,
+   * the modification sites, the stems and the heads. With a class
+   * picked out, the stems, heads and leader lines of the others fade, and
+   * its heads are drawn again last, over them.
+   */
+  function paint() {
+    const ctx = canvas.getContext("2d");
+    if (!ctx || !width || !height) return;
+    ctx.clearRect(0, 0, width, height);
+    if (setCanvasColour(ctx, "fillStyle", theme.background, el)) {
+      ctx.fillRect(0, 0, width, height);
+    }
+    if (plen() <= 1) return;
+
+    // Gridlines first, so the stems and heads are drawn over them. The
+    // baseline needs none: the backbone marks it. A grid colour that paints
+    // nothing, such as "none", draws no line.
+    const ax = axisStyle(theme);
+    if (setCanvasColour(ctx, "strokeStyle", ax.gridColor, el)) {
+      ctx.lineWidth = ax.gridWidth;
+      ctx.globalAlpha = ax.gridOpacity;
+      ctx.beginPath();
+      for (const v of yAxis.ticks) {
+        if (v <= yAxis.floor) continue;
+        // On a half pixel, so the 1 px line fills one row of pixels.
+        const y = Math.round(py(v)) + 0.5;
+        ctx.moveTo(layout.left, y);
+        ctx.lineTo(width - layout.right, y);
+      }
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+    }
+
+    // Each colour as the canvas reads it, var() and currentColor included;
+    // null for one that paints nothing, whose marks are left out.
+    const read = canvasColours(el);
 
     // The leader lines of the labels above the plot, under the stems and
     // heads: from under each label, down, sideways through the fan to the
-    // x of its stem, and down to the head on top of the stem.
+    // x of its stem, and down to the head on top of the stem. Those of the
+    // faded classes go first.
     const leader = above ? read(theme.muted) : null;
     if (above && leader) {
       const tops = stemTops();
       ctx.save();
       ctx.strokeStyle = leader;
-      ctx.globalAlpha = 0.7;
       ctx.lineWidth = 0.8;
       ctx.lineJoin = "round";
-      ctx.beginPath();
-      for (const it of above.items) {
-        const end = tops.get(positions()[it.i] as number);
-        const headTop = end ? end.y - end.r - 2 : above.fanBottom;
-        ctx.moveTo(it.p, above.anchorY + 2);
-        ctx.lineTo(it.p, above.fanTop);
-        ctx.lineTo(it.x, above.fanBottom);
-        ctx.lineTo(it.x, Math.max(above.fanBottom, headTop));
+      for (const dim of [true, false]) {
+        ctx.globalAlpha = dim ? 0.7 * FADED_OPACITY : 0.7;
+        ctx.beginPath();
+        for (const it of above.items) {
+          if (faded(it.i) !== dim) continue;
+          const end = tops.get(positions()[it.i] as number);
+          const headTop = end ? end.y - end.r - 2 : above.fanBottom;
+          ctx.moveTo(it.p, above.anchorY + 2);
+          ctx.lineTo(it.p, above.fanTop);
+          ctx.lineTo(it.x, above.fanBottom);
+          ctx.lineTo(it.x, Math.max(above.fanBottom, headTop));
+        }
+        ctx.stroke();
       }
-      ctx.stroke();
       ctx.restore();
     }
 
@@ -1758,36 +1988,38 @@ const createUntitled: PlotomicsFactory<LollipopOptions> = (el, initial) => {
 
     // Stems, then heads, so heads always sit above neighbouring stems.
     const pos = positions();
-    const cls = vclasses();
-    const clsList = classes();
     const ccols = classColors();
     const mc = maxCount();
 
     const cnt = counts();
     // A stem is lighter the rarer its variant (see headWeight). The stems
-    // are drawn in a few steps of opacity, each step one path.
+    // are drawn in a few steps of opacity, each step one path, those of the
+    // faded classes first.
     const stem = read(opts.stemColor);
     if (stem) {
       ctx.strokeStyle = stem;
       ctx.lineWidth = 1;
-      const steps: number[][] = [[], [], [], []];
-      const last = steps.length - 1;
+      const last = 3;
+      const steps: number[][][] = [0, 1].map(() => [[], [], [], []]);
       for (const i of stack.order) {
         if (missing(i)) continue;
         const k = Math.round(headWeight(countOf(cnt[i]), mc) * last);
-        steps[k]?.push(i);
+        steps[faded(i) ? 0 : 1]?.[k]?.push(i);
       }
-      steps.forEach((rows, k) => {
-        if (!rows.length) return;
-        ctx.globalAlpha =
-          STEM_ALPHA[0] + ((STEM_ALPHA[1] - STEM_ALPHA[0]) * k) / last;
-        ctx.beginPath();
-        for (const i of rows) {
-          const x = px(pos[i] as number);
-          ctx.moveTo(x, py(stack.base[i] as number));
-          ctx.lineTo(x, py(stack.top[i] as number));
-        }
-        ctx.stroke();
+      steps.forEach((byStep, kept) => {
+        byStep.forEach((rows, k) => {
+          if (!rows.length) return;
+          ctx.globalAlpha =
+            (STEM_ALPHA[0] + ((STEM_ALPHA[1] - STEM_ALPHA[0]) * k) / last) *
+            (kept ? 1 : FADED_OPACITY);
+          ctx.beginPath();
+          for (const i of rows) {
+            const x = px(pos[i] as number);
+            ctx.moveTo(x, py(stack.base[i] as number));
+            ctx.lineTo(x, py(stack.top[i] as number));
+          }
+          ctx.stroke();
+        });
       });
       ctx.globalAlpha = 1;
     }
@@ -1800,7 +2032,7 @@ const createUntitled: PlotomicsFactory<LollipopOptions> = (el, initial) => {
     // largest head, so each looks for the heads under it in the cells
     // around its own.
     const ring = read(theme.background);
-    // The colour of a class at each opacity step, mixed once.
+    // The colour of a class at each opacity step, mixed once, and faded.
     const tints = new Map<string, string[]>();
     const cell = 2 * Math.max(opts.maxHeadRadius, opts.minHeadRadius, 1) + 1;
     headCell = cell;
@@ -1808,56 +2040,78 @@ const createUntitled: PlotomicsFactory<LollipopOptions> = (el, initial) => {
     gridRows = Math.floor(height / cell) + 1;
     const drawn: (number[] | undefined)[] = new Array(gridCols * gridRows);
     headGrid = drawn;
-    const over = (h: { x: number; y: number; r: number }): boolean => {
+    /** Whether head `h` lies over a head in `drawn` other than head `k`. */
+    const over = (h: { x: number; y: number; r: number }, k = -1): boolean => {
       const cx = Math.floor(h.x / cell);
       const cy = Math.floor(h.y / cell);
       for (let dx = -1; dx <= 1; dx += 1) {
         for (let dy = -1; dy <= 1; dy += 1) {
-          for (const k of drawn[cellAt(cx + dx, cy + dy)] ?? []) {
-            const o = headGeo[k] as { x: number; y: number; r: number };
-            const d = h.r + o.r;
-            if ((o.x - h.x) ** 2 + (o.y - h.y) ** 2 < d * d) return true;
+          for (const o of drawn[cellAt(cx + dx, cy + dy)] ?? []) {
+            if (o === k) continue;
+            const g = headGeo[o] as { x: number; y: number; r: number };
+            const d = h.r + g.r;
+            if ((g.x - h.x) ** 2 + (g.y - h.y) ** 2 < d * d) return true;
           }
         }
       }
       return false;
     };
     const TAU = Math.PI * 2;
-    headGeo.forEach((h, k) => {
-      const i = h.i;
+    /** The colour a head of variant `i` is drawn in; null for none. */
+    const tintOf = (i: number, dim: boolean): string | null => {
       // A missing class (null) takes the colour of a missing level.
-      const c = cls[i];
-      const ci = c === undefined ? -1 : clsList.indexOf(c);
+      const ci = classIdx[i] ?? -1;
       const head = read(ci >= 0 ? (ccols[ci] as string) : theme.foreground);
-      if (!head) return;
+      if (!head) return null;
       const step = headStep(countOf(cnt[i]), mc);
-      let row = tints.get(head);
+      const key = dim ? `${head}\u0001` : head;
+      let row = tints.get(key);
       if (!row) {
         row = [];
-        tints.set(head, row);
+        tints.set(key, row);
       }
       let tint = row[step];
       if (tint === undefined) {
-        tint = shownHead(ring, head, headAlpha(countOf(cnt[i]), mc));
+        const alpha = headAlpha(countOf(cnt[i]), mc);
+        tint = shownHead(ring, head, dim ? alpha * FADED_OPACITY : alpha);
         row[step] = tint;
       }
-      if (ring && over(h)) {
-        ctx.fillStyle = ring;
-        ctx.beginPath();
-        ctx.arc(h.x, h.y, h.r + 0.75, 0, TAU);
-        ctx.fill();
-      }
-      ctx.fillStyle = tint;
+      return tint;
+    };
+    const disc = (
+      h: { x: number; y: number; r: number },
+      fill: string,
+      grow = 0,
+    ) => {
+      ctx.fillStyle = fill;
       ctx.beginPath();
-      ctx.arc(h.x, h.y, h.r, 0, TAU);
+      ctx.arc(h.x, h.y, h.r + grow, 0, TAU);
       ctx.fill();
+    };
+    let kept = 0;
+    headGeo.forEach((h, k) => {
+      const dim = faded(h.i);
+      if (!dim) kept += 1;
+      const tint = tintOf(h.i, dim);
+      if (!tint) return;
+      if (ring && over(h)) disc(h, ring, 0.75);
+      disc(h, tint);
       const at = cellAt(Math.floor(h.x / cell), Math.floor(h.y / cell));
       const list = drawn[at];
       if (list) list.push(k);
       else drawn[at] = [k];
     });
-
-    renderOverlay();
+    // With a class picked out, its heads go down again, over the faded
+    // heads drawn after them.
+    if (emphasis.active !== null && kept > 0 && kept < headGeo.length) {
+      headGeo.forEach((h, k) => {
+        if (faded(h.i)) return;
+        const tint = tintOf(h.i, false);
+        if (!tint) return;
+        if (ring && over(h, k)) disc(h, ring, 0.75);
+        disc(h, tint);
+      });
+    }
   }
 
   /**
@@ -1952,6 +2206,7 @@ const createUntitled: PlotomicsFactory<LollipopOptions> = (el, initial) => {
       const t = text(h.x, h.y + midline(size), label, ink, "middle", size);
       t.setAttribute("font-weight", COUNT_WEIGHT);
       group.appendChild(t);
+      classMarks.push({ key: classKeyOf(h.i), el: t });
     });
     if (group.firstChild) svg.appendChild(group);
   }
@@ -1973,6 +2228,7 @@ const createUntitled: PlotomicsFactory<LollipopOptions> = (el, initial) => {
         `rotate(${-LABEL_ANGLE} ${it.p} ${plan.anchorY})`,
       );
       svg.appendChild(t);
+      classMarks.push({ key: classKeyOf(it.i), el: t });
     }
   }
 
@@ -1988,21 +2244,49 @@ const createUntitled: PlotomicsFactory<LollipopOptions> = (el, initial) => {
 
   function drawOverlay() {
     while (svg.firstChild) svg.removeChild(svg.firstChild);
+    classMarks = [];
     if (!width || !height) return;
     const L = plen();
     const tx = lollipopText(sizes);
     const mid = midline(sizes.label);
 
-    // y axis: a label at each round count, where its gridline runs, all
-    // in the unit the largest needs.
+    // y axis: a line along the left of the stems, from the baseline up to
+    // the top count, with a short tick out of it and a label at each round
+    // count, where its gridline runs, all in the unit the largest needs.
+    const ax = axisStyle(theme);
     const yLabels = yAxis.labels;
+    const axisX = Math.round(layout.left) - 0.5;
+    if (yAxis.ticks.length) {
+      const ys = yAxis.ticks.map((v) => Math.round(py(v)));
+      svg.appendChild(
+        line(
+          axisX,
+          Math.min(...ys),
+          axisX,
+          Math.max(...ys) + 1,
+          ax.domainColor,
+          ax.domainWidth,
+        ),
+      );
+    }
     yAxis.ticks.forEach((v, i) => {
+      const tickY = Math.round(py(v)) + 0.5;
+      svg.appendChild(
+        line(
+          axisX - ax.tickLength,
+          tickY,
+          axisX,
+          tickY,
+          ax.tickColor,
+          ax.tickWidth,
+        ),
+      );
       svg.appendChild(
         text(
           layout.left - 8,
           py(v) + mid,
           yLabels[i] ?? "",
-          theme.muted,
+          ax.labelColor,
           "end",
           sizes.label,
         ),
@@ -2155,21 +2439,28 @@ const createUntitled: PlotomicsFactory<LollipopOptions> = (el, initial) => {
       idx.forEach((i, k) => {
         const spot = spots[k];
         if (!spot) return;
+        const key = classKeyOf(i);
         if (spot.leader) {
-          svg.appendChild(
-            line(spot.leader.x, spot.leader.y, spot.x, spot.y + 2, theme.muted),
-          );
-        }
-        svg.appendChild(
-          text(
+          const l = line(
+            spot.leader.x,
+            spot.leader.y,
             spot.x,
-            spot.y,
-            labs[i] ?? "",
-            theme.foreground,
-            spot.anchor,
-            sizes.label,
-          ),
+            spot.y + 2,
+            theme.muted,
+          );
+          svg.appendChild(l);
+          classMarks.push({ key, el: l });
+        }
+        const t = text(
+          spot.x,
+          spot.y,
+          labs[i] ?? "",
+          theme.foreground,
+          spot.anchor,
+          sizes.label,
         );
+        svg.appendChild(t);
+        classMarks.push({ key, el: t });
       });
     }
 
@@ -2210,64 +2501,50 @@ const createUntitled: PlotomicsFactory<LollipopOptions> = (el, initial) => {
       ),
     );
 
-    if (opts.showLegend) renderLegend();
+    renderLegend();
+    fadeMarks();
   }
 
-  function renderLegend() {
-    const cls = classes();
-    if (!cls.length && !ptmKeyShown()) return;
-    const cols = classColors();
-    const { items, note, names } = legendLayout();
-    const tx = lollipopText(sizes);
-    // Rows start under the axis title.
-    const firstY = layout.axisY + tx.legend;
-    if (note) {
-      svg.appendChild(
-        text(
-          layout.left + note.x,
-          firstY + note.row * tx.legendRowH,
-          note.text,
-          theme.muted,
-          "start",
-          sizes.label,
-        ),
-      );
+  /** Set the opacity of the overlay's marks of single variants by class. */
+  function fadeMarks() {
+    const active = emphasis.active;
+    for (const m of classMarks) {
+      if (active === null || m.key === active) m.el.removeAttribute("opacity");
+      else m.el.setAttribute("opacity", String(FADED_OPACITY));
     }
-    items.forEach(({ x: dx, row }, i) => {
-      const x = layout.left + dx;
-      const y = firstY + row * tx.legendRowH;
-      if (i === cls.length) {
-        // The key of the modification track: its mark, a tick over a dot.
-        const cy = y - midline(sizes.label);
-        svg.appendChild(line(x + 4, cy - 5, x + 4, cy + 1, theme.muted));
-        const pin = document.createElementNS(SVG_NS, "circle");
-        pin.setAttribute("cx", String(x + 4));
-        pin.setAttribute("cy", String(cy + 3));
-        pin.setAttribute("r", "2");
-        pin.setAttribute("fill", theme.muted);
-        svg.appendChild(pin);
-        svg.appendChild(
-          text(
-            x + 12,
-            y,
-            names[i] ?? "",
-            theme.foreground,
-            "start",
-            sizes.label,
-          ),
-        );
-        return;
-      }
-      const dot = document.createElementNS(SVG_NS, "circle");
-      dot.setAttribute("cx", String(x + 4));
-      dot.setAttribute("cy", String(y - midline(sizes.label)));
-      dot.setAttribute("r", "4");
-      dot.setAttribute("fill", cols[i] ?? theme.foreground);
-      svg.appendChild(dot);
-      svg.appendChild(
-        text(x + 12, y, names[i] ?? "", theme.foreground, "start", sizes.label),
-      );
+  }
+
+  /**
+   * Draw the legend where the last render placed it. Hovering a class, or
+   * clicking it, picks it out. The key of the modification track shows
+   * the mark of a site, a tick over a dot, in place of a swatch.
+   */
+  function renderLegend() {
+    legendShown = null;
+    if (!legend) return;
+    legendShown = drawLegend(svg, legend.box, {
+      x: legend.x,
+      y: legend.y,
+      active: emphasis.active,
+      onHover: (key) => emphasis.hover(key),
+      onClick: (key) => emphasis.click(key),
     });
+    const key = legendShown.element.querySelector(
+      `[data-legend-key="${PTM_KEY}"]`,
+    );
+    const swatch = key?.querySelector("circle");
+    if (!key || !swatch) return;
+    const x = Number(swatch.getAttribute("cx"));
+    const cy = Number(swatch.getAttribute("cy"));
+    const mark = document.createElementNS(SVG_NS, "g");
+    mark.appendChild(line(x, cy - 5, x, cy + 1, theme.muted));
+    const pin = document.createElementNS(SVG_NS, "circle");
+    pin.setAttribute("cx", String(x));
+    pin.setAttribute("cy", String(cy + 3));
+    pin.setAttribute("r", "2");
+    pin.setAttribute("fill", theme.muted);
+    mark.appendChild(pin);
+    key.replaceChild(mark, swatch);
   }
 
   // ---- SVG helpers ----
@@ -2306,6 +2583,7 @@ const createUntitled: PlotomicsFactory<LollipopOptions> = (el, initial) => {
     x2: number,
     y2: number,
     stroke: string,
+    strokeWidth = 1,
   ) {
     const l = document.createElementNS(SVG_NS, "line");
     l.setAttribute("x1", String(x1));
@@ -2313,7 +2591,7 @@ const createUntitled: PlotomicsFactory<LollipopOptions> = (el, initial) => {
     l.setAttribute("x2", String(x2));
     l.setAttribute("y2", String(y2));
     l.setAttribute("stroke", stroke);
-    l.setAttribute("stroke-width", "1");
+    l.setAttribute("stroke-width", String(strokeWidth));
     return l;
   }
 
@@ -2328,8 +2606,12 @@ const createUntitled: PlotomicsFactory<LollipopOptions> = (el, initial) => {
     doResize(m.width, m.height);
   }
 
-  const instance: PlotomicsInstance<LollipopOptions> = {
+  const instance: LollipopInstance = {
     setData(next) {
+      // New data starts with no class picked out.
+      quiet = true;
+      emphasis.clear();
+      quiet = false;
       data = next;
       render();
     },
@@ -2342,6 +2624,16 @@ const createUntitled: PlotomicsFactory<LollipopOptions> = (el, initial) => {
     },
     resize(w, h) {
       doResize(w, h);
+    },
+    plotArea() {
+      const area: PlotArea = {
+        left: plot.padding.left + layout.left,
+        top: plot.padding.top + layout.top,
+        width: layout.innerW,
+        height: Math.max(0, layout.axisY - layout.top),
+      };
+      if (plen() > 1) area.x = [1, plen()];
+      return area;
     },
     exportSVG() {
       const out = svg.cloneNode(true) as SVGSVGElement;
@@ -2373,6 +2665,7 @@ const createUntitled: PlotomicsFactory<LollipopOptions> = (el, initial) => {
       releaseContainer(el);
       el.removeEventListener("mousemove", onMove);
       el.removeEventListener("mouseleave", onLeave);
+      el.removeEventListener("click", onClick);
       tooltip.destroy();
       plot.remove();
     },

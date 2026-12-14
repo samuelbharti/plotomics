@@ -246,3 +246,23 @@ test_that("class colours given by name go to the class of that name", {
   w <- lollipop(v, length = 20, class_colors = c("#111111", "#222222"))
   expect_equal(as.character(w$x$data$meta$classColors), c("#111111", "#222222"))
 })
+
+test_that("legend_position goes to the browser, and a bad one is an error", {
+  v <- data.frame(position = c(5, 9), count = c(2, 3))
+  expect_equal(lollipop(v, length = 20)$x$options$legendPosition, "bottom")
+  for (p in c("top", "right", "none")) {
+    w <- lollipop(v, length = 20, legend_position = p)
+    expect_equal(w$x$options$legendPosition, p)
+  }
+  for (bad in list("left", c("top", "right"), NA_character_, 1, NULL)) {
+    expect_error(lollipop(v, length = 20, legend_position = bad),
+      '`legend_position` has to be one of "top", "bottom", "right" or "none".',
+      fixed = TRUE
+    )
+  }
+  # It comes after the arguments of the plot, before the titles.
+  expect_equal(
+    utils::tail(names(formals(lollipop)), 5),
+    c("y_scale", "legend_position", "title", "subtitle", "caption")
+  )
+})

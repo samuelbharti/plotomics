@@ -175,6 +175,14 @@ class Oncoplot(PlotomicsWidget):
         name when a cell is as wide as the text is tall and 2 px, every second,
         third or fourth name when the cells are a little narrower, and none
         past that. Off by default.
+    legend_position:
+        Where the legend of the classes and the annotation strips goes:
+        ``"bottom"``, the default, in rows under the plot; ``"top"``, in rows
+        above the burden bars; ``"right"``, in a column right of the
+        frequency bars; or ``"none"``. Hovering a class in the legend fades
+        the cells of the other classes. A click on a class, in the legend or
+        on a cell, keeps it picked out until a second click on it or a click
+        on empty space.
     theme:
         Optional theme overrides, forwarded to the JS renderer.
         Its ``padding`` entry is the space in px between the edge of the widget
@@ -237,6 +245,7 @@ class Oncoplot(PlotomicsWidget):
         max_cell_width: float | None = 48,
         max_cell_height: float | None = 32,
         show_sample_labels: bool = False,
+        legend_position: str = "bottom",
         theme: dict | None = None,
         height: int = 560,
         title: str | None = None,
@@ -245,6 +254,11 @@ class Oncoplot(PlotomicsWidget):
         **kwargs: Any,
     ) -> None:
         show_sample_labels = _require_flag(show_sample_labels, "show_sample_labels")
+        if legend_position not in ("top", "bottom", "right", "none"):
+            raise ValueError(
+                '`legend_position` has to be one of "top", "bottom", "right" '
+                'or "none".'
+            )
         max_cell_width = _positive_cap(max_cell_width, "max_cell_width")
         max_cell_height = _positive_cap(max_cell_height, "max_cell_height")
         g_col = _column(data, "gene")
@@ -401,6 +415,7 @@ class Oncoplot(PlotomicsWidget):
             "maxCellWidth": max_cell_width,
             "maxCellHeight": max_cell_height,
             "showSampleLabels": show_sample_labels,
+            "legendPosition": legend_position,
         }
         if theme is not None:
             options["theme"] = theme

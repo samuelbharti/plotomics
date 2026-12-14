@@ -136,11 +136,50 @@ const plot = createVolcano(el, {
 plot.resetView();
 ```
 
+## Stacking
+
+`createStack()` from `plotomics/core` puts plots in one element, lined up on
+a shared axis: one under the other on the x axis, or side by side on the y
+axis with `direction: "horizontal"`. Each entry of `plots` makes a plot in
+the cell the stack gives it. A zoom in one plot moves the others, the stack
+draws one legend, and `exportSVG()` and `exportPNG()` hold the whole figure.
+The heatmap, clustermap, Hi-C map, lollipop plot, track and another stack
+can go in a stack. `createTrack()` draws the bars, line or area that sit over
+or beside the other plots:
+
+```js
+import { createStack } from "plotomics/core";
+import { createHeatmap } from "plotomics/heatmap";
+import { createTrack } from "plotomics/track";
+
+const nrows = 40;
+const ncols = 24;
+const values = Float32Array.from({ length: nrows * ncols }, () => Math.random() * 4 - 2);
+const reads = Array.from({ length: ncols }, () => 20 + Math.random() * 20);
+const group = reads.map((_, j) => (j < 12 ? "treated" : "control"));
+
+const stack = createStack(document.getElementById("plot"), {
+  sizes: [1, 4],
+  plots: [
+    (el) =>
+      createTrack(el, {
+        data: { columns: { y: reads, group } },
+        options: { yLabel: "reads (M)" },
+      }),
+    (el) => createHeatmap(el, { data: { columns: { values }, meta: { nrows, ncols } } }),
+  ],
+});
+```
+
+`stack.plots` gives the handle of each plot; a `setData()` or `setOptions()`
+on one lines the stack up again.
+
 ## The shared core
 
 `plotomics/core` exports the pieces that every component is built on: the
 component interface (`PlotomicsFactory`, `PlotomicsInstance`), theming
-(`defaultTheme`, `darkTheme`, `TOL_BRIGHT`, `OKABE_ITO`, `PALETTE_20`), the
+(`defaultTheme`, `darkTheme`, `TOL_BRIGHT`, `OKABE_ITO`, `PALETTE_20`,
+`PALETTE_28`, `PALETTE_100`, and `MISSING_GREY` for missing values), the
 title, subtitle and caption of every plot (`withTitles`), a legend
 (`layoutLegend`, `drawLegend`), colour ramps and palettes (`viridis`, `rdbu`,
 `ltc`, `ltcdiv`, `categoricalColors`, `categoricalScale`), the binary column
@@ -159,14 +198,14 @@ reuse the colour scales.
 ## Optional engine peer dependencies
 
 The heavy rendering engines are optional `peerDependencies`, so
-`npm install plotomics` does not pull them all in. Fourteen of the sixteen
+`npm install plotomics` does not pull them all in. Fifteen of the seventeen
 components render on `regl`, the canvas 2-D context or `d3`, all bundled as
 regular dependencies, and need nothing extra. The other two need an engine
 installed alongside:
 
 | Import | Install alongside |
 | --- | --- |
-| `/volcano`, `/embedding`, `/heatmap`, `/clustermap`, `/hic`, `/treemap`, `/dotplot`, `/violin`, `/spatial`, `/oncoplot`, `/lollipop`, `/km`, `/profile`, `/upset` | *(nothing extra)* |
+| `/volcano`, `/embedding`, `/heatmap`, `/clustermap`, `/hic`, `/treemap`, `/dotplot`, `/violin`, `/spatial`, `/oncoplot`, `/lollipop`, `/km`, `/profile`, `/upset`, `/track` | *(nothing extra)* |
 | `plotomics/igv` | `igv` |
 | `plotomics/network` | `sigma graphology graphology-layout-forceatlas2` |
 

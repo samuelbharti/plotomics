@@ -209,3 +209,13 @@ def test_embedding_forwards_the_colour_limits_and_the_drawing_order():
     for bad in ("1", float("nan"), float("inf"), [1, 2], True):
         with pytest.raises(ValueError, match="`vmax` has to be a single finite"):
             Embedding(data, vmax=bad)
+
+
+def test_embedding_legend_position_goes_to_the_browser():
+    data = {"x": [1.0, 2.0], "y": [1.0, 2.0], "color": ["a", "b"]}
+    assert Embedding(data).options["legendPosition"] == "right"
+    for p in ("top", "bottom", "data", "none"):
+        assert Embedding(data, legend_position=p).options["legendPosition"] == p
+    for bad in ("left", ["top"], None, 1):
+        with pytest.raises(ValueError, match="`legend_position` has to be one of"):
+            Embedding(data, legend_position=bad)

@@ -1,3 +1,4 @@
+import inspect
 import json
 import warnings
 
@@ -192,3 +193,15 @@ def test_dotplot_options_with_numpy_values_pack_as_json():
     assert w.options["showGrid"] is False
     assert w.options["showLegend"] is True
     json.dumps(w.options)
+
+
+def test_dotplot_legend_position_goes_to_the_browser():
+    assert Dotplot(make_data()).options["legendPosition"] == "right"
+    for p in ("top", "bottom", "none"):
+        assert Dotplot(make_data(), legend_position=p).options["legendPosition"] == p
+    for bad in ("left", None, 1):
+        with pytest.raises(ValueError, match="`legend_position` has to be one of"):
+            Dotplot(make_data(), legend_position=bad)
+    # Last before the titles.
+    params = list(inspect.signature(Dotplot.__init__).parameters)
+    assert params[params.index("title") - 1] == "legend_position"

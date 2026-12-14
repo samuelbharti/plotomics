@@ -404,3 +404,22 @@ test_that("numeric annotation levels sort as numbers", {
   expect_equal(as.character(a$levels), c("1", "2", "10"))
   expect_equal(as.integer(a$codes), c(1L, 2L, 0L, -1L))
 })
+
+test_that("legend_position goes to the browser, and a bad one is an error", {
+  expect_equal(oncoplot(alt_fixture())$x$options$legendPosition, "bottom")
+  for (p in c("top", "right", "none")) {
+    w <- oncoplot(alt_fixture(), legend_position = p)
+    expect_equal(w$x$options$legendPosition, p)
+  }
+  for (bad in list("left", c("top", "right"), NA_character_, 1, NULL)) {
+    expect_error(oncoplot(alt_fixture(), legend_position = bad),
+      '`legend_position` has to be one of "top", "bottom", "right" or "none".',
+      fixed = TRUE
+    )
+  }
+  # It comes after the arguments of the plot, before the titles.
+  expect_equal(
+    utils::tail(names(formals(oncoplot)), 5),
+    c("show_sample_labels", "legend_position", "title", "subtitle", "caption")
+  )
+})

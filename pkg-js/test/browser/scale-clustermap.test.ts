@@ -6,10 +6,16 @@
  * run, and the legend keeps an entry for every strip in a small widget.
  * Nothing here asserts on time.
  */
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Dendrogram } from "../../src/components/clustermap-cluster.js";
+import { readAnnotations } from "../../src/components/clustermap-groups.js";
+import { linkageTree } from "../../src/components/clustermap-hclust.js";
 import { createClustermap } from "../../src/components/clustermap.js";
 import type { PlotomicsInstance } from "../../src/core/index.js";
+
+// Count the clustering runs and the reads of the strips; both still run.
+vi.mock("../../src/components/clustermap-groups.js", { spy: true });
+vi.mock("../../src/components/clustermap-hclust.js", { spy: true });
 
 const NROWS = 2000;
 const NCOLS = 200;
@@ -212,9 +218,14 @@ function legendNames(el: HTMLElement): string[] {
   );
 }
 
+/** Entries of the legend besides the annotations'. */
+const OTHER_ENTRIES = ["value", "row groups", "column groups"];
+
 /** Whether every annotation has a legend entry, its name maybe cut short. */
 function everyEntry(el: HTMLElement): boolean {
-  const names = legendNames(el);
+  const names = legendNames(el).filter(
+    (t) => !OTHER_ENTRIES.some((name) => t.length > 0 && name.startsWith(t)),
+  );
   return (
     names.length === ANNOTATION_NAMES.length &&
     ANNOTATION_NAMES.every((name) =>
@@ -349,8 +360,19 @@ describe("clustermap layout at 2000 x 200 with a 30-level strip", () => {
       const texts = Array.from(el.querySelectorAll("svg text")).map(
         (t) => t.textContent ?? "",
       );
-      const shown = texts.filter((t) => t.startsWith("subtype ")).length;
-      const more = texts.find((t) => /^\+\d+ more$/.test(t));
+      const level = Array.from(el.querySelectorAll("svg text")).find((t) =>
+        (t.textContent ?? "").startsWith("subtype "),
+      );
+      // The entry of the subtypes: the group that holds a level and a title.
+      let entry = level?.parentElement ?? null;
+      while (entry && !entry.querySelector('text[font-weight="600"]')) {
+        entry = entry.parentElement;
+      }
+      const lines = Array.from(entry?.querySelectorAll("text") ?? []).map(
+        (t) => t.textContent ?? "",
+      );
+      const shown = lines.filter((t) => t.startsWith("subtype ")).length;
+      const more = lines.find((t) => /^\+\d+ more$/.test(t));
       expect(shown + (more ? Number(more.slice(1, -5)) : 0)).toBe(30);
       // 2000 rows are too tight for labels; every k-th sample is named.
       expect(texts.some((t) => t.startsWith("GENE"))).toBe(false);
@@ -368,6 +390,25 @@ describe("clustermap layout at 2000 x 200 with a 30-level strip", () => {
       expect(runs(el, true)).toBe(COL_GROUPS);
     });
   }
+});
+
+describe("clustermap clustered in the page at 2000 x 200", () => {
+  it("clusters the 2000 rows and the 200 columns, with a tree each", () => {
+    const el = container(1000, 700);
+    instances.push(
+      createClustermap(el, {
+        data: {
+          columns: { values },
+          meta: { nrows: NROWS, ncols: NCOLS, rowLabels, colLabels },
+        },
+        options: { theme, rowSplit: 8 },
+      }),
+    );
+    // Every merge of both trees is drawn, and the row tree is cut: a
+    // merge above the cut is drawn in parts, one per colour.
+    expect(brackets(el)).toBeGreaterThanOrEqual(NROWS - 1 + NCOLS - 1);
+    expect(runs(el, false)).toBe(8);
+  });
 });
 
 describe("clustermap split of 2000 rows by labels", () => {
@@ -398,24 +439,51 @@ describe("clustermap split of 2000 rows by labels", () => {
     expect(brackets(el)).toBe(NROWS - 20);
   });
 
-  it("clusters one of two groups of 1000 rows, as both would take twice as long", () => {
-    // Before, both groups were clustered: twice the time of 1000 rows
-    // without a split, and more for each group of that size.
+  it("clusters both of two groups of 1000 rows", () => {
+    // The time grows with the square of the rows, so two groups of 1000
+    // take less than one axis of 3000.
     const el = splitBy((i) => (i < NROWS / 2 ? "first" : "second"));
     expect(runs(el, false)).toBe(2);
-    expect(brackets(el)).toBe(NROWS / 2 - 1);
+    expect(brackets(el)).toBe(NROWS - 2);
   });
 
-  it("keeps the order of a group past 1000 rows and clusters the small ones", () => {
+  it("clusters a group of 1800 rows beside 20 small ones", () => {
     // 1800 rows in one group and 20 groups of 10.
     const el = splitBy((i) =>
       i % 10 === 0 ? `g${pad((i / 10) % 20, 2)}` : "most",
     );
     expect(runs(el, false)).toBe(21);
-    expect(brackets(el)).toBe(20 * 9);
+    expect(brackets(el)).toBe(1799 + 20 * 9);
     const heat = heatCanvas(el).getBoundingClientRect();
     expect(
       hover(el, heat.left + heat.width / 2, heat.top + heat.height / 2),
     ).toContain("row group: most");
+  });
+});
+
+describe("clustermap padding at 2000 x 200", () => {
+  it("takes a new padding as a resize: no clustering and no strips read again", () => {
+    const el = container(1000, 700);
+    const plot = createClustermap(el, {
+      data: data(),
+      options: { theme, rowSplit: 8, colAnnotations, rowAnnotations },
+    });
+    instances.push(plot);
+    const reads = vi.mocked(readAnnotations);
+    const runs = vi.mocked(linkageTree);
+    reads.mockClear();
+    runs.mockClear();
+    const before = heatCanvas(el).getBoundingClientRect();
+    // As the titles set it. Before, the strips were read again.
+    plot.setOptions({ theme: { ...theme, padding: 40 } });
+    expect(reads).not.toHaveBeenCalled();
+    expect(runs).not.toHaveBeenCalled();
+    expect(heatCanvas(el).getBoundingClientRect().width).toBeLessThan(
+      before.width,
+    );
+    expect(everyEntry(el)).toBe(true);
+    // New strips are read.
+    plot.setOptions({ rowAnnotations: [...rowAnnotations] });
+    expect(reads).toHaveBeenCalled();
   });
 });

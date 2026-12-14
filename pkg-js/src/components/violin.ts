@@ -13,7 +13,16 @@
  * in the renderer. The payload then also grows with the grid, not with the
  * number of cells.
  *
- * Violins are drawn on a canvas. Labels and axes are an SVG overlay.
+ * Violins are drawn on a canvas. Labels and axes are an SVG overlay. Each
+ * row's value axis on the right has a thin line, short ticks pointing out
+ * of the plot and muted labels (see axisStyle).
+ *
+ * Hovering a group, on its violins or its label, fades the other groups,
+ * and a click pins it; a second click on it, or a click on no group,
+ * clears the pin, and so does new data. The fade is a second canvas over
+ * the plot, drawn when the group emphasized changes, so a pointer move
+ * never draws the violins again. The exports show the plot as the screen
+ * does.
  *
  * ## Data
  * - `columns.feature`  `string[]`  row key per violin (required)
@@ -61,6 +70,9 @@ import {
   formatTick,
   formatTicks,
   formatValue,
+  axisStyle,
+  createEmphasis,
+  FADED_OPACITY,
 } from "../core/index.js";
 import { type TitleOptions, withTitles } from "../core/titles.js";
 import { guardDestroy } from "../core/dom.js";
@@ -195,9 +207,10 @@ export function layoutViolin(
     (MAX_LEFT * size) / DEFAULT_SIZES.label,
     Math.floor(width * MAX_GUTTER_SHARE),
   );
-  // Value labels start 9 px right of the grid and keep 4 px from the edge.
+  // Value labels start 11 px right of the grid, past the axis line and
+  // its 4 px ticks, and keep 4 px from the edge.
   const right = opts.showValueAxis
-    ? Math.max(VALUE_AXIS_W, Math.ceil((text.valueLabel ?? 0) + 13))
+    ? Math.max(VALUE_AXIS_W, Math.ceil((text.valueLabel ?? 0) + 15))
     : 14;
   // Room above the first row for the top of its label when rows are tight.
   const top = Math.max(10, Math.ceil(0.8 * size));
@@ -441,6 +454,12 @@ const createUntitled: PlotomicsFactory<ViolinOptions> = (el, initial) => {
   el.style.position = el.style.position || "relative";
   const canvas = document.createElement("canvas");
   canvas.style.cssText = "position:absolute;inset:0;display:block;";
+  // The emphasis layer: the plot with the groups not emphasized faded,
+  // shown in place of the plot while a group is emphasized. It holds no
+  // pixels until a group is emphasized at the size drawn.
+  const fadeCanvas = document.createElement("canvas");
+  fadeCanvas.style.cssText =
+    "position:absolute;inset:0;display:block;pointer-events:none;";
   const svg = document.createElementNS(SVG_NS, "svg") as SVGSVGElement;
   svg.style.cssText =
     "position:absolute;inset:0;pointer-events:none;overflow:visible;";
@@ -455,8 +474,12 @@ const createUntitled: PlotomicsFactory<ViolinOptions> = (el, initial) => {
     outerH = h;
     ({ width, height } = plot.fit(w, h, theme));
   }
-  plot.box.append(canvas, svg);
+  plot.box.append(canvas, fadeCanvas, svg);
   const tooltip: Tooltip = createTooltip(el, theme);
+  // The group emphasized by a hover or a pin, as the index of its column.
+  const emphasis = createEmphasis(() => drawFade());
+  // The group labels, by column, set by each draw of the overlay.
+  let groupTexts: (SVGTextElement | undefined)[] = [];
 
   // ---- accessors ----
   const featureCol = () => (data.columns.feature as string[]) ?? [];
@@ -515,24 +538,51 @@ const createUntitled: PlotomicsFactory<ViolinOptions> = (el, initial) => {
     return w;
   }
 
-  /** Index of the violin for (feature, group), or -1. */
+  // The violin of each (feature, group), for the data it was built from:
+  // each draw looks up every cell, so a scan of the columns for each would
+  // grow with the square of the number of violins.
+  let indexOf: Map<string, Map<string, number>> | null = null;
+  let indexData: PlotomicsData | null = null;
+  /** Index of the violin for (feature, group), the first one given, or -1. */
   function violinIndex(feature: string, group: string): number {
-    const fc = featureCol();
-    const gc = groupCol();
-    for (let i = 0; i < fc.length; i += 1) {
-      if (fc[i] === feature && gc[i] === group) return i;
+    if (!indexOf || indexData !== data) {
+      const fc = featureCol();
+      const gc = groupCol();
+      indexOf = new Map();
+      for (let i = 0; i < fc.length; i += 1) {
+        const f = fc[i] as string;
+        let row = indexOf.get(f);
+        if (!row) {
+          row = new Map();
+          indexOf.set(f, row);
+        }
+        const g = gc[i] as string;
+        if (!row.has(g)) row.set(g, i);
+      }
+      indexData = data;
     }
-    return -1;
+    return indexOf.get(feature)?.get(group) ?? -1;
   }
 
   // ---- pointer ----
   const lastPointer = { x: 0, y: 0 };
+  /**
+   * The column of the group under a point of the plot box: over its
+   * violins, or over its label under the grid. Null for none.
+   */
+  function groupAt(mx: number, my: number): number | null {
+    const col = Math.floor((mx - layout.left) / layout.cellW);
+    if (col < 0 || col >= groups().length || !features().length) return null;
+    return my >= layout.top && my <= height ? col : null;
+  }
   function onMove(e: MouseEvent) {
     lastPointer.x = e.clientX;
     lastPointer.y = e.clientY;
     const { x: mx, y: my } = plot.pointer(e.clientX, e.clientY);
     const f = features();
     const g = groups();
+    const hit = groupAt(mx, my);
+    emphasis.hover(hit === null ? null : String(hit));
     const col = Math.floor((mx - layout.left) / layout.cellW);
     const row = Math.floor((my - layout.top) / layout.rowH);
     if (col < 0 || col >= g.length || row < 0 || row >= f.length) {
@@ -562,10 +612,95 @@ const createUntitled: PlotomicsFactory<ViolinOptions> = (el, initial) => {
     );
   }
   function onLeave() {
+    emphasis.hover(null);
     tooltip.hide();
+  }
+  function onClick(e: MouseEvent) {
+    const { x: mx, y: my } = plot.pointer(e.clientX, e.clientY);
+    const hit = groupAt(mx, my);
+    emphasis.click(hit === null ? null : String(hit));
   }
   el.addEventListener("mousemove", onMove);
   el.addEventListener("mouseleave", onLeave);
+  el.addEventListener("click", onClick);
+
+  /**
+   * Draw the emphasis layer: with a group emphasized, the plot with the
+   * other groups faded to FADED_OPACITY over the background, its own
+   * column as drawn, and the row separators at full strength; the plot is
+   * hidden under it. With none, the layer is cleared and the plot shows.
+   * The labels of the faded groups fade to match.
+   */
+  function drawFade() {
+    canvas.style.visibility = "";
+    const active = emphasis.active === null ? -1 : Number(emphasis.active);
+    const g = groups();
+    const on = active >= 0 && active < g.length && width > 0 && height > 0;
+    groupTexts.forEach((t, c) => {
+      if (!t) return;
+      if (on && c !== active) t.setAttribute("opacity", String(FADED_OPACITY));
+      else t.removeAttribute("opacity");
+    });
+    if (
+      on &&
+      (fadeCanvas.width !== canvas.width || fadeCanvas.height !== canvas.height)
+    ) {
+      fadeCanvas.width = canvas.width;
+      fadeCanvas.height = canvas.height;
+    }
+    const ctx = fadeCanvas.getContext("2d");
+    if (!ctx) return;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, fadeCanvas.width, fadeCanvas.height);
+    if (!on) return;
+    const W = fadeCanvas.width;
+    const H = fadeCanvas.height;
+    const k = W / width;
+    // The background under the faded plot, so the fade goes toward it.
+    const background = plainColour(theme.background, el);
+    if (background) {
+      ctx.fillStyle = background;
+      ctx.fillRect(0, 0, W, H);
+    }
+    ctx.globalAlpha = FADED_OPACITY;
+    ctx.drawImage(canvas, 0, 0);
+    ctx.globalAlpha = 1;
+    // The column of the group, as drawn.
+    const x0 = Math.max(
+      0,
+      Math.floor((layout.left + active * layout.cellW) * k),
+    );
+    const x1 = Math.min(
+      W,
+      Math.ceil((layout.left + (active + 1) * layout.cellW) * k),
+    );
+    if (x1 > x0) {
+      ctx.clearRect(x0, 0, x1 - x0, H);
+      ctx.drawImage(canvas, x0, 0, x1 - x0, H, x0, 0, x1 - x0, H);
+    }
+    // The row separators keep their strength left and right of it.
+    ctx.setTransform(k, 0, 0, k, 0, 0);
+    if (setCanvasColour(ctx, "strokeStyle", theme.grid, el)) {
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      const f = features().length;
+      for (let r = 1; r < f; r += 1) {
+        const y = Math.round(layout.top + r * layout.rowH) + 0.5;
+        ctx.moveTo(layout.left, y);
+        ctx.lineTo(x0 / k, y);
+        ctx.moveTo(x1 / k, y);
+        ctx.lineTo(layout.left + layout.plotW, y);
+      }
+      ctx.stroke();
+    }
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    canvas.style.visibility = "hidden";
+  }
+
+  /** The canvas the screen shows: the emphasis layer when a group is emphasized. */
+  function shownCanvas(): HTMLCanvasElement {
+    return canvas.style.visibility === "hidden" ? fadeCanvas : canvas;
+  }
 
   // ---- rendering ----
   function layoutCanvas() {
@@ -574,13 +709,24 @@ const createUntitled: PlotomicsFactory<ViolinOptions> = (el, initial) => {
     canvas.style.height = `${height}px`;
     canvas.width = Math.round(width * ratio);
     canvas.height = Math.round(height * ratio);
+    fadeCanvas.style.width = canvas.style.width;
+    fadeCanvas.style.height = canvas.style.height;
+    // A new size frees the emphasis layer; the next emphasis sizes it.
+    fadeCanvas.width = 0;
+    fadeCanvas.height = 0;
     svg.setAttribute("width", String(width));
     svg.setAttribute("height", String(height));
     const ctx = canvas.getContext("2d");
     if (ctx) ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
   }
 
+  /** Draw the plot, then the emphasis layer over it. */
   function render() {
+    draw();
+    drawFade();
+  }
+
+  function draw() {
     const ctx = canvas.getContext("2d");
     if (!ctx || !width || !height) return;
     const f = features();
@@ -737,6 +883,7 @@ const createUntitled: PlotomicsFactory<ViolinOptions> = (el, initial) => {
 
   function drawOverlay() {
     while (svg.firstChild) svg.removeChild(svg.firstChild);
+    groupTexts = [];
     if (!width || !height) return;
     const f = features();
     const g = groups();
@@ -760,19 +907,24 @@ const createUntitled: PlotomicsFactory<ViolinOptions> = (el, initial) => {
 
     // A value axis per row on the right: each row can have its own range, so
     // each gets its own round values, labelled in one format and placed
-    // where the violins put them. On rows tighter than the labels, only
-    // every k-th row is labelled, as with the feature labels.
+    // where the violins put them, with the line, the ticks pointing out of
+    // the plot and the muted labels of the axis style. On rows tighter than
+    // the labels, only every k-th row is labelled, as with the feature
+    // labels.
     if (opts.showValueAxis && grid().length) {
+      const ax = axisStyle(theme);
       const x = layout.left + layout.plotW + 4;
       const step = Math.max(1, Math.ceil(label / layout.rowH));
       for (let r = 0; r < f.length; r += step) {
         const yTop = layout.top + r * layout.rowH + 2;
         const yBot = layout.top + (r + 1) * layout.rowH - 2;
-        svg.appendChild(line(x, yTop, x, yBot, theme.axis));
+        svg.appendChild(line(x, yTop, x, yBot, ax.domainColor, ax.domainWidth));
         const axis = valueAxis(r, layout.rowH);
         axis.ticks.forEach((_, k) => {
           const y = yBot - (axis.at[k] as number) * (yBot - yTop);
-          svg.appendChild(line(x, y, x + 3, y, theme.axis));
+          svg.appendChild(
+            line(x, y, x + ax.tickLength, y, ax.tickColor, ax.tickWidth),
+          );
           // A label reaches about 0.4 of its size above and below its
           // middle. A label at an end of the row moves inside it, so it
           // never meets the label of the next row.
@@ -784,10 +936,10 @@ const createUntitled: PlotomicsFactory<ViolinOptions> = (el, initial) => {
               : (yTop + yBot) / 2;
           svg.appendChild(
             text(
-              x + 5,
+              x + ax.tickLength + ax.tickPadding,
               middle + 0.35 * label,
               axis.labels[k] ?? "",
-              theme.muted,
+              ax.labelColor,
               "start",
               label,
             ),
@@ -817,7 +969,7 @@ const createUntitled: PlotomicsFactory<ViolinOptions> = (el, initial) => {
         label,
       );
       t.setAttribute("transform", `rotate(-45 ${x} ${y})`);
-      svg.appendChild(t);
+      groupTexts[c] = svg.appendChild(t);
     }
   }
 
@@ -846,6 +998,7 @@ const createUntitled: PlotomicsFactory<ViolinOptions> = (el, initial) => {
     x2: number,
     y2: number,
     stroke: string,
+    strokeWidth: number,
   ) {
     const l = document.createElementNS(SVG_NS, "line");
     l.setAttribute("x1", String(x1));
@@ -853,7 +1006,7 @@ const createUntitled: PlotomicsFactory<ViolinOptions> = (el, initial) => {
     l.setAttribute("x2", String(x2));
     l.setAttribute("y2", String(y2));
     l.setAttribute("stroke", stroke);
-    l.setAttribute("stroke-width", "1");
+    l.setAttribute("stroke-width", String(strokeWidth));
     return l;
   }
 
@@ -870,6 +1023,8 @@ const createUntitled: PlotomicsFactory<ViolinOptions> = (el, initial) => {
 
   const instance: PlotomicsInstance<ViolinOptions> = {
     setData(next) {
+      // New data starts with no group emphasized.
+      emphasis.clear();
       data = next;
       render();
     },
@@ -877,20 +1032,22 @@ const createUntitled: PlotomicsFactory<ViolinOptions> = (el, initial) => {
       opts = mergeOptions(opts, next);
       theme = resolveTheme(opts.theme);
       sizes = textSizes(theme);
-      // A new padding changes the plot box.
+      // A new padding changes the plot box: it is drawn as a resize is,
+      // from the data as it is.
       doResize(outerW, outerH);
     },
     resize(w, h) {
       doResize(w, h);
     },
     exportSVG() {
+      // The plot as the screen shows it, with a group emphasized or not.
       const out = svg.cloneNode(true) as SVGSVGElement;
       const img = document.createElementNS(SVG_NS, "image");
       img.setAttribute("x", "0");
       img.setAttribute("y", "0");
       img.setAttribute("width", String(width));
       img.setAttribute("height", String(height));
-      img.setAttribute("href", canvas.toDataURL("image/png"));
+      img.setAttribute("href", shownCanvas().toDataURL("image/png"));
       out.insertBefore(img, out.firstChild);
       return serializeSVG(
         padSVG(out, width, height, plot.padding, theme.background, el),
@@ -905,7 +1062,7 @@ const createUntitled: PlotomicsFactory<ViolinOptions> = (el, initial) => {
         padding: plot.padding,
         background: theme.background,
         element: el,
-        layers: [{ canvas, x: 0, y: 0, width, height }],
+        layers: [{ canvas: shownCanvas(), x: 0, y: 0, width, height }],
         overlay: svg,
       });
     },
@@ -913,6 +1070,7 @@ const createUntitled: PlotomicsFactory<ViolinOptions> = (el, initial) => {
       releaseContainer(el);
       el.removeEventListener("mousemove", onMove);
       el.removeEventListener("mouseleave", onLeave);
+      el.removeEventListener("click", onClick);
       tooltip.destroy();
       plot.remove();
     },

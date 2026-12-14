@@ -216,3 +216,37 @@ def test_upset_intersections_needs_set_names():
 
     with pytest.raises(ValueError, match="column names naming the sets"):
         upset_intersections(np.array([[1, 0], [0, 1]]))
+
+
+def test_upset_intersections_keeps_the_largest_sets():
+    from plotomics import upset_intersections
+
+    # Sizes: A 3, B 1, C 3, D 2. The two largest are A and C, in column
+    # order; B and D are left out, and the intersections are counted over
+    # A and C alone.
+    m = {
+        "A": [1, 1, 1, 0, 0, 0],
+        "B": [1, 0, 0, 0, 0, 0],
+        "C": [0, 1, 1, 1, 0, 0],
+        "D": [0, 0, 0, 1, 1, 0],
+    }
+    with pytest.warns(UserWarning, match="Kept the 2 largest of 4 sets"):
+        r = upset_intersections(m, max_sets=2)
+    assert r["sets"] == ["A", "C"]
+    assert r["set_sizes"].tolist() == [3, 3]
+    # {A}: element 1 (also in B); {A, C}: elements 2 and 3; {C}: element 4
+    # (also in D). Element 5, in D alone, has no kept set.
+    assert r["size"].tolist() == [2, 1, 1]
+    assert r["membership"].astype(int).tolist() == [[1, 1], [0, 1], [1, 0]]
+    assert r["total"] == 6
+    # A tie keeps the earlier column: A and C are both 3, so one set keeps A.
+    with pytest.warns(UserWarning, match="Kept the 1 largest of 4 sets"):
+        assert upset_intersections(m, max_sets=1)["sets"] == ["A"]
+    # As many sets as given, or None, keep every set without a warning.
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        assert upset_intersections(m, max_sets=4)["sets"] == ["A", "B", "C", "D"]
+        assert len(upset_intersections(m, max_sets=None)["sets"]) == 4
+    for bad in (0, 1.5, "3", True, float("inf"), float("nan")):
+        with pytest.raises(ValueError, match="`max_sets` has to be None"):
+            upset_intersections(m, max_sets=bad)

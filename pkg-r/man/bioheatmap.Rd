@@ -19,6 +19,7 @@ bioheatmap(
   element_id = NULL,
   link_group = NULL,
   link_key = NULL,
+  legend_position = "right",
   title = NULL,
   subtitle = NULL,
   caption = NULL
@@ -38,6 +39,7 @@ heatmap_plotomics(
   element_id = NULL,
   link_group = NULL,
   link_key = NULL,
+  legend_position = "right",
   title = NULL,
   subtitle = NULL,
   caption = NULL
@@ -95,6 +97,11 @@ then shows in the other plots of the group, as \code{\link[=link_plots]{link_plo
 \item{link_key}{What the heatmap matches with the marks of linked plots:
 \code{"row"} (the default when \code{NULL}) its rows, by their row names, or
 \code{"column"} its columns, by their column names.}
+
+\item{legend_position}{Where the colour bar goes: \code{"right"}, the default,
+upright beside the matrix; \code{"top"} or \code{"bottom"}, flat in a band above
+the matrix or under its column labels, which gives the matrix the full
+width; or \code{"none"}, as \code{show_colorbar = FALSE}.}
 
 \item{title, subtitle, caption}{Optional text around the plot, each a
 single string. The title goes at the top left in semibold, and the
