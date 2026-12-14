@@ -3,6 +3,7 @@ import type {
   PlotomicsFactory,
   PlotomicsInstance,
 } from "../core/index.js";
+import { decodeHtmlwidgetData, type HtmlwidgetSchema } from "./decode-model.js";
 import { dropsOptionKeys } from "./rerender.js";
 
 /**
@@ -11,8 +12,10 @@ import { dropsOptionKeys } from "./rerender.js";
  * registers the factory and exposes `window.plotomics.htmlwidget("name")` — the
  * object an htmlwidgets binding passes to `HTMLWidgets.widget(...)`.
  *
- * R delivers data as JSON, so `x` already matches {@link PlotomicsData}; no binary
- * decode is needed on this path.
+ * R delivers small vectors as JSON arrays, and large numeric vectors as bytes
+ * in one base64 string, `x.buffer`, described by `x.schema`. They are decoded
+ * into typed arrays before the component sees the data; see
+ * {@link decodeHtmlwidgetData}.
  */
 
 /** A component factory of any options type, as {@link registerComponent}
@@ -22,6 +25,9 @@ export type AnyFactory = PlotomicsFactory<any>;
 
 interface RenderPayload {
   data: PlotomicsData;
+  /** The vectors R sends as binary, as base64, and where each one starts. */
+  buffer?: string;
+  schema?: HtmlwidgetSchema;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   options?: Record<string, any>;
 }
@@ -92,10 +98,11 @@ function ensureGlobal(): PlotomicsGlobal {
                     clearWith = undefined;
                   }
                 }
+                const data = decodeHtmlwidgetData(x);
                 if (!inst) {
-                  inst = factory(el, { data: x.data, options });
+                  inst = factory(el, { data, options });
                 } else {
-                  inst.setData(x.data);
+                  inst.setData(data);
                   inst.setOptions(options);
                 }
                 lastOptions = sent;
