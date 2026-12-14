@@ -1,0 +1,25 @@
+Each Visium spot sits at its place on the H&E image of the section, and
+takes the colour of the brain region it was clustered into. The spots are
+in pixels of the image here, so the plot needs no scale factor.
+
+```{python}
+from plotomics import Spatial
+from example_data import visium_mouse_brain
+
+spots, image, spot_diameter = visium_mouse_brain()
+Spatial(
+    spots.rename(columns={"region": "color"}),
+    image=image,
+    spot_diameter=spot_diameter,
+    title="Regions of an adult mouse brain",
+    height=640,
+)
+```
+
+With the spot positions of Space Ranger, which are in pixels of the
+full-resolution image, pass `scale_factor` as the
+`tissue_lowres_scalef` or `tissue_hires_scalef` of the slide, to match the
+image drawn under them.
+
+Data: Visium section of an adult mouse brain from 10x Genomics (CC BY 4.0),
+with the region clusters of the squidpy tutorials.

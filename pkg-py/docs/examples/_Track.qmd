@@ -1,0 +1,20 @@
+A vertical track beside the rows of a heatmap: the mean normalised count
+of each of the top airway genes, next to its expression.
+
+```{python}
+import numpy as np
+from plotomics import Heatmap, Track, stack_plots
+from example_data import airway_results, airway_top_genes
+
+expr, samples = airway_top_genes()
+base_mean = airway_results().set_index("gene").loc[expr.index, "baseMean"]
+stack_plots(
+    Heatmap(expr, colormap="rdbu", legend_title="z-score"),
+    Track(np.log10(base_mean), orientation="vertical", y_label="log10 mean count"),
+    direction="horizontal",
+    sizes=[5, 1],
+    height=640,
+)
+```
+
+Data: airway (Himes et al. 2014), via Bioconductor, with DESeq2.

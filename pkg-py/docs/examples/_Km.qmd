@@ -1,0 +1,24 @@
+`Km` draws curves fitted elsewhere. These are the Kaplan-Meier fits of
+overall survival by FAB subtype from R's survival package, with the
+log-rank p-value of the same fit. The article
+[Mutations from a MAF file](../articles/cancer-genomics.qmd) fits them in
+Python with lifelines.
+
+```{python}
+from plotomics import Km
+from example_data import laml_survival
+
+fit = laml_survival()
+Km(
+    fit["curves"],
+    groups=fit["groups"],
+    censor=fit["censored"],
+    risk_times=fit["risk_times"],
+    risk_counts=fit["risk_counts"],
+    p_label=fit["p_label"],
+    x_label="months",
+    legend_title="FAB subtype",
+)
+```
+
+Data: TCGA LAML, as shipped in maftools.

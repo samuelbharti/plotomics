@@ -1,0 +1,29 @@
+The mutation spectrum of the TCGA LAML cohort: the single-nucleotide
+variants of the MAF in six classes, each written from the pyrimidine of the
+base pair, so a G>T variant counts as C>A.
+
+```{python}
+import pandas as pd
+from plotomics import Profile
+from example_data import laml_maf
+
+maf = laml_maf()
+snv = maf[maf["Variant_Type"] == "SNP"]
+complement = str.maketrans("ACGT", "TGCA")
+ref = snv["Reference_Allele"]
+alt = snv["Tumor_Seq_Allele2"]
+flip = ref.isin(["A", "G"])
+ref = ref.where(~flip, ref.str.translate(complement))
+alt = alt.where(~flip, alt.str.translate(complement))
+
+classes = ["C>A", "C>G", "C>T", "T>A", "T>C", "T>G"]
+counts = (ref + ">" + alt).value_counts().reindex(classes, fill_value=0)
+Profile(
+    pd.DataFrame({"value": counts.to_numpy(), "group": classes, "label": classes}),
+    group_colors=["#1EBFF0", "#050708", "#E62725", "#CBCACB", "#A1CF64", "#EDC8C5"],
+    as_fraction=True,
+    y_label="share of single-nucleotide variants",
+)
+```
+
+Data: TCGA LAML, as shipped in maftools.

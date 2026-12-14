@@ -1,0 +1,116 @@
+---
+title: Get started
+---
+
+Every plot in plotomics follows the same three steps: read your results into
+a DataFrame, name the columns the plot reads, and call the plot. This page
+walks through them with the differential expression results of the airway
+study, then shows how to work with the plot once it is on screen.
+
+```bash
+pip install plotomics pandas
+```
+
+## Read your results
+
+Here the results come from DESeq2: airway smooth muscle cells from four
+donors, treated with dexamethasone or left untreated. With your own results,
+read the file you exported, for example with
+`pd.read_csv("results.csv")`. The page reads the airway table through the
+small `example_data` module of these docs.
+
+```{python}
+from example_data import airway_results
+
+de = airway_results()
+de.head()
+```
+
+## Name the columns the plot reads
+
+A plot reads its columns by name. `Volcano` takes the fold change as `x`,
+the `-log10` p-value as `y` and the gene names as `label`. Build that frame
+from your own columns, and leave the rest of your table as it is.
+
+```{python}
+import numpy as np
+import pandas as pd
+from plotomics import Volcano
+
+points = pd.DataFrame({
+    "x": de["log2FoldChange"],
+    "y": -np.log10(de["padj"]),
+    "label": de["gene"],
+})
+Volcano(points)
+```
+
+A dict of NumPy arrays, a polars DataFrame or a pyarrow Table works in place
+of the pandas frame. The [reference](reference/index.qmd) lists the columns
+each plot reads.
+
+## Change what the plot shows
+
+Options are keyword arguments. Here the fold change cut-off is 2 (a log2
+fold change of 1), the adjusted p-value cut-off is 0.01, three genes known
+to respond to glucocorticoids get labels whatever their rank, and the plot
+gets a title and a caption.
+
+```{python}
+Volcano(
+    points,
+    fc_threshold=1,
+    p_threshold=0.01,
+    label_top_n=6,
+    select_labels=["DUSP1", "KLF15", "PER1"],
+    y_label="-log10 adjusted p-value",
+    title="Dexamethasone in airway smooth muscle cells",
+    caption="DESeq2, design ~ cell + dex",
+)
+```
+
+## Work with the plot
+
+The plots on this page are live. Scroll to zoom, drag to pan, and
+double-click or press **Reset view** to see all the data again. Hover a
+point for its gene and values. A click selects a point, and a drag with
+Shift held draws a lasso around several.
+
+In a notebook, the selection comes back to Python. `selected` holds the row
+numbers of the selected points, so it indexes your table:
+
+```{python}
+#| eval: false
+plot = Volcano(points)
+plot  # select some genes in the plot, then run the next cell
+
+de.iloc[plot.selected]
+```
+
+To act on each new selection, observe the trait:
+
+```{python}
+#| eval: false
+def show_selection(change):
+    print(de.iloc[change["new"]]["gene"].tolist())
+
+plot.observe(show_selection, names="selected")
+```
+
+`plot.export("png")` and `plot.export("svg")` download the view as it is on
+screen, with its axes, labels and legend.
+
+## Next steps
+
+The articles take the same steps from the objects of a full analysis:
+
+- [Single-cell data with scanpy](articles/single-cell.qmd), from an AnnData
+  object.
+- [Differential expression results](articles/differential-expression.qmd),
+  with a heatmap of the top genes linked to the volcano.
+- [Mutations from a MAF file](articles/cancer-genomics.qmd), with an
+  oncoplot, a lollipop plot and survival curves.
+- [Plots in notebooks and apps](articles/apps.qmd), for marimo, Shiny for
+  Python and Streamlit.
+
+Data: airway (Himes et al. 2014), via Bioconductor, tested with DESeq2.

@@ -1,0 +1,18 @@
+The plots call it for their numeric columns. It returns the bytes and the
+schema that the browser reads them with.
+
+```{python}
+import numpy as np
+from plotomics import pack_columns
+from example_data import airway_results
+
+de = airway_results()
+buffer, schema = pack_columns({
+    "x": de["log2FoldChange"].to_numpy(np.float32),
+    "y": -np.log10(de["padj"]).to_numpy(np.float32),
+})
+print(len(buffer), "bytes")
+schema
+```
+
+Data: airway (Himes et al. 2014), via Bioconductor, tested with DESeq2.

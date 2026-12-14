@@ -1,0 +1,11 @@
+/*-- scss:defaults --*/
+// The colour and the font of the R site, set in pkg-r/_pkgdown.yml.
+$primary: #2761e3;
+$web-font-path: "https://fonts.googleapis.com/css2?family=Source+Sans+3:ital,wght@0,400;0,600;0,700;1,400&display=swap";
+$font-family-sans-serif: "Source Sans 3", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+
+/*-- scss:rules --*/
+// Room between a plot and the text under it.
+.cell-output-display .widget-subarea {
+  margin-bottom: 0.5rem;
+}

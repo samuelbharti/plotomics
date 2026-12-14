@@ -1,0 +1,23 @@
+The UMAP of the scanpy tutorial, coloured by cell type. With
+`legend_position="data"` each cell type is named at the centre of its
+cells.
+
+```{python}
+import pandas as pd
+from plotomics import Embedding
+from example_data import pbmc_cells
+
+cells = pbmc_cells()
+Embedding(
+    pd.DataFrame({
+        "x": cells["umap_1"],
+        "y": cells["umap_2"],
+        "color": cells["cell_type"],
+        "label": cells["barcode"],
+    }),
+    legend_position="data",
+)
+```
+
+Data: PBMC 3k from 10x Genomics (CC BY 4.0), as processed in the scanpy
+tutorial.

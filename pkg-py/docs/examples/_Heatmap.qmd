@@ -1,0 +1,14 @@
+A DataFrame of genes by samples keeps its index and columns as the row and
+column labels. These are the 40 airway genes with the smallest adjusted
+p-values, z-scored by gene.
+
+```{python}
+from plotomics import Heatmap
+from example_data import airway_top_genes
+
+expr, samples = airway_top_genes()
+Heatmap(expr, colormap="rdbu", legend_title="z-score", height=640)
+```
+
+Data: airway (Himes et al. 2014), via Bioconductor, variance-stabilised
+with DESeq2.

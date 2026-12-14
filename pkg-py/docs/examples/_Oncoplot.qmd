@@ -1,0 +1,43 @@
+The MAF goes in as one row per altered gene and sample, and every patient
+of the clinical table as `samples`, in the order
+[`memo_sort()`](oncoplot.memo_sort.qmd) gives. A sample with two different
+classes in one gene is drawn as a multi-hit. The FAB subtype of each
+patient goes in as an annotation strip.
+
+```{python}
+import pandas as pd
+from plotomics import Oncoplot
+from plotomics.oncoplot import memo_sort
+from example_data import laml_clinical, laml_maf
+
+maf = laml_maf()
+clinical = laml_clinical()
+coding = maf[maf["Variant_Classification"].isin([
+    "Missense_Mutation", "Nonsense_Mutation", "Frame_Shift_Del",
+    "Frame_Shift_Ins", "Splice_Site", "In_Frame_Del", "In_Frame_Ins",
+])]
+top = coding.groupby("Hugo_Symbol")["Tumor_Sample_Barcode"].nunique().nlargest(20)
+alts = coding[coding["Hugo_Symbol"].isin(top.index)]
+genes, patients = memo_sort(
+    None,
+    list(clinical["Tumor_Sample_Barcode"]),
+    list(alts["Hugo_Symbol"]),
+    list(alts["Tumor_Sample_Barcode"]),
+)
+Oncoplot(
+    pd.DataFrame({
+        "gene": alts["Hugo_Symbol"],
+        "sample": alts["Tumor_Sample_Barcode"],
+        "class": alts["Variant_Classification"],
+    }),
+    genes=genes,
+    samples=patients,
+    annotations=[{
+        "name": "FAB subtype",
+        "values": clinical.set_index("Tumor_Sample_Barcode")["FAB_classification"],
+    }],
+    height=640,
+)
+```
+
+Data: TCGA LAML, as shipped in maftools.

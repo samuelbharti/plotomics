@@ -1,0 +1,31 @@
+[`link_plots()`](link_plots.qmd) returns a `LinkedPlots`. Here it links
+two UMAPs of the same cells, one by cell type and one by the expression of
+NKG7. With `"view"` among the channels, a zoom or pan in one moves the
+other, and a lasso in one (drag with Shift held) selects the same cells in
+both.
+
+```{python}
+import pandas as pd
+from plotomics import Embedding, link_plots
+from example_data import pbmc_cells
+
+cells = pbmc_cells()
+
+def umap(color, title):
+    return Embedding(
+        pd.DataFrame({"x": cells["umap_1"], "y": cells["umap_2"],
+                      "color": color, "label": cells["barcode"]}),
+        title=title,
+        height=420,
+    )
+
+linked = link_plots(
+    umap(cells["cell_type"], "Cell type"),
+    umap(cells["NKG7"], "NKG7 expression"),
+    channels=["select", "hover", "view"],
+)
+linked
+```
+
+Data: PBMC 3k from 10x Genomics (CC BY 4.0), as processed in the scanpy
+tutorial.

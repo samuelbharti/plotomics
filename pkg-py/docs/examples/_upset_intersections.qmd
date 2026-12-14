@@ -1,0 +1,20 @@
+Co-mutation in acute myeloid leukaemia: one row per patient of the MAF and
+one column per gene, True where the patient has a coding mutation in it.
+
+```{python}
+import pandas as pd
+from plotomics import Upset, upset_intersections
+from example_data import laml_maf
+
+maf = laml_maf()
+coding = maf[maf["Variant_Classification"] != "Silent"]
+genes = ["FLT3", "DNMT3A", "NPM1", "IDH2", "IDH1", "TET2", "RUNX1", "TP53", "NRAS"]
+hits = pd.crosstab(coding["Tumor_Sample_Barcode"], coding["Hugo_Symbol"])[genes] > 0
+hits = hits[hits.any(axis=1)]
+
+r = upset_intersections(hits, max_n=25)
+Upset({"size": r["size"]}, sets=r["sets"], membership=r["membership"],
+      set_sizes=r["set_sizes"], total=r["total"], y_label="patients")
+```
+
+Data: TCGA LAML, as shipped in maftools.

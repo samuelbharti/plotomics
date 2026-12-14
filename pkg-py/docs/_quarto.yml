@@ -1,0 +1,130 @@
+# The Python docs site, published at /py/.
+#
+#   python _reference.py   writes reference/ from the docstrings
+#   quarto render          runs every page and writes _site/
+#
+# The pages run in a Jupyter kernel, so each plot is saved with its data in
+# the page and draws in the browser with no Python behind it.
+project:
+  type: website
+  output-dir: _site
+  # Pages import example_data.py from this folder.
+  execute-dir: project
+
+execute:
+  warning: false
+
+website:
+  title: plotomics for Python
+  site-url: https://www.samuelbharti.com/plotomics/py/
+  repo-url: https://github.com/samuelbharti/plotomics
+  repo-subdir: pkg-py/docs
+  favicon: favicon.svg
+  page-navigation: true
+  navbar:
+    left:
+      - text: Get started
+        href: get-started.qmd
+      - text: Articles
+        menu:
+          - text: Single-cell data with scanpy
+            href: articles/single-cell.qmd
+          - text: Differential expression results
+            href: articles/differential-expression.qmd
+          - text: Mutations from a MAF file
+            href: articles/cancer-genomics.qmd
+          - text: Plots in notebooks and apps
+            href: articles/apps.qmd
+      - text: Reference
+        href: reference/index.qmd
+    right:
+      - text: R
+        href: https://www.samuelbharti.com/plotomics/r/
+      - text: JavaScript
+        href: https://www.samuelbharti.com/plotomics/js/
+      - icon: github
+        href: https://github.com/samuelbharti/plotomics
+        aria-label: GitHub repository
+
+format:
+  html:
+    theme: [cosmo, theme.scss]
+    toc: true
+    code-copy: true
+    code-overflow: wrap
+    include-in-header: _widgets.html
+
+quartodoc:
+  package: plotomics
+  dir: reference
+  title: Reference
+  style: pkgdown
+  parser: numpy
+  sidebar: reference/_sidebar.yml
+  renderer:
+    style: markdown
+    display_name: name
+    table_style: description-list
+  sections:
+    - title: Expression and abundance
+      desc: >
+        Differential expression, expression matrices and per-feature
+        distributions.
+      contents:
+        - Volcano
+        - Heatmap
+        - Clustermap
+        - Dotplot
+        - Violin
+    - title: Single-cell and spatial
+      desc: Dimensionality-reduction maps and measurements placed on tissue.
+      contents:
+        - Embedding
+        - Spatial
+    - title: Cohort and variant genomics
+      desc: Alteration landscapes, variant positions, survival and signature profiles.
+      contents:
+        - Oncoplot
+        - Lollipop
+        - Km
+        - Profile
+    - title: Sets, hierarchies and networks
+      desc: Set intersections, hierarchical composition and large graphs.
+      contents:
+        - Upset
+        - Treemap
+        - Network
+    - title: Genome and chromatin
+      desc: Contact matrices and a genome browser.
+      contents:
+        - HiC
+        - IGV
+    - title: Linked plots
+      desc: A selection, hover or zoom in one plot shows in the others.
+      contents:
+        - link_plots
+        - LinkedPlots
+    - title: Stacked plots
+      desc: >
+        Plots lined up on a shared axis in one widget, and the track of bars,
+        a line or an area that goes over or beside them.
+      contents:
+        - stack_plots
+        - Stack
+        - Track
+    - title: Data helpers
+      desc: >
+        Precompute the inputs the widgets take. The widgets draw, they do not
+        estimate, so these run the statistics in Python where you can see
+        them.
+      contents:
+        - oncoplot.memo_sort
+        - upset_intersections
+        - violin_density
+    - title: Widget basics
+      desc: >
+        What every plot has in common: the selection it sends back, the
+        export, and the binary transport of numeric columns.
+      contents:
+        - PlotomicsWidget
+        - pack_columns

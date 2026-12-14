@@ -1,0 +1,29 @@
+The cells of PBMC 3k by lineage and cell type. The tree is an edge list:
+the lineages have no parent, and each cell type names its lineage.
+
+```{python}
+import pandas as pd
+from plotomics import Treemap
+from example_data import pbmc_cells
+
+cells = pbmc_cells()
+counts = cells.groupby(["lineage", "cell_type"], observed=True).size()
+counts = counts.reset_index(name="value")
+lineages = counts.groupby("lineage", observed=True)["value"].sum().reset_index()
+tree = pd.concat([
+    pd.DataFrame({
+        "id": lineages["lineage"].astype(str),
+        "parent": None,
+        "value": lineages["value"],
+    }),
+    pd.DataFrame({
+        "id": counts["cell_type"].astype(str),
+        "parent": counts["lineage"].astype(str),
+        "value": counts["value"],
+    }),
+])
+Treemap(tree, root_label="PBMC 3k")
+```
+
+Data: PBMC 3k from 10x Genomics (CC BY 4.0), as processed in the scanpy
+tutorial.

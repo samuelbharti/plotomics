@@ -1,0 +1,21 @@
+Each set is the genes detected in at least 20 percent of the cells of one
+cell type. The bars count the genes in exactly that combination of cell
+types; the 30 largest intersections are shown.
+
+```{python}
+from plotomics import Upset
+from example_data import pbmc_shared_genes
+
+shared = pbmc_shared_genes()
+Upset(
+    {"size": shared["size"][:30]},
+    sets=shared["sets"],
+    membership=shared["membership"][:30],
+    set_sizes=shared["set_sizes"],
+    total=shared["total"],
+    y_label="genes",
+)
+```
+
+Data: PBMC 3k from 10x Genomics (CC BY 4.0), as processed in the scanpy
+tutorial.

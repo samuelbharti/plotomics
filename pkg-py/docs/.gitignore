@@ -1,0 +1,10 @@
+# Written by `python _reference.py` and `quarto render`.
+/_site/
+/.quarto/
+/reference/
+/objects.json
+# Files scanpy downloads for the single-cell article.
+/.cache/
+*.quarto_ipynb
+
+**/*.quarto_ipynb

@@ -1,0 +1,22 @@
+The order of the genes and the patients of an oncoplot, computed once. Pass
+every patient of the cohort to keep those with none of the mutations as
+empty columns, after the others.
+
+```{python}
+from plotomics.oncoplot import memo_sort
+from example_data import laml_clinical, laml_maf
+
+maf = laml_maf()
+clinical = laml_clinical()
+drivers = maf[maf["Hugo_Symbol"].isin(["FLT3", "DNMT3A", "NPM1", "IDH2", "TET2"])
+              & (maf["Variant_Classification"] != "Silent")]
+genes, patients = memo_sort(
+    None,
+    list(clinical["Tumor_Sample_Barcode"]),
+    list(drivers["Hugo_Symbol"]),
+    list(drivers["Tumor_Sample_Barcode"]),
+)
+genes, patients[:5]
+```
+
+Data: TCGA LAML, as shipped in maftools.

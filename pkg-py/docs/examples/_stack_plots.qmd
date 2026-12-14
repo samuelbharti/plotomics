@@ -1,0 +1,21 @@
+The number of cells of each type, as bars over the columns of a heatmap
+of mean marker expression. The bars and the columns share one axis.
+
+```{python}
+from plotomics import Heatmap, Track, stack_plots
+from example_data import pbmc_cells, pbmc_marker_summary
+
+cells = pbmc_cells()
+summary = pbmc_marker_summary()
+means = summary.pivot(index="gene", columns="cell_type", values="mean")
+n_cells = cells["cell_type"].value_counts().reindex(means.columns)
+stack_plots(
+    Track(n_cells, y_label="cells"),
+    Heatmap(means, legend_title="mean expression"),
+    sizes=[1, 4],
+    height=760,
+)
+```
+
+Data: PBMC 3k from 10x Genomics (CC BY 4.0), as processed in the scanpy
+tutorial.

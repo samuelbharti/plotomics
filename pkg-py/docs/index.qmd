@@ -1,0 +1,65 @@
+---
+title: plotomics for Python
+toc: false
+---
+
+plotomics draws interactive plots of omics data in Jupyter, marimo, Shiny
+for Python and Streamlit. You pass a pandas DataFrame or a dict of NumPy
+arrays, and you get back a widget that the browser draws on the GPU, so a
+UMAP of a few hundred thousand cells still pans, zooms and takes a lasso
+selection. The same plots exist for R and JavaScript.
+
+## Installation
+
+```bash
+pip install plotomics
+```
+
+The pages here also use pandas, and scanpy for the single-cell data, which
+plotomics does not install.
+
+## A first plot
+
+The cells of a blood sample, placed by UMAP and named by cell type. Scroll
+to zoom, drag to pan, and hover a cell type to fade the others.
+
+```{python}
+#| include: false
+import scanpy as sc
+from example_data import SCANPY_DIR
+
+sc.settings.datasetdir = SCANPY_DIR
+```
+
+```{python}
+import pandas as pd
+import scanpy as sc
+from plotomics import Embedding
+
+adata = sc.datasets.pbmc3k_processed()
+Embedding(
+    pd.DataFrame({
+        "x": adata.obsm["X_umap"][:, 0],
+        "y": adata.obsm["X_umap"][:, 1],
+        "color": adata.obs["louvain"].values,
+        "label": adata.obs_names,
+    }),
+    legend_position="data",
+)
+```
+
+Data: PBMC 3k from 10x Genomics (CC BY 4.0), as processed in the scanpy
+tutorial.
+
+## Start from your data
+
+| Your data | Page |
+|---|---|
+| An AnnData object from scanpy | [Single-cell data with scanpy](articles/single-cell.qmd) |
+| A results table from DESeq2, edgeR or limma | [Differential expression results](articles/differential-expression.qmd) |
+| A MAF file of somatic mutations, with a clinical table | [Mutations from a MAF file](articles/cancer-genomics.qmd) |
+| A notebook or an app to put the plots in | [Plots in notebooks and apps](articles/apps.qmd) |
+
+[Get started](get-started.qmd) shows the steps every plot shares. The
+[reference](reference/index.qmd) lists the plots by family, each with an
+example on real data.

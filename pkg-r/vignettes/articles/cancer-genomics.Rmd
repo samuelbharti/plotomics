@@ -1,0 +1,180 @@
+---
+title: "Mutations from a MAF file"
+---
+
+```{r setup, include = FALSE}
+knitr::opts_chunk$set(collapse = TRUE, comment = "#>")
+```
+
+This article starts from the two files a cancer cohort usually comes with:
+a MAF file of somatic mutations and a clinical table. From them it draws an
+oncoplot of the most mutated genes, a lollipop plot of the mutations along
+one protein, and Kaplan-Meier curves of overall survival.
+
+The cohort is TCGA LAML: 193 patients with acute myeloid leukaemia whose
+tumours carry at least one mutation in the MAF, and 200 in the clinical
+table, as shipped in maftools. The survival curves need the survival
+package.
+
+## With maftools
+
+maftools reads a MAF file and its clinical table into one object. Its
+`data` slot holds the non-synonymous mutations, one row per mutation, and
+its `clinical.data` slot the clinical table. This code is not run here,
+since maftools is a Bioconductor install; the next section reads the same
+two files without it.
+
+```{r maftools, eval = FALSE}
+library(maftools)
+
+laml <- read.maf(
+  maf = system.file("extdata", "tcga_laml.maf.gz", package = "maftools"),
+  clinicalData = system.file("extdata", "tcga_laml_annot.tsv",
+                             package = "maftools")
+)
+coding <- as.data.frame(laml@data)
+clinical <- as.data.frame(laml@clinical.data)
+```
+
+## Read the MAF and the clinical table
+
+A MAF file is a tab-separated table with one row per mutation, so
+`read.delim()` reads it too, gzipped or not. The two files below are the
+ones in the maftools repository, and the MAF is downloaded first; read your
+own the same way, from its path.
+
+```{r data}
+library(plotomics)
+
+maftools <- "https://raw.githubusercontent.com/PoisonAlien/maftools/master/inst/extdata/"
+maf_file <- tempfile(fileext = ".maf.gz")
+download.file(paste0(maftools, "tcga_laml.maf.gz"), maf_file, mode = "wb",
+              quiet = TRUE)
+maf <- read.delim(maf_file, comment.char = "#")
+clinical <- read.delim(paste0(maftools, "tcga_laml_annot.tsv"))
+head(maf[, c("Hugo_Symbol", "Tumor_Sample_Barcode", "Variant_Classification",
+             "Protein_Change")])
+```
+
+Silent mutations and those outside the coding sequence do not change the
+protein, so the plots keep the classes maftools counts as non-synonymous.
+
+```{r coding}
+coding <- maf[maf$Variant_Classification %in% c(
+  "Missense_Mutation", "Nonsense_Mutation", "Frame_Shift_Del",
+  "Frame_Shift_Ins", "Splice_Site", "In_Frame_Del", "In_Frame_Ins",
+  "Nonstop_Mutation", "Translation_Start_Site"
+), ]
+sort(table(coding$Variant_Classification), decreasing = TRUE)
+```
+
+## Oncoplot of the most mutated genes
+
+`oncoplot()` takes one row per altered gene and sample, with columns
+`gene`, `sample` and `class`. The 20 genes mutated in the most patients
+make the rows.
+
+Without `samples`, the plot shows only the patients with a mutation in one
+of these genes. To keep every patient of the clinical table, the ones with
+none of these mutations as empty columns, pass them all as `samples`: first
+the patients with a mutation, in the order
+[`oncoplot_memo_sort()`](../reference/oncoplot_memo_sort.html) gives, then
+the others. The frequencies on the right then divide by the whole cohort. The FAB subtype of each
+patient goes in as an annotation strip.
+
+```{r oncoplot}
+per_gene <- tapply(coding$Tumor_Sample_Barcode, coding$Hugo_Symbol,
+                   function(s) length(unique(s)))
+top <- names(sort(per_gene, decreasing = TRUE))[1:20]
+in_top <- coding[coding$Hugo_Symbol %in% top, ]
+alterations <- data.frame(
+  gene = in_top$Hugo_Symbol,
+  sample = in_top$Tumor_Sample_Barcode,
+  class = in_top$Variant_Classification
+)
+sorted <- oncoplot_memo_sort(alterations)
+patients <- c(sorted$samples,
+              setdiff(clinical$Tumor_Sample_Barcode, sorted$samples))
+
+oncoplot(
+  alterations,
+  genes = sorted$genes,
+  samples = patients,
+  annotations = list(list(
+    name = "FAB subtype",
+    values = setNames(clinical$FAB_classification,
+                      clinical$Tumor_Sample_Barcode)
+  )),
+  height = 660
+)
+```
+
+The genes are in order of frequency. A patient with two different classes
+in one gene shows as a multi-hit. Hover a cell for the patient, the gene
+and the class.
+
+## Mutations along DNMT3A
+
+A lollipop plot places each protein change at its residue. The position is
+the number in `Protein_Change` (`p.R882H` is residue 882), and the height is
+the number of patients with that change. The protein length and the Pfam
+domains come from the domain table that maftools ships, which
+[`example-data.R`](https://github.com/samuelbharti/plotomics/blob/main/pkg-r/vignettes/articles/example-data.R)
+reads.
+
+```{r lollipop}
+source("example-data.R")
+
+hits <- coding[coding$Hugo_Symbol == "DNMT3A" & !is.na(coding$Protein_Change), ]
+hits$position <- as.integer(sub("^p\\.[A-Z*]+([0-9]+).*$", "\\1",
+                                hits$Protein_Change))
+hits$label <- sub("^p\\.", "", hits$Protein_Change)
+variants <- aggregate(
+  list(count = rep(1L, nrow(hits))),
+  by = list(position = hits$position, label = hits$label,
+            class = hits$Variant_Classification),
+  FUN = sum
+)
+protein <- laml_protein("DNMT3A")
+lollipop(variants, length = protein$length, gene = "DNMT3A",
+         domains = protein$domains, label_top_n = 5)
+```
+
+The recurrent changes at R882 stand out in the methyltransferase domain.
+
+## Survival by FAB subtype
+
+`km()` takes a fit from the survival package and draws one curve per
+stratum, with its confidence band, a tick for each censored patient, and
+the table of patients at risk every 12 months. Twelve patients have no
+follow-up time (`-Inf` in the table) and one has no FAB subtype, so they
+are left out.
+
+```{r km}
+library(survival)
+
+fab <- clinical$FAB_classification
+surv <- clinical[is.finite(clinical$days_to_last_followup) &
+                   !is.na(fab) & fab != "", ]
+surv$months <- surv$days_to_last_followup / 30.44
+fit <- survfit(Surv(months, Overall_Survival_Status) ~ FAB_classification,
+               data = surv)
+test <- survdiff(Surv(months, Overall_Survival_Status) ~ FAB_classification,
+                 data = surv)
+p <- pchisq(test$chisq, df = length(test$n) - 1, lower.tail = FALSE)
+
+km(
+  fit,
+  risk_times = seq(0, 60, by = 12),
+  p_label = sprintf("log-rank p = %.2g", p),
+  x_label = "months",
+  legend_title = "FAB subtype"
+)
+```
+
+Hover the plot to read the estimate, its band and the number at risk of
+each subtype at that time. A click on a subtype in the legend fades the
+others until a second click.
+
+Data: TCGA LAML, with its clinical table and the protein domains, as
+shipped in maftools.
