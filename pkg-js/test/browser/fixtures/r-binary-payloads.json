@@ -1329,7 +1329,8 @@
         "backboneColor": "#E6DCC8",
         "stemColor": "#93a1b8",
         "labelLayout": "above",
-        "yScale": "linear"
+        "yScale": "linear",
+        "legendPosition": "bottom"
       }
     },
     "binary": {
@@ -1351,7 +1352,8 @@
         "backboneColor": "#E6DCC8",
         "stemColor": "#93a1b8",
         "labelLayout": "above",
-        "yScale": "linear"
+        "yScale": "linear",
+        "legendPosition": "bottom"
       },
       "buffer": "AADwQQAAlkIAAPBCAAAvQwAAeEMAgIhDAACWQwAAr0MAAABAAACgQAAAQEAAAKhBAABwQQAAUEEAAIA/AACAQAECAQIBAgEC",
       "schema": {
@@ -1644,7 +1646,8 @@
         "cellGapY": 0.16,
         "maxCellWidth": 48,
         "maxCellHeight": 32,
-        "showSampleLabels": false
+        "showSampleLabels": false,
+        "legendPosition": "bottom"
       }
     },
     "binary": {
@@ -1672,7 +1675,8 @@
         "cellGapY": 0.16,
         "maxCellWidth": 48,
         "maxCellHeight": 32,
-        "showSampleLabels": false
+        "showSampleLabels": false,
+        "legendPosition": "bottom"
       },
       "buffer": "AwEBAAEAAAIAAQAAAAABAAAAAEAAAABAAAAAQAAAgD8AAJZCAABIQgAAyEEAAMhB",
       "schema": {

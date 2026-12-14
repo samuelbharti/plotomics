@@ -14,10 +14,10 @@ import {
   layoutOncoplot,
   sampleLabelEvery,
   spareClassColors,
+  stackLegends,
   visibleRowLabels,
-  wrapLegend,
 } from "../src/components/oncoplot.js";
-import { textSizes } from "../src/core/theme.js";
+import { defaultTheme, textSizes } from "../src/core/theme.js";
 
 const OPTS = {
   showBurden: true,
@@ -128,53 +128,237 @@ describe("oncoplot column helpers", () => {
     expect(visibleRowLabels(10, 0).size).toBe(0);
   });
 
-  it("wraps the legend and starts each group on a new row", () => {
-    const width = (s: string) => s.length * 6;
-    const items = wrapLegend(
-      [
-        [
-          { label: "Missense", color: "#a" },
-          { label: "Truncating", color: "#b" },
-          { label: "Splice", color: "#c" },
-        ],
-        [
-          { label: "Subtype:", color: null },
-          { label: "LumA", color: "#d" },
-        ],
-      ],
-      150,
-      width,
+  it("stacks several legends in the room, the first ones first", () => {
+    const theme = { ...defaultTheme };
+    const item = (label: string, i: number) => ({
+      key: String(i),
+      label,
+      color: "#123456",
+    });
+    const classes = {
+      items: ["Missense", "Truncating", "Splice"].map(item),
+      position: "bottom" as const,
+      shape: "square" as const,
+      theme,
+    };
+    const strip = {
+      items: ["LumA", "LumB"].map(item),
+      position: "bottom" as const,
+      title: "Subtype",
+      theme,
+    };
+    // Room for both, one row each.
+    const both = stackLegends([classes, strip], 600, 200, 0);
+    expect(both.legends.map((l) => l.index)).toEqual([0, 1]);
+    expect(both.legends[0]?.y).toBe(0);
+    expect(both.legends[1]?.y).toBe(both.legends[0]?.box.height);
+    expect(both.height).toBe(
+      (both.legends[0]?.box.height ?? 0) + (both.legends[1]?.box.height ?? 0),
     );
-    // Missense (13 + 48) and Truncating (13 + 60) fit in 150; Splice wraps.
-    expect(items.map((i) => i.row)).toEqual([0, 0, 1, 2, 2]);
-    expect(items[0]?.x).toBe(0);
-    expect(items[1]?.x).toBe(13 + 48 + 14);
-    expect(items[3]?.entry.label).toBe("Subtype:");
+    // The strip's legend starts with its title and a colon.
+    expect(both.legends[1]?.box.entries[0]?.text).toBe("Subtype:");
+    // Room for one row: the classes keep it and the strip is left out.
+    const one = stackLegends(
+      [classes, strip],
+      600,
+      both.legends[0]?.box.height ?? 0,
+      0,
+    );
+    expect(one.legends.map((l) => l.index)).toEqual([0]);
+    // The classes count the two levels of the strip.
+    const kept = one.legends[0]?.box;
+    expect(kept?.shown).toBe(3);
+    expect(kept?.more).toBe(2);
+    expect(kept?.entries.at(-1)?.text).toBe("+2 more");
+    expect(one.height).toBe(both.legends[0]?.box.height);
+    // A gap goes between two legends, not above the first.
+    const gapped = stackLegends([classes, strip], 600, 200, 8);
+    expect(gapped.legends[1]?.y).toBe((gapped.legends[0]?.box.height ?? 0) + 8);
+    // No room, no legend.
+    expect(stackLegends([classes, strip], 600, 0, 0)).toEqual({
+      legends: [],
+      width: 0,
+      height: 0,
+    });
   });
 
-  it("caps the legend rows and ends the last row with a count of the rest", () => {
-    const width = (s: string) => s.length * 6;
+  it("counts the entries past the room of the last legend placed", () => {
     const levels = Array.from({ length: 40 }, (_, i) => ({
-      label: `L${i}`,
-      color: "#a",
+      key: String(i),
+      label: `Level ${i}`,
+      color: "#123456",
     }));
-    const items = wrapLegend(
-      [[{ label: "Age:", color: null }, ...levels]],
+    const out = stackLegends(
+      [
+        {
+          items: levels,
+          position: "bottom",
+          title: "Age",
+          theme: defaultTheme,
+        },
+      ],
       150,
-      width,
+      40,
+      0,
+    );
+    const box = out.legends[0]?.box;
+    expect(box?.more).toBeGreaterThan(0);
+    expect((box?.shown ?? 0) + (box?.more ?? 0)).toBe(40);
+    expect(out.height).toBeLessThanOrEqual(40);
+    expect(out.width).toBeLessThanOrEqual(150);
+  });
+});
+
+describe("oncoplot legend room", () => {
+  const size = (
+    position: "top" | "bottom" | "right" | "none",
+    width = 120,
+    height = 45,
+  ) => ({ position, width, height });
+
+  it("keeps the room of a legend under the sample count", () => {
+    const none = layoutOncoplot(
+      1000,
+      600,
+      20,
+      100,
       2,
+      OPTS,
+      96,
+      1,
+      undefined,
+      0,
+      size("none"),
     );
-    expect(Math.max(...items.map((i) => i.row))).toBe(1);
-    const last = items[items.length - 1];
-    const shown = items.length - 1;
-    expect(last?.entry.label).toBe(`+${41 - shown} more`);
-    expect(last?.entry.color).toBeNull();
-    // The note fits on the row.
-    expect((last?.x ?? 0) + width(last?.entry.label ?? "")).toBeLessThanOrEqual(
-      150,
+    const bottom = layoutOncoplot(
+      1000,
+      600,
+      20,
+      100,
+      2,
+      OPTS,
+      96,
+      1,
+      undefined,
+      0,
+      size("bottom"),
     );
-    // Without a cap every entry is laid out.
-    expect(wrapLegend([levels], 150, width)).toHaveLength(40);
+    // 16 px around the legend and its 45 px.
+    expect(none.gridH - bottom.gridH).toBeCloseTo(16 + 45);
+    expect(bottom.top).toBe(none.top);
+    expect(bottom.gridW).toBe(none.gridW);
+  });
+
+  it("moves the burden bars and the grid down under a legend above", () => {
+    const none = layoutOncoplot(
+      1000,
+      600,
+      20,
+      100,
+      2,
+      OPTS,
+      96,
+      1,
+      undefined,
+      0,
+      size("none"),
+    );
+    const top = layoutOncoplot(
+      1000,
+      600,
+      20,
+      100,
+      2,
+      OPTS,
+      96,
+      1,
+      undefined,
+      0,
+      size("top"),
+    );
+    expect(top.top - none.top).toBe(45 + 6);
+    expect(top.burdenH).toBe(none.burdenH);
+    expect(top.gridW).toBe(none.gridW);
+  });
+
+  it("takes the width of a legend at the right from the grid", () => {
+    const none = layoutOncoplot(
+      1000,
+      600,
+      20,
+      100,
+      2,
+      OPTS,
+      96,
+      1,
+      undefined,
+      0,
+      size("none"),
+    );
+    const right = layoutOncoplot(
+      1000,
+      600,
+      20,
+      100,
+      2,
+      OPTS,
+      96,
+      1,
+      undefined,
+      0,
+      size("right"),
+    );
+    expect(none.gridW - right.gridW).toBe(120 + 12);
+    expect(right.gridH).toBe(none.gridH);
+    expect(
+      right.left + right.gridW + right.freqW + 12 + 120,
+    ).toBeLessThanOrEqual(1000);
+  });
+
+  it("takes no room for an empty legend, or with the legend off", () => {
+    const none = layoutOncoplot(
+      1000,
+      600,
+      20,
+      100,
+      2,
+      OPTS,
+      96,
+      1,
+      undefined,
+      0,
+      size("none"),
+    );
+    for (const position of ["top", "bottom", "right"] as const) {
+      const empty = layoutOncoplot(
+        1000,
+        600,
+        20,
+        100,
+        2,
+        OPTS,
+        96,
+        1,
+        undefined,
+        0,
+        size(position, 0, 0),
+      );
+      expect(empty).toEqual(none);
+      const off = layoutOncoplot(
+        1000,
+        600,
+        20,
+        100,
+        2,
+        { ...OPTS, showLegend: false },
+        96,
+        1,
+        undefined,
+        0,
+        size(position),
+      );
+      expect(off).toEqual(none);
+    }
   });
 });
 
