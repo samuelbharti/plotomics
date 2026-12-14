@@ -60,6 +60,7 @@
 #'   track(reads, group = bulk$samples$time, y_label = "reads (M)"),
 #'   bioheatmap(bulk$expr, z_score = TRUE),
 #'   sizes = c(1, 3),
+#'   height = 640,
 #'   title = "Library size and expression of each sample",
 #'   subtitle = "generated data, 200 genes in 16 samples (4 donors, 4 times)"
 #' )
@@ -76,6 +77,7 @@
 #'     direction = "horizontal", sizes = c(4, 1)
 #'   ),
 #'   sizes = c(1, 3),
+#'   height = 640,
 #'   title = "Library size, expression and mean expression",
 #'   subtitle = "generated data, 200 genes in 16 samples (4 donors, 4 times)"
 #' )
@@ -96,6 +98,7 @@
 #'   ),
 #'   hic(region$contacts, bin_size = 10000, start = start),
 #'   sizes = c(1, 3),
+#'   height = 640,
 #'   title = "CTCF binding at the borders of chromatin domains",
 #'   subtitle = "generated data, 1.5 Mb in 150 bins of 10 kb"
 #' )
