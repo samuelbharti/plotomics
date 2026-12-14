@@ -138,7 +138,7 @@ describe("treemap in a browser", () => {
     const el = container();
     const tm = createTreemap(el, { data: { columns: { id, parent, value } } });
     instances.push(tm);
-    // Every named group label must clear the labels of its own tiles.
+    // Every named group label clears the labels of its own tiles.
     const all = Array.from(el.querySelectorAll("svg text")) as SVGTextElement[];
     for (const [g] of groups) {
       const name = all.find((t) => t.textContent === g);

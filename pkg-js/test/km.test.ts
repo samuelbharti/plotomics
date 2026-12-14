@@ -1,11 +1,18 @@
 import { describe, expect, it } from "vitest";
 import {
+  type KmBox,
+  type KmCorner,
   type KmLegendFit,
+  KM_CORNERS,
+  defaultKmOptions,
   groupSlices,
   groupRows,
   formatTime,
   layoutKm,
+  polygonAreaIn,
+  quietCorner,
   riskCountText,
+  segmentLengthIn,
   stepPoints,
   survivalLabel,
   survivalTicks,
@@ -19,7 +26,7 @@ import { defaultTheme, textSizes } from "../src/core/theme.js";
 describe("km helpers", () => {
   it("expands points into a right-continuous step", () => {
     // Survival holds flat between event times and then drops, so between two
-    // estimates the path must go across before it goes down.
+    // estimates the path goes across before it goes down.
     const pts = stepPoints([0, 10, 20], [1, 0.8, 0.5]);
     expect(pts).toEqual([0, 1, 10, 1, 10, 0.8, 20, 0.8, 20, 0.5]);
   });
@@ -27,7 +34,7 @@ describe("km helpers", () => {
   it("handles degenerate step input", () => {
     expect(stepPoints([], [])).toEqual([]);
     expect(stepPoints([5], [1])).toEqual([5, 1]);
-    // Mismatched lengths use the shorter of the two rather than reading undefined.
+    // Mismatched lengths use the shorter of the two, and never read undefined.
     expect(stepPoints([0, 1, 2], [1, 0.5])).toEqual([0, 1, 1, 1, 1, 0.5]);
   });
 
@@ -130,7 +137,7 @@ describe("km rows, labels and layout", () => {
     expect(noCounts.left).toBe(58);
     // A very long name stops at a share of the width, so the panel survives.
     const capped = layoutKm(300, 420, 2, { showRiskTable: true }, true, 400);
-    expect(capped.left).toBeLessThanOrEqual(300 * 0.35);
+    expect(capped.left).toBeLessThanOrEqual(300 * 0.4);
     expect(300 - capped.left - capped.right).toBeGreaterThan(150);
   });
 
@@ -519,5 +526,118 @@ describe("km risk count text", () => {
     expect(riskCountText(null)).toBe("NA");
     expect(riskCountText(Number.NaN)).toBe("NA");
     expect(riskCountText(undefined)).toBe("NA");
+  });
+});
+
+describe("km p label corner", () => {
+  const box: KmBox = { x0: 10, y0: 10, x1: 30, y1: 20 };
+
+  it("measures the part of a segment in a box", () => {
+    expect(segmentLengthIn(0, 15, 40, 15, box)).toBeCloseTo(20, 10);
+    expect(segmentLengthIn(20, 0, 20, 40, box)).toBeCloseTo(10, 10);
+    expect(segmentLengthIn(15, 12, 25, 12, box)).toBeCloseTo(10, 10);
+    expect(segmentLengthIn(0, 0, 40, 0, box)).toBe(0);
+    expect(segmentLengthIn(0, 30, 40, 30, box)).toBe(0);
+    // A diagonal through the box from corner to corner.
+    expect(segmentLengthIn(0, 5, 40, 25, box)).toBeCloseTo(Math.hypot(20, 10));
+  });
+
+  it("measures the part of a polygon in a box", () => {
+    const square = [0, 0, 40, 0, 40, 40, 0, 40];
+    expect(polygonAreaIn(square, box)).toBeCloseTo(200, 10);
+    expect(polygonAreaIn([0, 0, 5, 0, 5, 5, 0, 5], box)).toBe(0);
+    // Half the box, under the line y = 15.
+    expect(polygonAreaIn([0, 15, 40, 15, 40, 40, 0, 40], box)).toBeCloseTo(
+      100,
+      10,
+    );
+    // A step band, as the plot draws one: wide, then narrow.
+    const band = [0, 12, 20, 12, 20, 16, 40, 16, 40, 18, 20, 18, 20, 18, 0, 18];
+    expect(polygonAreaIn(band, box)).toBeCloseTo(10 * 6 + 10 * 2, 10);
+  });
+
+  /** The four boxes of a 400 x 300 panel, 60 x 14 px each. */
+  function corners(): Record<KmCorner, KmBox> {
+    const w = 60;
+    const h = 14;
+    return {
+      "top-left": { x0: 10, y0: 10, x1: 10 + w, y1: 10 + h },
+      "top-right": { x0: 330, y0: 10, x1: 330 + w, y1: 10 + h },
+      "bottom-left": { x0: 10, y0: 276, x1: 10 + w, y1: 276 + h },
+      "bottom-right": { x0: 330, y0: 276, x1: 330 + w, y1: 276 + h },
+    };
+  }
+  /** A step curve in px through the given (x, y) points. */
+  function steps(points: [number, number][]): number[] {
+    const out: number[] = [];
+    points.forEach(([x, y], i) => {
+      if (i > 0) out.push(x, (points[i - 1] as [number, number])[1]);
+      out.push(x, y);
+    });
+    return out;
+  }
+
+  it("keeps the bottom left when nothing, or the same, is in each corner", () => {
+    expect(KM_CORNERS[0]).toBe("bottom-left");
+    expect(defaultKmOptions.pLabelPosition).toBe("auto");
+    expect(quietCorner(corners(), [])).toBe("bottom-left");
+    expect(quietCorner(corners(), [[0, 150, 400, 150]])).toBe("bottom-left");
+  });
+
+  it("goes to the top right when the curves fall to 0%", () => {
+    // From 100% at the top left, down to 0% by the middle of the panel,
+    // then along the axis to the right edge.
+    const curve = steps([
+      [0, 0],
+      [20, 60],
+      [60, 160],
+      [120, 250],
+      [200, 300],
+      [400, 300],
+    ]);
+    const band = [
+      ...steps([
+        [0, 0],
+        [20, 30],
+        [60, 120],
+        [120, 220],
+        [200, 290],
+        [400, 290],
+      ]),
+      400,
+      300,
+      0,
+      300,
+    ];
+    expect(quietCorner(corners(), [curve], [band])).toBe("top-right");
+  });
+
+  it("stays at the bottom left when the curves stay high", () => {
+    const curve = steps([
+      [0, 0],
+      [40, 15],
+      [120, 40],
+      [260, 60],
+      [400, 60],
+    ]);
+    expect(quietCorner(corners(), [curve])).toBe("bottom-left");
+  });
+
+  it("counts a band under a corner for less than a curve through it", () => {
+    // Two curves cross both top corners, so the race is at the bottom.
+    const top = [
+      [0, 15, 400, 15],
+      [0, 19, 400, 19],
+    ];
+    // A band fills the bottom left box: 0.25 x its 60 px width = 15.
+    const band = [0, 260, 100, 260, 100, 300, 0, 300];
+    // A curve crosses the bottom right box: 60.
+    const right = [320, 283, 400, 283];
+    expect(quietCorner(corners(), [...top, right], [band])).toBe("bottom-left");
+    // With a curve across the bottom left too, that corner costs 75.
+    const left = [0, 283, 100, 283];
+    expect(quietCorner(corners(), [...top, right, left], [band])).toBe(
+      "bottom-right",
+    );
   });
 });

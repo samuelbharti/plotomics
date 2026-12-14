@@ -183,7 +183,7 @@ describe("km in a browser", () => {
     ) as SVGTextElement;
     expect(name).toBeDefined();
     expect(name.getBBox().x).toBeGreaterThanOrEqual(0);
-    // The panel keeps most of the width: ticks 0 and 10 are far apart.
+    // The panel keeps most of the width: ticks 0 and 10 are well spaced.
     expect(tickX(el, "10") - tickX(el, "0")).toBeGreaterThan(150);
   });
 
@@ -1523,5 +1523,139 @@ describe("km legend positions and emphasis", () => {
     const labels = svgTexts(el).filter((t) => /%$/.test(t.textContent ?? ""));
     expect(ticks).toHaveLength(labels.length);
     expect(labels.length).toBeGreaterThan(2);
+  });
+});
+
+describe("km log-rank label", () => {
+  /** Two strata, each a step curve with a band of +/- 0.08. */
+  function twoCurves(
+    a: [number[], number[]],
+    b: [number[], number[]],
+  ): PlotomicsData {
+    const time: number[] = [];
+    const surv: number[] = [];
+    const lower: number[] = [];
+    const upper: number[] = [];
+    const group: string[] = [];
+    for (const [name, [t, s]] of [
+      ["A", a],
+      ["B", b],
+    ] as const) {
+      t.forEach((v, i) => {
+        const p = s[i] as number;
+        time.push(v);
+        surv.push(p);
+        lower.push(Math.max(0, p - 0.08));
+        upper.push(Math.min(1, p + 0.08));
+        group.push(name);
+      });
+    }
+    return {
+      columns: { time, surv, lower, upper, group },
+      meta: { pLabel: "log-rank p = 2.1e-06" },
+    };
+  }
+  /** Curves that fall to 0% early, then run along the axis. */
+  const falling = twoCurves(
+    [
+      [0, 5, 10, 20, 30, 40, 60],
+      [1, 0.7, 0.45, 0.25, 0.1, 0.05, 0],
+    ],
+    [
+      [0, 3, 6, 10, 15, 25, 60],
+      [1, 0.5, 0.25, 0.1, 0.03, 0, 0],
+    ],
+  );
+  /** Curves that stay above 80%. */
+  const high = twoCurves(
+    [
+      [0, 10, 30, 60],
+      [1, 0.95, 0.9, 0.85],
+    ],
+    [
+      [0, 15, 40, 60],
+      [1, 0.92, 0.85, 0.8],
+    ],
+  );
+
+  function label(el: HTMLElement): SVGTextElement {
+    return svgTexts(el).find((t) =>
+      t.textContent?.startsWith("log-rank"),
+    ) as SVGTextElement;
+  }
+
+  /** The corner of the panel the label sits in. */
+  function cornerOf(el: HTMLElement): string {
+    const p = panel(el);
+    const b = boxIn(el, label(el));
+    const v = (b.y0 + b.y1) / 2 < (p.y0 + p.y1) / 2 ? "top" : "bottom";
+    const h = (b.x0 + b.x1) / 2 < (p.x0 + p.x1) / 2 ? "left" : "right";
+    return `${v}-${h}`;
+  }
+
+  /** Canvas pixels under the label that are far from the white page. */
+  function inkUnder(el: HTMLElement): number {
+    const canvas = el.querySelector("canvas") as HTMLCanvasElement;
+    const ctx = canvas.getContext("2d") as CanvasRenderingContext2D;
+    const ratio = canvas.width / canvas.clientWidth;
+    const b = boxIn(el, label(el));
+    const x = Math.floor(b.x0 * ratio);
+    const y = Math.floor(b.y0 * ratio);
+    const w = Math.ceil((b.x1 - b.x0) * ratio);
+    const h = Math.ceil((b.y1 - b.y0) * ratio);
+    const d = ctx.getImageData(x, y, w, h).data;
+    let n = 0;
+    for (let i = 0; i < d.length; i += 4) {
+      const far = Math.max(
+        255 - (d[i] as number),
+        255 - (d[i + 1] as number),
+        255 - (d[i + 2] as number),
+      );
+      // A band is pale; a curve or a tick is not.
+      if (far > 90) n += 1;
+    }
+    return n;
+  }
+
+  it("moves to the top right when the curves fall to 0%", () => {
+    // The label sat at the bottom left, where curves that reach 0% early
+    // run along the axis through it.
+    const el = container(700, 460);
+    instances.push(createKm(el, { data: falling }));
+    expect(cornerOf(el)).toBe("top-right");
+    expect(label(el).getAttribute("text-anchor")).toBe("end");
+    expect(inkUnder(el)).toBe(0);
+  });
+
+  it("stays at the bottom left when the curves stay high", () => {
+    const el = container(700, 460);
+    instances.push(createKm(el, { data: high }));
+    expect(cornerOf(el)).toBe("bottom-left");
+    expect(label(el).getAttribute("text-anchor")).toBe("start");
+    expect(inkUnder(el)).toBe(0);
+  });
+
+  it("goes to the corner pLabelPosition names, and back to auto", () => {
+    const el = container(700, 460);
+    const km = createKm(el, {
+      data: falling,
+      options: { pLabelPosition: "bottom-left" },
+    });
+    instances.push(km);
+    expect(cornerOf(el)).toBe("bottom-left");
+    for (const corner of [
+      "top-left",
+      "bottom-right",
+      "top-right",
+      "bottom-left",
+    ] as const) {
+      km.setOptions({ pLabelPosition: corner });
+      expect(cornerOf(el)).toBe(corner);
+    }
+    km.setOptions({ pLabelPosition: "auto" });
+    expect(cornerOf(el)).toBe("top-right");
+    // An unknown value reads as "auto".
+    km.setOptions({ pLabelPosition: "middle" } as unknown as KmOptions);
+    expect(cornerOf(el)).toBe("top-right");
   });
 });

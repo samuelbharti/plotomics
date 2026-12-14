@@ -570,7 +570,7 @@ describe("violin value axis and missing medians", () => {
 
   it("draws no median tick for a missing median", () => {
     // A null median used to draw a background-coloured tick at value 0,
-    // the bottom of the row. The bottom of B's violin must keep its colour.
+    // the bottom of the row. The bottom of B's violin keeps its colour.
     const el = container(400, 300);
     const one = {
       columns: { feature: ["CD3E", "CD3E"], group: ["T", "B"] },

@@ -93,7 +93,7 @@ export function createTooltip(
     whiteSpace: "normal",
     overflowWrap: "break-word",
   } satisfies Partial<CSSStyleDeclaration>);
-  // The container must be a positioning context.
+  // The container has to be a positioning context.
   if (getComputedStyle(container).position === "static") {
     container.style.position = "relative";
   }

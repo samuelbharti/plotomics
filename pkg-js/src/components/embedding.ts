@@ -129,9 +129,11 @@ export interface EmbeddingOptions extends TitleOptions {
   /**
    * Point diameter in pixels. Under the default `pointScaleMode` the
    * renderer scales it with the camera, and on a view zoomed far out it
-   * stops at a single pixel, whatever the value set here.
+   * stops at a single pixel, whatever the value set here. `null` (the
+   * default) sizes the points by how many there are: 6 px up to 5,000 points, down to 3 px at
+   * 500,000 and more.
    */
-  pointSize: number;
+  pointSize: number | null;
   /**
    * How `pointSize` responds to zoom. `"asinh"` (the default) and `"linear"`
    * shrink the points as you zoom out, which keeps a dense embedding readable.
@@ -273,7 +275,7 @@ export interface EmbeddingOptions extends TitleOptions {
 }
 
 export const defaultEmbeddingOptions: EmbeddingOptions = {
-  pointSize: 3,
+  pointSize: null,
   pointScaleMode: "asinh",
   opacity: 0.8,
   colorMode: "auto",
@@ -376,6 +378,50 @@ const MISSING_LABEL = "NA";
 // ---------------------------------------------------------------------------
 // Pure helpers (unit-tested without a GPU; see test/embedding.test.ts)
 // ---------------------------------------------------------------------------
+
+/** The point size for up to this many points, in px. */
+const AUTO_POINT_MAX = 6;
+/** The point size from this many points on, in px. */
+const AUTO_POINT_MIN = 3;
+/** The number of points up to which the points take the largest size. */
+const AUTO_POINT_FEW = 5_000;
+/** The number of points from which the points take the smallest size. */
+const AUTO_POINT_MANY = 500_000;
+
+/**
+ * The point diameter in px for `n` points, when no `pointSize` is given:
+ * 6 px for up to 5,000 points, 3 px for 500,000 and more, and in between
+ * a straight line in log10(n):
+ *
+ *     size = 6 - 1.5 * log10(n / 5,000)
+ *
+ * which gives about 6 px at 1,000 points, 5.5 at 10,000, 4.0 at 100,000
+ * and 3 at 500,000. A small embedding gets points large enough to show
+ * the shape of its clusters, and a large one stays as fine as before.
+ */
+export function autoPointSize(n: number): number {
+  if (!(n > AUTO_POINT_FEW)) return AUTO_POINT_MAX;
+  if (n >= AUTO_POINT_MANY) return AUTO_POINT_MIN;
+  const t =
+    Math.log10(n / AUTO_POINT_FEW) /
+    Math.log10(AUTO_POINT_MANY / AUTO_POINT_FEW);
+  return AUTO_POINT_MAX - (AUTO_POINT_MAX - AUTO_POINT_MIN) * t;
+}
+
+/**
+ * The point diameter in px: `pointSize` when it is a finite number above
+ * 0, and otherwise the size {@link autoPointSize} gives for `n` points.
+ */
+export function resolvePointSize(
+  pointSize: number | null | undefined,
+  n: number,
+): number {
+  return typeof pointSize === "number" &&
+    Number.isFinite(pointSize) &&
+    pointSize > 0
+    ? pointSize
+    : autoPointSize(n);
+}
 
 /** Min/max of a numeric column with symmetric padding (fraction of range).
  * Degenerate/empty input widens to a unit range so scales stay well-defined. */
@@ -822,6 +868,16 @@ const createUntitled: PlotomicsFactory<EmbeddingOptions, EmbeddingInstance> = (
   // every colorbar's `url(#…)` resolve to the first instance's gradient.
   const uid = uniqueId("plotomics-embedding");
 
+  /**
+   * The point diameter in px: `pointSize`, or with none the size for the
+   * number of points of the last draw, or before the first draw, for the
+   * rows of the data.
+   */
+  function pointSize(): number {
+    const n = drawnCount || (data.columns.x?.length ?? 0);
+    return resolvePointSize(opts.pointSize, n);
+  }
+
   const xScale = scaleLinear().domain(xDomain);
   const yScale = scaleLinear().domain(yDomain);
 
@@ -867,7 +923,7 @@ const createUntitled: PlotomicsFactory<EmbeddingOptions, EmbeddingInstance> = (
     canvas,
     xScale,
     yScale,
-    pointSize: opts.pointSize,
+    pointSize: pointSize(),
     pointScaleMode: opts.pointScaleMode,
     opacity: opts.opacity,
     backgroundColor: scatterBackground(theme, el),
@@ -1199,7 +1255,7 @@ const createUntitled: PlotomicsFactory<EmbeddingOptions, EmbeddingInstance> = (
     const cols = data.columns;
     if (hoverKey !== null && fitData && cols.x && cols.y) {
       const m = margin();
-      const r = Math.max(4, opts.pointSize / 2 + 3);
+      const r = Math.max(4, pointSize() / 2 + 3);
       for (const row of keys().rowsOf([hoverKey])) {
         if (shapes.length >= MAX_RINGS) break;
         const px = pxX(num(cols.x, row));
@@ -1549,7 +1605,8 @@ const createUntitled: PlotomicsFactory<EmbeddingOptions, EmbeddingInstance> = (
 
   // `fit` recomputes the view to frame the data (used on new data); pass false
   // to recolor/redraw at the current pan/zoom (used on option changes) so a
-  // re-render — e.g. toggling the drag mode — never snaps the camera back.
+  // re-render, such as one that toggles the drag mode, never snaps the
+  // camera back.
   // Every request goes to the render loop. Renders run one at a time, read
   // the current state when they start, and fit if any merged request asked.
   function applyData(fit = true) {
@@ -1738,7 +1795,7 @@ const createUntitled: PlotomicsFactory<EmbeddingOptions, EmbeddingInstance> = (
       // regl-scatterplot reads a list there too, though its types name one
       // colour. With categories, one opacity per category too.
       ...readyOpacity(),
-      pointSize: opts.pointSize,
+      pointSize: resolvePointSize(opts.pointSize, px.length),
       pointScaleMode: opts.pointScaleMode,
       pointOrder: order,
     });
@@ -2363,12 +2420,12 @@ const createUntitled: PlotomicsFactory<EmbeddingOptions, EmbeddingInstance> = (
         // pointSize and opacity were previously only honoured at construction,
         // so setOptions({pointSize}) silently did nothing and a size control
         // could never work.
-        pointSize: opts.pointSize,
+        pointSize: pointSize(),
         pointScaleMode: opts.pointScaleMode,
         ...readyOpacity(),
       });
       // Re-layout in case showAxes toggled (it changes the canvas inset), then
-      // recolor/redraw with the merged options — preserving the current view
+      // recolor/redraw with the merged options. The current view stays
       // unless the fitted range changed.
       doResize(outerW, outerH);
       applyData(refit);

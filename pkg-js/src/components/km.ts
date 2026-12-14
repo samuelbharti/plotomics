@@ -32,7 +32,8 @@
  * - `meta.censorGroup`  `string[]`  stratum per tick
  * - `meta.riskTimes`    `number[]`  time grid for the at-risk table
  * - `meta.riskCounts`   `number[]`  groups x riskTimes, row-major
- * - `meta.pLabel`       `string`    e.g. "log-rank p = 0.02", drawn in the corner
+ * - `meta.pLabel`       `string`    e.g. "log-rank p = 0.02", drawn in a corner
+ *   of the curve panel (see `pLabelPosition`)
  *
  * A row whose time or survival is missing (null or NaN) or infinite is left
  * out, so the step before it runs on to the next row. A stratum whose first
@@ -129,6 +130,15 @@ export interface KmOptions extends TitleOptions {
    * the right. Empty, the default, draws none.
    */
   legendTitle: string;
+  /**
+   * Where the text of `meta.pLabel` goes in the curve panel. "auto" (the
+   * default) takes the corner that the curves, their bands and their
+   * censoring ticks cross least: the top right
+   * when the curves fall to 0%, the bottom left when they stay high.
+   * "top-left", "top-right", "bottom-left" or "bottom-right" fix it in
+   * that corner. Any other value reads as "auto".
+   */
+  pLabelPosition: "auto" | KmCorner;
   theme: Partial<PlotomicsTheme>;
 }
 
@@ -143,14 +153,18 @@ export const defaultKmOptions: KmOptions = {
   xLabel: "time",
   yLabel: "overall survival",
   legendTitle: "",
+  pLabelPosition: "auto",
   theme: {},
 };
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 /** Smallest left gutter. */
 const MIN_LEFT = 58;
-/** Widest left gutter, as a share of the element width. */
-const MAX_LEFT_SHARE = 0.35;
+/**
+ * Widest left gutter, as a share of the element width. It holds the
+ * stratum names of the risk table, so a small plot cuts fewer of them.
+ */
+const MAX_LEFT_SHARE = 0.4;
 /** Length of a censoring tick, in pixels either side of the curve. */
 const CENSOR_TICK = 4;
 /** Least height of the curve panel, in px. */
@@ -171,6 +185,14 @@ const LEGEND_SIDE_GAP = 12;
 const CURVE_HIT = 6;
 /** Least space between two time labels, or two risk-table counts, in px. */
 const COLUMN_GAP = 6;
+/** Space between the edges of the curve panel and the p label, in px. */
+const P_LABEL_INSET = 10;
+/**
+ * How much a band in a corner counts against it, for each px of the
+ * corner's width that it covers, against 1 for each px of a curve: a pale
+ * band under the text still lets it read, and a line through it does not.
+ */
+const BAND_WEIGHT = 0.25;
 /** Steps of the survival ticks, in whole percentages, finest first. */
 const SURVIVAL_STEPS = [1, 2, 5, 10, 20, 25, 50];
 /**
@@ -468,6 +490,167 @@ export function layoutKm(
   };
 }
 
+/** A corner of the curve panel, where the p label can go. */
+export type KmCorner =
+  | "top-left"
+  | "top-right"
+  | "bottom-left"
+  | "bottom-right";
+
+/**
+ * The corners in the order {@link quietCorner} prefers them when two are
+ * as clear: the bottom left first, where the label has always gone, then
+ * the top right, where curves that fall leave room.
+ */
+export const KM_CORNERS: readonly KmCorner[] = [
+  "bottom-left",
+  "top-right",
+  "bottom-right",
+  "top-left",
+];
+
+/** A box in px: left, top, right and bottom edges. */
+export interface KmBox {
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+}
+
+/**
+ * The length in px of the part of the segment from (`x0`, `y0`) to
+ * (`x1`, `y1`) that lies in `box`, clipped as Liang and Barsky do.
+ */
+export function segmentLengthIn(
+  x0: number,
+  y0: number,
+  x1: number,
+  y1: number,
+  box: KmBox,
+): number {
+  const dx = x1 - x0;
+  const dy = y1 - y0;
+  let t0 = 0;
+  let t1 = 1;
+  const p = [-dx, dx, -dy, dy];
+  const q = [x0 - box.x0, box.x1 - x0, y0 - box.y0, box.y1 - y0];
+  for (let i = 0; i < 4; i += 1) {
+    const pi = p[i] as number;
+    const qi = q[i] as number;
+    if (pi === 0) {
+      if (qi < 0) return 0;
+      continue;
+    }
+    const r = qi / pi;
+    if (pi < 0) {
+      if (r > t1) return 0;
+      if (r > t0) t0 = r;
+    } else {
+      if (r < t0) return 0;
+      if (r < t1) t1 = r;
+    }
+  }
+  return (t1 - t0) * Math.hypot(dx, dy);
+}
+
+/**
+ * The area in px² of the part of a polygon that lies in `box`. The
+ * polygon is a flat `[x0, y0, x1, y1, ...]` list of its vertices; it is
+ * clipped to each edge of the box in turn (Sutherland and Hodgman).
+ */
+export function polygonAreaIn(points: readonly number[], box: KmBox): number {
+  let poly: [number, number][] = [];
+  for (let i = 0; i + 1 < points.length; i += 2) {
+    poly.push([points[i] as number, points[i + 1] as number]);
+  }
+  const edges: [0 | 1, number, boolean][] = [
+    [0, box.x0, true],
+    [0, box.x1, false],
+    [1, box.y0, true],
+    [1, box.y1, false],
+  ];
+  for (const [axis, at, low] of edges) {
+    if (poly.length < 3) return 0;
+    const inside = (v: [number, number]) =>
+      low ? v[axis] >= at : v[axis] <= at;
+    const cross = (a: [number, number], b: [number, number]) => {
+      const t = (at - a[axis]) / (b[axis] - a[axis]);
+      const out: [number, number] = [
+        a[0] + t * (b[0] - a[0]),
+        a[1] + t * (b[1] - a[1]),
+      ];
+      out[axis] = at;
+      return out;
+    };
+    const next: [number, number][] = [];
+    for (let i = 0; i < poly.length; i += 1) {
+      const cur = poly[i] as [number, number];
+      const prev = poly[(i + poly.length - 1) % poly.length] as [
+        number,
+        number,
+      ];
+      if (inside(cur)) {
+        if (!inside(prev)) next.push(cross(prev, cur));
+        next.push(cur);
+      } else if (inside(prev)) {
+        next.push(cross(prev, cur));
+      }
+    }
+    poly = next;
+  }
+  let twice = 0;
+  for (let i = 0; i < poly.length; i += 1) {
+    const [ax, ay] = poly[i] as [number, number];
+    const [bx, by] = poly[(i + 1) % poly.length] as [number, number];
+    twice += ax * by - bx * ay;
+  }
+  return Math.abs(twice) / 2;
+}
+
+/**
+ * The corner whose box the drawn marks cross least, for the p label. Each
+ * corner costs the length in px of the `lines` in its box, the curves and
+ * the censoring ticks as flat `[x0, y0, x1, y1, ...]` polylines, plus a
+ * quarter of the width the `bands`, flat polygons, cover in it: their area
+ * in the box over its height. A corner takes the place of one before it in
+ * {@link KM_CORNERS} only when it costs at least half a px less, so with
+ * nothing drawn, or the same in each, the label stays at the bottom left.
+ */
+export function quietCorner(
+  boxes: Readonly<Record<KmCorner, KmBox>>,
+  lines: readonly (readonly number[])[],
+  bands: readonly (readonly number[])[] = [],
+): KmCorner {
+  let best: KmCorner = KM_CORNERS[0] as KmCorner;
+  let bestCost = Number.POSITIVE_INFINITY;
+  for (const corner of KM_CORNERS) {
+    const box = boxes[corner];
+    let cost = 0;
+    for (const line of lines) {
+      for (let i = 0; i + 3 < line.length; i += 2) {
+        cost += segmentLengthIn(
+          line[i] as number,
+          line[i + 1] as number,
+          line[i + 2] as number,
+          line[i + 3] as number,
+          box,
+        );
+      }
+    }
+    const h = box.y1 - box.y0;
+    if (h > 0) {
+      for (const band of bands) {
+        cost += (BAND_WEIGHT * polygonAreaIn(band, box)) / h;
+      }
+    }
+    if (cost < bestCost - 0.5) {
+      best = corner;
+      bestCost = cost;
+    }
+  }
+  return best;
+}
+
 /**
  * Expand Kaplan-Meier points into the vertices of a right-continuous step.
  *
@@ -600,7 +783,7 @@ export function survivalTicks(
   const span = 1 - lo;
   for (const step of SURVIVAL_STEPS) {
     // The first multiple at or above the floor. The floor may carry float
-    // noise, such as 0.15000000000000002, which must not skip a tick.
+    // noise, such as 0.15000000000000002, which skips no tick.
     const first = Math.max(0, Math.ceil((lo * 100) / step - 1e-9));
     const last = 100 / step;
     const steps = last - first;
@@ -888,8 +1071,8 @@ const createUntitled: PlotomicsFactory<KmOptions> = (el, initial) => {
       }
     };
     scan(survs());
-    // The band is drawn when both edges are given, so its lower edge must
-    // then fit on the axis.
+    // The band is drawn when both edges are given, so its lower edge then
+    // has to fit on the axis.
     if (opts.showCI && uppers()) scan(lowers());
     return Math.max(0, Math.floor(m * 10) / 10 - 0.05);
   }
@@ -1306,40 +1489,14 @@ const createUntitled: PlotomicsFactory<KmOptions> = (el, initial) => {
       for (const sr of series) {
         const col = colourOf(gl.indexOf(sr.group));
         if (!col) continue;
-        const lows = sr.lo as number[];
-        const ups = sr.up as number[];
-        type Stretch = { t: number[]; lo: number[]; up: number[] };
-        const stretches: Stretch[] = [];
-        let open: Stretch | null = null;
-        for (let i = 0; i < sr.t.length; i += 1) {
-          const l = lows[i] as number;
-          const u = ups[i] as number;
-          if (Number.isFinite(l) && Number.isFinite(u)) {
-            if (!open) {
-              open = { t: [], lo: [], up: [] };
-              stretches.push(open);
-            }
-            open.t.push(sr.t[i] as number);
-            open.lo.push(l);
-            open.up.push(u);
-          } else if (open) {
-            open.t.push(sr.t[i] as number);
-            open.lo.push(open.lo[open.lo.length - 1] as number);
-            open.up.push(open.up[open.up.length - 1] as number);
-            open = null;
-          }
-        }
-        for (const st of stretches) {
-          const up = stepPoints(st.t, st.up);
-          const dn = stepPoints(st.t, st.lo);
-          if (!up.length || !dn.length) continue;
+        for (const band of bandOutlines(sr)) {
           ctx.beginPath();
-          ctx.moveTo(sx(up[0] as number, tmax), sy(up[1] as number, lo));
-          for (let i = 2; i < up.length; i += 2) {
-            ctx.lineTo(sx(up[i] as number, tmax), sy(up[i + 1] as number, lo));
-          }
-          for (let i = dn.length - 2; i >= 0; i -= 2) {
-            ctx.lineTo(sx(dn[i] as number, tmax), sy(dn[i + 1] as number, lo));
+          ctx.moveTo(sx(band[0] as number, tmax), sy(band[1] as number, lo));
+          for (let i = 2; i < band.length; i += 2) {
+            ctx.lineTo(
+              sx(band[i] as number, tmax),
+              sy(band[i + 1] as number, lo),
+            );
           }
           ctx.closePath();
           ctx.globalAlpha = 0.14 * fade(sr.group);
@@ -1470,11 +1627,22 @@ const createUntitled: PlotomicsFactory<KmOptions> = (el, initial) => {
         ),
       );
     }
+    // The y title is centred on the panel. A title longer than the panel
+    // runs on into the free column left of the axis labels: up to the top
+    // of the plot box, and down to the risk table or the bottom.
+    const yLow = layout.table
+      ? layout.riskTop - layout.riskRowH / 2 - 2
+      : height - 2;
+    const yTitle = fit(opts.yLabel, Math.max(0, yLow - 2), sizes.axisTitle);
+    const yHalf = textWidth(yTitle, sizes.axisTitle, theme.fontFamily) / 2;
     svg.appendChild(
       rotatedText(
         tx.titleX,
-        layout.top + layout.plotH / 2,
-        fit(opts.yLabel, layout.plotH, sizes.axisTitle),
+        Math.min(
+          Math.max(layout.top + layout.plotH / 2, 2 + yHalf),
+          Math.max(2 + yHalf, yLow - yHalf),
+        ),
+        yTitle,
         theme.muted,
         sizes.axisTitle,
       ),
@@ -1609,23 +1777,122 @@ const createUntitled: PlotomicsFactory<KmOptions> = (el, initial) => {
 
     const pLabel = data.meta?.pLabel as string | undefined;
 
-    // The log-rank result, bottom-left of the panel where the curves have
-    // already fallen away, when the panel is tall enough to hold it.
+    // The log-rank result, in the corner of the panel that the curves cross
+    // least, or the one pLabelPosition names, when the panel is tall enough
+    // to hold it.
     if (
       pLabel &&
-      layout.axisY - 10 - Math.ceil(ASCENT * sizes.label) >= layout.top
+      layout.axisY - P_LABEL_INSET - Math.ceil(ASCENT * sizes.label) >=
+        layout.top
     ) {
+      const shown = fit(pLabel, width - layout.right - layout.left - 14);
+      const boxes = pLabelBoxes(
+        textWidth(shown, sizes.label, theme.fontFamily),
+      );
+      const corner = pLabelCorner(boxes);
+      const box = boxes[corner];
+      const right = corner === "top-right" || corner === "bottom-right";
       svg.appendChild(
         text(
-          layout.left + 10,
-          layout.axisY - 10,
-          fit(pLabel, width - layout.right - layout.left - 14),
+          right ? box.x1 : box.x0,
+          box.y0 + ASCENT * sizes.label,
+          shown,
           theme.foreground,
-          "start",
+          right ? "end" : "start",
           sizes.label,
         ),
       );
     }
+  }
+
+  /**
+   * The box of the p label, `w` px wide, in each corner of the panel:
+   * P_LABEL_INSET px in from its sides, and as far from its top as from
+   * the axis at the bottom. At the bottom its baseline is P_LABEL_INSET px
+   * above the axis.
+   */
+  function pLabelBoxes(w: number): Record<KmCorner, KmBox> {
+    const asc = ASCENT * sizes.label;
+    const desc = DESCENT * sizes.label;
+    const gap = P_LABEL_INSET - desc;
+    const left = layout.left + P_LABEL_INSET;
+    const right = width - layout.right - P_LABEL_INSET;
+    const top = layout.top + gap;
+    const bottom = layout.axisY - gap;
+    const at = (x0: number, y0: number): KmBox => ({
+      x0,
+      y0,
+      x1: x0 + w,
+      y1: y0 + asc + desc,
+    });
+    return {
+      "top-left": at(left, top),
+      "top-right": at(right - w, top),
+      "bottom-left": at(left, bottom - asc - desc),
+      "bottom-right": at(right - w, bottom - asc - desc),
+    };
+  }
+
+  /**
+   * The corner of the p label: the one pLabelPosition names, or the one
+   * that the curves, the bands and the censoring ticks drawn cross least
+   * (see quietCorner). The boxes are tested with 2 px to spare around them.
+   */
+  function pLabelCorner(boxes: Record<KmCorner, KmBox>): KmCorner {
+    const fixed = opts.pLabelPosition;
+    if (KM_CORNERS.includes(fixed as KmCorner)) return fixed as KmCorner;
+    const tmax = maxTime();
+    const lo = yMin();
+    const gl = groups();
+    const toPx = (pts: readonly number[]) => {
+      const out = new Array<number>(pts.length);
+      for (let i = 0; i + 1 < pts.length; i += 2) {
+        out[i] = sx(pts[i] as number, tmax);
+        out[i + 1] = sy(pts[i + 1] as number, lo);
+      }
+      return out;
+    };
+    const painted = (group: string | null | undefined) => {
+      const gi = group == null ? -1 : gl.indexOf(group);
+      return Boolean(gi >= 0 ? shownColours[gi] : shownForeground);
+    };
+    const lines: number[][] = [];
+    const bands: number[][] = [];
+    const series = curves();
+    const withBands = opts.showCI && lowers() && uppers();
+    for (const sr of series) {
+      if (!painted(sr.group)) continue;
+      lines.push(toPx(stepPoints(sr.t, sr.s)));
+      if (withBands) for (const b of bandOutlines(sr)) bands.push(toPx(b));
+    }
+    const ct = data.meta?.censorTime as number[] | undefined;
+    const cs = data.meta?.censorSurv as number[] | undefined;
+    const cg = data.meta?.censorGroup as string[] | undefined;
+    if (opts.showCensors && ct && cs) {
+      for (let i = 0; i < ct.length; i += 1) {
+        if ((cg && cg[i] == null) || !censorShown(i)) continue;
+        if (!painted(cg ? cg[i] : series[0]?.group)) continue;
+        const x = sx(ct[i] as number, tmax);
+        const y = sy(cs[i] as number, lo);
+        lines.push([x, y - CENSOR_TICK, x, y + CENSOR_TICK]);
+      }
+    }
+    const spare = (b: KmBox): KmBox => ({
+      x0: b.x0 - 2,
+      y0: b.y0 - 2,
+      x1: b.x1 + 2,
+      y1: b.y1 + 2,
+    });
+    return quietCorner(
+      {
+        "top-left": spare(boxes["top-left"]),
+        "top-right": spare(boxes["top-right"]),
+        "bottom-left": spare(boxes["bottom-left"]),
+        "bottom-right": spare(boxes["bottom-right"]),
+      },
+      lines,
+      bands,
+    );
   }
 
   // ---- SVG helpers ----
@@ -1762,6 +2029,51 @@ interface Curve {
   lo: number[] | null;
   up: number[] | null;
 }
+/**
+ * The outline of a curve's confidence band, as flat `[t, surv, ...]`
+ * polygons: one per stretch of points with both bounds, along the upper
+ * step and back along the lower one. A point with a missing bound (null,
+ * as R's JSON sends NA, or NaN) ends a stretch at its time, the bounds
+ * before it held until then, as a step does; the next stretch starts at
+ * the next point with both bounds.
+ */
+function bandOutlines(sr: Curve): number[][] {
+  if (!sr.lo || !sr.up) return [];
+  type Stretch = { t: number[]; lo: number[]; up: number[] };
+  const stretches: Stretch[] = [];
+  let open: Stretch | null = null;
+  for (let i = 0; i < sr.t.length; i += 1) {
+    const l = sr.lo[i] as number;
+    const u = sr.up[i] as number;
+    if (Number.isFinite(l) && Number.isFinite(u)) {
+      if (!open) {
+        open = { t: [], lo: [], up: [] };
+        stretches.push(open);
+      }
+      open.t.push(sr.t[i] as number);
+      open.lo.push(l);
+      open.up.push(u);
+    } else if (open) {
+      open.t.push(sr.t[i] as number);
+      open.lo.push(open.lo[open.lo.length - 1] as number);
+      open.up.push(open.up[open.up.length - 1] as number);
+      open = null;
+    }
+  }
+  const out: number[][] = [];
+  for (const st of stretches) {
+    const up = stepPoints(st.t, st.up);
+    const dn = stepPoints(st.t, st.lo);
+    if (!up.length || !dn.length) continue;
+    const band = up.slice();
+    for (let i = dn.length - 2; i >= 0; i -= 2) {
+      band.push(dn[i] as number, dn[i + 1] as number);
+    }
+    out.push(band);
+  }
+  return out;
+}
+
 /** The values of a column at the given rows, as a plain array. */
 function pick(col: ArrayLike<number>, rows: readonly number[]): number[] {
   return rows.map((r) => col[r] as number);

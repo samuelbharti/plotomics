@@ -169,7 +169,7 @@ class Treemap(PlotomicsWidget):
         missing = sorted({p for p in parent_list if p != "" and p not in id_set})
         if missing:
             raise ValueError("parent(s) not found among ids: " + ", ".join(missing))
-        # Every node must reach the root by following parents; a self-parent or a
+        # Every node has to reach the root by following parents; a self-parent or a
         # cycle disjoint from the root passes the checks above but crashes
         # d3.stratify in the browser.
         parent_of = dict(zip(id_list, parent_list))
@@ -247,7 +247,7 @@ def _id_str(v: Any) -> str:
     """Text of an id. A whole-number float prints as an integer.
 
     A parent column that holds None is stored by pandas as float64, so parent
-    1 arrives as 1.0 while the id column still says 1. Both must read "1".
+    1 arrives as 1.0 while the id column still says 1. Both have to read "1".
     """
     if type(v) is str:
         return v

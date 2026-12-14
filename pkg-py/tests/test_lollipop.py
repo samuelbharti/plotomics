@@ -34,7 +34,7 @@ def test_lollipop_carries_identifiers_and_columns():
 def test_lollipop_resolves_labelled_stems_server_side():
     w = Lollipop(make_data(), length=393, label_top_n=2)
     # The two most recurrent variants are at indices 0 (21) and 1 (15).
-    # Resolving this here rather than in the renderer is what keeps a redraw,
+    # Resolving this here, not in the renderer, is what keeps a redraw,
     # an export and any static counterpart labelling the same stems.
     assert w.data["meta"]["labelIndex"] == [0, 1]
 
@@ -353,3 +353,24 @@ def test_legend_position_goes_to_the_browser():
     for bad in ("left", ["top"], None, 1):
         with pytest.raises(ValueError, match="`legend_position` has to be one of"):
             Lollipop(make_data(), length=393, legend_position=bad)
+
+
+def test_lollipop_sends_the_classes_of_the_data_and_leaves_the_colours_out():
+    w = Lollipop(
+        {
+            "position": [882, 300, 500, 635, 700],
+            "count": [18, 1, 1, 3, 1],
+            "class": [
+                "Missense_Mutation",
+                "Frame_Shift_Del",
+                "Frame_Shift_Del",
+                "Missense_Mutation",
+                "Missense_Mutation",
+            ],
+        },
+        length=912,
+    )
+    # The browser colours them as the oncoplot does: fixed colours for the
+    # common classes of a MAF file.
+    assert w.data["meta"]["classes"] == ["Missense_Mutation", "Frame_Shift_Del"]
+    assert "classColors" not in w.data["meta"]

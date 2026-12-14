@@ -219,6 +219,23 @@ function noLegend(
 }
 
 /**
+ * Whether a legend laid out from `spec` cuts the name of an item, or of
+ * the missing entry, with an ellipsis. A plot can then give a legend at
+ * the right more of its width.
+ */
+export function legendCutsNames(box: LegendBox, spec: LegendSpec): boolean {
+  const names = new Map<string, string>();
+  for (const it of spec.items) names.set(it.key, it.label);
+  if (spec.missing) names.set(spec.missing.key, spec.missing.label);
+  return box.entries.some(
+    (e) =>
+      (e.kind === "item" || e.kind === "missing") &&
+      e.key !== null &&
+      e.text !== names.get(e.key),
+  );
+}
+
+/**
  * Lay out a categorical legend in the room `spec` gives it, and measure it.
  *
  * Entries past `max`, or past the room, are counted in a "+N more" entry,

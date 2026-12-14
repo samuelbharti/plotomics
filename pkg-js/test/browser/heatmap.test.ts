@@ -825,7 +825,7 @@ describe("heatmap in a browser", () => {
       }),
     );
     // The top-right cell is missing.
-    expect(glPixel(el, 0.75, 0.25)).toEqual([0xcc, 0xcc, 0xcc]);
+    expect(glPixel(el, 0.75, 0.25)).toEqual([0xbb, 0xbb, 0xbb]);
     const texts = svgTexts(el).map((t) => t.textContent);
     // The colour bar runs over 1 to 5, not 0 to 5.
     expect(texts).toContain("1");
@@ -847,7 +847,7 @@ describe("heatmap in a browser", () => {
     );
     expect(hoverAt(el, 1 / 6, 0.5)).toContain("z: -1");
     expect(hoverAt(el, 5 / 6, 0.5)).toContain("z: 1");
-    expect(glPixel(el, 0.5, 0.5)).toEqual([0xcc, 0xcc, 0xcc]);
+    expect(glPixel(el, 0.5, 0.5)).toEqual([0xbb, 0xbb, 0xbb]);
   });
 
   it("thins row labels that would overlap and fits long ones", () => {
