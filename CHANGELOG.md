@@ -117,6 +117,111 @@ be behind the tag.
   total on hover. (#249)
 - The JavaScript core exports `formatValue`, the number format of the tooltips,
   and `colorDomain`, which now takes a `center` for a diverging ramp. (#248)
+- `title`, `subtitle` and `caption` set text around all 16 plots in R, Python
+  and JavaScript: the title at the top left in semibold, the subtitle under it
+  in a muted colour, and the caption at the bottom left. The PNG and SVG
+  exports keep them. (#255)
+- A theme can name a built-in palette as its `categorical` entry: "tol-bright"
+  (the default), "tol-muted", "okabe-ito", "tableau-10", "palette-20",
+  "palette-28" or "palette-100". The oncoplot classes take it too. (#255, #261)
+- `legend_position` in R and Python, `legendPosition` in JavaScript, puts the
+  legend at the "right", "top" or "bottom", or leaves it out with "none". KM
+  takes it with "top" as the default, the oncoplot and lollipop with "bottom",
+  and the embedding, spatial plot, heatmap, clustermap, Hi-C map, dot plot,
+  track and stack with "right". A legend in a row writes its title first,
+  followed by a colon. (#255, #260, #261, #262, #263)
+- `legend_position = "data"` (`legendPosition: "data"`) on the embedding and
+  the spatial plot writes the name of each group on the plot, at the median of
+  its points, with a halo, in place of the side legend. When two names would
+  overlap, the name of the smaller group moves or is left out, and groups under
+  0.2 percent of the points get no name. (#261)
+- Hovering a legend entry fades the other groups in KM, the oncoplot, the
+  lollipop, the embedding and the spatial plot. Hovering a KM curve, a violin
+  group, an embedding point or a spatial spot does the same. A click keeps one
+  group picked out until a second click on it or a click on empty space. (#255,
+  #258, #260, #261)
+- Hovering an UpSet column fades the rest of the plot and keeps the column's
+  bar, dots and count and the names and set sizes of its sets; the tooltip gives
+  its sets and its size. Hovering a set name or its set-size bar keeps that
+  set's row and every column that holds the set. The exports show the plot with
+  no hover. (#253)
+- `link_plots()` in R and Python and `linkPlots()` in JavaScript put the
+  embedding, spatial plot, volcano and heatmap in one link group. A lasso or
+  click selection in one plot selects the marks with the same keys in the
+  others, a hover outlines the same mark in the others, and with "view" in
+  `channels` a pan or zoom in one embedding moves the other embeddings. Plots
+  match their marks by key, such as a cell barcode or a gene name. (#256)
+- `embedding()`, `spatial()`, `volcano()` and `bioheatmap()` in R, and
+  `Embedding`, `Spatial`, `Volcano` and `Heatmap` in Python, take `link_group`
+  and `link_key`. The JavaScript options are `linkGroup`, `linkKey`,
+  `linkChannels` and `onLink`. In Jupyter, linked widgets in separate output
+  frames link through the kernel. (#256)
+- The spatial plot selects spots: a drag draws a lasso, a click selects one spot
+  and a double-click clears the selection. The selection goes to `onSelect` in
+  JavaScript, `input$<id>_selected` in Shiny and `selected` in Python. (#256)
+- The heatmap selects rows by a click on their labels, with Shift, Ctrl or Cmd
+  to add or remove a row, and dims the rows not selected. With
+  `link_key = "column"` it selects columns. (#256)
+- `row_split` and `col_split` in R and Python, `rowSplit` and `colSplit` in
+  JavaScript, split the clustermap rows or columns into groups. A number k cuts
+  the dendrogram into k groups, as R `cutree()` does: the dendrogram stays
+  whole, grey above the cut, and the branches of each group take a colour of
+  the theme palette. A vector of one label per row or column clusters inside
+  each group and draws one dendrogram per group. `split_gap` (`splitGap`) sets
+  the gap between two groups, 4 px by default. (#254)
+- `row_annotations` and `col_annotations` in R and Python, `rowAnnotations` and
+  `colAnnotations` in JavaScript, draw a strip of coloured cells for each
+  annotation variable of the clustermap rows or columns, with a block in the
+  legend. R takes a data frame, matched by its row names when it has them;
+  Python takes a pandas DataFrame, matched by its index, or a dict of
+  sequences. Text and factors take the categorical palette, numbers a light to
+  dark purple ramp, and a missing value is grey. `annotation_colors` in R and
+  Python sets the colours of a variable by level, or the colours of its ramp
+  from low to high. The cell tooltip names the row and column groups and gives
+  the annotation values. (#254)
+- `y_scale` in R and Python, `yScale` in JavaScript, sets the lollipop count
+  axis to "linear" (the default), "sqrt" or "log". The log axis starts at 1,
+  with ticks at 1, 2 and 5 times the powers of ten. (#257)
+- A lollipop head large enough to hold its count shows it, in light or dark
+  text, whichever reads on the head. (#257)
+- IGV shows "No genome loaded" in place of the browser when no genome is
+  loaded. (#257)
+- `upset_intersections()` in R and Python takes `max_sets`: it keeps the
+  largest sets, in column order, counts the intersections over them alone, and
+  says how many sets it left out. (#258)
+- `stack_plots()` in R and Python and `createStack()` in JavaScript line plots
+  up in one widget: one under the other on a shared x axis, or side by side on
+  a shared y axis with `direction = "horizontal"`. A stack takes tracks,
+  heatmaps, clustermaps, Hi-C maps, lollipop plots and other stacks. `sizes`
+  sets the share of each plot and `gap` the space between two plots. R has
+  `stackOutput()` and `renderStack()` for Shiny. (#263)
+- In a stack, a zoom or a pan in a heatmap, Hi-C map or track moves the other
+  plots, and a double-click shows all the data again. A track over a
+  clustermap follows its leaf order. The stack draws one legend for all its
+  plots, where a click on an entry fades the other groups, and the PNG and SVG
+  exports hold every plot, the legend and the titles. (#263)
+- `track()` in R, `Track` in Python and `createTrack()` in JavaScript draw
+  values as bars, a line or an area (`type` "bar", "line" or "area"), with a
+  group legend, a tooltip and both exports. Past one point per pixel the track
+  draws the lowest and highest value of each pixel column, so a line of a
+  million points keeps its peaks. R has `trackOutput()` and `renderTrack()`
+  for Shiny. (#263)
+- JavaScript: the heatmap and the Hi-C map take `xDomain`, `yDomain` and
+  `onView`, which the Hi-C map reads in genome coordinates when it has a
+  `binSize`. The heatmap, Hi-C map, clustermap and lollipop report where they
+  draw their data through `plotArea()`, and the clustermap gives its leaf order
+  through `leafOrder()`. Outside a stack these plots draw as before. (#263)
+- JavaScript: `plotomics/core` exports the palettes `TOL_BRIGHT`, `TOL_MUTED`,
+  `TABLEAU_10`, `PALETTE_28` and `PALETTE_100`, next to `OKABE_ITO` and
+  `PALETTE_20`, with `PALETTES`, `namedPalette` and `MISSING_GREY`, the grey of
+  missing values. (#255, #261)
+- JavaScript: `plotomics/core` exports the parts the plots share: `withTitles`,
+  `layoutLegend`, `drawLegend` and `createEmphasis`, `layoutRampLegend` and
+  `drawRampLegend` for a colour bar, `addHalo`, `axisStyle`, and `animate` and
+  `tween`, which jump to the end when the page asks for reduced motion.
+  `linkPlots` and `createStack` are exported from `plotomics` and
+  `plotomics/core`, and `createTrack` from `plotomics`. (#255, #256, #262,
+  #263)
 
 ### Changed
 
@@ -126,19 +231,28 @@ be behind the tag.
   14 px; text was fixed at 7 to 13 px, mostly 9 px, and the font size changed
   nothing. Layouts measure their labels, end long ones with an ellipsis, and
   thin or shrink dense ones, so text stays inside the widget. (#112)
-- Past 8 categories the default palette changes from Okabe-Ito to scanpy's
-  20-colour cluster palette, so the 9th group no longer takes the colour of the
-  1st. KM, lollipop classes, oncoplot, profile and violin now take their colours
-  from `theme$categorical`; they used Okabe-Ito whatever the theme said. A
-  palette set in the theme is used as given. (#113)
+- The default categorical palette is Paul Tol's bright palette, where it was
+  Okabe-Ito. Up to 6 groups take its six hues, and its grey is kept for missing
+  values. Past 6 groups the plots switch to scanpy's 20-colour cluster palette,
+  past 20 to a 28-colour set and past 28 to a 100-colour set, so no two groups
+  share a colour up to 100. Okabe-Ito set in the theme gives way to the same
+  sets past its 8 colours, and any other palette set in the theme is used as
+  given. (#113, #255, #261)
+- KM, lollipop classes, oncoplot, profile and violin take their colours from
+  `theme$categorical`; they used Okabe-Ito whatever the theme said. (#113)
 - In R, each plot has its own default height, the one its Shiny `*Output()`
   and its Python class use: clustermap, dot plot, oncoplot, spatial and violin
   560 px, KM and UpSet 520, lollipop 440, profile 380 and the others 480. The
   clustermap height rises to 560 px in all three languages, and its colour bar
-  moves to the right of the heatmap. (#111, #115)
-- Clustermap `linkage = "ward"` is Ward's method on squared distances, as R's
-  `ward.D2` and scipy's `ward`; it was `ward.D`, so Ward dendrograms change. R
-  and Python warn when Ward is used with the correlation metric.
+  moves to the right of the heatmap by default. (#111, #115, #262)
+- The clustermap clusters as R `hclust()` does, so a plot made with an earlier
+  version can show a different row and column order. When no two merges share
+  a height, the merge heights, the leaf order and the `cutree()` groups match R
+  for average, complete and Ward linkage on Euclidean distances, and for
+  average linkage on correlation distances. `linkage = "ward"` is Ward's method
+  on squared distances, as R's `ward.D2` and scipy's `ward`; it was `ward.D`,
+  so Ward dendrograms change. R and Python warn when Ward is used with the
+  correlation metric. (#189, #262)
 - Oncoplot annotation values are matched to samples by name. Unnamed values
   are read in the order of `samples`, and stop with an error when `samples` is
   not given. Genes rank by the number of samples altered, and a gene and
@@ -161,10 +275,11 @@ be behind the tag.
   a step to an axis. On a short plot an axis keeps fewer labels, down to its top
   alone, so no two tick labels overlap; the KM survival ticks fit the panel the
   same way. (#101, #202, #207, #208, #211)
-- The embedding, network and spatial legends sit in a gutter right of the plot
-  and no longer cover the data. The embedding legend cuts long names and extra
-  rows to fit; a network or spatial legend that cannot fit is left out. (#117,
-  #118, #120, #202, #205)
+- The network legend, and by default the embedding and spatial legends, sit
+  right of the plot and no longer cover the data. The embedding and spatial
+  legends end a long name with an ellipsis and count the entries with no room
+  on a "+N more" line. A legend that cannot fit is left out. (#117, #118, #120,
+  #202, #205, #261)
 - Heatmap and clustermap draw z-scores with `rdbu` when no colormap is given, so
   `colormap` defaults to `NULL` in R and `None` in Python. With a diverging
   colormap, a positive `vmax` or a negative `vmin` given alone to the heatmap is
@@ -182,15 +297,16 @@ be behind the tag.
   neighbouring spots, so neighbours touch; it was 4 image px. R and Python
   reject a given diameter that is not one positive number. (#120, #205)
 - The lollipop count axis has round ticks with gridlines, decimal steps for
-  frequencies, and a tooltip worded by `y_label`. Domains take a muted palette
-  of their own, and `theme$categorical` colours the variant classes only;
-  `domain_colors` still sets the domain colours. Domain names are dark or light
-  by their fill, and a long name ends in an ellipsis. Without `meta.labelIndex`,
-  the JavaScript lollipop labels the 12 most recurrent variants (`labelTopN`);
-  it labelled none. Python `label_top_n` takes `math.inf`, as R takes `Inf`.
-  (#203, #207, #208)
-- Profile `as_fraction` must be one `TRUE` or `FALSE`, and stops when a value is
-  negative. Values that are not finite are left out of the total, the tooltip
+  frequencies, and a tooltip worded by `y_label`. Domains take a palette of
+  their own, 8 solid colours that no default class colour uses, and
+  `theme$categorical` colours the variant classes only; `domain_colors` still
+  sets the domain colours. Domain names are dark or light by their fill, and a
+  long name ends in an ellipsis. Without `meta.labelIndex`, the JavaScript
+  lollipop labels the 12 most recurrent variants (`labelTopN`); it labelled
+  none. Python `label_top_n` takes `math.inf`, as R takes `Inf`. (#203, #207,
+  #208, #257)
+- Profile `as_fraction` takes one `TRUE` or `FALSE` only, and stops when a value
+  is negative. Values that are not finite are left out of the total, the tooltip
   reads "no value" for a missing value, where an `NA` from R threw on hover, and
   negative bars go down from a zero line. (#167, #206)
 - Oncoplot and lollipop classes, genes, samples and annotation levels break ties
@@ -199,11 +315,12 @@ be behind the tag.
 - A plain JavaScript plot in an element with no height of its own gets a height
   of 480 px from a CSS rule that any page height overrides; it drew 480 px into
   a 0 px box. Plots fill the padding box of their element. (#110, #203)
-- KM: the legend sits in a band above the panel and never covers the curves; the
-  risk table keeps priority over it. Time labels and risk counts thin to fit the
-  width, keeping round steps on an even grid and every time that fits on an
-  uneven one, in time order. With `y_from_zero = FALSE` the y labels sit on
-  round percentages. Nothing is drawn outside a short plot. (#215)
+- KM: by default the legend sits in a band above the panel and never covers the
+  curves; the risk table keeps priority over it. Time labels and risk counts
+  thin to fit the width, keeping round steps on an even grid and every time
+  that fits on an uneven one, in time order. With `y_from_zero = FALSE` the y
+  labels sit on round percentages. Nothing is drawn outside a short plot.
+  (#215, #255)
 - Tooltips flip to the other side of the pointer near the right and bottom
   edges, stay inside the widget where they fit, wrap long text, and never cover
   the pointer. (#214)
@@ -212,11 +329,10 @@ be behind the tag.
   or very narrow ranges use one exponent form for the whole bar or axis. A Hi-C
   log colour bar writes each power of ten in its own short unit ("100", "10k",
   "1M"), and the exponent form from a billion up. A bar with little room takes a
-  coarser step or shorter end labels; the Hi-C bar then leaves a label out
-  before it would cut it, and the clustermap bar leaves its labels out before it
-  would show two equal ones. The treemap key labels its two ends in one format.
-  The volcano and embedding margins widen to fit long labels deep in a zoom.
-  (#218, #219, #221)
+  coarser step with fewer, shorter labels, and the Hi-C bar then leaves a label
+  out before it would cut it. The treemap key labels its two ends in one
+  format. The volcano and embedding margins widen to fit long labels deep in a
+  zoom. (#218, #219, #221, #262)
 - R `km()` labels strata without the variable names ("1, FALSE" where survfit
   writes "sex=1, I(age > 65)=FALSE"), and keeps survfit's names when they cannot
   be cut safely. A Cox model fit with several `newdata` rows draws one curve per
@@ -281,9 +397,10 @@ be behind the tag.
 - The Hi-C `log` transform is log10 from the smallest positive value; it was
   log1p, nearly linear for balanced values below 1. The colour bar ticks are the
   values, and `vmin` defaults to `NULL` in R and `None` in Python. (#251)
-- The clustermap clusters at most 1000 rows or columns, down from 2000, which
-  held the page for about 20 s. R and Python warn when an axis keeps its order.
-  (#251)
+- The clustermap clusters up to 3000 rows or columns in the browser, up from
+  2000, which held the page for about 20 s. Clustering 1000 rows of 200 values
+  takes about 0.13 s in Chromium, where it took about 3 s, and 3000 rows take
+  about a second. R and Python warn when an axis keeps its order. (#251, #262)
 - `upset_intersections()` keeps the 40 largest intersections by default and says
   how many it left out; `max_n = NULL` (`None`) keeps all. With more
   intersections than the width holds, the UpSet plot draws the first ones that
@@ -300,6 +417,92 @@ be behind the tag.
   given genes. (#250)
 - The volcano, and an embedding with axes, no longer turn with Alt and a drag,
   which left the axes behind the points. (#252)
+- The KM y axis, the UpSet intersection size axis, the violin and profile value
+  axes, the oncoplot burden axis and the lollipop count axis have an axis line
+  and 4 px ticks pointing out, in the axis colour, with labels in the muted
+  colour. The Hi-C axes take the same ticks and labels. The KM, UpSet, profile,
+  oncoplot and lollipop gridlines are lighter, and the dot plot grid takes the
+  theme's grid colour, width and opacity. (#255, #258, #260, #262)
+- A selection in the embedding or the volcano keeps the colours of the selected
+  points and fades the others. (#256)
+- The heatmap, clustermap, Hi-C map and dot plot draw the same colour bar:
+  upright under its title at the right, flat after its title above or below,
+  with ticks on round values, 4 px long in the axis colour. (#262)
+- The clustermap legend lists the colour bar, the groups of each split and the
+  levels of each annotation; at the right its columns take at most 45% of the
+  width. A long list ends with a "+N more" line, and in a small widget the
+  lists of split groups are left out first, then the colour bar gets shorter,
+  so the annotation entries stay. (#254, #262)
+- The dot plot puts its size key next to the colour bar. Above or below the
+  plot, the key shares the bar's line when it fits there whole. (#262)
+- The oncoplot legend lists the alteration classes, then the levels of each
+  annotation strip after the strip's name, and a strip legend with no room is
+  counted in the "+N more" entry of the last legend shown. The lollipop legend
+  shows the classes in round swatches. (#260)
+- UpSet bars, filled dots and the lines between them take the theme's axis
+  colour, a dark grey, where they were near black. Every other set row lies on
+  a band of the grid colour at 60%, where the 25% band hardly showed, and empty
+  dots are a light grey that stays visible on the bands. (#253)
+- Treemap tiles with `color_by = "parent"` are tints of their top-level group's
+  colour, a step lighter each level down, under header strips in the full
+  colour; on a dark theme the tints move toward the background. With
+  `color_by = "value"` the header strips take the axis colour. Tiles have 1 px
+  borders in the background colour, where the gaps showed the group colour.
+  (#253)
+- A treemap zoom into a group and back moves over a few frames, and jumps to
+  the end when the page asks for reduced motion. The breadcrumb changes at
+  once, the tile labels come when the motion ends, and an export during the
+  motion shows the end. (#258)
+- The reset view of the embedding, heatmap and Hi-C map moves back over 200 ms,
+  and at once when the page asks for reduced motion. (#261, #262)
+- A clustermap dendrogram without a split takes the theme's muted colour, the
+  grey of the part above a cut. (#254)
+- The clustermap SVG export draws each dendrogram colour as one path, so at
+  2000 x 200 the file is 0.8 MB where it was 1.7 MB. (#254)
+- Lollipop variant labels sit above the plot by default, turned 60 degrees and
+  joined to their stems by thin leader lines that fan out where hotspots crowd,
+  so no two labels touch. A label too long for the room ends in an ellipsis,
+  and when the labels do not all fit across, the least recurrent are left out.
+  `label_layout = "beside"` (`labelLayout: "beside"`) keeps the labels next to
+  their heads, and a widget with no room above the plot does the same. (#257)
+- Rare lollipop variants have smaller, lighter heads and lighter stems, and a
+  thin ring in the background colour separates overlapping heads. (#257)
+- IGV takes the look of the plotomics theme on screen and in both exports:
+  track names without boxes in the muted text colour and the theme font, the
+  ruler, ideogram and data axes in greys, features with no colour of their own
+  in the first theme colour, and the theme background. The styles are scoped
+  to the widget, so the page keeps its own. (#257)
+- An IGV reference with no cytoband file shows no ideogram, unless the config
+  sets `showIdeogram`. (#257)
+- The embedding and the spatial plot draw missing values in `MISSING_GREY`,
+  where they used a grey of their own. (#261)
+- R sends large numeric data to the browser as binary, as Python does. Each
+  numeric data column of 1,000 values or more, and the violin densities and the
+  UpSet membership matrix, go as bytes in one base64 string, and a text column
+  with at least two values for each distinct one goes as numbered levels. A
+  500,000-point embedding is 6.0 MB where it was 24.5 MB, and R writes it in
+  0.14 s where it took 1.9 s. `options(plotomics.binary = FALSE)` sends
+  everything as JSON text. (#259)
+- Numbers that R sends as binary go as float64 where Python sends float64, and
+  for values that float32 would change: values below about 1e-38, such as a
+  p-value of 1e-300, and whole numbers past 16,777,216, such as genomic
+  positions. Other numbers go as float32, which keeps about 7 significant
+  digits, and integer vectors take the smallest exact integer type. (#259)
+- A `setOptions()` call that changes only the padding no longer reads the data
+  again in KM, the embedding and the clustermap, and the embedding no longer
+  uploads its points again. KM also keeps its curves through new colours.
+  (#260, #261, #262)
+- In R, `upset_intersections()` takes 80 ms where it took 350 ms for 20,000
+  genes in 30 sets, and `treemap()` checks 60,000 rows for cycles in 30 ms
+  where it took 230 ms. (#253)
+- The violin draws faster with many violins: 50 genes in 30 groups draw in 16
+  to 18 ms, where they took 23 to 31 ms. (#258)
+- Python reads text columns from pandas, pyarrow and polars in one call, so a
+  60,000-leaf treemap and a 500,000-point embedding build in less than half the
+  time. (#258)
+- The clustermap clusters with code of its own in place of ml-hclust, so the
+  clustermap bundle is 70 kB where it was 136 kB, and the R package no longer
+  lists the ml.js authors. (#262)
 
 ### Removed
 
@@ -319,10 +522,11 @@ be behind the tag.
 
 - The Python wheel ships the licence text. The package metadata declares the
   licence once, as PEP 639 requires, so newer build backends accept it.
-- A missing value from R (`NA`, `NaN` and `Inf` reach the browser as `null`)
-  or from Python (`None`, `NaN`, pandas `NA`) is shown as missing in every
-  plot: a grey cell, an open ring, an "NA" legend key, or no mark. It used to
-  be drawn as 0, take the low end of a colour scale, or blank the widget.
+- A missing value from R (`NA`, `NaN` and `Inf` reach the browser as `null`,
+  or as NaN in data sent as binary) or from Python (`None`, `NaN`, pandas `NA`)
+  is shown as missing in every plot: a grey cell, an open ring, an "NA" legend
+  key, or no mark. It used to be drawn as 0, take the low end of a colour
+  scale, or blank the widget.
 - PNG export (`exportPNG`, and `export("png")` in Python) holds the axes,
   labels, legends and colour bars, as the screen shows them; 13 plots exported
   the bare canvas. (#97)
@@ -451,7 +655,7 @@ be behind the tag.
   "1", not "1.0"). (#250)
 - IGV with `genome = NULL` (`None`), tracks and no config stops with an error in
   R and Python, and a browser that igv.js cannot start shows the reason; both
-  showed a spinner for good. (#250)
+  showed a spinner for good. (#250, #257)
 - The spatial plot draws the spots when no image size is given, and a failed
   image load says so on the plot. Values of `color` that the given `levels`
   leave out follow those levels, with a warning in R and Python; they were grey.
@@ -491,6 +695,15 @@ be behind the tag.
 - A violin whose values are all equal draws a line at its median, where it drew
   nothing, and the median tick reads on its violin on any background. A profile
   banner name too long for its block ends with an ellipsis. (#249)
+- UpSet set names stay at 10 px or more with many sets; with 30 sets in a
+  520 px widget they were about 6 px. The intersection bars give the matrix
+  some of their height, down to a quarter of the plot, and keep the
+  `bar_fraction` share whenever the names fit. (#258)
+- Treemap labels and group names are dark or white, whichever has more
+  contrast with their tile, so text on yellow or pale tiles reads; they were
+  white with a dark halo. (#253)
+- The oncoplot frequency labels have a halo in the background colour, so a
+  label over a bar stays readable. (#260)
 
 ## [0.2.0] - 2026-08-14
 

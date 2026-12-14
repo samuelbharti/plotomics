@@ -16,18 +16,24 @@
   was fixed at 7 to 13 px, mostly 9 px. Layouts measure their labels, end long
   ones with an ellipsis, and thin or shrink dense ones, so text stays inside
   the widget.
-* Past 8 categories the default palette changes from Okabe-Ito to scanpy's
-  20-colour cluster palette, so the 9th group no longer takes the colour of the
-  1st. `km()`, `lollipop()` classes, `oncoplot()`, `bioprofile()` and `violin()`
-  now take their colours from `theme$categorical`.
+* The default palette is Paul Tol's bright palette, where it was Okabe-Ito. Up
+  to 6 groups take its six hues, and its grey is kept for missing values. Past
+  6 groups the plots switch to scanpy's 20-colour cluster palette, past 20 to a
+  28-colour set and past 28 to a 100-colour set.
+* `km()`, `lollipop()` classes, `oncoplot()`, `bioprofile()` and `violin()`
+  take their colours from `theme$categorical`.
 * Each plot has its own default height, the one its `*Output()` function uses:
   `clustermap()`, `dotplot()`, `oncoplot()`, `spatial()` and `violin()` 560 px,
   `km()` and `upset()` 520, `lollipop()` 440, `bioprofile()` 380 and the
   others 480. `clustermap()` and `clustermapOutput()` rise to 560 px, and the
-  clustermap colour bar moves to the right of the heatmap.
-* `clustermap(linkage = "ward")` is `ward.D2` (Ward's method on squared
-  distances); it was `ward.D`, so Ward dendrograms change. It warns when Ward
-  is used with the correlation metric.
+  clustermap colour bar moves to the right of the heatmap by default.
+* `clustermap()` clusters as `hclust()` does, so a plot made with an earlier
+  version can show a different row and column order. When no two merges share
+  a height, the merge heights, the leaf order and the `cutree()` groups match
+  `hclust()` for average, complete and Ward linkage on Euclidean distances,
+  and for average linkage on correlation distances. `linkage = "ward"` is
+  `ward.D2` (Ward's method on squared distances); it was `ward.D`, so Ward
+  dendrograms change. It warns when Ward is used with the correlation metric.
 * `oncoplot()` matches annotation values to samples by name. Unnamed values
   are read in the order of `samples`, and stop with an error when `samples` is
   not given. Genes rank by the number of samples altered, and a gene and
@@ -52,9 +58,9 @@
 * `network()` labels nodes from the starting zoom (`label_threshold = 4`) and
   draws a legend of its node groups, which `show_legend = FALSE` turns off.
 * `spatial()` takes its default spot diameter from the spacing of the spots and
-  stops on a `spot_diameter` that is not one positive number. Its legend and
-  colour bar sit right of the image.
-* `embedding()` keeps its legend in a gutter right of the points, and it,
+  stops on a `spot_diameter` that is not one positive number. By default its
+  legend and colour bar sit right of the image.
+* `embedding()` puts its legend right of the points by default, and it,
   `treemap()`, `bioheatmap()`, `clustermap()` and `hic()` accept `ltc` and
   `ltcdiv`.
 * `lollipop()`: round count ticks with gridlines, a domain palette of its own
@@ -62,18 +68,19 @@
   their fill and cut with an ellipsis when long, and a tooltip worded by
   `y_label`.
 * `bioprofile(as_fraction = TRUE)` stops on negative values, and `as_fraction`
-  must be one `TRUE` or `FALSE`. Values that are not finite are left out of the
-  total, the tooltip reads "no value" for an `NA`, where hovering it threw, and
-  negative bars go down from a zero line.
+  takes one `TRUE` or `FALSE` only. Values that are not finite are left out of
+  the total, the tooltip reads "no value" for an `NA`, where hovering it threw,
+  and negative bars go down from a zero line.
 * `km()` takes `censor`, a data frame of censoring ticks, as its last argument.
 * `oncoplot()` and `lollipop()` break ties by name in code point order, whatever
   the locale, so the colours match Python's.
-* `km()` draws its legend above the panel, thins time labels and risk counts to
-  fit, keeps the risk table ahead of the legend, and labels strata without the
-  variable names where it can cut them safely. With `y_from_zero = FALSE` the y
-  labels sit on round percentages. A Cox fit with several `newdata` rows draws
-  one curve per row, a multi-state fit stops with a clear message, and rows with
-  a missing `time` or `surv` are left out with a warning.
+* `km()` draws its legend above the panel by default, thins time labels and
+  risk counts to fit, keeps the risk table ahead of the legend, and labels
+  strata without the variable names where it can cut them safely. With
+  `y_from_zero = FALSE` the y labels sit on round percentages. A Cox fit with
+  several `newdata` rows draws one curve per row, a multi-state fit stops with
+  a clear message, and rows with a missing `time` or `surv` are left out with a
+  warning.
 * `oncoplot()` annotation levels follow factor order, and named colours are
   matched by level. Rows with a missing gene or sample are left out.
 * `volcano(label_top_n = Inf)` asks for a label on every up- and down-regulated
@@ -119,8 +126,10 @@
   `high_on_top`. The `spatial()` `image` is optional and takes a local file, and
   `scale_factor` places the spots over it.
 * `clustermap()` takes `vmin`, `vmax` and `center`, thins crowded labels, and
-  takes an `hclust` object as `row_linkage` or `col_linkage`. It clusters at
-  most 1000 rows or columns, down from 2000, with a warning.
+  takes an `hclust` object as `row_linkage` or `col_linkage`. It clusters up
+  to 3000 rows or columns in the browser, up from 2000, and warns when an axis
+  keeps its order. Clustering 1000 rows of 200 values takes about 0.13 s in
+  Chromium, where it took about 3 s.
 * `hic()` takes `start`, `legend_title` and sparse matrices from the Matrix
   package. Its `log` transform is log10 from the smallest positive value, where
   it was log1p, and `vmin` defaults to `NULL`.
@@ -139,13 +148,105 @@
   click.
 * `violin_density(per_feature_grid = TRUE)` gives each feature its own grid, and
   `bioprofile()` banner blocks have a tooltip.
+* Every plot takes `title`, `subtitle` and `caption`: the title at the top left
+  in semibold, the subtitle under it in a muted colour, and the caption at the
+  bottom left. The PNG and SVG exports keep them.
+* `theme = list(categorical = )` can name a built-in palette: `"tol-bright"`
+  (the default), `"tol-muted"`, `"okabe-ito"`, `"tableau-10"`,
+  `"palette-20"`, `"palette-28"` or `"palette-100"`. `oncoplot()` classes take
+  it too.
+* `legend_position` puts the legend at the `"right"`, `"top"` or `"bottom"`,
+  or leaves it out with `"none"`. `km()` takes it with `"top"` as the default,
+  `oncoplot()` and `lollipop()` with `"bottom"`, and `embedding()`,
+  `spatial()`, `bioheatmap()`, `clustermap()`, `hic()`, `dotplot()`, `track()`
+  and `stack_plots()` with `"right"`.
+* `embedding()` and `spatial()` take `legend_position = "data"`, which writes
+  the name of each group on the plot, at the median of its points, in place of
+  the side legend. Names do not overlap, and groups under 0.2 percent of the
+  points get no name.
+* Hovering a legend entry fades the other groups in `km()`, `oncoplot()`,
+  `lollipop()`, `embedding()` and `spatial()`, and so does hovering a `km()`
+  curve, a `violin()` group, a point or a spot. A click keeps one group picked
+  out until a second click on it or a click on empty space.
+* `link_plots()` links `embedding()`, `spatial()`, `volcano()` and
+  `bioheatmap()` plots. A selection in one selects the marks with the same keys
+  in the others, a hover outlines the same mark, and with `"view"` in
+  `channels` a pan or zoom in one embedding moves the others. These four plots
+  take `link_group` and `link_key`.
+* `spatial()` selects spots with a lasso or a click and sends them to
+  `input$<id>_selected`. `bioheatmap()` selects rows by a click on their
+  labels, or columns with `link_key = "column"`.
+* A selection in `embedding()` or `volcano()` keeps the colours of the selected
+  points and fades the others.
+* `clustermap()` takes `row_split` and `col_split`, which cut the dendrogram
+  into k groups as `cutree()` does or split by one label per row or column,
+  and `split_gap`, the gap between two groups.
+* `clustermap()` takes `row_annotations` and `col_annotations`, data frames of
+  annotation variables drawn as strips of coloured cells, each with a block in
+  the legend. `annotation_colors` sets their colours.
+* The `clustermap()` legend lists the colour bar, the split groups and the
+  annotation levels, and a long list ends with a "+N more" line. A dendrogram
+  without a split takes the theme's muted colour.
+* `bioheatmap()`, `clustermap()`, `hic()` and `dotplot()` draw the same colour
+  bar, upright at the right or flat above or below, and `dotplot()` puts its
+  size key next to it.
+* `lollipop()` puts the variant labels above the plot by default, joined to
+  their stems by leader lines; `label_layout = "beside"` keeps them next to
+  their heads.
+* `lollipop()` takes `y_scale`: `"linear"` (the default), `"sqrt"` or `"log"`.
+* `lollipop()` heads large enough to hold their count show it, rare variants
+  have smaller, lighter heads, and domains take solid colours.
+* `igv()` takes the look of the plotomics theme, on screen and in both exports,
+  and shows "No genome loaded" when no genome is loaded. A reference with no
+  cytoband file shows no ideogram, unless the config sets `showIdeogram`.
+* `upset_intersections()` takes `max_sets`, which keeps the largest sets and
+  counts the intersections over them alone.
+* Hovering an `upset()` column or set name fades the rest of the plot. Bars and
+  dots are dark grey, where they were near black, and every other set row lies
+  on a band.
+* `treemap()` tiles are tints of their group colour under header strips in the
+  full colour, and a zoom into a group and back moves over a few frames.
+* The value axes of `km()`, `upset()`, `violin()`, `bioprofile()`,
+  `oncoplot()` and `lollipop()` have an axis line and 4 px ticks pointing out,
+  with labels in the muted colour, and the `hic()` axes take the same ticks and
+  labels.
+* The reset view of `embedding()`, `bioheatmap()` and `hic()` moves back over
+  200 ms, and at once when the system asks for reduced motion.
+* `embedding()` and `spatial()` draw missing values in the grey the default
+  palette keeps for them.
+* Large numeric data go to the browser as binary, as in Python. Each numeric
+  data column of 1,000 values or more goes as bytes, and a text column with
+  many repeats as numbered levels. A 500,000-point `embedding()` is 6.0 MB
+  where it was 24.5 MB, and R writes it in 0.14 s where it took 1.9 s.
+  `options(plotomics.binary = FALSE)` sends everything as JSON text.
+* Numbers sent as binary go as float64 for the columns Python sends as float64
+  and for values float32 would change, such as p-values below about 1e-38 and
+  whole numbers past 16,777,216. Other numbers go as float32, which keeps about
+  7 significant digits.
+* `upset_intersections()` takes 80 ms where it took 350 ms for 20,000 genes in
+  30 sets, and `treemap()` checks 60,000 rows for cycles in 30 ms where it took
+  230 ms.
+* `inst/COPYRIGHTS` and `DESCRIPTION` no longer list ml-hclust and the
+  libraries it brought in, since `clustermap()` clusters with code of its own.
+* `stack_plots()` lines up `track()`, `bioheatmap()`, `clustermap()`, `hic()`
+  and `lollipop()` plots, and other stacks, in one widget: one under the other
+  on a shared x axis, or side by side with `direction = "horizontal"`. `sizes`
+  sets the share of each plot and `gap` the space between two plots.
+  `stackOutput()` and `renderStack()` put a stack in Shiny.
+* In a stack, a zoom or a pan in a heatmap, Hi-C map or track moves the other
+  plots, a track over a `clustermap()` follows its leaf order, and the stack
+  draws one legend and exports as one image.
+* `track()` draws values as bars, a line or an area (`type`), with a group
+  legend, a tooltip and both exports. Past one point per pixel it draws the
+  lowest and highest value of each pixel column, so a line of a million points
+  keeps its peaks. `trackOutput()` and `renderTrack()` put it in Shiny.
 
 ## Bug fixes
 
-* `NA`, `NaN` and `Inf` reach the browser as `null`, and every plot now shows
-  them as missing (a grey cell, an open ring, an "NA" legend key, or no mark)
-  where they were drawn as 0, took the low end of a colour scale, or blanked
-  the widget.
+* `NA`, `NaN` and `Inf` reach the browser as `null`, or as NaN in data sent as
+  binary, and every plot now shows them as missing (a grey cell, an open ring,
+  an "NA" legend key, or no mark) where they were drawn as 0, took the low end
+  of a colour scale, or blanked the widget.
 * One-element vectors reach the browser as arrays, so a one-row data frame or a
   single class no longer breaks `oncoplot()`, `volcano()`, `lollipop()`,
   `bioheatmap()`, `hic()`, `upset()` and `network()`. An argument left out on a
@@ -226,6 +327,13 @@
   adds thousands separators to large set sizes. `treemap()` names a broken tree
   on the plot and warns about leaves below 0. A `violin()` group whose values
   are all equal draws a line at its median.
+* `upset()` set names stay at 10 px or more with many sets; with 30 sets in a
+  520 px widget they were about 6 px.
+* `treemap()` labels are dark or white, whichever has more contrast with their
+  tile; they were white with a dark halo.
+* `oncoplot()` frequency labels have a halo, so a label over a bar stays
+  readable.
+* When igv.js cannot start the browser, `igv()` shows the reason.
 
 # plotomics 0.1.0
 
