@@ -121,8 +121,8 @@ export function makeAnywidget<O>(factory: PlotomicsFactory<O>) {
 
       // Python -> JS: `widget.export("svg"|"png")` posts a custom message; we
       // render the current view and trigger a browser download (reusing the
-      // PlotomicsInstance export methods). Nothing returns to Python — the figure
-      // is produced client-side.
+      // PlotomicsInstance export methods). Nothing returns to Python: the
+      // figure is produced client-side.
       const onMsg = (msg: unknown) => {
         const m = msg as { plotomics?: string; format?: string } | null;
         if (!m || m.plotomics !== "export") return;

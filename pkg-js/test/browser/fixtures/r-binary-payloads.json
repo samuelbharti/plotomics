@@ -142,7 +142,6 @@
         "meta": []
       },
       "options": {
-        "pointSize": 3,
         "pointScaleMode": "asinh",
         "opacity": 0.8,
         "colorMode": "auto",
@@ -208,7 +207,6 @@
         "meta": []
       },
       "options": {
-        "pointSize": 3,
         "pointScaleMode": "asinh",
         "opacity": 0.8,
         "colorMode": "auto",
@@ -396,7 +394,6 @@
         "meta": []
       },
       "options": {
-        "pointSize": 3,
         "pointScaleMode": "asinh",
         "opacity": 0.8,
         "colorMode": "continuous",
@@ -462,7 +459,6 @@
         "meta": []
       },
       "options": {
-        "pointSize": 3,
         "pointScaleMode": "asinh",
         "opacity": 0.8,
         "colorMode": "continuous",
@@ -1243,7 +1239,8 @@
         "lineWidth": 2,
         "xLabel": "time",
         "yLabel": "overall survival",
-        "legendPosition": "top"
+        "legendPosition": "top",
+        "pLabelPosition": "auto"
       }
     },
     "binary": {
@@ -1262,7 +1259,8 @@
         "lineWidth": 2,
         "xLabel": "time",
         "yLabel": "overall survival",
-        "legendPosition": "top"
+        "legendPosition": "top",
+        "pLabelPosition": "auto"
       },
       "buffer": "AAAAAAAAoEAAAEBBAACgQQAAAAAAAOBAAABwQQAAyEEAAIA/AABoPwAAND8AAAA/AACAPwAATD8AAAA/AACAPgAAaD8AAFA/AAAcPwAA0D4AAGg/AAA0PwAA0D4AACA+AACAPwAAgD8AAEw/AAAYPwAAgD8AAGQ/AAAYPwAAsD4AAAAAAAA0QAAAAAAAADJAAAAAAAAAKEAAAAAAAAAgQAAAAAAAADRAAAAAAAAALkAAAAAAAAAiQAAAAAAAAPh/AQEBAQICAgI=",
       "schema": {

@@ -190,14 +190,14 @@ describe("heatmap helpers", () => {
   it("builds a lookup table with grey for missing and the ramp after it", () => {
     const lut = buildRampLUT("viridis");
     expect(lut.length).toBe(256 * 4);
-    // Entry 0 is the missing-cell grey.
-    expect([lut[0], lut[1], lut[2], lut[3]]).toEqual([0xcc, 0xcc, 0xcc, 255]);
+    // Entry 0 is the missing-cell grey, MISSING_GREY.
+    expect([lut[0], lut[1], lut[2], lut[3]]).toEqual([0xbb, 0xbb, 0xbb, 255]);
     expect(lut[255 * 4 + 3]).toBe(255);
     // The ramp runs from entry 1 to 255, and its ends differ.
     const low = [lut[4], lut[5], lut[6]];
     const high = [lut[255 * 4], lut[255 * 4 + 1], lut[255 * 4 + 2]];
     expect(low).not.toEqual(high);
-    expect(low).not.toEqual([0xcc, 0xcc, 0xcc]);
+    expect(low).not.toEqual([0xbb, 0xbb, 0xbb]);
   });
 
   it("pools to about a texel a pixel, on a ladder of sizes", () => {

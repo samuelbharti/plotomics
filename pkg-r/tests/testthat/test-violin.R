@@ -55,7 +55,7 @@ test_that("violin() passes violin_aspect, and NULL or Inf turn the cap off", {
   expect_equal(w$x$options$violinAspect, 0.8)
   w <- violin(a$data, a$grid, a$density, violin_aspect = 1.2)
   expect_equal(w$x$options$violinAspect, 1.2)
-  # The browser reads null as no cap; the option must not be dropped, or
+  # The browser reads null as no cap; the option has to stay in, or
   # the browser falls back to its default of 0.8.
   for (off in list(NULL, Inf)) {
     w <- violin(a$data, a$grid, a$density, violin_aspect = off)
@@ -110,7 +110,7 @@ test_that("violin_density() evaluates every group on one shared grid", {
   d <- violin_density(list(`A|x` = x, `A|y` = y), n = 32L)
   expect_equal(length(d$grid), 32L)
   expect_equal(dim(d$density), c(2L, 32L))
-  # The grid must span both groups exactly, or the violins are not comparable.
+  # The grid has to span both groups exactly, or the violins are not comparable.
   expect_equal(d$grid[1], min(c(x, y)))
   expect_equal(d$grid[32], max(c(x, y)))
   expect_false(is.unsorted(d$grid))
@@ -121,7 +121,7 @@ test_that("violin_density() evaluates every group on one shared grid", {
 
 test_that("violin_density() survives groups too small to estimate", {
   # A cluster with one cell is a real thing to encounter; it should give a flat
-  # row rather than bringing the whole figure down.
+  # row, and not bring the whole figure down.
   d <- violin_density(list(`A|x` = c(1, 2, 3, 4), `A|y` = 2, `A|z` = numeric(0)),
                       n = 16L)
   expect_equal(dim(d$density), c(3L, 16L))

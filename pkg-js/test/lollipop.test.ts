@@ -1,9 +1,13 @@
 import { describe, it, expect } from "vitest";
 import {
   DOMAIN_PALETTE,
+  classesByFrequency,
   countAxis,
   countFits,
+  countRadius,
   countTicks,
+  dodgeHeads,
+  domainFills,
   domainOrder,
   domainTextColor,
   headRadius,
@@ -16,6 +20,7 @@ import {
   rotatedLabelExtent,
   shortDomain,
   spreadLabels,
+  spreadSpans,
   stackVariants,
   topLabelIndex,
   visibleSpans,
@@ -26,7 +31,39 @@ import {
   TOL_BRIGHT,
   textSizes,
 } from "../src/core/theme.js";
+import { colorDistance } from "../src/core/index.js";
 import { formatTick } from "../src/core/ticks.js";
+import {
+  defaultClassColors,
+  spareClassColors,
+} from "../src/core/class-colors.js";
+
+/** One name of each class with a fixed colour. */
+const MAF_CLASSES = [
+  "Missense_Mutation",
+  "Nonsense_Mutation",
+  "Frame_Shift_Del",
+  "Frame_Shift_Ins",
+  "Splice_Site",
+  "In_Frame_Del",
+  "In_Frame_Ins",
+  "Nonstop_Mutation",
+  "Translation_Start_Site",
+  "Multi_Hit",
+  "Amplification",
+  "Gain",
+  "Deep_Deletion",
+  "Shallow_Deletion",
+  "Fusion",
+  "Silent",
+  "3'UTR",
+  "5'UTR",
+  "Intron",
+  "RNA",
+  "IGR",
+  "3'Flank",
+  "5'Flank",
+];
 
 /** sRGB hex as linear RGB. */
 function linearRGB(hex: string): number[] {
@@ -533,22 +570,37 @@ describe("lollipop domain names", () => {
     expect(domainTextColor("")).toBe("#FBF7EF");
   });
 
-  it("has a palette that no default class colour uses", () => {
+  it("has light fills far from the coding class colours, with dark names that read", () => {
+    // Before the fix the fills were solid colours at a CIE76 distance of 10
+    // to 20 from class colours, so a domain could read as a head.
     const classColors = new Set(
-      [...TOL_BRIGHT, ...OKABE_ITO, ...PALETTE_20].map((c) => c.toLowerCase()),
+      [
+        ...TOL_BRIGHT,
+        ...OKABE_ITO,
+        ...PALETTE_20,
+        ...defaultClassColors(MAF_CLASSES),
+        ...spareClassColors(),
+      ].map((c) => c.toLowerCase()),
     );
+    // The coding classes of a MAF, and Multi_Hit.
+    const coding = defaultClassColors(MAF_CLASSES.slice(0, 10));
+    const cie76 = (a: string, b: string) => {
+      const la = seenLab(a, "normal");
+      const lb = seenLab(b, "normal");
+      return Math.hypot(...la.map((v, k) => v - (lb[k] as number)));
+    };
     expect(DOMAIN_PALETTE.length).toBeGreaterThanOrEqual(8);
-    // WCAG contrast of the light domain name on each fill.
+    // WCAG contrast of the dark domain name on each fill.
     const lum = (hex: string) => {
       const [r, g, b] = linearRGB(hex) as [number, number, number];
       return 0.2126 * r + 0.7152 * g + 0.0722 * b;
     };
     for (const c of DOMAIN_PALETTE) {
       expect(classColors.has(c.toLowerCase())).toBe(false);
-      // A solid fill dark enough for the light domain name. The earlier
-      // pale fills took the dark name.
-      expect(domainTextColor(c)).toBe("#FBF7EF");
-      expect((lum("#FBF7EF") + 0.05) / (lum(c) + 0.05)).toBeGreaterThanOrEqual(
+      for (const k of coding)
+        expect(cie76(c, k), `${c} ${k}`).toBeGreaterThanOrEqual(25);
+      expect(domainTextColor(c)).toBe("#233038");
+      expect((lum(c) + 0.05) / (lum("#233038") + 0.05)).toBeGreaterThanOrEqual(
         4.5,
       );
     }
@@ -852,5 +904,212 @@ describe("lollipop head weight and counts", () => {
     // The box (6 x 4.24) just fits a radius of 7.35.
     expect(countFits(10, 9, 7.4)).toBe(true);
     expect(countFits(10, 9, 7.3)).toBe(false);
+  });
+
+  it("gives the smallest head that holds a count", () => {
+    // "100" about 21 px wide in 11 px digits needs more than the default
+    // largest radius of 11.
+    const r = countRadius(21, 11);
+    expect(r).toBeGreaterThan(11);
+    expect(countFits(21, 11, r)).toBe(true);
+    expect(countFits(21, 11, r - 0.02)).toBe(false);
+  });
+});
+
+describe("lollipop classes from the data", () => {
+  it("takes each class once, the most frequent first", () => {
+    expect(
+      classesByFrequency([
+        "Splice_Site",
+        "Missense_Mutation",
+        "Frame_Shift_Del",
+        "Missense_Mutation",
+        null,
+        "Frame_Shift_Del",
+        "Missense_Mutation",
+        null,
+        null,
+        null,
+      ]),
+    ).toEqual(["Missense_Mutation", "Frame_Shift_Del", "Splice_Site"]);
+  });
+
+  it("orders equal counts by name in code point order, as R and Python do", () => {
+    expect(classesByFrequency(["b", "a", "B", "a", "b", "B"])).toEqual([
+      "B",
+      "a",
+      "b",
+    ]);
+    expect(classesByFrequency([])).toEqual([]);
+    expect(classesByFrequency([null, undefined])).toEqual([]);
+  });
+
+  it("gives the MAF classes the fixed colours the oncoplot gives them", () => {
+    const colours = defaultClassColors(MAF_CLASSES);
+    expect(colours[0]).toBe("#009E73");
+    expect(new Set(colours).size).toBe(MAF_CLASSES.length);
+  });
+});
+
+describe("lollipop domain fills of a plot", () => {
+  it("keeps the whole palette when no class colour is near it", () => {
+    expect(domainFills(DOMAIN_PALETTE, ["#000000", "#D55E00"])).toEqual([
+      ...DOMAIN_PALETTE,
+    ]);
+    // A colour it cannot read, such as a var(), is near none.
+    expect(domainFills(DOMAIN_PALETTE, ["var(--c)", null])).toEqual([
+      ...DOMAIN_PALETTE,
+    ]);
+  });
+
+  it("leaves out the fills near a class colour, and keeps neighbours distinct", () => {
+    // Grey, the colour of a class with no colour of its own, is near the
+    // khaki, the clay and the sage grey.
+    const fills = domainFills(DOMAIN_PALETTE, ["#999999"]);
+    for (const c of fills) {
+      expect(colorDistance(c, "#999999")).toBeGreaterThanOrEqual(0.1);
+    }
+    expect(fills).toEqual([
+      "#73BDBF",
+      "#A3E4D3",
+      "#F4C9AA",
+      "#BBDDE4",
+      "#C3D9AD",
+    ]);
+  });
+
+  it("keeps the whole palette when every fill is near a class colour", () => {
+    expect(domainFills(DOMAIN_PALETTE, DOMAIN_PALETTE)).toEqual([
+      ...DOMAIN_PALETTE,
+    ]);
+  });
+});
+
+describe("lollipop domain names in a row", () => {
+  it("leaves names that do not touch at their centres", () => {
+    expect(spreadSpans([100, 300], [50, 50], 8, 0, 500)).toEqual([100, 300]);
+  });
+
+  it("spreads names that would touch, the gap between them, about their centres", () => {
+    const at = spreadSpans([100, 110], [60, 40], 8, 0, 500) as number[];
+    expect((at[1] as number) - (at[0] as number)).toBeCloseTo(30 + 20 + 8);
+    expect(((at[0] as number) + (at[1] as number)) / 2).toBeCloseTo(105);
+  });
+
+  it("keeps the names inside the row, or gives null when they do not fit", () => {
+    expect(spreadSpans([10], [60], 8, 0, 500)).toEqual([30]);
+    expect(spreadSpans([100, 110], [300, 300], 8, 0, 500)).toBeNull();
+    expect(spreadSpans([], [], 8, 0, 500)).toEqual([]);
+  });
+});
+
+describe("lollipop heads moved clear of each other", () => {
+  const room = { gap: 1.5, maxShift: 20, left: 0, right: 1000 };
+
+  it("leaves heads that do not touch on their stems", () => {
+    const heads = [
+      { x: 100, y: 50, r: 5, weight: 10 },
+      { x: 200, y: 50, r: 5, weight: 1 },
+      { x: 100, y: 80, r: 5, weight: 1 },
+    ];
+    expect(dodgeHeads(heads, room)).toEqual([100, 200, 100]);
+  });
+
+  it("moves the lighter of two heads that would overlap, and keeps their ys", () => {
+    const heads = [
+      { x: 100, y: 50, r: 6, weight: 20, stem: 1 },
+      { x: 100, y: 46, r: 3, weight: 1, stem: 1 },
+    ];
+    const [a, b] = dodgeHeads(heads, room) as [number, number];
+    expect(Math.hypot(a - b, 4)).toBeGreaterThanOrEqual(6 + 3 + 1.5 - 0.01);
+    expect(Math.abs(a - 100)).toBeLessThan(Math.abs(b - 100));
+  });
+
+  it("keeps the heaviest head of a stem in the middle, the next at its right, then left", () => {
+    const heads = [1, 3, 2].map((weight) => ({
+      x: 100,
+      y: 50,
+      r: 4,
+      weight,
+      stem: 1,
+    }));
+    const [light, heavy, mid] = dodgeHeads(heads, room) as number[];
+    expect(light as number).toBeLessThan(heavy as number);
+    expect(heavy as number).toBeLessThan(mid as number);
+  });
+
+  it("keeps heads clear of a wall above their stems, and lets the others be", () => {
+    const walls = [{ x: 100, stem: 7, bottom: 40 }];
+    const heads = [
+      // Another stem, its head across the wall: moved off it.
+      { x: 101, y: 30, r: 4, weight: 1, stem: 8 },
+      // Another stem, its head under the end of the wall: left.
+      { x: 101, y: 80, r: 4, weight: 1, stem: 8 },
+      // The stem of the wall: left.
+      { x: 100, y: 60, r: 4, weight: 1, stem: 7 },
+    ];
+    const [moved, low, own] = dodgeHeads(heads, { ...room, walls }) as number[];
+    expect(Math.abs((moved as number) - 100)).toBeGreaterThanOrEqual(
+      4 + 1.5 - 0.01,
+    );
+    expect(moved as number).toBeGreaterThan(100);
+    expect(low).toBe(101);
+    expect(own).toBe(100);
+  });
+
+  it("leaves out the lightest head when they do not all fit", () => {
+    // Room for two heads across, between the bounds.
+    const heads = [3, 1, 2].map((weight) => ({ x: 10, y: 50, r: 4, weight }));
+    const xs = dodgeHeads(heads, { ...room, left: 0, right: 20 });
+    expect(xs[1]).toBeNull();
+    const a = xs[0] as number;
+    const b = xs[2] as number;
+    expect(Math.abs(a - b)).toBeGreaterThanOrEqual(8 + 1.5 - 0.01);
+  });
+
+  it("puts a heavy head across a wall when there is no other room", () => {
+    const walls = [{ x: 100, stem: 5 }];
+    const heads = [{ x: 100.5, y: 50, r: 4, weight: 10, stem: 6 }];
+    const tight = { ...room, maxShift: 3, walls };
+    expect(dodgeHeads(heads, tight)).toEqual([null]);
+    expect(dodgeHeads(heads, { ...tight, refill: 10 })).toEqual([100.5]);
+  });
+
+  it("places the same heads the same way each time", () => {
+    const heads = Array.from({ length: 60 }, (_, i) => ({
+      x: 100 + (i % 7) * 3,
+      y: 50 + (i % 5) * 4,
+      r: 3 + (i % 3),
+      weight: 1 + (i % 4),
+      stem: i % 7,
+    }));
+    expect(dodgeHeads(heads, room)).toEqual(dodgeHeads(heads, room));
+  });
+});
+
+describe("lollipop layout with lifted stems and rows of names", () => {
+  it("lifts the count axis over the band, and moves the band up for the rows", () => {
+    const opts = { showPtms: true, showLegend: true };
+    const a = layoutLollipop(900, 440, opts);
+    const b = layoutLollipop(
+      900,
+      440,
+      opts,
+      1,
+      undefined,
+      0,
+      0,
+      undefined,
+      undefined,
+      {
+        lift: 10,
+        nameRow: 15,
+      },
+    );
+    expect(b.backboneBottom).toBe(a.backboneBottom - 15);
+    expect(b.backboneTop).toBe(a.backboneTop - 15);
+    expect(b.baseline).toBe(b.backboneTop - 10);
+    expect(b.stemH).toBe(a.stemH - 25);
+    expect(b.axisY).toBe(a.axisY);
   });
 });

@@ -150,8 +150,10 @@ export interface StackOptions extends TitleOptions {
   /**
    * The share of the stack each plot takes along the direction, as
    * weights: `[1, 3]` gives the second plot three times the height of the
-   * first in a vertical stack. A missing or invalid weight counts as 1.
-   * `null` (the default) gives every plot the same share.
+   * first in a vertical stack. The shares are of the room inside the
+   * padding and the titles, so a title does not come out of the first
+   * plot alone. A missing or invalid weight counts as 1. `null` (the
+   * default) gives every plot the same share.
    */
   sizes: number[] | null;
   /** Space between two plots, in px. 8 by default. */
@@ -543,7 +545,27 @@ const createUntitledStack: PlotomicsFactory<StackSetup, StackInstance> = (
     }
     const n = entries.length;
     const along = vertical() ? y1 - y0 : x1 - x0;
-    const lengths = stackLengths(along, n, opts.sizes, opts.gap);
+    // The padding of the first and the last plot, which holds the titles,
+    // is not shared out by the weights.
+    const head = vertical() ? (where !== "top" ? pad.top : 0) : pad.left;
+    const foot = vertical()
+      ? where !== "bottom"
+        ? pad.bottom
+        : 0
+      : where !== "right"
+        ? pad.right
+        : 0;
+    const ends = n > 1 && along - head - foot > 0 ? [head, foot] : [0, 0];
+    const lengths = stackLengths(
+      along - (ends[0] as number) - (ends[1] as number),
+      n,
+      opts.sizes,
+      opts.gap,
+    );
+    if (n > 1) {
+      lengths[0] = (lengths[0] as number) + (ends[0] as number);
+      lengths[n - 1] = (lengths[n - 1] as number) + (ends[1] as number);
+    }
     let at = vertical() ? y0 : x0;
     bases = [];
     for (let i = 0; i < n; i += 1) {

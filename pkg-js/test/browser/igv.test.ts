@@ -339,6 +339,47 @@ describe("igv component look", () => {
     );
   });
 
+  it("starts the features of a track under its name", async () => {
+    const el = mountPoint();
+    instance = createIgv(el, {
+      options: {
+        config: {
+          ...config,
+          locus: "chrT:90-400",
+          tracks: [{ name: "beds", url: bedURL, format: "bed" }],
+        },
+      },
+    });
+    await expect
+      .poll(() => labelled(el, "beds"), { timeout: 30_000, interval: 250 })
+      .toBeGreaterThan(0);
+    await wait(800);
+    const label = find(el, ".igv-track-label").find(
+      (n) => n.textContent?.trim() === "beds",
+    ) as HTMLElement;
+    const port = label.closest(".igv-viewport") as HTMLElement;
+    const canvas = port.querySelector("canvas") as HTMLCanvasElement;
+    const box = canvas.getBoundingClientRect();
+    const scale = canvas.height / box.height;
+    const ctx = canvas.getContext("2d") as CanvasRenderingContext2D;
+    const px = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+    const [tr, tg, tb] = (
+      cssColor(defaultTheme.categorical[0] as string).match(/\d+/g) ?? []
+    ).map(Number) as number[];
+    // The top row of the feature, in the theme colour, in css px.
+    let top = Number.POSITIVE_INFINITY;
+    for (let i = 0; i < px.length; i += 4) {
+      const [r, g, b, a] = [px[i], px[i + 1], px[i + 2], px[i + 3]] as number[];
+      if (a < 200) continue;
+      if (Math.abs(r - tr) + Math.abs(g - tg) + Math.abs(b - tb) > 30) continue;
+      top = Math.min(top, Math.floor(i / 4 / canvas.width) / scale);
+    }
+    expect(Number.isFinite(top)).toBe(true);
+    // Under the bottom of the name, where igv.js draws it over the feature.
+    const name = label.getBoundingClientRect();
+    expect(box.top + top).toBeGreaterThanOrEqual(name.bottom);
+  });
+
   it("exports names, ruler and features in the theme colours", async () => {
     const el = mountPoint();
     instance = createIgv(el, {

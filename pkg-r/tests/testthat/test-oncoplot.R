@@ -124,7 +124,7 @@ test_that("oncoplot() forwards the bar colour, label and cell-gap options", {
   expect_equal(w$x$options$frequencyColor, "#222222")
   expect_equal(w$x$options$xLabel, "patients")
   expect_equal(w$x$options$burdenLabel, "mutations")
-  # A zero gap draws a solid block, so it must survive the payload.
+  # A zero gap draws a solid block, so it has to survive the payload.
   expect_equal(w$x$options$cellGapX, 0)
   expect_equal(w$x$options$cellGapY, 0)
 })

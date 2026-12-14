@@ -14,7 +14,10 @@
 #' A head large enough to hold its count shows it, in a colour that reads on
 #' the head. The heads and stems of rare variants are smaller and lighter, so
 #' a dense run of one-off variants reads as a quiet band along the baseline.
-#' The variant labels sit above the plot by default (see `label_layout`).
+#' No two heads overlap: a head that would lie over another moves sideways
+#' off its stem, at the height of its count, joined to the stem by a thin
+#' line, and every head stays clear of the domains. The variant labels sit
+#' above the plot by default (see `label_layout`).
 #'
 #' @param variants A data frame with columns `position` (amino-acid position,
 #'   1-based) and `count` (recurrence, zero or more). A variant with a
@@ -34,12 +37,18 @@
 #' @param class_colors,domain_colors Character vectors of hex colours. Colours
 #'   named by class go to the class of that name, whatever their order, and
 #'   every class needs one; unnamed colours go to the classes in order. `NULL`
-#'   gives the classes the categorical palette of the theme. The domains never
-#'   take that palette: `NULL` gives them solid colours of their own that the
-#'   default class colours do not use, `#6A5FA8`, `#A8584F`, `#467684`,
-#'   `#8E6C1F`, `#3F74A3`, `#62722A`, `#8C4F86` and `#A85A22`, repeated past
-#'   the eighth domain. Each domain name is dark or light, whichever reads on
-#'   its fill, and a name too long for its domain is cut with an ellipsis.
+#'   gives the classes the colours [oncoplot()] gives them, so a class has one
+#'   colour in both plots: a fixed colour for each common class of a MAF file,
+#'   such as `Missense_Mutation` or `Frame_Shift_Del`, and for other classes
+#'   colours that no common class uses. A `categorical` palette set in `theme`
+#'   goes to the classes in order instead. The domains never take a class
+#'   colour: `NULL` gives them light, muted colours of their own, `#73BDBF`,
+#'   `#ABA87C`, `#A3E4D3`, `#BC9986`, `#BBDDE4`, `#F4C9AA`, `#8EA5A1` and
+#'   `#C3D9AD`, repeated past the eighth domain, less any close to a class
+#'   colour of the plot, so a domain never reads as a head. Each domain name
+#'   is dark or light, whichever reads on its fill. A name too long for its
+#'   domain goes whole in a row under the domains, or in a second row, and
+#'   is cut with an ellipsis only when neither has room.
 #' @param label_top_n Label the `n` most recurrent variants. The stems to label
 #'   are chosen here and sent to the browser, so a redraw, an export and any
 #'   static counterpart all label the same ones. `0` labels none.
@@ -48,7 +57,11 @@
 #'   pixels. The head area, not the radius, is proportional to recurrence, so
 #'   the two values bound the mapping and do not set a size. Raise
 #'   `max_head_radius` when one hotspot dwarfs the rest and you want the
-#'   difference to read at a glance.
+#'   difference to read at a glance. A head with a quarter of the top count
+#'   or more is drawn at least large enough to hold its count in the font of
+#'   the page, up to twice `max_head_radius`. Where the heads crowd, the
+#'   others are drawn smaller, down to half of these radii; a head with no
+#'   room even so is left out, and its stem is drawn in its class colour.
 #' @param y_label Axis title for the recurrence axis. It also names the count
 #'   in the tooltip: "12 samples" with the default, and "frequency: 0.3" for
 #'   `y_label = "frequency"`.
@@ -74,8 +87,9 @@
 #'   touch. A label too long for the room is cut with an ellipsis, and when
 #'   the labels do not all fit across the plot, the least recurrent are left
 #'   out. `"beside"` puts each label next to its head, which suits small
-#'   widgets. When no label fits above the plot, the labels go beside their
-#'   heads.
+#'   widgets. When no label fits above the plot, or more than half of them
+#'   would be cut, the labels go beside their heads, where a label shows
+#'   whole or not at all.
 #' @param y_scale Scale of the count axis: `"linear"` (the default), `"sqrt"`
 #'   or `"log"` (log10). A square-root or log axis spreads out the low counts
 #'   when a few hotspots dwarf the rest. The log axis starts at 1, so a
@@ -220,8 +234,8 @@ lollipop <- function(variants,
         call. = FALSE
       )
     }
-    # A one-row domain table must still serialize as a JSON array, hence the
-    # list-of-lists rather than a data frame.
+    # A one-row domain table still has to serialize as a JSON array, hence
+    # the list of lists, not a data frame.
     meta$domains <- lapply(seq_len(nrow(domains)), function(i) {
       list(name = as.character(domains$name[i]),
            start = as.numeric(domains$start[i]),

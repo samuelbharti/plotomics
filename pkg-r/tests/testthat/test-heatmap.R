@@ -17,7 +17,7 @@ test_that("bioheatmap() builds an htmlwidget with a row-major payload", {
 })
 
 test_that("bioheatmap() flattens column-major R matrices in row-major order", {
-  # Default matrix() fill is column-major; the widget must emit row-major.
+  # Default matrix() fill is column-major; the widget has to emit row-major.
   m <- matrix(1:6, nrow = 2, ncol = 3) # columns: (1,2) (3,4) (5,6)
   w <- bioheatmap(m)
   # Row 1 is (1, 3, 5), row 2 is (2, 4, 6).

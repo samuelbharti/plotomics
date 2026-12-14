@@ -143,7 +143,7 @@ describe("clustermap in a browser", () => {
     for (let r = 0; r < 4 && !grey; r += 1) {
       for (let c = 0; c < 2 && !grey; c += 1) {
         const [R, G, B] = cellPixel(el, (c + 0.5) / 2, (r + 0.5) / 4);
-        grey = R === 0xcc && G === 0xcc && B === 0xcc;
+        grey = R === 0xbb && G === 0xbb && B === 0xbb;
       }
     }
     expect(grey).toBe(true);
@@ -1233,7 +1233,7 @@ describe("clustermap annotation strips", () => {
     expect(hex(rowAt(1).slice(0, 3))).toBe(PALETTE[1]);
     expect(hex(rowAt(2).slice(0, 3))).toBe(PALETTE[0]);
     // A missing value is grey.
-    expect(hex(rowAt(3).slice(0, 3))).toBe("#cccccc");
+    expect(hex(rowAt(3).slice(0, 3))).toBe("#bbbbbb");
     // The column strip, above the heatmap: darker for a larger dose.
     const light = (c: number) => {
       const [r, g, b] = stripPixel(

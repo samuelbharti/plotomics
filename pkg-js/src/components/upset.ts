@@ -155,15 +155,14 @@ export interface UpsetOptions extends TitleOptions {
    *   bar, its filled dots and the bar of the intersection of that set
    *   alone take it. The bars of intersections of two or more sets and the
    *   lines between filled dots take `barColor`, so their heights compare
-   *   on one colour. When a set or highlight colour of a filled dot has less
-   *   contrast than {@link DOT_CONTRAST} with its row, every filled dot in a
-   *   set or highlight colour takes a thin ring in `barColor`, or in the
-   *   theme foreground when `barColor` reads faintly too, if its radius is
-   *   at least {@link RING_MIN} px. When such a colour of a bar has less
-   *   with the background, every bar in a set or highlight colour takes a
-   *   1 px edge in the same colour, if it is at least {@link EDGE_MIN} px
-   *   across and high. One faint colour edges them all, so no set looks
-   *   picked out.
+   *   on one colour. When a set or highlight colour of a filled dot has a
+   *   contrast below 3:1 with its row, every filled dot in a set or
+   *   highlight colour takes a thin ring in `barColor`, or in the theme
+   *   foreground when `barColor` reads faintly too, if its radius is at
+   *   least 3 px. When such a colour of a bar has a contrast below 3:1 with
+   *   the background, every bar in a set or highlight colour takes a 1 px
+   *   edge in the same colour, if it is at least 4 px across and high. One
+   *   faint colour edges them all, so no set looks picked out.
    * - "degree": each intersection bar takes a colour by the number of sets
    *   it joins, from a viridis ramp that runs light to dark on a light
    *   background and dark to light on a dark one, so the bars that join the
@@ -232,7 +231,10 @@ export const defaultUpsetOptions: UpsetOptions = {
 };
 
 const SVG_NS = "http://www.w3.org/2000/svg";
-/** The set-name column grows to this many px, or this share of the width. */
+/**
+ * The set-name column grows to this many px, or this share of the width,
+ * and past the share into the room the matrix columns do not need.
+ */
 const NAME_MAX_PX = 200;
 const NAME_MAX_SHARE = 0.3;
 /**
@@ -384,7 +386,8 @@ export function layoutUpset(
   height: number,
   nSets: number,
   nIntersections: number,
-  opts: Pick<UpsetOptions, "barFraction" | "showSetSizes">,
+  opts: Pick<UpsetOptions, "barFraction" | "showSetSizes"> &
+    Partial<Pick<UpsetOptions, "dotRadius">>,
   /** Width in px of the longest set name, at the label size. */
   nameWidth = 48,
   /** Width in px of the widest set-size count, at the label size. */
@@ -443,7 +446,8 @@ function frameUpset(
   height: number,
   nSets: number,
   nIntersections: number,
-  opts: Pick<UpsetOptions, "barFraction" | "showSetSizes">,
+  opts: Pick<UpsetOptions, "barFraction" | "showSetSizes"> &
+    Partial<Pick<UpsetOptions, "dotRadius">>,
   nameWidth: number,
   countWidth: number,
   sizes: TextSizes,
@@ -477,7 +481,19 @@ function frameUpset(
   // longer names are shortened when drawn.
   const countW = opts.showSetSizes ? Math.ceil(countWidth * shrink) + 8 : 0;
   const cap = Math.min(NAME_MAX_PX, Math.max(44, width * NAME_MAX_SHARE));
-  const nameW = Math.min(cap, Math.max(44, Math.ceil(nameWidth * shrink) + 10));
+  const want = Math.max(44, Math.ceil(nameWidth * shrink) + 10);
+  let nameW = Math.min(cap, want);
+  if (want > nameW && nIntersections > 0) {
+    // A longer name takes the room of the matrix that its columns do not
+    // need: each keeps its dot at full size and 2 px each side.
+    const colNeed = 2 * ((opts.dotRadius ?? 5) + 1) + 2;
+    const spare =
+      width -
+      (setPanelW + countW + nameW + 12) -
+      RIGHT -
+      nIntersections * colNeed;
+    nameW = Math.min(want, NAME_MAX_PX, nameW + Math.max(0, Math.floor(spare)));
+  }
   const left = setPanelW + countW + nameW + 12;
   // Every column keeps 3 px; past that, the first ones that fit are drawn.
   const room = Math.max(0, width - left - RIGHT);
@@ -1407,6 +1423,7 @@ const createUntitled: PlotomicsFactory<UpsetOptions> = (el, initial) => {
     const panelOpts = {
       barFraction: opts.barFraction,
       showSetSizes: opts.showSetSizes && Boolean(ssAll),
+      dotRadius: opts.dotRadius,
     };
     const nameWidth = names.reduce(
       (m, n) => Math.max(m, textWidth(n ?? "NA", fontSizes.label)),
