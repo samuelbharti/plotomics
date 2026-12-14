@@ -273,6 +273,13 @@
   gutter grows into the heatmap and its dendrogram first.
 * An `igv()` feature track with no `margin` starts its features under the
   track name.
+* `upset()` takes `color_by`. `"set"`, the default, gives each set a colour on
+  its set-size bar, its filled dots and the bar of its one-set intersection.
+  `"degree"` colours each intersection bar by the number of sets it joins, with
+  a legend placed by `legend_position`. `"none"` keeps the grey look.
+  `set_colors` sets colours by set name and `highlight` colours chosen
+  intersections. `bar_color` fills only the marks the mode leaves uncoloured.
+* `upset()` set sizes print in full, never in "k" or "M".
 
 ## Bug fixes
 
@@ -370,6 +377,8 @@
   5,000 nodes and 20,000 edges, where it took about 58 ms.
 * When igv.js cannot start the browser, `igv()` shows the reason.
 * A `network()` resize indexes the graph once in place of twice.
+* In a short `upset()`, the title of the intersection bars lies flat beside the
+  top tick when it does not fit up the side.
 
 # plotomics 0.1.0
 

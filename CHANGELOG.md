@@ -237,6 +237,14 @@ be behind the tag.
   `defaultClassColors`, `spareClassColors` and `colorDistance`. Core also
   exports `legendCutsNames`, and the lollipop module `dodgeHeads`,
   `spreadSpans`, `domainFills` and `countRadius`. (#267)
+- `colorBy` in JavaScript, `color_by` in R and Python, colours the UpSet plot.
+  "set", the default, gives each set a colour of the theme's categorical
+  palette, on its set-size bar, the filled dots in its row and the bar of the
+  intersection that holds it alone. "degree" colours each intersection bar by
+  the number of sets it joins, on a viridis ramp, with a "Number of sets"
+  legend placed by `legendPosition` (`legend_position`). "none" keeps the grey
+  look. `setColors` (`set_colors`) sets colours by set name, and `highlight`
+  colours chosen intersections in any mode. (#270)
 
 ### Changed
 
@@ -560,6 +568,18 @@ be behind the tag.
   (#267)
 - An IGV feature track with no `margin` gets one that starts its features
   under the track name. (#267)
+- The UpSet plot is coloured by set by default (see `colorBy`), and `barColor`
+  (`bar_color`) fills only the marks the mode leaves uncoloured. When a set or
+  highlight colour has less than 3:1 contrast with its ground, every coloured
+  dot takes a thin ring and every coloured bar a 1 px edge. (#270)
+- UpSet set sizes print in full, never in "k" or "M". A tick label in "M" keeps
+  at most two decimals, so ticks in steps of 1,000 at a million or more read
+  "1000k, 1001k" in place of "1.000M, 1.001M". (#270)
+- The landing page demos, its gallery and the dev page draw public data sets:
+  PBMC 3k, airway, TCGA LAML, a 10x Visium mouse brain section, HFF Micro-C and
+  the ENCODE CTCF ChIP-seq of HFF cells. Every plot has a title and a subtitle
+  that names its data, and `docs/data/README.md` lists the source, the licence
+  and the rebuild command of each file. (#268)
 
 ### Removed
 
@@ -772,6 +792,9 @@ be behind the tag.
   the median resize takes 18 to 26 ms, where it took 24 to 31 ms. (#267)
 - On the mutational profile at 400 x 300, a turned bar label no longer reaches
   under the "0" of the y axis. (#267)
+- In a short UpSet plot, the title of the intersection bars lies flat on the
+  line of the top tick when it does not fit up the side; it was cut to
+  "inters…". (#270)
 
 ## [0.2.0] - 2026-08-14
 
