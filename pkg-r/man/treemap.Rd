@@ -34,10 +34,17 @@ tiles show leaf counts. An optional \code{label} column supplies display names.}
 \item{tile}{Tiling algorithm: \code{"squarify"} (golden-ratio rectangles) or
 \code{"binary"} (balanced binary partition).}
 
-\item{padding_inner}{Padding between sibling tiles, in pixels.}
+\item{padding_inner}{Padding between sibling tiles, in pixels. It shows the
+background, so the default of 1 draws a 1 px border between tiles. In a
+group whose tiles are so small that these borders would cover more than a
+third of it, the tiles are drawn edge to edge, so a group of thousands of
+tiles shows its colour, not the background.}
 
-\item{color_by}{Color leaves by \code{"parent"} (top-level ancestor, categorical)
-or by \code{"value"} (a sequential or diverging ramp).}
+\item{color_by}{Color the tiles by \code{"parent"} (their top-level group) or by
+\code{"value"} (a sequential or diverging ramp). With \code{"parent"}, the header
+strip of a group right under the root takes the group's palette colour,
+and the groups and tiles inside take tints of it, mixed toward the
+background a step further each level down, so the levels read as layers.}
 
 \item{colormap}{Ramp used when \code{color_by = "value"}: \code{"viridis"}, \code{"rdbu"},
 \code{"ltc"} (an earthy teal to sand to rust sequential ramp) or \code{"ltcdiv"}
@@ -87,10 +94,12 @@ An \code{htmlwidget} object.
 \href{https://github.com/d3/d3-hierarchy}{d3-hierarchy} builds the hierarchy from
 a flat edge list (\code{stratify} and \code{treemap}), and the tiles are drawn on a
 canvas, so thousands of leaves stay interactive. Tile labels and a drill-down
-breadcrumb are a vector overlay. Every group is framed, and named in a header
-strip when its tile has room. The tooltip gives a tile's value and its share
-of its parent and of the total. Click a tile to zoom one level down, and
-click the breadcrumb to zoom back out.
+breadcrumb are a vector overlay. Every group is set off by a gap, and named in
+a header strip when its tile has room. Tiles have 1 px borders in the
+background colour, and every label is dark or white, whichever reads on its
+tile. The tooltip gives a tile's value and its share of its parent and of the
+total. Click a tile to zoom one level down, and click the breadcrumb to zoom
+back out.
 }
 \examples{
 df <- data.frame(

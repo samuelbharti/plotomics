@@ -5,10 +5,15 @@ import { createLollipop } from "../../src/components/lollipop.js";
 import { createNetwork } from "../../src/components/network.js";
 import { createOncoplot } from "../../src/components/oncoplot.js";
 import { createProfile } from "../../src/components/profile.js";
-import { createTreemap } from "../../src/components/treemap.js";
+import {
+  createTreemap,
+  mixBytes,
+  tintAmount,
+} from "../../src/components/treemap.js";
 import { createViolin } from "../../src/components/violin.js";
 import {
   type PlotomicsInstance,
+  rgbToHex,
   TABLEAU_10,
   TOL_MUTED,
 } from "../../src/core/index.js";
@@ -222,9 +227,12 @@ describe("categorical colours", () => {
     instances.push(
       createTreemap(el, {
         data: { columns: { id: ["root"], parent: [""], value: [5] } },
+        options: { theme },
       }),
     );
-    expect(paints(el, "#4477aa")).toBe(true);
+    // The root is a leaf, in a tint of the first palette colour.
+    const tint = mixBytes([255, 0, 255], [255, 255, 255], tintAmount(0, true));
+    expect(paints(el, rgbToHex(tint))).toBe(true);
   });
 
   it("leaves NaN network groups out of the group count", async () => {
