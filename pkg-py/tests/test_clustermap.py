@@ -395,8 +395,26 @@ def test_clustermap_warns_about_a_group_too_large_to_cluster():
     with warnings.catch_warnings():
         warnings.simplefilter("error")
         Clustermap(mat, row_split=["a"] * 600 + ["b"] * 600)
-    with pytest.warns(UserWarning, match="A group of the split has 1100 rows"):
+    with pytest.warns(
+        UserWarning, match="The split has 1100 rows in groups that keep their order"
+    ):
         Clustermap(mat, row_split=["a"] * 1100 + ["b"] * 100)
+
+
+def test_clustermap_warns_when_the_groups_of_a_split_cost_too_much_to_cluster():
+    # Two groups of 1000 rows would hold the page twice as long as 1000 rows:
+    # the browser clusters one of them.
+    mat = np.arange(2000 * 2, dtype=float).reshape(2000, 2)
+    with pytest.warns(
+        UserWarning, match="The split has 1000 rows in groups that keep their order"
+    ):
+        Clustermap(mat, row_split=["a"] * 1000 + ["b"] * 1000)
+    # A group of 1000 rows still clusters beside small ones, and many small
+    # groups cost little.
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        Clustermap(mat, row_split=["a"] * 1000 + [f"g{i % 20}" for i in range(1000)])
+        Clustermap(mat, row_split=[f"g{i % 20}" for i in range(2000)])
 
 
 def test_clustermap_sends_annotation_variables_of_the_rows_and_columns():
@@ -425,6 +443,31 @@ def test_clustermap_sends_annotation_variables_of_the_rows_and_columns():
     assert row[0]["values"][6] is None
     json.dumps(w.options)
     assert "rowAnnotations" not in Clustermap(mat).options
+
+
+def test_clustermap_reads_numeric_frame_columns_as_values_given_one_by_one():
+    pd = pytest.importorskip("pandas")
+    mat = pd.DataFrame(_cm_mat(), columns=[f"s{i}" for i in range(1, 6)])
+    names = [f"s{i}" for i in range(5, 0, -1)]
+    frame = pd.DataFrame(
+        {
+            "depth": [np.inf, 2.0, 1.0, np.nan, 3.0],
+            "count": np.array([5, 4, 3, 2, 1], dtype=np.int32),
+            "empty": [np.nan] * 5,
+        },
+        index=names,
+    )
+    by_frame = Clustermap(mat, col_annotations=frame).options["colAnnotations"]
+    by_dict = Clustermap(
+        mat, col_annotations={k: frame[k].tolist()[::-1] for k in frame.columns}
+    ).options["colAnnotations"]
+    assert by_frame == by_dict
+    assert by_frame[0] == {"name": "depth", "values": [3.0, None, 1.0, 2.0, None]}
+    assert by_frame[1]["values"] == [1.0, 2.0, 3.0, 4.0, 5.0]
+    assert all(isinstance(v, float) for v in by_frame[1]["values"])
+    # A column with no value at all goes as text, as a list of them does.
+    assert by_frame[2] == {"name": "empty", "values": [None] * 5, "levels": []}
+    json.dumps(by_frame)
 
 
 def test_clustermap_matches_annotation_rows_by_name_else_in_order():

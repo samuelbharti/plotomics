@@ -91,6 +91,7 @@ import {
   type DendrogramCut,
   type RGBTriple,
   type SplitPositions,
+  clusteredGroups,
   cutDendrogram,
   labelGroups,
   positionAt,
@@ -181,9 +182,14 @@ export interface ClustermapOptions {
    * inside each group, each group gets a dendrogram of its own, in its
    * colour, and the groups take the order in which their labels first
    * appear, with a missing label (null) last. `{ values, levels }` gives the
-   * group order too. With a precomputed row linkage, the rows of each group
-   * keep its order and no dendrogram is drawn. `null` (the default) does not
-   * split.
+   * group order too. The groups are clustered smallest first while their
+   * sizes cubed add up to at most 1.25 times 1000 cubed: the time to
+   * cluster grows with the cube of the rows, so together the groups take
+   * about as long as 1000 rows clustered at once, and eight groups of 500
+   * rows cost as much as one of 1000. A group past that, or of more than
+   * 1000 rows, keeps its order and has no dendrogram. With a precomputed
+   * row linkage, the rows of each group keep its order and no dendrogram
+   * is drawn. `null` (the default) does not split.
    */
   rowSplit: ClustermapSplit;
   /** Split the columns into groups, as `rowSplit` splits the rows. */
@@ -263,6 +269,11 @@ const BLOCK_GAP = 10;
 const COLUMN_GAP = 14;
 /** The ramp of a numeric annotation without colours: light to dark purple. */
 const ANNOTATION_RAMP = ["#EFEDF5", "#9E9AC8", "#54278F"];
+/**
+ * The lines a list of levels in the legend is cut to, one step after the
+ * other, while an entry has no room (see fitLegend).
+ */
+const LEGEND_STEPS = [12, 8, 5, 3];
 
 // ---------------------------------------------------------------------------
 // Pure layout helper (kept here, exercised via the factory + tests)
@@ -464,7 +475,7 @@ export const createClustermap: PlotomicsFactory<ClustermapOptions> = (
   // Where the groups of each axis sit in the current layout.
   let rowPos: SplitPositions = splitPositions(0, [], 0);
   let colPos: SplitPositions = splitPositions(0, [], 0);
-  let legend: LegendPlan = { width: COLORBAR_W, blocks: [] };
+  let legend: LegendPlan = { width: COLORBAR_W, blocks: [], dropped: 0 };
 
   // ---- input parsing ----
   function readMeta(): {
@@ -613,6 +624,15 @@ export const createClustermap: PlotomicsFactory<ClustermapOptions> = (
     const groups: AxisGroup[] = [];
     let all: number[][] | null = null;
     let slot: Int32Array | null = null;
+    // Clustering every group could hold the page far longer than one axis
+    // of MAX_CLUSTER_N leaves; the groups past that budget keep their order.
+    const clustered =
+      cluster && !pre
+        ? clusteredGroups(
+            members.map((m) => m.length),
+            MAX_CLUSTER_N,
+          )
+        : members.map(() => false);
     if (pre) {
       slot = new Int32Array(n);
       pre.order.forEach((leaf, s) => {
@@ -624,7 +644,7 @@ export const createClustermap: PlotomicsFactory<ClustermapOptions> = (
       if (slot) {
         const at = slot;
         local = [...m].sort((a, b) => (at[a] as number) - (at[b] as number));
-      } else if (cluster && m.length >= 2 && m.length <= MAX_CLUSTER_N) {
+      } else if (clustered[g]) {
         if (!all) all = vectors();
         const vs = all;
         const res = clusterVectors(
@@ -1184,17 +1204,18 @@ export const createClustermap: PlotomicsFactory<ClustermapOptions> = (
    * Place the legend entries of the annotations in the right-hand gutter of
    * `l`: below the colour bar while they fit, then in columns to its right.
    * Each entry is the variable's name over its levels and colours, or over
-   * a small colour bar for numbers. An entry too tall for a column keeps
-   * the levels that fit and ends with "+N more"; columns past the largest
-   * share of the widget are left out. The width covers the colour bar's
-   * gutter and every column.
+   * a small colour bar for numbers. A list of levels longer than `most`
+   * lines, or too tall for a column, keeps the levels that fit and ends
+   * with "+N more"; entries past the largest share of the widget are left
+   * out, and counted. The width covers the colour bar's gutter and every
+   * column.
    */
-  function legendPlan(l: Layout): LegendPlan {
+  function legendPlan(l: Layout, most = Number.POSITIVE_INFINITY): LegendPlan {
     const box = colorbarBox(l);
     const cbW = colorbarWidth(box.barH);
     const tracks = allTracks();
     if (!tracks.length || nrows === 0 || ncols === 0) {
-      return { width: cbW, blocks: [] };
+      return { width: cbW, blocks: [], dropped: 0 };
     }
     const colours = trackColours();
     const all = [...colours.col, ...colours.row];
@@ -1222,9 +1243,12 @@ export const createClustermap: PlotomicsFactory<ClustermapOptions> = (
         title.middle + title.length / 2,
       ) + BLOCK_GAP;
     let used = false;
+    let dropped = 0;
     tracks.forEach((t, k) => {
       const colourList = all[k] ?? [];
       let items: LegendItem[] = [];
+      // Every level of a strip of categories, and NA.
+      let full: LegendItem[] = [];
       let ramp: LegendBlock["ramp"] = null;
       let bodyH: number;
       let w = labelWidth(t.name, size, "600");
@@ -1246,11 +1270,12 @@ export const createClustermap: PlotomicsFactory<ClustermapOptions> = (
           bodyH += lh;
         }
       } else {
-        items = t.levels.map((lv, i) => ({
+        full = t.levels.map((lv, i) => ({
           label: lv,
           color: colourList[i] ?? MISSING_COLOR,
         }));
-        if (t.missing) items.push({ label: "NA", color: MISSING_COLOR });
+        if (t.missing) full.push({ label: "NA", color: MISSING_COLOR });
+        items = shortList(full, most);
         bodyH = items.length * lh;
       }
       for (const it of items) {
@@ -1265,17 +1290,15 @@ export const createClustermap: PlotomicsFactory<ClustermapOptions> = (
         y = top;
         used = false;
       }
-      if (4 + x >= cap) return;
+      if (4 + x >= cap) {
+        dropped += 1;
+        return;
+      }
       // Too tall for a whole column: keep the levels that fit.
       if (y + h > bottom && !t.numeric) {
         const fit = Math.max(1, Math.floor((bottom - y - lh) / lh));
         if (fit < items.length) {
-          const kept = items.slice(0, Math.max(0, fit - 1));
-          kept.push({
-            label: `+${items.length - kept.length} more`,
-            color: null,
-          });
-          items = kept;
+          items = shortList(full, fit);
           h = lh + items.length * lh;
         }
       }
@@ -1287,7 +1310,21 @@ export const createClustermap: PlotomicsFactory<ClustermapOptions> = (
       y += h + BLOCK_GAP;
       used = true;
     });
-    return { width: Math.min(cap, right), blocks };
+    return { width: Math.min(cap, right), blocks, dropped };
+  }
+
+  /**
+   * The legend for `l`. While an entry has no room, the lists of levels are
+   * cut to 12, 8, 5 and then 3 lines, each ending with "+N more", so a
+   * long list does not push the legend of another strip out of the widget.
+   */
+  function fitLegend(l: Layout): LegendPlan {
+    let plan = legendPlan(l);
+    for (const most of LEGEND_STEPS) {
+      if (!plan.dropped) break;
+      plan = legendPlan(l, most);
+    }
+    return plan;
   }
 
   // ---- layout + overlay ----
@@ -1355,7 +1392,7 @@ export const createClustermap: PlotomicsFactory<ClustermapOptions> = (
         );
       // The heatmap's height, and so the colour bar's ticks and the
       // legend, does not depend on the width of the right-hand gutter.
-      const plan = legendPlan(frame(COLORBAR_W));
+      const plan = fitLegend(frame(COLORBAR_W));
       const l = frame(plan.width);
       const rowCell = splitPositions(l.heat.h, rowCounts, opts.splitGap).cell;
       const colCell = splitPositions(l.heat.w, colCounts, opts.splitGap).cell;
@@ -1439,6 +1476,10 @@ export const createClustermap: PlotomicsFactory<ClustermapOptions> = (
    * leftward). The trees of a split by labels share one height scale. The
    * branches are grey, and those of a group take its colour: below the cut
    * of a split by a number, and the whole tree of a group otherwise.
+   *
+   * The branches of one colour are one path, so a tree of thousands of
+   * leaves adds a few nodes to the overlay and to the SVG export, not one
+   * per branch.
    */
   function renderDendrograms(axis: AxisModel, orientation: "top" | "left") {
     if (!axis.trees.length) return;
@@ -1465,8 +1506,21 @@ export const createClustermap: PlotomicsFactory<ClustermapOptions> = (
     const bandLen = Math.max(1, bandEnd - EDGE);
     const across = (h: number) =>
       bandEnd - ((Number.isFinite(h) ? h : 0) / maxH) * bandLen;
-    const seg = (a1: number, c1: number, a2: number, c2: number, s: string) =>
-      top ? line(a1, c1, a2, c2, s, 1) : line(c1, a1, c2, a2, s, 1);
+    // The path data of each colour, in the order the colours first appear.
+    const paths = new Map<string, string[]>();
+    const draw = (colour: string, d: string) => {
+      const list = paths.get(colour);
+      if (list) list.push(d);
+      else paths.set(colour, [d]);
+    };
+    // A point as path data, leaves along the axis and heights across it,
+    // to a hundredth of a px.
+    const pt = (a: number, c: number) =>
+      top ? `${px(a)} ${px(c)}` : `${px(c)} ${px(a)}`;
+    // A run across the band (a stem) or along it (a join), from the point
+    // before. With the leaves along x, a stem runs up and down.
+    const stem = (c: number) => (top ? `V${px(c)}` : `H${px(c)}`);
+    const join = (a: number) => (top ? `H${px(a)}` : `V${px(a)}`);
     for (const tree of axis.trees) {
       const { d, offset } = tree;
       const total = d.n + d.merges.length;
@@ -1493,12 +1547,30 @@ export const createClustermap: PlotomicsFactory<ClustermapOptions> = (
         const cL = across(hgt[m.left] as number);
         const cR = across(hgt[m.right] as number);
         const own = colourOf(id);
+        const left = colourOf(m.left);
+        const right = colourOf(m.right);
         // ⊓ bracket: a stem from each child to the merge, and the join.
-        // A stem into a group's top node takes the group's colour.
-        svg.appendChild(seg(aL, cL, aL, cTop, colourOf(m.left)));
-        svg.appendChild(seg(aR, cR, aR, cTop, colourOf(m.right)));
-        svg.appendChild(seg(aL, cTop, aR, cTop, own));
+        // A stem into a group's top node takes the group's colour. A
+        // precomputed merge of a node that is not there has no place: it
+        // draws nothing, so the rest of its colour's path still draws.
+        if (!Number.isFinite(aL) || !Number.isFinite(aR)) continue;
+        if (left === own && right === own) {
+          draw(own, `M${pt(aL, cL)}${stem(cTop)}${join(aR)}${stem(cR)}`);
+        } else {
+          draw(left, `M${pt(aL, cL)}${stem(cTop)}`);
+          draw(right, `M${pt(aR, cR)}${stem(cTop)}`);
+          draw(own, `M${pt(aL, cTop)}${join(aR)}`);
+        }
       }
+    }
+    for (const [colour, parts] of paths) {
+      const path = document.createElementNS(SVG_NS, "path");
+      path.setAttribute("d", parts.join(""));
+      path.setAttribute("fill", "none");
+      path.setAttribute("stroke", colour);
+      path.setAttribute("stroke-width", "1");
+      path.setAttribute("shape-rendering", "crispEdges");
+      svg.appendChild(path);
     }
   }
 
@@ -1845,24 +1917,6 @@ export const createClustermap: PlotomicsFactory<ClustermapOptions> = (
   el.addEventListener("mouseleave", onLeave);
 
   // ---- SVG element helpers ----
-  function line(
-    x1: number,
-    y1: number,
-    x2: number,
-    y2: number,
-    stroke: string,
-    w: number,
-  ) {
-    const l = document.createElementNS(SVG_NS, "line");
-    l.setAttribute("x1", String(x1));
-    l.setAttribute("y1", String(y1));
-    l.setAttribute("x2", String(x2));
-    l.setAttribute("y2", String(y2));
-    l.setAttribute("stroke", stroke);
-    l.setAttribute("stroke-width", String(w));
-    l.setAttribute("shape-rendering", "crispEdges");
-    return l;
-  }
   function rect(
     x: number,
     y: number,
@@ -2109,6 +2163,19 @@ interface LegendPlan {
   /** Width of the right-hand gutter: the colour bar and the legend. */
   width: number;
   blocks: LegendBlock[];
+  /** Entries left out: no column within the widget had room for them. */
+  dropped: number;
+}
+
+/**
+ * `list` in at most `lines` lines: all of it, or its first entries and a
+ * last line "+N more" for the rest.
+ */
+function shortList(list: LegendItem[], lines: number): LegendItem[] {
+  if (list.length <= lines) return list;
+  const kept = list.slice(0, Math.max(0, lines - 1));
+  kept.push({ label: `+${list.length - kept.length} more`, color: null });
+  return kept;
 }
 
 /** An axis of `n` with no group, tree or cut. */
@@ -2172,6 +2239,11 @@ function groupBlocks(
     at += count;
   });
   return { blocks: { count: at, index }, offsets };
+}
+
+/** A coordinate in path data, to a hundredth of a px. */
+function px(v: number): string {
+  return String(Math.round(v * 100) / 100);
 }
 
 /** Hex colours as red, green and blue. */

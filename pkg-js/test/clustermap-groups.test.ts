@@ -4,6 +4,7 @@ import {
   clusterVectors,
 } from "../src/components/clustermap-cluster.js";
 import {
+  clusteredGroups,
   cutDendrogram,
   labelGroups,
   positionAt,
@@ -182,6 +183,41 @@ describe("grouping by labels", () => {
     });
     expect(g.names).toEqual(["hi", "mid", "lo", "zz"]);
     expect(g.members).toEqual([[1, 4], [2], [0], [3]]);
+  });
+});
+
+describe("which groups of a split by labels are clustered", () => {
+  it("clusters every group when together they cost little", () => {
+    expect(clusteredGroups([100, 100, 100], 1000)).toEqual([true, true, true]);
+    expect(clusteredGroups(new Array(20).fill(100), 1000)).toEqual(
+      new Array(20).fill(true),
+    );
+    // Eight groups of 500 cost as much as one of 1000.
+    expect(clusteredGroups(new Array(8).fill(500), 1000)).toEqual(
+      new Array(8).fill(true),
+    );
+  });
+
+  it("clusters the smallest first while their sizes cubed fit the budget", () => {
+    // Two groups of 1000 would take twice as long as one: one is clustered.
+    expect(clusteredGroups([1000, 1000], 1000)).toEqual([true, false]);
+    // 600 cubed and 800 cubed fit 1.25 times 1000 cubed; 900 cubed more
+    // does not.
+    expect(clusteredGroups([900, 600, 800], 1000)).toEqual([false, true, true]);
+    // A group of the most leaves still clusters beside small ones.
+    expect(
+      clusteredGroups([1000, ...new Array(20).fill(50)], 1000).every(Boolean),
+    ).toBe(true);
+  });
+
+  it("never clusters a group of one, or one past the most leaves", () => {
+    expect(clusteredGroups([1, 5, 1001, 2], 1000)).toEqual([
+      false,
+      true,
+      false,
+      true,
+    ]);
+    expect(clusteredGroups([], 1000)).toEqual([]);
   });
 });
 

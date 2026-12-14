@@ -113,12 +113,16 @@ axis has to be clustered, with at most 1000 rows or columns, or have a
 \code{row_linkage} or \code{col_linkage} with merges. Otherwise a vector with one
 group label per row (or column), such as a column of
 \code{row_annotations}: the rows are clustered inside each group, and each
-group gets a dendrogram of its own, in its colour. A named vector is
-matched to the row (or column) names of \code{mat}. The groups follow the
-levels of a factor, else the sorted values; a missing label makes the
-group \code{"NA"}, drawn last. With a \code{row_linkage}, the rows of each group
-keep its order and no dendrogram is drawn. \code{NULL} (the default) does
-not split.}
+group gets a dendrogram of its own, in its colour. The groups are
+clustered smallest first, while together they take about as long as
+1000 rows clustered at once: the time grows with the cube of a group's
+size, so eight groups of 500 rows cost as much as one of 1000. A group
+past that, or of more than 1000 rows, keeps its order, with a warning.
+A named vector is matched to the row (or column) names of \code{mat}. The
+groups follow the levels of a factor, else the sorted values; a missing
+label makes the group \code{"NA"}, drawn last. With a \code{row_linkage}, the rows
+of each group keep its order and no dendrogram is drawn. \code{NULL} (the
+default) does not split.}
 
 \item{split_gap}{The gap between two groups of a split, in px: a single
 number of 0 or more. The gaps take at most a quarter of the heatmap's

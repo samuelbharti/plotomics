@@ -323,9 +323,33 @@ test_that("clustermap() warns about a group too large to cluster, not the matrix
   expect_no_warning(clustermap(m, row_split = rep(c("a", "b"), each = 600)))
   expect_warning(
     clustermap(m, row_split = rep(c("a", "b"), c(1100, 100))),
-    "A group of the split has 1100 rows",
+    "The split has 1100 rows in groups that keep their order",
     fixed = TRUE
   )
+})
+
+test_that("clustermap() warns when the groups of a split together cost too much to cluster", {
+  # Two groups of 1000 rows would hold the page twice as long as 1000 rows:
+  # the browser clusters one of them.
+  m <- matrix(seq_len(2000 * 2), ncol = 2)
+  expect_warning(
+    clustermap(m, row_split = rep(c("a", "b"), each = 1000)),
+    "The split has 1000 rows in groups that keep their order",
+    fixed = TRUE
+  )
+  # A group of 1000 rows still clusters beside small ones, and many small
+  # groups cost little.
+  expect_no_warning(clustermap(
+    m,
+    row_split = c(rep("a", 1000), rep(sprintf("g%02d", 1:20), 50))
+  ))
+  expect_no_warning(clustermap(m, row_split = rep(sprintf("g%02d", 1:20), 100)))
+  expect_equal(
+    clustermap_unclustered(rep(c("a", "b", "c"), c(1000, 800, 1))),
+    1000
+  )
+  expect_equal(clustermap_unclustered(rep(c("a", "b", "c"), c(900, 700, 1))), 0)
+  expect_equal(clustermap_unclustered(c(rep("a", 3), NA, NA)), 0)
 })
 
 test_that("clustermap() sends annotation variables of the rows and columns", {

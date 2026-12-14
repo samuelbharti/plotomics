@@ -217,6 +217,37 @@ export function labelGroups(labels: SplitLabels): {
   return out;
 }
 
+/**
+ * Which groups of a split by labels are clustered, for groups of `sizes`
+ * rows (or columns): those of 2 to `max` members, the smallest first,
+ * while the sum of their sizes cubed stays within 1.25 times `max` cubed.
+ * The time to cluster grows with the cube of the leaves, so the groups
+ * together hold the page about as long as one axis of `max` leaves at
+ * most: eight groups of 500 cost as much as one of 1000. The quarter more
+ * lets a group of `max` cluster beside small ones. Every other group
+ * keeps its order.
+ */
+export function clusteredGroups(
+  sizes: readonly number[],
+  max: number,
+): boolean[] {
+  const out = sizes.map(() => false);
+  const budget = 1.25 * max ** 3;
+  const order = sizes
+    .map((_, i) => i)
+    .filter((i) => (sizes[i] as number) >= 2 && (sizes[i] as number) <= max)
+    .sort((a, b) => (sizes[a] as number) - (sizes[b] as number) || a - b);
+  let used = 0;
+  for (const i of order) {
+    const cost = (sizes[i] as number) ** 3;
+    // Sorted from the smallest, so no later group fits either.
+    if (used + cost > budget) break;
+    used += cost;
+    out[i] = true;
+  }
+  return out;
+}
+
 /** Where the groups of an axis sit along it. */
 export interface SplitPositions {
   /** Size of one row or column in px. */

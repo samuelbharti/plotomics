@@ -81,12 +81,16 @@
 #'   `row_linkage` or `col_linkage` with merges. Otherwise a vector with one
 #'   group label per row (or column), such as a column of
 #'   `row_annotations`: the rows are clustered inside each group, and each
-#'   group gets a dendrogram of its own, in its colour. A named vector is
-#'   matched to the row (or column) names of `mat`. The groups follow the
-#'   levels of a factor, else the sorted values; a missing label makes the
-#'   group `"NA"`, drawn last. With a `row_linkage`, the rows of each group
-#'   keep its order and no dendrogram is drawn. `NULL` (the default) does
-#'   not split.
+#'   group gets a dendrogram of its own, in its colour. The groups are
+#'   clustered smallest first, while together they take about as long as
+#'   1000 rows clustered at once: the time grows with the cube of a group's
+#'   size, so eight groups of 500 rows cost as much as one of 1000. A group
+#'   past that, or of more than 1000 rows, keeps its order, with a warning.
+#'   A named vector is matched to the row (or column) names of `mat`. The
+#'   groups follow the levels of a factor, else the sorted values; a missing
+#'   label makes the group `"NA"`, drawn last. With a `row_linkage`, the rows
+#'   of each group keep its order and no dendrogram is drawn. `NULL` (the
+#'   default) does not split.
 #' @param split_gap The gap between two groups of a split, in px: a single
 #'   number of 0 or more. The gaps take at most a quarter of the heatmap's
 #'   height or width.
@@ -221,19 +225,22 @@ clustermap <- function(mat,
     col_linkage
   )
   # Clustering runs in the browser, where it holds the page; past 1000 leaves
-  # an axis keeps its order. A split by labels clusters each group alone.
+  # an axis keeps its order. A split by labels clusters each group alone,
+  # within about the time of 1000 leaves.
   for (axis in list(
     list("rows", nr, cluster_rows, row_linkage, "row_linkage", row_split),
     list("columns", nc, cluster_cols, col_linkage, "col_linkage", col_split)
   )) {
     if (!isTRUE(axis[[3]]) || !is.null(axis[[4]])) next
     if (is.list(axis[[6]])) {
-      size <- max(table(axis[[6]]$values, useNA = "ifany"))
-      if (size > 1000L) {
+      left <- clustermap_unclustered(axis[[6]]$values)
+      if (left > 0) {
         warning(sprintf(paste0(
-          "A group of the split has %d %s, more than the 1000 that are ",
-          "clustered in the browser, so they keep their order."
-        ), size, axis[[1]]), call. = FALSE)
+          "The split has %d %s in groups that keep their order: the ",
+          "browser clusters the groups smallest first, while together they ",
+          "take about as long as 1000 %s clustered at once, and none of ",
+          "more than 1000."
+        ), as.integer(left), axis[[1]], axis[[1]]), call. = FALSE)
       }
     } else if (axis[[2]] > 1000L) {
       warning(sprintf(paste0(
@@ -388,6 +395,28 @@ clustermap_split <- function(split, n, names, axis, arg, cluster, linkage) {
   }
   # I() keeps one label, or one level, from unboxing to a JSON scalar.
   list(values = I(as.character(unname(split))), levels = I(levs))
+}
+
+#' Rows (or columns) of a split by labels that keep their order
+#'
+#' The browser clusters the groups of 2 to `max` members smallest first,
+#' while the sum of their sizes cubed stays within 1.25 times `max` cubed
+#' (`clusteredGroups()` in `clustermap-groups.ts`), so the groups hold the
+#' page about as long as one axis of `max` leaves at most. The other groups
+#' keep their order.
+#'
+#' @param values The label of each row (or column); `NA` is a group too.
+#' @param max The most leaves the browser clusters on an axis.
+#' @return How many rows (or columns) are in groups of two or more that
+#'   keep their order.
+#' @noRd
+clustermap_unclustered <- function(values, max = 1000) {
+  sizes <- as.vector(table(values, useNA = "ifany"))
+  sizes <- sizes[sizes >= 2L]
+  fits <- sort(sizes[sizes <= max])
+  # A prefix of the sorted sizes fits, as cumsum only grows.
+  n_fit <- sum(cumsum(as.numeric(fits)^3) <= 1.25 * max^3)
+  sum(sizes) - sum(fits[seq_len(n_fit)])
 }
 
 #' Annotation variables of one axis as the browser reads them

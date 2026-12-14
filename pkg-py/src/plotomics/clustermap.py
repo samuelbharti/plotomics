@@ -5,6 +5,7 @@ from __future__ import annotations
 import math
 import numbers
 import warnings
+from collections import Counter
 from typing import Any, Literal, Mapping
 
 import numpy as np
@@ -132,12 +133,16 @@ class Clustermap(PlotomicsWidget):
         Otherwise a sequence with one group label per row (or column), such
         as a column of ``row_annotations``: the rows are clustered inside
         each group, and each group gets a dendrogram of its own, in its
-        colour. A dict, or a pandas Series whose index names the rows, is
-        matched to the row (or column) labels. The groups follow the
-        categories of a pandas Categorical, else the sorted values; a missing
-        label makes the group ``"NA"``, drawn last. With a ``row_linkage``,
-        the rows of each group keep the order of the linkage and no
-        dendrogram is drawn. ``None`` (the default) does not split.
+        colour. The groups are clustered smallest first, while together they
+        take about as long as 1000 rows clustered at once: the time grows
+        with the cube of a group's size, so eight groups of 500 rows cost as
+        much as one of 1000. A group past that, or of more than 1000 rows,
+        keeps its order, with a warning. A dict, or a pandas Series whose
+        index names the rows, is matched to the row (or column) labels. The
+        groups follow the categories of a pandas Categorical, else the sorted
+        values; a missing label makes the group ``"NA"``, drawn last. With a
+        ``row_linkage``, the rows of each group keep the order of the linkage
+        and no dendrogram is drawn. ``None`` (the default) does not split.
     split_gap:
         The gap between two groups of a split, in px: a single number of 0
         or more. The gaps take at most a quarter of the heatmap's height or
@@ -282,16 +287,16 @@ class Clustermap(PlotomicsWidget):
             if not on or given is not None:
                 continue
             if isinstance(split, dict):
-                # A split by labels clusters each group alone.
-                counts: dict[str | None, int] = {}
-                for v in split["values"]:
-                    counts[v] = counts.get(v, 0) + 1
-                largest = max(counts.values())
-                if largest > _MAX_CLUSTER:
+                # A split by labels clusters each group alone, within about
+                # the time of _MAX_CLUSTER leaves.
+                left = _unclustered(split["values"])
+                if left:
                     warnings.warn(
-                        f"A group of the split has {largest} {axis}, more than "
-                        f"the {_MAX_CLUSTER} that are clustered in the browser, "
-                        "so they keep their order.",
+                        f"The split has {left} {axis} in groups that keep their "
+                        "order: the browser clusters the groups smallest first, "
+                        "while together they take about as long as "
+                        f"{_MAX_CLUSTER} {axis} clustered at once, and none of "
+                        f"more than {_MAX_CLUSTER}.",
                         stacklevel=2,
                     )
             elif size > _MAX_CLUSTER:
@@ -516,6 +521,27 @@ def _split(
     return {"values": values, "levels": levels}
 
 
+def _unclustered(values: list[str | None], max_n: int = _MAX_CLUSTER) -> int:
+    """How many rows (or columns) of a split by labels keep their order.
+
+    The browser clusters the groups of 2 to ``max_n`` members smallest
+    first, while the sum of their sizes cubed stays within 1.25 times
+    ``max_n`` cubed (``clusteredGroups`` in ``clustermap-groups.ts``), so the
+    groups hold the page about as long as one axis of ``max_n`` leaves at
+    most. The other groups of two or more keep their order.
+    """
+    sizes = [c for c in Counter(values).values() if c >= 2]
+    budget = 1.25 * max_n**3
+    used = 0
+    clustered = 0
+    for c in sorted(c for c in sizes if c <= max_n):
+        if used + c**3 > budget:
+            break
+        used += c**3
+        clustered += c
+    return sum(sizes) - clustered
+
+
 def _labels_of(raw: list[Any]) -> tuple[list[str | None], list[float | None] | None]:
     """Text of each label, and the labels as numbers when they all are.
 
@@ -578,10 +604,15 @@ def _annotations(
                 "or true and false values."
             )
         levels = _category_levels(col)
-        if rows is not None:
+        # A frame column of plain numbers is read without a loop in Python.
+        nums = None
+        if rows is not None and levels is None:
+            nums = _frame_numbers(col, rows)
+        raw: list[Any] = []
+        if nums is None and rows is not None:
             every = col.tolist() if hasattr(col, "tolist") else list(col)
             raw = [every[i] for i in rows]
-        else:
+        elif nums is None:
             if isinstance(col, (str, bytes)) or not hasattr(col, "__iter__"):
                 raise ValueError(
                     f"`{arg}` entry '{name}' has to be a sequence of one value "
@@ -598,7 +629,8 @@ def _annotations(
         given = colors.get(name)
         if isinstance(given, str):
             given = [given]
-        nums = None if levels is not None else _numbers_of(raw)
+        if nums is None and levels is None:
+            nums = _numbers_of(raw)
         if nums is not None:
             track: dict[str, Any] = {"name": name, "values": nums}
             if given is not None:
@@ -656,6 +688,25 @@ def _frame_rows(
     if len(names) != n:
         raise ValueError(f"`{arg}` has {len(names)} rows; `matrix` has {n} {axis}s.")
     return list(range(n))
+
+
+def _frame_numbers(col: Any, rows: list[int]) -> list[float | None] | None:
+    """A column of plain numpy numbers, in the order of ``rows``, as
+    ``_numbers_of`` reads it, with no loop in Python.
+
+    None for any other column, such as text, booleans, a pandas nullable
+    type or a polars Series, and for a column with no value at all; the
+    caller then reads it value by value.
+    """
+    dtype = getattr(col, "dtype", None)
+    if not isinstance(dtype, np.dtype) or dtype.kind not in "iuf":
+        return None
+    arr = np.asarray(col, dtype=np.float64)[np.asarray(rows, dtype=np.intp)]
+    if np.isnan(arr).all():
+        return None
+    out = arr.astype(object)
+    out[~np.isfinite(arr)] = None
+    return out.tolist()
 
 
 def _numbers_of(raw: list[Any]) -> list[float | None] | None:

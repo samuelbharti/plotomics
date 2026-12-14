@@ -1034,10 +1034,10 @@ function drawnRuns(el: HTMLElement, fx = 0.5): number {
   return runs;
 }
 
-/** The strokes of the dendrogram lines. */
+/** The strokes of the dendrogram branches. */
 function strokes(el: HTMLElement): Set<string> {
   return new Set(
-    Array.from(el.querySelectorAll("svg line")).map(
+    Array.from(el.querySelectorAll("svg path")).map(
       (l) => l.getAttribute("stroke") ?? "",
     ),
   );
@@ -1098,6 +1098,34 @@ describe("clustermap splits", () => {
     // Without the split, one block again.
     plot.setOptions({ rowSplit: null });
     expect(drawnRuns(el)).toBe(1);
+  });
+
+  it("draws the branches of each colour as one path", () => {
+    // Before, each branch was three lines: 3 x 39 for 40 rows.
+    const el = container();
+    const data = twoBlocks(40, 6);
+    const plot = createClustermap(el, {
+      data,
+      options: { clusterCols: false, theme },
+    });
+    instances.push(plot);
+    expect(el.querySelectorAll("svg line")).toHaveLength(0);
+    let paths = Array.from(el.querySelectorAll("svg path"));
+    expect(paths).toHaveLength(1);
+    expect(paths[0]?.getAttribute("stroke")).toBe(GREY);
+    // A bracket per merge: one move for each of the 39 merges.
+    expect(paths[0]?.getAttribute("d")?.match(/M/g)).toHaveLength(39);
+    // Cut into two groups: a path for each group's colour and the grey
+    // above the cut, and no more.
+    plot.setOptions({ rowSplit: 2 });
+    paths = Array.from(el.querySelectorAll("svg path"));
+    expect(new Set(paths.map((p) => p.getAttribute("stroke")))).toEqual(
+      new Set([PALETTE[0], PALETTE[1], GREY]),
+    );
+    expect(paths).toHaveLength(3);
+    // The export keeps them.
+    const svgText = plot.exportSVG?.() ?? "";
+    expect(svgText.match(/<path /g)).toHaveLength(3);
   });
 
   it("keeps one block when the cut axis has no dendrogram", () => {
@@ -1315,6 +1343,87 @@ describe("clustermap annotation strips", () => {
     const div = Array.from(el.children).find((c) => c.tagName === "DIV");
     expect(div?.textContent).toContain("r0");
     expect(div?.textContent).toContain("type: x");
+  });
+
+  it("gives every strip a legend entry in a small widget, cutting long lists", () => {
+    // Before, an entry with no room left in the widget was left out, and
+    // the last strips had no legend.
+    const nrows = 20;
+    const ncols = 30;
+    const el = container(600, 400);
+    const pick = (list: string[], n: number) =>
+      Array.from({ length: n }, (_, i) => list[i % list.length] as string);
+    const colAnnotations = [
+      {
+        name: "subtype",
+        values: Array.from(
+          { length: ncols },
+          (_, j) => `subtype ${String(j + 1).padStart(2, "0")}`,
+        ),
+      },
+      { name: "batch", values: pick(["batch 1", "batch 2", "batch 3"], ncols) },
+      {
+        name: "site",
+        values: pick(["liver", "lung", "colon", "breast", "skin"], ncols),
+      },
+      { name: "age", values: Array.from({ length: ncols }, (_, j) => 30 + j) },
+      {
+        name: "purity",
+        values: Array.from({ length: ncols }, (_, j) => j / ncols),
+      },
+    ];
+    const rowAnnotations = [
+      {
+        name: "pathway",
+        values: pick(
+          ["cell cycle", "immune", "metabolism", "signalling"],
+          nrows,
+        ),
+      },
+      {
+        name: "mean expression",
+        values: Array.from({ length: nrows }, (_, i) => i),
+      },
+    ];
+    instances.push(
+      createClustermap(el, {
+        data: twoBlocks(nrows, ncols),
+        options: { clusterRows: false, theme, colAnnotations, rowAnnotations },
+      }),
+    );
+    // The legend names its entries in bold, the strips' own names not; a
+    // name may be cut short, with an ellipsis, to fit the widget.
+    const names = Array.from(
+      el.querySelectorAll('svg text[font-weight="600"]'),
+    ).map((t) => (t.textContent ?? "").replace(/\u2026$/, ""));
+    const expected = [
+      "subtype",
+      "batch",
+      "site",
+      "age",
+      "purity",
+      "pathway",
+      "mean expression",
+    ];
+    expect(names).toHaveLength(expected.length);
+    for (const name of expected) {
+      expect(names.some((t) => t.length > 0 && name.startsWith(t))).toBe(true);
+    }
+    // The 30 levels end with a line for the rest.
+    const texts = svgTexts(el);
+    const more = texts.find((t) => /^\+\d+ more$/.test(t)) ?? "";
+    const shown = texts.filter((t) => t.startsWith("subtype ")).length;
+    expect(shown).toBeGreaterThan(0);
+    expect(shown + Number(more.slice(1, -5))).toBe(ncols);
+    // Every entry stays inside the widget.
+    const box = el.getBoundingClientRect();
+    for (const t of Array.from(el.querySelectorAll("svg text"))) {
+      const r = t.getBoundingClientRect();
+      expect(r.left).toBeGreaterThanOrEqual(box.left - 1);
+      expect(r.right).toBeLessThanOrEqual(box.right + 1);
+      expect(r.top).toBeGreaterThanOrEqual(box.top - 1);
+      expect(r.bottom).toBeLessThanOrEqual(box.bottom + 1);
+    }
   });
 
   it("exports the strips and the gaps", async () => {
