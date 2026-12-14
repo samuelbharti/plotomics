@@ -23,7 +23,8 @@
 #' @param genome Genome identifier understood by igv.js (e.g. `"hg38"`,
 #'   `"hg19"`, `"mm10"`). Used when `config` is `NULL`. `NULL` sends no
 #'   genome, so igv.js starts with no reference loaded; pass a `config` with
-#'   a `reference` for an assembly igv.js does not know.
+#'   a `reference` for an assembly igv.js does not know. Tracks need a
+#'   genome, so `NULL` with `tracks` and no `config` stops with an error.
 #' @param locus Optional initial locus, e.g.
 #'   `"chr8:127,736,588-127,739,371"`, or a gene symbol. Used when `config`
 #'   is `NULL`.
@@ -83,6 +84,13 @@ igv <- function(genome = "hg38",
   }
   if (!is.null(locus) && !igv_is_string(locus)) {
     stop("`locus` needs to be one string.", call. = FALSE)
+  }
+  # igv.js places tracks on a genome; with none it never finishes loading.
+  if (is.null(config) && is.null(genome) && length(tracks) > 0L) {
+    stop(paste0(
+      "`genome` has to be given with `tracks`, such as \"hg38\". For an ",
+      "assembly igv.js does not know, pass a `config` with a `reference`."
+    ), call. = FALSE)
   }
 
   if (!is.null(config)) {

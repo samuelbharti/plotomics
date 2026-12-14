@@ -72,9 +72,10 @@ test_that("igv() sends the options Python sends for the same arguments", {
       '"tracks":[{"name":"t","url":"t.bw"}]}}'
     )
   )
+  # Tracks need a genome; with none, R and Python both stop.
   expect_identical(
-    igv_json(igv(genome = NULL, tracks = list(list(url = "t.bw")))),
-    '{"genome":null,"tracks":[{"url":"t.bw"}]}'
+    igv_json(igv(genome = NULL, locus = "chr1")),
+    '{"genome":null,"locus":"chr1"}'
   )
 })
 
@@ -164,4 +165,21 @@ test_that("igvOutput() and renderIgv() make a Shiny igv output", {
   expect_match(out, "height:480px", fixed = TRUE)
   render <- renderIgv(igv(locus = "MYC"))
   expect_true(is.function(render))
+})
+
+test_that("igv() stops on tracks with no genome and no config", {
+  track <- list(list(name = "t", url = "t.bw"))
+  expect_error(
+    igv(genome = NULL, tracks = track),
+    paste0(
+      "`genome` has to be given with `tracks`, such as \"hg38\". For an ",
+      "assembly igv.js does not know, pass a `config` with a `reference`."
+    ),
+    fixed = TRUE
+  )
+  # No tracks, or a config, is fine without a genome.
+  expect_silent(igv(genome = NULL))
+  expect_silent(igv(genome = NULL, tracks = list()))
+  expect_silent(igv(genome = NULL, tracks = track,
+                    config = list(reference = list(fastaURL = "r.fa"))))
 })

@@ -150,7 +150,8 @@ async function capture(
   height: number,
 ) {
   if (name === "igv") {
-    // igv.js exports SVG only. A track name in it shows the track is in.
+    // igv.js loads its tracks after it starts. A track name in the SVG
+    // export shows the track is in.
     const svg = await poll(() => {
       const s = plot.exportSVG?.() ?? "";
       return s.includes("signal (synthetic)") ? s : null;

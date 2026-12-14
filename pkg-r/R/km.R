@@ -13,8 +13,11 @@
 #' disagree about where a curve steps.
 #'
 #' @param data Either a `survival::survfit` object, or a data frame with numeric
-#'   `time` and `surv` columns and optional `lower`, `upper` and `group`
-#'   columns. Within a stratum, the rows need to be in ascending time order. A
+#'   `time` and `surv` columns and optional `lower`, `upper`, `group` and
+#'   `n_risk` columns. `n_risk` is the number at risk just before each row's
+#'   time; the tooltip shows it, and a `survfit` gives it. A stratum whose
+#'   first row comes after time 0 starts at 100% at time 0, as a Kaplan-Meier
+#'   curve does. Within a stratum, the rows need to be in ascending time order. A
 #'   row with a missing `time` or `surv` (`NA` or `NaN`) is left out with a
 #'   warning, so the step before it runs on to the next row. An infinite `time`
 #'   is not drawn, and a missing or infinite `lower` or `upper` leaves a gap in
@@ -26,14 +29,19 @@
 #'   `newdata` rows draws one curve per row, named by the row names of `newdata`
 #'   (`"1"`, `"2"`, ... unless set).
 #' @param groups Character vector fixing the stratum order and colour
-#'   assignment. Defaults to order of appearance.
+#'   assignment. Defaults to the levels of a factor `group` column that have
+#'   rows, or else to order of appearance.
 #' @param group_colors One hex colour per stratum. `NULL` uses the component's
-#'   categorical palette.
+#'   categorical palette. Named colours go to the stratum of that name, in any
+#'   order, and each stratum needs one. Unnamed colours go to the strata in
+#'   order; for a factor `group` column they may also be one per level, and
+#'   then the colours of levels with no rows are not used.
 #' @param risk_times Numeric vector of times for the at-risk table, also used as
 #'   the x-axis ticks. `NULL` picks an even grid across the follow-up.
 #' @param risk_counts Integer matrix, strata x `risk_times`. It is computed
 #'   automatically from a `survfit` object. With a data frame, the table needs
-#'   both `risk_counts` and `risk_times`.
+#'   both `risk_counts` and `risk_times`. A missing count (`NA`) reads "NA" in
+#'   the table.
 #' @param p_label Optional annotation drawn inside the panel, e.g.
 #'   `"log-rank p = 0.02"`. The widget does not compute it: pass what your test
 #'   returned.
@@ -63,8 +71,11 @@
 #'   as Python's `Km(censor=)` takes. The column names need to match exactly.
 #'   With a `survfit` object, the ticks are read off the fit unless `censor` is
 #'   given. A tick with a missing or infinite `time` or `surv` has no place on
-#'   the plot and is left out with a warning, as in Python. `censor` is the last
-#'   argument, so the arguments before it keep their positions.
+#'   the plot and is left out with a warning, as in Python. `censor` comes
+#'   after the arguments of earlier releases, so those keep their positions.
+#' @param legend_title Optional title for the stratum legend, drawn in bold
+#'   before its first entry, such as the name of the variable the strata come
+#'   from. `NULL`, the default, draws none.
 #' @return An `htmlwidget` object.
 #' @examples
 #' df <- data.frame(
@@ -92,7 +103,13 @@ km <- function(data,
                width = NULL,
                height = NULL,
                element_id = NULL,
-               censor = NULL) {
+               censor = NULL,
+               legend_title = NULL) {
+  if (!is.null(legend_title) && (!is.character(legend_title) ||
+    length(legend_title) != 1L || is.na(legend_title))) {
+    stop("`legend_title` has to be one string, or NULL for no title.",
+         call. = FALSE)
+  }
   from_fit <- inherits(data, "survfit")
   if (from_fit) {
     tidied <- bv_tidy_survfit(data, risk_times, env = parent.frame())
@@ -153,6 +170,10 @@ km <- function(data,
   }
   if (!is.null(data$lower)) columns$lower <- band(data$lower, "lower")
   if (!is.null(data$upper)) columns$upper <- band(data$upper, "upper")
+  # The number at risk, for the tooltip; a missing one is left out of it.
+  if (!is.null(data[["n_risk"]])) {
+    columns$risk <- bv_require_numeric(data[["n_risk"]], "n_risk")
+  }
 
   grp <- if (!is.null(data$group)) as.character(data$group) else NULL
   if (!is.null(grp)) columns$group <- grp
@@ -161,8 +182,21 @@ km <- function(data,
   # A factor group column is the caller stating the stratum order; honour it.
   # A missing group (NA) is no stratum: its rows draw no curve.
   present <- unique(grp[!is.na(grp)])
+  # Every level of a factor group column, when the strata come from it.
+  all_levels <- NULL
   if (is.null(groups) && !is.null(data$group)) {
-    groups <- if (is.factor(data$group)) levels(data$group) else present
+    if (is.factor(data$group)) {
+      # A level with no rows draws no curve, so it has no place in the
+      # legend or the risk table. Python leaves out an unused category too.
+      all_levels <- levels(data$group)
+      groups <- all_levels[all_levels %in% present]
+    } else {
+      groups <- present
+    }
+  }
+  # Which levels have rows, when colours or counts come one per level.
+  used <- if (!is.null(all_levels) && length(all_levels) != length(groups)) {
+    all_levels %in% present
   }
   if (!is.null(groups)) {
     groups <- as.character(groups)
@@ -178,6 +212,17 @@ km <- function(data,
   # A single curve has one stratum, so its colour is sent too.
   if (!is.null(group_colors)) {
     n_strata <- if (is.null(groups)) 1L else length(groups)
+    if (!is.null(names(group_colors)) && !is.null(groups)) {
+      # Named colours go to the stratum of that name, as in Python.
+      group_colors <- bv_level_colors(
+        group_colors, groups, "`group_colors`", "stratum/strata"
+      )
+    } else {
+      group_colors <- as.character(unlist(group_colors, use.names = FALSE))
+      if (!is.null(used) && length(group_colors) == length(used)) {
+        group_colors <- group_colors[used]
+      }
+    }
     if (length(group_colors) != n_strata) {
       stop("`group_colors` must have one entry per stratum.", call. = FALSE)
     }
@@ -221,6 +266,18 @@ km <- function(data,
     meta$riskTimes <- I(as.numeric(risk_times))
     if (!is.null(risk_counts)) {
       m <- as.matrix(risk_counts)
+      if (!is.numeric(m) && !(is.logical(m) && all(is.na(m)))) {
+        stop("`risk_counts` has to be a numeric matrix.", call. = FALSE)
+      }
+      # Counts for every level of a factor: those of the levels drawn, by
+      # row name when the rows name the levels.
+      if (!is.null(used) && nrow(m) == length(used)) {
+        if (is.null(rownames(m))) {
+          m <- m[used, , drop = FALSE]
+        } else if (setequal(rownames(m), all_levels)) {
+          m <- m[groups, , drop = FALSE]
+        }
+      }
       if (ncol(m) != length(risk_times)) {
         stop("`risk_counts` must have one column per `risk_times` entry.",
              call. = FALSE)
@@ -234,8 +291,11 @@ km <- function(data,
           setequal(rownames(m), groups)) {
         m <- m[groups, , drop = FALSE]
       }
-      # Row-major: the component indexes it as group * ntimes + j.
-      meta$riskCounts <- I(as.integer(t(m)))
+      # Row-major: the component indexes it as group * ntimes + j. A
+      # missing count crosses as null, which the table prints "NA".
+      v <- as.numeric(t(m))
+      v[!is.finite(v)] <- NA
+      meta$riskCounts <- I(as.integer(v))
     }
   }
   if (!is.null(p_label)) meta$pLabel <- as.character(p_label)[1]
@@ -250,6 +310,7 @@ km <- function(data,
     xLabel = x_label,
     yLabel = y_label
   )
+  if (!is.null(legend_title)) options$legendTitle <- legend_title
   if (!is.null(theme)) options$theme <- theme
 
   plotomics_widget(
@@ -321,6 +382,9 @@ bv_tidy_survfit <- function(fit, risk_times = NULL, env = parent.frame()) {
   )
   if (!is.null(fit$lower)) curves$lower <- per_curve(fit$lower)
   if (!is.null(fit$upper)) curves$upper <- per_curve(fit$upper)
+  # The number at risk just before each time, for the tooltip. The start
+  # row added below takes that of the first row, as the risk table does.
+  if (!is.null(n_risk)) curves$n_risk <- n_risk
 
   # Every curve starts at 1 before the first event; survfit does not store that
   # row, and without it the step begins partway down.

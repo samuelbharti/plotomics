@@ -306,6 +306,37 @@ bv_sort_text <- function(x) {
   sort(unique(x), method = "radix")
 }
 
+#' Colours in the order of the levels
+#'
+#' The browser gives level i the colour i. Named colours are put in level
+#' order by name, so a named vector in any order colours the right levels;
+#' each level needs one, and a name that is no level is not used. Unnamed
+#' colours are taken in the order given.
+#'
+#' @param colors A vector or a list of colours.
+#' @param levels The levels, in legend order.
+#' @param what What the colours belong to, for the error message, such as
+#'   `"annotation 'grade'"` or ``"`class_colors`"``.
+#' @param noun What the levels are called in the error message.
+#' @return A character vector of colours.
+#' @keywords internal
+#' @noRd
+bv_level_colors <- function(colors, levels, what, noun = "level(s)") {
+  nms <- names(colors)
+  colors <- as.character(unlist(colors, use.names = FALSE))
+  if (is.null(nms)) {
+    return(colors)
+  }
+  missing <- setdiff(levels, nms)
+  if (length(missing) > 0L) {
+    stop(sprintf(
+      "%s has no colour for %s: %s", what, noun,
+      paste(utils::head(missing, 5), collapse = ", ")
+    ), call. = FALSE)
+  }
+  colors[match(levels, nms)]
+}
+
 #' Distinct text values, most frequent first
 #'
 #' Equal counts keep code point order, as Python's

@@ -410,6 +410,52 @@ def _not_in(values: Any, allowed: Any) -> list[str | None]:
     return [v for v in dict.fromkeys(values) if v not in allowed]
 
 
+def _keyed_colors(colors: Any, levels: Any) -> dict[str | None, str] | None:
+    """Colours keyed by level, or None when they go by position.
+
+    A dict is keyed, and so is a pandas Series whose index names a level.
+    A list, a Series with the default row-number index, or a Series whose
+    index names no level (row numbers, as left by filtering) goes by
+    position. The default index stays by position even when the levels are
+    numbers such as 1, 2 and 3. A missing key (None) stays None, so it can
+    name a missing level.
+    """
+    keyed = None
+    if isinstance(colors, Mapping):
+        keyed = dict(colors.items())
+    elif hasattr(colors, "to_dict") and hasattr(colors, "index"):
+        index = [str(k) for k in colors.index]
+        default_index = type(colors.index).__name__ == "RangeIndex"
+        if not default_index and set(index) & set(levels):
+            keyed = dict(zip(index, colors.tolist()))
+    if keyed is None:
+        return None
+    return {(None if k is None else str(k)): str(v) for k, v in keyed.items()}
+
+
+def _level_colors(
+    colors: Any, levels: Any, owner: str, noun: str = "level(s)"
+) -> list[str]:
+    """Colours in the order of the levels, as R's ``bv_level_colors()``.
+
+    The browser gives level i the colour i. Colours keyed by level (see
+    :func:`_keyed_colors`) are put in level order by name, so they colour
+    the right levels whatever their order; each level needs a colour, and a
+    key that is no level is not used. Other colours are taken in the order
+    given. ``owner`` and ``noun`` name the colours and the levels in the
+    error, as in "annotation 'grade' has no colour for level(s): high".
+    """
+    keyed = _keyed_colors(colors, levels)
+    if keyed is not None:
+        missing = [lv for lv in levels if lv not in keyed]
+        if missing:
+            raise ValueError(
+                f"{owner} has no colour for {noun}: " + _na_text(missing[:5])
+            )
+        return [keyed[lv] for lv in levels]
+    return [str(c) for c in colors]
+
+
 def _category_levels(values: Any) -> list[str] | None:
     """The level order a categorical column states, or None when it states none.
 

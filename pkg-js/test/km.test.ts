@@ -5,6 +5,7 @@ import {
   groupRows,
   formatTime,
   layoutKm,
+  riskCountText,
   stepPoints,
   survivalLabel,
   survivalTicks,
@@ -458,5 +459,15 @@ describe("km time labels on a narrow axis", () => {
     expect(thinColumns([0, 30, 60, 75], [20, 20, 20, 20])).toEqual([0, 1, 3]);
     // The first column never gives way.
     expect(thinColumns([0, 10], [20, 20])).toEqual([0]);
+  });
+});
+
+describe("km risk count text", () => {
+  it("prints a count as it is and a missing one as NA", () => {
+    expect(riskCountText(12)).toBe("12");
+    expect(riskCountText(0)).toBe("0");
+    expect(riskCountText(null)).toBe("NA");
+    expect(riskCountText(Number.NaN)).toBe("NA");
+    expect(riskCountText(undefined)).toBe("NA");
   });
 });

@@ -1,4 +1,5 @@
 import json
+import re
 import warnings
 
 import numpy as np
@@ -297,3 +298,81 @@ def test_km_warns_about_an_infinite_time_and_a_missing_bound_as_r_does():
             "infinite; the confidence band has a gap there."
         ),
     ]
+
+
+def test_km_matches_named_group_colours_by_name():
+    pd = pytest.importorskip("pandas")
+    data = {"time": [0, 2, 0, 2], "surv": [1, 0.9, 1, 0.5],
+            "group": ["a", "a", "b", "b"]}
+    # Before the fix a dict sent its keys as the colours.
+    w = Km(data, group_colors={"b": "#0000FF", "a": "#FF0000"})
+    assert w.data["meta"]["groupColors"] == ["#FF0000", "#0000FF"]
+    w = Km(data, group_colors=pd.Series({"b": "#0000FF", "a": "#FF0000"}))
+    assert w.data["meta"]["groupColors"] == ["#FF0000", "#0000FF"]
+    with pytest.raises(ValueError, match=re.escape(
+        "`group_colors` has no colour for stratum/strata: b"
+    )):
+        Km(data, group_colors={"a": "#FF0000", "c": "#00FF00"})
+    # A single curve takes the colour of a dict as it is.
+    w = Km({"time": [0, 5], "surv": [1.0, 0.8]}, group_colors={"x": "#123456"})
+    assert w.data["meta"]["groupColors"] == ["#123456"]
+
+
+def test_km_leaves_out_categories_with_no_rows():
+    pd = pytest.importorskip("pandas")
+    data = {
+        "time": [0, 2, 0, 2], "surv": [1, 0.9, 1, 0.5],
+        "group": pd.Categorical(["a", "a", "c", "c"], categories=["a", "b", "c"]),
+    }
+    assert Km(data).data["meta"]["groups"] == ["a", "c"]
+    # Colours and counts given for every category keep those drawn.
+    w = Km(data, group_colors=["#111111", "#222222", "#333333"],
+           risk_times=[0, 2], risk_counts=[[9, 8], [7, 6], [5, 4]])
+    assert w.data["meta"]["groupColors"] == ["#111111", "#333333"]
+    assert w.data["meta"]["riskCounts"] == [9, 8, 5, 4]
+    counts = pd.DataFrame([[9, 8], [7, 6], [5, 4]], index=["c", "b", "a"])
+    w = Km(data, risk_times=[0, 2], risk_counts=counts)
+    assert w.data["meta"]["riskCounts"] == [5, 4, 9, 8]
+    w = Km(data, group_colors=["#111111", "#333333"])
+    assert w.data["meta"]["groupColors"] == ["#111111", "#333333"]
+    # Given groups are kept as they are.
+    assert Km(data, groups=["a", "b", "c"]).data["meta"]["groups"] == [
+        "a", "b", "c"
+    ]
+
+
+def test_km_sends_a_missing_risk_count_as_null():
+    data = {"time": [0, 1, 2], "surv": [1.0, 0.8, 0.5]}
+    # Before the fix a NaN count raised "cannot convert float NaN to integer".
+    w = Km(data, risk_times=[0, 1, 2], risk_counts=[[5, np.nan, np.inf]])
+    assert w.data["meta"]["riskCounts"] == [5, None, None]
+    assert json.dumps(w.data["meta"]["riskCounts"]) == "[5, null, null]"
+    w = Km(data, risk_times=[0, 1], risk_counts=[[5, None]])
+    assert w.data["meta"]["riskCounts"] == [5, None]
+    with pytest.raises(ValueError, match="risk_counts"):
+        Km(data, risk_times=[0, 1], risk_counts=[["5", "x"]])
+
+
+def test_km_sends_the_number_at_risk_for_the_tooltip():
+    data = {"time": [0, 1, 2], "surv": [1.0, 0.8, 0.5], "n_risk": [10, 10, 6]}
+    w = Km(data)
+    risk = next(c for c in w.schema["columns"] if c["name"] == "risk")
+    assert risk["dtype"] == "float64"
+    got = np.frombuffer(w.buffer, dtype=np.float64, count=3,
+                        offset=risk["byteOffset"])
+    assert got.tolist() == [10.0, 10.0, 6.0]
+    names = [c["name"] for c in Km({"time": [0, 1], "surv": [1.0, 0.5]})
+             .schema["columns"]]
+    assert "risk" not in names
+    with pytest.raises(ValueError, match="n_risk"):
+        Km({"time": [0, 1], "surv": [1.0, 0.5], "n_risk": [1, 2, 3]})
+
+
+def test_km_takes_a_legend_title_and_checks_it():
+    assert "legendTitle" not in Km(make_data()).options
+    assert Km(make_data(), legend_title="Arm").options["legendTitle"] == "Arm"
+    for bad in (["a"], 1):
+        with pytest.raises(ValueError, match=re.escape(
+            "`legend_title` has to be one string, or None for no title."
+        )):
+            Km(make_data(), legend_title=bad)

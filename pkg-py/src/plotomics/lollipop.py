@@ -14,6 +14,8 @@ from ._base import (
     STATIC,
     PlotomicsWidget,
     _column,
+    _keyed_colors,
+    _level_colors,
     _na_text,
     _not_in,
     _text_or_none,
@@ -78,8 +80,9 @@ class Lollipop(PlotomicsWidget):
     data:
         A pandas ``DataFrame`` or mapping of arrays with ``position``
         (amino-acid position, 1-based) and ``count`` (recurrence, zero or
-        more; a variant with a missing count is not drawn). Optional
-        ``class`` and ``label`` columns set the colour and the text labels.
+        more). A variant with a missing position or count is not drawn, and
+        is labelled last. Optional ``class`` and ``label`` columns set the
+        colour and the text labels.
     length:
         Protein length in residues.
     gene, uniprot:
@@ -91,13 +94,18 @@ class Lollipop(PlotomicsWidget):
         missing (``None``, NaN or pandas NA) is drawn with no name.
     ptms:
         Optional modification sites with ``position`` and ``type``, as a
-        ``DataFrame`` or a list of mappings, as for ``domains``.
+        ``DataFrame`` or a list of mappings, as for ``domains``. The legend
+        ends with a key that names the types, and the tooltip over a site
+        names its type and residue.
     classes:
         Fixes the legend order and colour assignment. Defaults to the classes
         present, most frequent first.
     class_colors, domain_colors:
-        Hex colours. ``None`` gives the classes the categorical palette of the
-        theme. The domains never take that palette: ``None`` gives them a
+        Hex colours. A dict, or a pandas Series indexed by class, gives each
+        class the colour under its name, whatever the order, and every class
+        needs one; a list goes to the classes in order. ``None`` gives the
+        classes the categorical palette of the theme. The domains never take
+        that palette: ``None`` gives them a
         muted palette of their own that the default class colours do not
         use, ``#9F95C3``, ``#B2C28C``, ``#84B2C0``, ``#AD9967``,
         ``#B6BAD4``, ``#CE9B79``, ``#7EA3D4`` and ``#7DAB88``, repeated past
@@ -162,7 +170,7 @@ class Lollipop(PlotomicsWidget):
         domains: Any = None,
         ptms: Any = None,
         classes: list[str] | None = None,
-        class_colors: list[str] | None = None,
+        class_colors: list[str] | dict[str, str] | None = None,
         domain_colors: list[str] | None = None,
         label_top_n: int | float = 12,
         show_ptms: bool = True,
@@ -223,7 +231,13 @@ class Lollipop(PlotomicsWidget):
                 raise ValueError(
                     "class(es) not present in `classes`: " + _na_text(unknown)
                 )
-            if class_colors is not None and len(class_colors) != len(classes):
+            if class_colors is not None and _keyed_colors(class_colors, classes):
+                # Colours keyed by class go to the class of that name; the
+                # keys were sent as the colours before.
+                class_colors = _level_colors(
+                    class_colors, classes, "`class_colors`", "class(es)"
+                )
+            elif class_colors is not None and len(class_colors) != len(classes):
                 raise ValueError("`class_colors` must have one entry per class.")
 
         buffer, schema = pack_columns({"position": position, "count": count})
@@ -277,7 +291,10 @@ class Lollipop(PlotomicsWidget):
             # min() takes math.inf down to the number of variants, and max()
             # takes -math.inf up to none, before int() sees either.
             n_top = int(max(0, min(label_top_n, count.size)))
-            top = np.argsort(-count, kind="stable")[:n_top]
+            # A variant with no position is not drawn, so it ranks last, as
+            # one with no count does: NaN sorts last.
+            rank = np.where(np.isfinite(position), count, np.nan)
+            top = np.argsort(-rank, kind="stable")[:n_top]
             meta["labelIndex"] = sorted(int(i) for i in top)
 
         options: dict[str, Any] = {

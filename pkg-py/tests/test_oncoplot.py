@@ -18,15 +18,14 @@ def make_data():
 
 def test_memo_sort_orders_genes_by_frequency():
     d = make_data()
-    genes, _ = memo_sort(sorted(set(d["gene"])), sorted(set(d["sample"])),
-                         d["gene"], d["sample"])
+    genes, _ = memo_sort(None, sorted(set(d["sample"])), d["gene"], d["sample"])
     # TP53 and PIK3CA are altered twice, GATA3 once; the tie breaks by name.
     assert genes == ["PIK3CA", "TP53", "GATA3"]
 
 
 def test_memo_sort_produces_the_staircase():
     d = make_data()
-    genes, samples = memo_sort(sorted(set(d["gene"])), sorted(set(d["sample"])),
+    genes, samples = memo_sort(None, sorted(set(d["sample"])),
                                d["gene"], d["sample"])
     # Samples are ranked by the highest-frequency gene they carry, which is
     # what makes mutual exclusivity read as a staircase rather than noise.
@@ -165,7 +164,7 @@ def test_oncoplot_forwards_bar_colour_label_and_cell_gap_options():
 
 def test_memo_sort_counts_a_gene_once_per_sample():
     # A is hit three times in S1 alone; B once in each of S1 and S2.
-    genes, _ = memo_sort(["A", "B"], ["S1", "S2"],
+    genes, _ = memo_sort(None, ["S1", "S2"],
                          ["A", "A", "A", "B", "B"],
                          ["S1", "S1", "S1", "S1", "S2"])
     assert genes == ["B", "A"]
@@ -327,7 +326,7 @@ def test_oncoplot_row_with_no_gene_or_sample_adds_no_column_or_row():
     assert got.tolist() == [100.0]
     # memo_sort leaves such a pair out of its counts too: B is altered in
     # one sample, as A is, so the tie goes by name.
-    genes, _ = memo_sort(["A", "B"], ["s1", "s2"], ["A", "B", "B"],
+    genes, _ = memo_sort(None, ["s1", "s2"], ["A", "B", "B"],
                          ["s1", None, "s2"])
     assert genes == ["A", "B"]
     with pytest.raises(ValueError, match="at least one row"):
@@ -443,3 +442,84 @@ def test_oncoplot_checks_the_cell_size_caps(bad):
         ValueError, match="`max_cell_height` has to be a single positive number."
     ):
         Oncoplot(make_data(), max_cell_height=bad)
+
+
+def test_named_class_colours_go_to_the_class_of_that_name():
+    cols = {"Truncating": "#222222", "Amplification": "#333333",
+            "Missense": "#111111"}
+    w = Oncoplot(make_data(), class_colors=cols)
+    meta = w.data["meta"]
+    assert [c.upper() for c in meta["classColors"]] == [
+        cols[c] for c in meta["classes"]
+    ]
+    with pytest.raises(ValueError, match=re.escape(
+        "`class_colors` has no colour for class(es): Amplification"
+    )):
+        Oncoplot(make_data(), class_colors={"Missense": "#111111",
+                                            "Truncating": "#222222"})
+    # Multi-hit, which the plot adds, keeps its grey unless a colour names it.
+    two = {"gene": ["TP53", "TP53"], "sample": ["S1", "S1"],
+           "class": ["Truncating", "Missense"]}
+    meta = Oncoplot(two, class_colors={"Missense": "#111111",
+                                       "Truncating": "#222222"}).data["meta"]
+    got = dict(zip(meta["classes"], (c.upper() for c in meta["classColors"])))
+    assert got["Multi-hit"] == "#3A3A3A"
+    assert got["Missense"] == "#111111"
+    meta = Oncoplot(two, class_colors={"Missense": "#111111",
+                                       "Truncating": "#222222",
+                                       "Multi-hit": "#444444"}).data["meta"]
+    got = dict(zip(meta["classes"], (c.upper() for c in meta["classColors"])))
+    assert got["Multi-hit"] == "#444444"
+
+
+def test_show_sample_labels_is_off_by_default_and_checked():
+    assert Oncoplot(make_data()).options["showSampleLabels"] is False
+    w = Oncoplot(make_data(), show_sample_labels=True)
+    assert w.options["showSampleLabels"] is True
+    for bad in ("yes", None, 1):
+        with pytest.raises(ValueError, match="show_sample_labels"):
+            Oncoplot(make_data(), show_sample_labels=bad)
+
+
+def test_gene_order_counts_only_the_samples_shown():
+    alt = {"gene": ["A", "A", "B"], "sample": ["S1", "S2", "S3"],
+           "class": ["Missense"] * 3}
+    # A is altered in two samples, but neither is shown; B is in S3.
+    genes, _ = memo_sort(None, ["S3", "S4"], alt["gene"], alt["sample"])
+    assert genes == ["B", "A"]
+    w = Oncoplot(alt, samples=["S3", "S4"])
+    assert w.data["meta"]["genes"] == ["B", "A"]
+    # With every sample shown, A leads again.
+    genes, _ = memo_sort(None, ["S1", "S2", "S3"], alt["gene"], alt["sample"])
+    assert genes == ["A", "B"]
+
+
+def test_memo_sort_keeps_given_genes_as_r_does():
+    d = make_data()
+    # GATA3 is the least altered gene, and it stays on top.
+    genes, samples = memo_sort(["GATA3", "TP53", "PIK3CA"],
+                               sorted(set(d["sample"])), d["gene"], d["sample"])
+    assert genes == ["GATA3", "TP53", "PIK3CA"]
+    assert samples[0] == "S1"
+    genes, _ = memo_sort(["GATA3", "TP53", "PIK3CA"],
+                         sorted(set(d["sample"])), d["gene"], d["sample"],
+                         sort_genes=True)
+    assert genes == ["PIK3CA", "TP53", "GATA3"]
+
+
+def test_numeric_annotation_levels_sort_as_numbers():
+    def strip(values):
+        w = Oncoplot(make_data(), samples=["S1", "S2", "S3", "S4"],
+                     annotations=[{"name": "Stage", "values": values}])
+        return w.data["meta"]["annotations"][0]
+
+    a = strip([2, 10, 1, None])
+    assert a["levels"] == ["1", "2", "10"]
+    assert a["codes"] == [1, 2, 0, -1]
+    # A whole number reads 1, not 1.0, as R writes it.
+    a = strip(np.array([2.0, 10.0, 1.5, np.nan]))
+    assert a["levels"] == ["1.5", "2", "10"]
+    assert a["codes"] == [1, 2, 0, -1]
+    # Text keeps code point order.
+    a = strip(["2", "10", "1", None])
+    assert a["levels"] == ["1", "10", "2"]

@@ -84,9 +84,10 @@ def test_igv_sends_the_options_r_sends_for_the_same_arguments():
         '{"config":{"genome":"hg19","locus":"chr1:1-1000",'
         '"tracks":[{"name":"t","url":"t.bw"}]}}'
     )
+    # Tracks need a genome; with none, R and Python both stop.
     assert (
-        options_json(IGV(genome=None, tracks=[{"url": "t.bw"}]))
-        == '{"genome":null,"tracks":[{"url":"t.bw"}]}'
+        options_json(IGV(genome=None, locus="chr1"))
+        == '{"genome":null,"locus":"chr1"}'
     )
 
 
@@ -118,3 +119,18 @@ def test_igv_checks_its_arguments_as_r_does():
         IGV(locus=5)
     with pytest.raises(ValueError, match="`locus` needs to be one string."):
         IGV(locus=["chr1", "chr2"])
+
+
+def test_igv_stops_on_tracks_with_no_genome_and_no_config():
+    track = [{"name": "t", "url": "t.bw"}]
+    msg = (
+        '`genome` has to be given with `tracks`, such as "hg38". For an '
+        "assembly igv.js does not know, pass a `config` with a `reference`."
+    )
+    with pytest.raises(ValueError) as err:
+        IGV(genome=None, tracks=track)
+    assert str(err.value) == msg
+    # No tracks, or a config, is fine without a genome.
+    IGV(genome=None)
+    IGV(genome=None, tracks=[])
+    IGV(genome=None, tracks=track, config={"reference": {"fastaURL": "r.fa"}})

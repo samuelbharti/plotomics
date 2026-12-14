@@ -1085,3 +1085,167 @@ describe("km tooltip with a colour that paints nothing", () => {
     }
   });
 });
+
+describe("km start, tooltip, risk counts and legend title", () => {
+  /** Whether the canvas has curve ink within 2 px of (x, y). */
+  function inkNear(el: HTMLElement, x: number, y: number): boolean {
+    const canvas = el.querySelector("canvas") as HTMLCanvasElement;
+    const ctx = canvas.getContext("2d") as CanvasRenderingContext2D;
+    const ratio = canvas.width / canvas.clientWidth;
+    for (let dy = -2; dy <= 2; dy += 1) {
+      const [r, g, b] = ctx.getImageData(
+        Math.round(x * ratio),
+        Math.round((y + dy) * ratio),
+        1,
+        1,
+      ).data;
+      const white = r === 255 && g === 255 && b === 255;
+      const grid = r === 0xe5 && g === 0xe7 && b === 0xeb;
+      if (!white && !grid) return true;
+    }
+    return false;
+  }
+  function survY(el: HTMLElement, v: number): number {
+    const y50 = tickY(el, "50%");
+    const y75 = tickY(el, "75%");
+    return y50 + ((v - 0.5) / 0.25) * (y75 - y50);
+  }
+  function timeX(el: HTMLElement, t: number): number {
+    const x0 = tickX(el, "0");
+    return x0 + ((tickX(el, "12") - x0) * t) / 12;
+  }
+  const riskTimes = [0, 2, 4, 6, 8, 10, 12];
+
+  it("starts a curve with no time-0 row at 100% at time 0", () => {
+    const el = container();
+    const km = createKm(el, {
+      data: {
+        columns: { time: [4, 8, 12], surv: [0.8, 0.6, 0.4] },
+        meta: { riskTimes },
+      },
+      options: { showCI: false },
+    });
+    instances.push(km);
+    // Before the fix the curve began at time 4, partway down.
+    expect(inkNear(el, timeX(el, 2), survY(el, 1))).toBe(true);
+    expect(inkNear(el, timeX(el, 4), survY(el, 0.9))).toBe(true);
+    expect(hoverAt(el, timeX(el, 2), survY(el, 0.5))).toContain("100%");
+  });
+
+  it("starts the band at 100% with the curve", () => {
+    const el = container();
+    const km = createKm(el, {
+      data: {
+        columns: {
+          time: [4, 8, 12],
+          surv: [0.8, 0.6, 0.4],
+          lower: [0.6, 0.4, 0.2],
+          upper: [0.9, 0.8, 0.6],
+        },
+        meta: { riskTimes },
+      },
+    });
+    instances.push(km);
+    // No band under the 100% line before the first row.
+    expect(inkNear(el, timeX(el, 2), survY(el, 0.8))).toBe(false);
+    expect(inkNear(el, timeX(el, 6), survY(el, 0.65))).toBe(true);
+  });
+
+  it("names the time with the axis label, and shows the CI and the number at risk", () => {
+    const el = container();
+    const km = createKm(el, {
+      data: {
+        columns: {
+          time: [0, 4, 8, 12],
+          surv: [1, 0.8, 0.6, 0.4],
+          lower: [1, 0.7, 0.5, 0.3],
+          upper: [1, 0.9, 0.7, 0.5],
+          risk: [20, 20, 15, 10],
+        },
+        meta: { riskTimes },
+      },
+      options: { xLabel: "months" },
+    });
+    instances.push(km);
+    const tip = hoverAt(el, timeX(el, 5), survY(el, 0.5));
+    // Before the fix the label read as a unit after the time: "5 months".
+    expect(tip).toMatch(/^months: \d/);
+    // The first row at or after time 5 is that of time 8, with 15 at risk.
+    expect(tip).toContain("80%, CI 70-90%, 15 at risk");
+  });
+
+  it("leaves the number at risk out of the tooltip where it is not known", () => {
+    const el = container();
+    const km = createKm(el, {
+      data: {
+        columns: {
+          time: [0, 4, 8, 12],
+          surv: [1, 0.8, 0.6, 0.4],
+          risk: [20, 20, null, 10] as unknown as number[],
+        },
+        meta: { riskTimes },
+      },
+      options: { showCI: false },
+    });
+    instances.push(km);
+    const tip = hoverAt(el, timeX(el, 5), survY(el, 0.5));
+    expect(tip).toContain("80%");
+    expect(tip).not.toContain("at risk");
+    expect(tip).not.toContain("CI");
+  });
+
+  it("prints a missing risk count as NA", () => {
+    const el = container();
+    const km = createKm(el, {
+      data: {
+        columns: { time: [0, 6, 12], surv: [1, 0.8, 0.5] },
+        meta: {
+          riskTimes: [0, 6, 12],
+          riskCounts: [20, null, 5] as unknown as number[],
+        },
+      },
+    });
+    instances.push(km);
+    const texts = Array.from(el.querySelectorAll("svg text")).map(
+      (n) => n.textContent,
+    );
+    // Before the fix the count read "null".
+    expect(texts).toContain("NA");
+    expect(texts).not.toContain("null");
+    expect(texts).toContain("20");
+  });
+
+  it("draws the legend title in bold before the first stratum", () => {
+    const el = container();
+    const km = createKm(el, {
+      data: {
+        columns: {
+          time: [0, 6, 12, 0, 6, 12],
+          surv: [1, 0.8, 0.5, 1, 0.9, 0.7],
+          group: ["T", "T", "T", "C", "C", "C"],
+        },
+        meta: { riskTimes },
+      },
+      options: { legendTitle: "Arm" },
+    });
+    instances.push(km);
+    const starts = Array.from(
+      el.querySelectorAll('svg text[text-anchor="start"]'),
+    );
+    const title = starts.find((n) => n.textContent === "Arm");
+    const first = starts.find((n) => n.textContent === "T");
+    expect(title?.getAttribute("font-weight")).toBe("600");
+    expect(title?.getAttribute("y")).toBe(first?.getAttribute("y"));
+    const titleBox = (title as SVGTextElement).getBBox();
+    expect(titleBox.x + titleBox.width).toBeLessThan(
+      Number(first?.getAttribute("x")),
+    );
+    // Without a title the first stratum starts the legend.
+    km.setOptions({ legendTitle: "" });
+    const again = Array.from(
+      el.querySelectorAll('svg text[text-anchor="start"]'),
+    ).map((n) => n.textContent);
+    expect(again).not.toContain("Arm");
+    expect(again).toContain("T");
+  });
+});

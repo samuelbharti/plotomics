@@ -20,6 +20,7 @@
 #'   or class.
 #' @param genes Character vector of genes, top row first. Defaults to the genes
 #'   present in `alterations`, the gene altered in the most samples first.
+#'   With `samples` given, only those samples count.
 #' @param samples Character vector of samples, left column first. Defaults to
 #'   the memo-sorted order of the samples present in `alterations`. The
 #'   frequency bars divide by the number of samples shown, so pass `samples`
@@ -32,7 +33,10 @@
 #'   with two or more different classes is drawn as `"Multi-hit"`, in dark grey,
 #'   which is added to the classes when it occurs.
 #' @param class_colors Character vector of hex colours, one per entry of
-#'   `classes`. `NULL` gives each common class a fixed colour, so a class keeps
+#'   `classes`. Colours named by class go to the class of that name, whatever
+#'   their order, and every class needs one but `"Multi-hit"`, which keeps
+#'   its dark grey unless named. Unnamed colours go to the classes in order.
+#'   `NULL` gives each common class a fixed colour, so a class keeps
 #'   its colour from plot to plot. The common classes are those of MAF files
 #'   (`Missense_Mutation`, `Nonsense_Mutation`, `Frame_Shift_Del`,
 #'   `Frame_Shift_Ins`, `Splice_Site`, `In_Frame_Del`, `In_Frame_Ins`,
@@ -48,8 +52,9 @@
 #'   `values` is a vector named by sample id, matched to the columns by name.
 #'   An unnamed vector is read in the order of `samples`, so it needs
 #'   `samples` to be given. The levels of a strip, in legend order, are the
-#'   levels of a factor, unused ones included, and otherwise the distinct
-#'   values in code point order, as in Python. Named `colors` go to the level
+#'   levels of a factor, unused ones included, the distinct numbers in
+#'   increasing order for numeric values, so 10 comes after 2, and otherwise
+#'   the distinct values in code point order, as in Python. Named `colors` go to the level
 #'   of the same name, whatever their order, and every level needs one.
 #'   Unnamed `colors` go to the levels in that order.
 #' @param show_burden,show_frequency,show_annotations,show_legend Toggle the
@@ -67,6 +72,11 @@
 #'   a large block. The grid then ends short of the widget, and the frequency
 #'   bars, the strips, the sample count and the legend follow it. `NULL` or
 #'   `Inf` turns a cap off.
+#' @param show_sample_labels Write each sample's name under its column,
+#'   below the annotation strips. The names are drawn only when the cells are
+#'   wide enough: every name when a cell is as wide as the text is tall and
+#'   2 px, every second, third or fourth name when the cells are a little
+#'   narrower, and none past that. Off by default.
 #' @param theme Optional named list of theme overrides, merged over the
 #'   component defaults in the browser.
 #'   Its `padding` entry is the space in px between the edge of the widget and
@@ -115,12 +125,14 @@ oncoplot <- function(alterations,
                      height = NULL,
                      element_id = NULL,
                      max_cell_width = 48,
-                     max_cell_height = 32) {
+                     max_cell_height = 32,
+                     show_sample_labels = FALSE) {
   if (!is.data.frame(alterations)) {
     stop("`alterations` must be a data frame.", call. = FALSE)
   }
   bv_check_cell_cap(max_cell_width, "max_cell_width")
   bv_check_cell_cap(max_cell_height, "max_cell_height")
+  show_sample_labels <- bv_require_flag(show_sample_labels, "show_sample_labels")
   need <- c("gene", "sample", "class")
   if (!all(need %in% names(alterations))) {
     stop("`alterations` must contain columns `gene`, `sample` and `class`.",
@@ -151,7 +163,9 @@ oncoplot <- function(alterations,
       paste(unknown, collapse = ", ")
     ), call. = FALSE)
   }
-  if (!is.null(class_colors) && length(class_colors) != length(classes)) {
+  named_colors <- !is.null(class_colors) && !is.null(names(class_colors))
+  if (!is.null(class_colors) && !named_colors &&
+    length(class_colors) != length(classes)) {
     stop("`class_colors` must have one entry per class.", call. = FALSE)
   }
 
@@ -163,7 +177,9 @@ oncoplot <- function(alterations,
   if (length(multi) > 0L) {
     if (!MULTI_HIT %in% classes) {
       classes <- c(classes, MULTI_HIT)
-      if (!is.null(class_colors)) class_colors <- c(class_colors, MULTI_HIT_COLOR)
+      if (!is.null(class_colors) && !named_colors) {
+        class_colors <- c(class_colors, MULTI_HIT_COLOR)
+      }
     }
     alt_class[pair %in% multi] <- MULTI_HIT
   }
@@ -212,6 +228,18 @@ oncoplot <- function(alterations,
     samples = samples,
     classes = classes
   )
+  if (named_colors) {
+    # Named colours go to the class of that name, as in Python. Multi-hit,
+    # which the plot adds, keeps its grey unless a colour names it.
+    if (MULTI_HIT %in% classes && !MULTI_HIT %in% names(class_colors)) {
+      class_colors <- c(
+        as.list(class_colors), stats::setNames(list(MULTI_HIT_COLOR), MULTI_HIT)
+      )
+    }
+    class_colors <- bv_level_colors(
+      class_colors, classes, "`class_colors`", "class(es)"
+    )
+  }
   if (!is.null(class_colors)) {
     meta$classColors <- bv_colour(as.character(class_colors))
   }
@@ -253,6 +281,9 @@ oncoplot <- function(alterations,
       # Python. Other values take code point order, as Python sorts them.
       levs <- if (is.factor(values)) {
         levels(values)
+      } else if (is.numeric(values)) {
+        # Numbers sort as numbers, so 10 comes after 2, as in Python.
+        as.character(sort(unique(unname(values))))
       } else {
         bv_sort_text(as.character(values))
       }
@@ -265,7 +296,9 @@ oncoplot <- function(alterations,
         codes = I(ifelse(is.na(f), -1L, as.integer(f) - 1L))
       )
       if (!is.null(a$colors)) {
-        cols <- bv_level_colors(a$colors, levels(f), out$name)
+        cols <- bv_level_colors(
+          a$colors, levels(f), sprintf("annotation '%s'", out$name)
+        )
         out$colors <- I(bv_colour(cols))
       }
       out
@@ -287,7 +320,8 @@ oncoplot <- function(alterations,
     # Plain numbers: a named vector would reach the browser as an object.
     # NULL, and Inf, reach it as null: no cap.
     maxCellWidth = bv_cell_cap(max_cell_width),
-    maxCellHeight = bv_cell_cap(max_cell_height)
+    maxCellHeight = bv_cell_cap(max_cell_height),
+    showSampleLabels = show_sample_labels
   )
   if (!is.null(theme)) options$theme <- theme
 
@@ -316,7 +350,8 @@ oncoplot <- function(alterations,
 #'
 #' @param alterations A data frame with columns `gene`, `sample` and `class`.
 #' @param genes Optional character vector to use instead of the derived gene
-#'   order.
+#'   order. The derived order counts only the samples in `samples` when it is
+#'   given.
 #' @param samples Optional character vector to use instead of the derived sample
 #'   order.
 #' @return A list with `genes` and `samples` character vectors.
@@ -338,9 +373,16 @@ oncoplot_memo_sort <- function(alterations, genes = NULL, samples = NULL) {
 
   if (is.null(genes)) {
     # Rank genes by the number of samples they are altered in, not by rows:
-    # three mutations in one sample count once.
+    # three mutations in one sample count once. Only the samples shown
+    # count; a gene altered only in samples left out comes last, by name.
     pairs <- unique(data.frame(g = g, s = s, stringsAsFactors = FALSE))
-    genes <- bv_by_frequency(pairs$g)
+    shown <- if (is.null(samples)) {
+      pairs
+    } else {
+      pairs[pairs$s %in% as.character(samples), , drop = FALSE]
+    }
+    genes <- bv_by_frequency(shown$g)
+    genes <- c(genes, bv_sort_text(setdiff(pairs$g, genes)))
   } else {
     genes <- as.character(genes)
   }
@@ -360,33 +402,6 @@ oncoplot_memo_sort <- function(alterations, genes = NULL, samples = NULL) {
     samples <- as.character(samples)
   }
   list(genes = genes, samples = samples)
-}
-
-#' Annotation colours in the order of the levels
-#'
-#' The browser gives level i the colour i. Named colours are put in level
-#' order by name, so a named vector in any order colours the right levels;
-#' each level needs one. Unnamed colours are taken in the order given.
-#'
-#' @param colors The `colors` of one annotation: a vector or a list.
-#' @param levels The levels of the annotation, in legend order.
-#' @param name The annotation name, for the error message.
-#' @return A character vector of colours.
-#' @noRd
-bv_level_colors <- function(colors, levels, name) {
-  nms <- names(colors)
-  colors <- as.character(unlist(colors, use.names = FALSE))
-  if (is.null(nms)) {
-    return(colors)
-  }
-  missing <- setdiff(levels, nms)
-  if (length(missing) > 0L) {
-    stop(sprintf(
-      "annotation '%s' has no colour for level(s): %s", name,
-      paste(utils::head(missing, 5), collapse = ", ")
-    ), call. = FALSE)
-  }
-  colors[match(levels, nms)]
 }
 
 #' Shiny bindings for oncoplot

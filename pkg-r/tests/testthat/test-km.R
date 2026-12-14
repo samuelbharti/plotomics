@@ -225,7 +225,8 @@ test_that("km() keeps risk_times as its fourth argument", {
                    group = rep(c("treated", "control"), each = 3))
   w <- km(df, NULL, NULL, c(0, 6, 12))
   expect_equal(as.numeric(w$x$data$meta$riskTimes), c(0, 6, 12))
-  expect_equal(utils::tail(names(formals(km)), 1), "censor")
+  # Arguments added since come last, in the order they were added.
+  expect_equal(utils::tail(names(formals(km)), 2), c("censor", "legend_title"))
 })
 
 test_that("km() matches censor columns by their exact names", {
@@ -482,4 +483,93 @@ test_that("km() leaves out a row with a missing time or surv, as Python does", {
     suppressWarnings(km(data.frame(time = c(0, NA), surv = c(NaN, 1)))),
     "`data` has no rows/cells"
   )
+})
+
+test_that("km() matches named group colours by name", {
+  df <- data.frame(
+    time = c(0, 2, 0, 2), surv = c(1, 0.9, 1, 0.5),
+    group = c("a", "a", "b", "b")
+  )
+  w <- km(df, group_colors = c(b = "#0000FF", a = "#FF0000"))
+  expect_equal(as.character(w$x$data$meta$groups), c("a", "b"))
+  expect_equal(toupper(as.character(w$x$data$meta$groupColors)),
+               c("#FF0000", "#0000FF"))
+  w <- km(df, group_colors = list(b = "#0000FF", a = "#FF0000"))
+  expect_equal(toupper(as.character(w$x$data$meta$groupColors)),
+               c("#FF0000", "#0000FF"))
+  expect_error(
+    km(df, group_colors = c(a = "#FF0000", c = "#00FF00")),
+    "`group_colors` has no colour for stratum/strata: b",
+    fixed = TRUE
+  )
+})
+
+test_that("km() leaves out the levels of a factor with no rows", {
+  df <- data.frame(
+    time = c(0, 2, 0, 2), surv = c(1, 0.9, 1, 0.5),
+    group = factor(c("a", "a", "c", "c"), levels = c("a", "b", "c"))
+  )
+  w <- km(df)
+  expect_equal(as.character(w$x$data$meta$groups), c("a", "c"))
+  # Colours and counts given for every level keep those of the levels drawn.
+  w <- km(df,
+    group_colors = c("#111111", "#222222", "#333333"),
+    risk_times = c(0, 2),
+    risk_counts = matrix(c(9, 8, 7, 6, 5, 4), nrow = 3, byrow = TRUE)
+  )
+  expect_equal(toupper(as.character(w$x$data$meta$groupColors)),
+               c("#111111", "#333333"))
+  expect_equal(as.integer(w$x$data$meta$riskCounts), c(9L, 8L, 5L, 4L))
+  # So do counts whose rows name the levels.
+  m <- matrix(c(9, 8, 7, 6, 5, 4), nrow = 3, byrow = TRUE,
+              dimnames = list(c("c", "b", "a"), NULL))
+  w <- km(df, risk_times = c(0, 2), risk_counts = m)
+  expect_equal(as.integer(w$x$data$meta$riskCounts), c(5L, 4L, 9L, 8L))
+  # Colours for the strata drawn work too.
+  w <- km(df, group_colors = c("#111111", "#333333"))
+  expect_equal(toupper(as.character(w$x$data$meta$groupColors)),
+               c("#111111", "#333333"))
+  # Given groups are kept as they are.
+  w <- km(df, groups = c("a", "b", "c"))
+  expect_equal(as.character(w$x$data$meta$groups), c("a", "b", "c"))
+})
+
+test_that("km() sends a missing risk count as NA", {
+  df <- data.frame(time = c(0, 1, 2), surv = c(1, 0.8, 0.5))
+  w <- km(df, risk_times = c(0, 1, 2), risk_counts = matrix(c(5, NA, Inf), nrow = 1))
+  expect_equal(as.integer(w$x$data$meta$riskCounts), c(5L, NA, NA))
+  expect_error(
+    km(df, risk_times = c(0, 1), risk_counts = matrix(c("5", "4"), nrow = 1)),
+    "`risk_counts` has to be a numeric matrix.",
+    fixed = TRUE
+  )
+})
+
+test_that("km() sends the number at risk for the tooltip", {
+  df <- data.frame(time = c(0, 1, 2), surv = c(1, 0.8, 0.5),
+                   n_risk = c(10, 10, 6))
+  w <- km(df)
+  expect_equal(as.numeric(w$x$data$columns$risk), c(10, 10, 6))
+  expect_null(km(df[, 1:2])$x$data$columns$risk)
+  expect_error(km(transform(df, n_risk = "x")), "n_risk")
+  skip_if_not_installed("survival")
+  d <- data.frame(t = c(2, 4, 6, 8), e = c(1, 0, 1, 1))
+  fit <- survival::survfit(survival::Surv(t, e) ~ 1, data = d)
+  w <- km(fit)
+  # The start row at time 0 takes the count of the first row.
+  expect_equal(as.numeric(w$x$data$columns$time), c(0, 2, 4, 6, 8))
+  expect_equal(as.numeric(w$x$data$columns$risk), c(4, 4, 3, 2, 1))
+})
+
+test_that("km() takes a legend title and checks it", {
+  expect_null(km(data.frame(time = c(0, 1), surv = c(1, 0.5)))$x$options$legendTitle)
+  w <- km(data.frame(time = c(0, 1), surv = c(1, 0.5)), legend_title = "Arm")
+  expect_equal(w$x$options$legendTitle, "Arm")
+  for (bad in list(c("a", "b"), 1, NA_character_)) {
+    expect_error(
+      km(data.frame(time = c(0, 1), surv = c(1, 0.5)), legend_title = bad),
+      "`legend_title` has to be one string, or NULL for no title.",
+      fixed = TRUE
+    )
+  }
 })

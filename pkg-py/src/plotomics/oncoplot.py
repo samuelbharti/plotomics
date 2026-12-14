@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import numbers
 from collections import Counter
 from collections.abc import Mapping
 from typing import Any
@@ -13,9 +14,12 @@ from ._base import (
     PlotomicsWidget,
     _category_levels,
     _column,
+    _keyed_colors,
+    _level_colors,
     _na_text,
     _not_in,
     _positive_cap,
+    _require_flag,
     _text_or_none,
     _to_float32,
     pack_columns,
@@ -23,21 +27,23 @@ from ._base import (
 
 
 def memo_sort(
-    genes: list[str],
+    genes: list[str] | None,
     samples: list[str],
     alt_gene: list[str],
     alt_sample: list[str],
-    sort_genes: bool = True,
+    sort_genes: bool = False,
 ) -> tuple[list[str], list[str]]:
     """Return the conventional oncoplot row and column order.
 
-    Genes are ordered by the number of samples they are altered in (several
-    mutations in one sample count once). Samples are then ordered so that the
-    carriers of the top gene come first, with ties broken by the next gene
-    down. This is the "memo sort" that cBioPortal popularised, and it shows
-    mutual exclusivity between drivers as a staircase. With
-    ``sort_genes=False``, the given gene order is kept and the samples are
-    sorted by it.
+    With ``genes=None``, the genes are those of ``alt_gene``, ordered by the
+    number of samples in ``samples`` they are altered in (several mutations
+    in one sample count once); a gene altered only in other samples comes
+    last, by name. Given genes keep their order, as in R's
+    ``oncoplot_memo_sort()``; ``sort_genes=True`` orders them by that count
+    too. Samples are then ordered so that the carriers of the top gene come
+    first, with ties broken by the next gene down. This is the "memo sort"
+    that cBioPortal popularised, and it shows mutual exclusivity between
+    drivers as a staircase.
 
     Remaining ties go by name in code point order, which is the order R's
     ``oncoplot_memo_sort()`` uses, so both give the same rows and columns.
@@ -52,8 +58,12 @@ def memo_sort(
         for g, s in zip(alt_gene, alt_sample)
         if g is not None and s is not None
     }
-    if sort_genes:
-        counts = Counter(g for g, _ in pairs)
+    if genes is None or sort_genes:
+        # Only the samples shown count, as in R.
+        shown = set(samples)
+        counts = Counter(g for g, s in pairs if s in shown)
+        if genes is None:
+            genes = sorted({g for g, _ in pairs})
         genes = sorted(genes, key=lambda g: (-counts.get(g, 0), g))
     else:
         genes = list(genes)
@@ -93,7 +103,8 @@ class Oncoplot(PlotomicsWidget):
         as in R, so it adds no sample column, gene row or class.
     genes, samples:
         Explicit row and column order. Defaults to the memo-sorted order of the
-        genes and samples present in the data. Given ``genes`` keep their
+        genes and samples present in the data; with ``samples`` given, only
+        those samples count to order the genes. Given ``genes`` keep their
         order, and the samples are sorted by it. The frequency bars divide by
         the number of samples shown, so pass ``samples`` to count unaltered
         samples of the cohort too.
@@ -106,7 +117,11 @@ class Oncoplot(PlotomicsWidget):
         ``"Multi-hit"``, in dark grey, which is added to the classes when it
         occurs.
     class_colors:
-        One hex colour per entry of ``classes``. ``None`` gives each common
+        One hex colour per entry of ``classes``. A dict, or a pandas Series
+        indexed by class, gives each class the colour under its name,
+        whatever the order, and every class needs one but ``"Multi-hit"``,
+        which keeps its dark grey unless named. A list goes to the classes in
+        order. ``None`` gives each common
         class a fixed colour, so a class keeps its colour from plot to plot.
         The common classes are those of MAF files (``Missense_Mutation``,
         ``Nonsense_Mutation``, ``Frame_Shift_Del``, ``Frame_Shift_Ins``,
@@ -127,7 +142,9 @@ class Oncoplot(PlotomicsWidget):
         A plain list, or a Series indexed by row number, is read in the order
         of ``samples``, so it needs ``samples``. The levels of a strip, in
         legend order, are the categories of a pandas Categorical, unused ones
-        included, and otherwise the distinct values in code point order, as
+        included, the distinct numbers in increasing order for numeric
+        values, so 10 comes after 2, written as R writes them (``1``, not
+        ``1.0``), and otherwise the distinct values in code point order, as
         in R. ``colors`` as a dict, or a pandas Series whose index names
         levels, gives each level the colour under its name, whatever the
         order, and every level needs one. A list of ``colors``, or a Series
@@ -151,6 +168,12 @@ class Oncoplot(PlotomicsWidget):
         then ends short of the widget, and the frequency bars, the strips, the
         sample count and the legend follow it. ``None`` or infinity turns a
         cap off.
+    show_sample_labels:
+        Write each sample's name under its column, below the annotation
+        strips. The names are drawn only when the cells are wide enough: every
+        name when a cell is as wide as the text is tall and 2 px, every second,
+        third or fourth name when the cells are a little narrower, and none
+        past that. Off by default.
     theme:
         Optional theme overrides, forwarded to the JS renderer.
         Its ``padding`` entry is the space in px between the edge of the widget
@@ -189,7 +212,7 @@ class Oncoplot(PlotomicsWidget):
         genes: list[str] | None = None,
         samples: list[str] | None = None,
         classes: list[str] | None = None,
-        class_colors: list[str] | None = None,
+        class_colors: list[str] | dict[str, str] | None = None,
         burden: Any = None,
         annotations: list[dict[str, Any]] | None = None,
         show_burden: bool = True,
@@ -205,10 +228,12 @@ class Oncoplot(PlotomicsWidget):
         cell_gap_y: float = 0.16,
         max_cell_width: float | None = 48,
         max_cell_height: float | None = 32,
+        show_sample_labels: bool = False,
         theme: dict | None = None,
         height: int = 560,
         **kwargs: Any,
     ) -> None:
+        show_sample_labels = _require_flag(show_sample_labels, "show_sample_labels")
         max_cell_width = _positive_cap(max_cell_width, "max_cell_width")
         max_cell_height = _positive_cap(max_cell_height, "max_cell_height")
         g_col = _column(data, "gene")
@@ -251,7 +276,15 @@ class Oncoplot(PlotomicsWidget):
             raise ValueError(
                 "class(es) not present in `classes`: " + _na_text(unknown)
             )
-        if class_colors is not None and len(class_colors) != len(classes):
+        keyed_colors = (
+            class_colors is not None
+            and _keyed_colors(class_colors, classes) is not None
+        )
+        if (
+            class_colors is not None
+            and not keyed_colors
+            and len(class_colors) != len(classes)
+        ):
             raise ValueError("`class_colors` must have one entry per class.")
 
         # A gene and sample with two or more different classes is one cell,
@@ -263,22 +296,21 @@ class Oncoplot(PlotomicsWidget):
         if multi:
             if MULTI_HIT not in classes:
                 classes = [*classes, MULTI_HIT]
-                if class_colors is not None:
+                if class_colors is not None and not keyed_colors:
                     class_colors = [*class_colors, MULTI_HIT_COLOR]
             alt_class = [
                 MULTI_HIT if (g, s_) in multi else c
                 for g, s_, c in zip(alt_gene, alt_sample, alt_class)
             ]
 
-        present_genes = sorted(set(alt_gene))
         present_samples = sorted(set(alt_sample))
-        genes_in = list(genes) if genes is not None else present_genes
+        genes_in = list(genes) if genes is not None else None
         samples_in = list(samples) if samples is not None else present_samples
         if genes is None or samples is None:
-            # Given genes keep their order, and the samples follow it.
+            # Given genes keep their order, and the samples follow it. Only
+            # the samples shown count to order the genes.
             sorted_genes, sorted_samples = memo_sort(
-                genes_in, samples_in, alt_gene, alt_sample,
-                sort_genes=genes is None,
+                genes_in, samples_in, alt_gene, alt_sample
             )
             genes_in = list(genes) if genes is not None else sorted_genes
             samples_in = list(samples) if samples is not None else sorted_samples
@@ -324,6 +356,16 @@ class Oncoplot(PlotomicsWidget):
             "samples": samples_in,
             "classes": classes,
         }
+        if keyed_colors:
+            # Colours keyed by class go to the class of that name; the keys
+            # were sent as the colours before. Multi-hit, which the plot
+            # adds, keeps its grey unless a colour names it.
+            keyed = _keyed_colors(class_colors, classes) or {}
+            if MULTI_HIT in classes:
+                keyed.setdefault(MULTI_HIT, MULTI_HIT_COLOR)
+            class_colors = _level_colors(
+                keyed, classes, "`class_colors`", "class(es)"
+            )
         if class_colors is not None:
             meta["classColors"] = [str(c) for c in class_colors]
         if annotations:
@@ -347,6 +389,7 @@ class Oncoplot(PlotomicsWidget):
             # None reaches the browser as null: no cap.
             "maxCellWidth": max_cell_width,
             "maxCellHeight": max_cell_height,
+            "showSampleLabels": show_sample_labels,
         }
         if theme is not None:
             options["theme"] = theme
@@ -406,13 +449,23 @@ def _annotation(
         )
     else:
         raw = list(values)
-    vals = _text_or_none(raw)
+    # A pandas Categorical states the level order, as an R factor does.
+    # Numbers sort as numbers, so 10 comes after 2, and a whole number reads
+    # "1", not "1.0", as R writes it. Other values take code point order, as
+    # R's oncoplot() sorts them.
+    levels = _category_levels(values)
+    nums = None if levels is not None else _annotation_numbers(raw)
+    if nums is not None:
+        vals = [None if v is None else _number_text(v) for v in nums]
+    else:
+        vals = _text_or_none(raw)
     if len(vals) != len(samples):
         raise ValueError(f"annotation '{name}' must have one value per sample.")
-    # A pandas Categorical states the level order, as an R factor does.
-    # Other values take code point order, as R's oncoplot() sorts them.
-    levels = _category_levels(values)
-    if levels is None:
+    if nums is not None:
+        levels = [
+            _number_text(v) for v in sorted({v for v in nums if v is not None})
+        ]
+    elif levels is None:
         levels = sorted({v for v in vals if v is not None})
     idx = {lv: i for i, lv in enumerate(levels)}
     out: dict[str, Any] = {
@@ -423,40 +476,34 @@ def _annotation(
     }
     colors = a.get("colors")
     if colors is not None:
-        out["colors"] = _level_colors(colors, levels, str(name))
+        out["colors"] = _level_colors(colors, levels, f"annotation '{name}'")
     return out
 
 
-def _level_colors(colors: Any, levels: list[str], name: str) -> list[str]:
-    """Annotation colours in the order of the levels.
+def _annotation_numbers(raw: list[Any]) -> list[float | None] | None:
+    """The values of a strip as numbers, a missing one None, or None for text.
 
-    The browser gives level i the colour i. A dict, or a pandas Series
-    whose index names levels, is put in level order by name, so it colours
-    the right levels whatever its order; each level needs a colour. A list,
-    a Series with the default row-number index, or a Series whose index
-    names no level (row numbers, as left by filtering), is taken in the
-    order given, by the rule the annotation values follow. The default
-    index stays by position even when the levels are numbers such as 1, 2
-    and 3.
+    Values are numbers when every value that is not missing (None, NaN,
+    pandas NA) is a real number, and not a bool.
     """
-    keyed = None
-    if isinstance(colors, Mapping):
-        keyed = dict(colors.items())
-    elif hasattr(colors, "to_dict") and hasattr(colors, "index"):
-        index = [str(k) for k in colors.index]
-        default_index = type(colors.index).__name__ == "RangeIndex"
-        if not default_index and set(index) & set(levels):
-            keyed = dict(zip(index, colors.tolist()))
-    if keyed is not None:
-        keyed = {str(k): str(v) for k, v in keyed.items()}
-        missing = [lv for lv in levels if lv not in keyed]
-        if missing:
-            raise ValueError(
-                f"annotation '{name}' has no colour for level(s): "
-                + ", ".join(missing[:5])
-            )
-        return [keyed[lv] for lv in levels]
-    return [str(c) for c in colors]
+    out: list[float | None] = []
+    seen = False
+    for v, text in zip(raw, _text_or_none(raw)):
+        if hasattr(v, "as_py"):
+            v = v.as_py()
+        if text is None:
+            out.append(None)
+        elif isinstance(v, numbers.Real) and not isinstance(v, (bool, np.bool_)):
+            out.append(float(v))
+            seen = True
+        else:
+            return None
+    return out if seen else None
+
+
+def _number_text(v: float) -> str:
+    """A number as R's ``as.character()`` writes a common one: 1, not 1.0."""
+    return str(int(v)) if v.is_integer() and abs(v) < 1e15 else repr(v)
 
 
 # The class for a gene and sample altered in two or more different ways.

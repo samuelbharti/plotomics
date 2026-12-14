@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import warnings
+from collections.abc import Mapping
 from typing import Any
 
 import numpy as np
@@ -12,6 +13,8 @@ from ._base import (
     PlotomicsWidget,
     _category_levels,
     _column,
+    _keyed_colors,
+    _level_colors,
     _text_or_none,
     _to_float32,
     _to_float64,
@@ -37,17 +40,26 @@ class Km(PlotomicsWidget):
     ----------
     data:
         A pandas ``DataFrame`` or mapping of arrays with numeric ``time`` and
-        ``surv`` columns and optional ``lower``, ``upper`` and ``group``
-        columns. Within a stratum, the rows need to be in ascending time order.
+        ``surv`` columns and optional ``lower``, ``upper``, ``group`` and
+        ``n_risk`` columns. ``n_risk`` is the number at risk just before each
+        row's time, which the tooltip shows. A stratum whose first row comes
+        after time 0 starts at 100% at time 0, as a Kaplan-Meier curve does.
+        Within a stratum, the rows need to be in ascending time order.
         A row with a missing ``time`` or ``surv`` (None or NaN) is left out
         with a warning, as in R, so the step before it runs on to the next row.
         An infinite ``time`` is not drawn, and a missing or infinite ``lower``
         or ``upper`` leaves a gap in the band. Both give a warning, as in R.
     groups:
         Fixes the stratum order and colour assignment. Defaults to order of
-        appearance, or to a pandas Categorical's categories.
+        appearance, or to the categories of a pandas Categorical that have
+        rows, as R does with the levels of a factor.
     group_colors:
-        One hex colour per stratum. ``None`` uses the categorical palette.
+        One hex colour per stratum. ``None`` uses the categorical palette. A
+        dict, or a pandas Series indexed by stratum, goes to the stratum of
+        that name, in any order, and each stratum needs one. A list goes to
+        the strata in order; for a Categorical ``group`` column it may also
+        be one per category, and then the colours of categories with no rows
+        are not used.
     censor:
         Optional mapping with ``time`` and ``surv`` arrays, and an optional
         ``group`` array, marking censoring ticks. R's ``km(censor =)`` takes
@@ -58,6 +70,7 @@ class Km(PlotomicsWidget):
         Times for the at-risk table, also used as the x-axis ticks.
     risk_counts:
         Array shaped (strata, len(risk_times)) of the number still at risk.
+        A missing count (None or NaN) reads "NA" in the table.
     p_label:
         Optional annotation drawn inside the panel, e.g.
         ``"log-rank p = 0.02"``. The widget does not compute it: pass what your
@@ -72,6 +85,10 @@ class Km(PlotomicsWidget):
         Curve stroke width in pixels.
     x_label, y_label:
         Axis titles.
+    legend_title:
+        Optional title for the stratum legend, drawn in bold before its first
+        entry, such as the name of the variable the strata come from. ``None``,
+        the default, draws none.
     theme:
         Optional theme overrides, forwarded to the JS renderer.
         Its ``padding`` entry is the space in px between the edge of the widget
@@ -106,7 +123,7 @@ class Km(PlotomicsWidget):
         data: Any,
         *,
         groups: list[str] | None = None,
-        group_colors: list[str] | None = None,
+        group_colors: list[str] | dict[str, str] | None = None,
         censor: Any = None,
         risk_times: Any = None,
         risk_counts: Any = None,
@@ -119,10 +136,15 @@ class Km(PlotomicsWidget):
         line_width: float = 2.0,
         x_label: str = "time",
         y_label: str = "overall survival",
+        legend_title: str | None = None,
         theme: dict | None = None,
         height: int = 520,
         **kwargs: Any,
     ) -> None:
+        if legend_title is not None and not isinstance(legend_title, str):
+            raise ValueError(
+                "`legend_title` has to be one string, or None for no title."
+            )
         t = _column(data, "time")
         s = _column(data, "surv")
         if t is None or s is None:
@@ -138,13 +160,21 @@ class Km(PlotomicsWidget):
             col = _column(data, name)
             if col is not None:
                 numeric[name] = _to_float32(col, name)
+        # The number at risk, for the tooltip; a missing one is left out of
+        # it. float64 holds every whole count.
+        n_risk = _column(data, "n_risk")
+        if n_risk is not None:
+            numeric["risk"] = _to_float64(n_risk, "n_risk")
         grp_col = _column(data, "group")
         # A missing group crosses as null (no curve), never as a group "nan".
         grp = _text_or_none(grp_col) if grp_col is not None else None
 
         # Every column has one value per row. This is checked before any row
         # is left out, so a short column is never paired with the wrong rows.
-        sizes = {k: int(v.size) for k, v in numeric.items()}
+        sizes = {
+            ("n_risk" if k == "risk" else k): int(v.size)
+            for k, v in numeric.items()
+        }
         if grp is not None:
             sizes["group"] = len(grp)
         if len(set(sizes.values())) > 1:
@@ -195,7 +225,9 @@ class Km(PlotomicsWidget):
                     stacklevel=2,
                 )
         buffer, schema = pack_columns(
-            numeric, quiet=("time", "surv", "lower", "upper")
+            numeric,
+            quiet=("time", "surv", "lower", "upper", "risk"),
+            names={"risk": "n_risk"},
         )
 
         json_columns: dict[str, list] = {}
@@ -203,11 +235,20 @@ class Km(PlotomicsWidget):
             json_columns["group"] = grp
 
         meta: dict[str, Any] = {}
+        # Which categories have rows, when colours or counts come one per
+        # category.
+        used: list[bool] | None = None
+        cats: list[str] | None = None
         if groups is None and grp_col is not None:
             # A pandas Categorical is the caller stating the stratum order.
             cats = _category_levels(grp_col)
             if cats is not None:
-                groups = cats
+                # A category with no rows draws no curve, so it has no place
+                # in the legend or the risk table, as in R.
+                present = {g for g in grp if g is not None}
+                groups = [c for c in cats if c in present]
+                if len(groups) != len(cats):
+                    used = [c in present for c in cats]
             else:
                 seen: list[str] = []
                 for g in grp:
@@ -225,6 +266,18 @@ class Km(PlotomicsWidget):
         # A single curve has one stratum, so its colour is sent too.
         if group_colors is not None:
             n_strata = 1 if groups is None else len(groups)
+            if groups is not None and _keyed_colors(group_colors, groups) is not None:
+                # Colours keyed by stratum go to that stratum, as in R.
+                group_colors = _level_colors(
+                    group_colors, groups, "`group_colors`", "stratum/strata"
+                )
+            elif isinstance(group_colors, Mapping):
+                # A single curve has no stratum names to match.
+                group_colors = list(group_colors.values())
+            else:
+                group_colors = list(group_colors)
+                if used is not None and len(group_colors) == len(used):
+                    group_colors = [c for c, u in zip(group_colors, used) if u]
             if len(group_colors) != n_strata:
                 raise ValueError("`group_colors` must have one entry per stratum.")
             meta["groupColors"] = [str(c) for c in group_colors]
@@ -272,7 +325,23 @@ class Km(PlotomicsWidget):
             times = [float(v) for v in risk_times]
             meta["riskTimes"] = times
             if risk_counts is not None:
-                counts = np.atleast_2d(np.asarray(risk_counts))
+                counts = np.atleast_2d(_to_float64(risk_counts, "risk_counts"))
+                index = getattr(risk_counts, "index", None)
+                labelled = (
+                    hasattr(risk_counts, "iloc")
+                    and type(index).__name__ != "RangeIndex"
+                )
+                # Counts for every category: those of the categories drawn,
+                # by index when it names them.
+                if used is not None and counts.shape[0] == len(used):
+                    if labelled:
+                        labels = [str(v) for v in index]
+                        if set(labels) == set(cats or []) and len(
+                            set(labels)
+                        ) == len(labels):
+                            counts = counts[[labels.index(g) for g in groups]]
+                    else:
+                        counts = counts[np.asarray(used)]
                 if counts.shape[1] != len(times):
                     raise ValueError(
                         "`risk_counts` must have one column per `risk_times` entry."
@@ -283,17 +352,17 @@ class Km(PlotomicsWidget):
                     )
                 # A DataFrame indexed by stratum is put in `groups` order, as
                 # R does with a matrix that has row names.
-                index = getattr(risk_counts, "index", None)
-                if (
-                    groups is not None
-                    and hasattr(risk_counts, "iloc")
-                    and type(index).__name__ != "RangeIndex"
-                ):
+                if groups is not None and labelled and len(index) == len(groups):
                     labels = [str(v) for v in index]
                     if len(set(labels)) == len(labels) and set(labels) == set(groups):
                         counts = counts[[labels.index(g) for g in groups]]
                 # Row-major: the component indexes it as group * ntimes + j.
-                meta["riskCounts"] = [int(v) for v in counts.reshape(-1)]
+                # A missing count crosses as null, which the table prints
+                # "NA", as R sends NA.
+                meta["riskCounts"] = [
+                    int(v) if np.isfinite(v) else None
+                    for v in counts.reshape(-1)
+                ]
 
         if p_label is not None:
             meta["pLabel"] = str(p_label)
@@ -308,6 +377,8 @@ class Km(PlotomicsWidget):
             "xLabel": x_label,
             "yLabel": y_label,
         }
+        if legend_title is not None:
+            options["legendTitle"] = legend_title
         if theme is not None:
             options["theme"] = theme
 
