@@ -25,6 +25,12 @@ clustermap(
   width = NULL,
   height = NULL,
   element_id = NULL,
+  row_split = NULL,
+  col_split = NULL,
+  split_gap = 4,
+  row_annotations = NULL,
+  col_annotations = NULL,
+  annotation_colors = NULL,
   title = NULL,
   subtitle = NULL,
   caption = NULL
@@ -100,6 +106,51 @@ resize the widget or render it again.}
 
 \item{element_id}{Optional explicit DOM id.}
 
+\item{row_split, col_split}{Split the rows or the columns into groups,
+with a gap of \code{split_gap} px between two groups. A single whole number
+k cuts the dendrogram
+into k groups, as \code{\link[stats:cutree]{stats::cutree()}} does: the dendrogram stays whole,
+grey above the cut, and the branches of each group take a colour of the
+theme's categorical palette. A cut needs a dendrogram on that axis: the
+axis has to be clustered, with at most 1000 rows or columns, or have a
+\code{row_linkage} or \code{col_linkage} with merges. Otherwise a vector with one
+group label per row (or column), such as a column of
+\code{row_annotations}: the rows are clustered inside each group, and each
+group gets a dendrogram of its own, in its colour. The groups are
+clustered smallest first, while together they take about as long as
+1000 rows clustered at once: the time grows with the cube of a group's
+size, so eight groups of 500 rows cost as much as one of 1000. A group
+past that, or of more than 1000 rows, keeps its order, with a warning.
+A named vector is matched to the row (or column) names of \code{mat}. The
+groups follow the levels of a factor, else the sorted values; a missing
+label makes the group \code{"NA"}, drawn last. With a \code{row_linkage}, the rows
+of each group keep its order and no dendrogram is drawn. \code{NULL} (the
+default) does not split.}
+
+\item{split_gap}{The gap between two groups of a split, in px: a single
+number of 0 or more. The gaps take at most a quarter of the heatmap's
+height or width.}
+
+\item{row_annotations, col_annotations}{Annotation variables of the rows
+or the columns, as a data frame with one row per row (or column) of
+\code{mat}, each column a variable. Row names, when the data frame has them
+and \code{mat} has names on that axis, are matched to those names;
+otherwise the rows are taken in order. Each variable is drawn as a
+strip of coloured cells: row strips right of the heatmap, named under
+it, and column strips above it, named on the right. Text, a factor or
+true and false values take the theme's categorical palette, in the
+order of the factor levels or of the sorted values; numbers take a
+light to dark purple ramp. A missing value is grey. Each variable gets
+an entry in the legend, under the colour bar, and the tooltip gives its
+value.}
+
+\item{annotation_colors}{Colours of the annotation variables: a named
+list with an entry per variable, by the variable's name. For
+categories, a vector of colours named by level, every level needing
+one, or unnamed colours in level order. For numbers, two or more
+colours, from the low end of the ramp to the high end. R colour names
+such as \code{"grey50"} are converted.}
+
 \item{title, subtitle, caption}{Optional text around the plot, each a
 single string. The title goes at the top left in semibold, and the
 subtitle under it in a muted colour, on up to two lines. The caption goes
@@ -139,4 +190,16 @@ mat <- rbind(
 rownames(mat) <- paste0("gene", seq_len(nrow(mat)))
 colnames(mat) <- paste0("s", seq_len(ncol(mat)))
 clustermap(mat, colormap = "rdbu", z_score = TRUE)
+
+# Cut the rows into two groups, and draw two annotations of the samples.
+samples <- data.frame(
+  batch = rep(c("A", "B"), each = 5),
+  depth = seq(10, 28, by = 2),
+  row.names = colnames(mat)
+)
+clustermap(mat,
+  colormap = "rdbu", z_score = TRUE, row_split = 2,
+  col_annotations = samples,
+  annotation_colors = list(batch = c(A = "#4E79A7", B = "#F28E2B"))
+)
 }

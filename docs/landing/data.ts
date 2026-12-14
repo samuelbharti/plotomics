@@ -473,17 +473,7 @@ export function clusterMatrix(
   groups: number,
   seed = 22,
 ): PlotomicsData {
-  const rand = seededRandom(seed);
-  const order = (n: number) => {
-    const a = Array.from({ length: n }, (_, i) => i);
-    for (let i = n - 1; i > 0; i -= 1) {
-      const j = Math.floor(rand() * (i + 1));
-      [a[i], a[j]] = [a[j] as number, a[i] as number];
-    }
-    return a;
-  };
-  const rowOrder = order(nrows);
-  const colOrder = order(ncols);
+  const { rand, rowOrder, colOrder } = blockOrders(nrows, ncols, seed);
   const values = new Float32Array(nrows * ncols);
   for (let r = 0; r < nrows; r += 1) {
     const rg = Math.floor(((rowOrder[r] as number) / nrows) * groups);
@@ -501,6 +491,51 @@ export function clusterMatrix(
       colLabels: Array.from({ length: ncols }, (_, i) => `sample ${i + 1}`),
     },
   };
+}
+
+/**
+ * The shuffled rows and columns of {@link clusterMatrix}, and its generator,
+ * ready for the values.
+ */
+function blockOrders(nrows: number, ncols: number, seed: number) {
+  const rand = seededRandom(seed);
+  const order = (n: number) => {
+    const a = Array.from({ length: n }, (_, i) => i);
+    for (let i = n - 1; i > 0; i -= 1) {
+      const j = Math.floor(rand() * (i + 1));
+      [a[i], a[j]] = [a[j] as number, a[i] as number];
+    }
+    return a;
+  };
+  const rowOrder = order(nrows);
+  const colOrder = order(ncols);
+  return { rand, rowOrder, colOrder };
+}
+
+/**
+ * Two annotations of the samples of {@link clusterMatrix} with the same
+ * arguments: a tissue, which for most samples follows the block of the
+ * sample, and an age.
+ */
+export function clusterSamples(
+  nrows: number,
+  ncols: number,
+  groups: number,
+  seed = 22,
+): { name: string; values: (string | number)[]; levels?: string[] }[] {
+  const { colOrder } = blockOrders(nrows, ncols, seed);
+  const rand = seededRandom(seed + 1);
+  const tissues = ["Lung", "Breast", "Colon"];
+  const tissue = colOrder.map((o) => {
+    const block = Math.floor((o / ncols) * groups);
+    const t = rand() < 0.85 ? block : Math.floor(rand() * tissues.length);
+    return tissues[t % tissues.length] as string;
+  });
+  const age = colOrder.map(() => Math.round(35 + rand() * 45));
+  return [
+    { name: "tissue", values: tissue, levels: [...tissues].sort() },
+    { name: "age", values: age },
+  ];
 }
 
 /** The cell types of the dot plot and the violins. */
