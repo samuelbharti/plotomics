@@ -15,7 +15,8 @@ values = {
 }
 d = violin_density(values, per_feature_grid=True)
 Violin(d["data"], grid=d["grid"], grids=d["grids"], density=d["density"],
-       median=d["median"], height=620)
+       median=d["median"], title="Marker gene expression by cell type",
+       subtitle="PBMC 3k, 2,638 cells, log-normalised expression", height=620)
 ```
 
 Data: PBMC 3k from 10x Genomics (CC BY 4.0), as processed in the scanpy

@@ -12,6 +12,8 @@ Clustermap(
     center=0,
     legend_title="z-score",
     col_annotations=samples,
+    title="Top dexamethasone genes, clustered",
+    subtitle="airway, 40 genes by 8 samples, variance-stabilised counts, z-score of each gene",
     height=700,
 )
 ```

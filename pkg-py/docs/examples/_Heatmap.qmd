@@ -7,7 +7,14 @@ from plotomics import Heatmap
 from example_data import airway_top_genes
 
 expr, samples = airway_top_genes()
-Heatmap(expr, colormap="rdbu", legend_title="z-score", height=640)
+Heatmap(
+    expr,
+    colormap="rdbu",
+    legend_title="z-score",
+    title="Top dexamethasone genes by sample",
+    subtitle="airway, 40 genes by 8 samples, variance-stabilised counts, z-score of each gene",
+    height=640,
+)
 ```
 
 Data: airway (Himes et al. 2014), via Bioconductor, variance-stabilised

@@ -13,6 +13,8 @@ stack = stack_plots(
     Track(depth.reindex(means.columns), y_label="median UMIs"),
     Heatmap(means, legend_title="mean expression"),
     sizes=[1, 4],
+    title="Marker expression and sequencing depth by cell type",
+    subtitle="PBMC 3k, 2,638 cells, 49 marker genes, mean log-normalised expression",
     height=760,
 )
 stack

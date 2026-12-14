@@ -11,17 +11,19 @@ from example_data import pbmc_cells
 
 cells = pbmc_cells()
 
-def umap(color, title):
+def umap(color, title, subtitle):
     return Embedding(
         pd.DataFrame({"x": cells["umap_1"], "y": cells["umap_2"],
                       "color": color, "label": cells["barcode"]}),
         title=title,
+        subtitle=subtitle,
         height=420,
     )
 
 linked = link_plots(
-    umap(cells["cell_type"], "Cell type"),
-    umap(cells["NKG7"], "NKG7 expression"),
+    umap(cells["cell_type"], "Cell types", "PBMC 3k, 2,638 cells, UMAP"),
+    umap(cells["NKG7"], "NKG7 expression",
+         "PBMC 3k, 2,638 cells, log-normalised expression"),
     channels=["select", "hover", "view"],
 )
 linked

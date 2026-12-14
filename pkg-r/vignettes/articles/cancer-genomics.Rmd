@@ -104,6 +104,8 @@ oncoplot(
     values = setNames(clinical$FAB_classification,
                       clinical$Tumor_Sample_Barcode)
   )),
+  title = "Mutated genes in acute myeloid leukaemia",
+  subtitle = "TCGA LAML, 20 genes by 200 patients",
   height = 660
 )
 ```
@@ -136,7 +138,9 @@ variants <- aggregate(
 )
 protein <- laml_protein("DNMT3A")
 lollipop(variants, length = protein$length, gene = "DNMT3A",
-         domains = protein$domains, label_top_n = 5)
+         domains = protein$domains, label_top_n = 5,
+         title = "DNMT3A mutations along the protein",
+         subtitle = "TCGA LAML, 51 coding mutations in 47 patients, 912 amino acids")
 ```
 
 The recurrent changes at R882 stand out in the methyltransferase domain.
@@ -167,7 +171,10 @@ km(
   risk_times = seq(0, 60, by = 12),
   p_label = sprintf("log-rank p = %.2g", p),
   x_label = "months",
-  legend_title = "FAB subtype"
+  legend_title = "FAB subtype",
+  title = "Overall survival by FAB subtype",
+  subtitle = sprintf("TCGA LAML, %d patients in %d FAB subtypes",
+                     nrow(surv), length(test$n))
 )
 ```
 

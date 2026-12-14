@@ -13,6 +13,8 @@ shown = summary[summary["gene"].isin(genes)]
 Dotplot(
     shown.rename(columns={"cell_type": "cluster", "mean": "value"}),
     genes=genes,
+    title="Marker genes by cell type",
+    subtitle="PBMC 3k, 2,638 cells. Dot size is the share of cells that express the gene.",
     height=640,
 )
 ```

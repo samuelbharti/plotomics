@@ -36,6 +36,8 @@ Oncoplot(
         "name": "FAB subtype",
         "values": clinical.set_index("Tumor_Sample_Barcode")["FAB_classification"],
     }],
+    title="Mutated genes in acute myeloid leukaemia",
+    subtitle="TCGA LAML, 20 genes by 200 patients",
     height=640,
 )
 ```

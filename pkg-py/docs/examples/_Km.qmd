@@ -18,6 +18,8 @@ Km(
     p_label=fit["p_label"],
     x_label="months",
     legend_title="FAB subtype",
+    title="Overall survival by FAB subtype",
+    subtitle="TCGA LAML, 187 patients in 8 FAB subtypes, fits from R's survival",
 )
 ```
 

@@ -71,6 +71,8 @@ Embedding(
         "label": adata.obs_names,
     }),
     legend_position="data",
+    title="Peripheral blood cell types",
+    subtitle="PBMC 3k, 2,638 cells, UMAP",
 )
 ```
 

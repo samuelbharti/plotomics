@@ -33,7 +33,12 @@ umap <- data.frame(
   color = cells$cell_type,
   label = cells$barcode
 )
-embedding(umap, legend_position = "data")
+embedding(
+  umap,
+  legend_position = "data",
+  title = "Peripheral blood cell types",
+  subtitle = "PBMC 3k, 2,638 cells, UMAP"
+)
 ```
 
 A lasso selection (drag with Shift held) fills `input$<output_id>_selected`
@@ -51,7 +56,9 @@ ui <- fluidPage(
 
 server <- function(input, output, session) {
   output$umap <- renderEmbedding({
-    embedding(umap, legend_position = "data")
+    embedding(umap, legend_position = "data",
+              title = "Peripheral blood cell types",
+              subtitle = "PBMC 3k, 2,638 cells, UMAP")
   })
   output$picked <- renderTable({
     rows <- input$umap_selected
@@ -94,10 +101,14 @@ ui <- fluidPage(
 server <- function(input, output, session) {
   output$vol <- renderVolcano({
     volcano(points, label_top_n = 6, y_label = "-log10 adjusted p-value",
+            title = "Dexamethasone against untreated",
+            subtitle = "airway, DESeq2, 16,596 genes",
             link_group = "airway")
   })
   output$heat <- renderBioheatmap({
     bioheatmap(expr, colormap = "rdbu", legend_title = "z-score",
+               title = "Top dexamethasone genes by sample",
+               subtitle = "airway, 40 genes by 8 samples, z-score of each gene",
                link_group = "airway")
   })
   output$genes <- renderTable({

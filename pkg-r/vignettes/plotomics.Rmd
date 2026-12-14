@@ -71,7 +71,9 @@ volcano(
   fc_threshold = 1,
   p_threshold = 0.05,
   label_top_n = 5,
-  y_label = "-log10 adjusted p-value"
+  y_label = "-log10 adjusted p-value",
+  title = "Treated against untreated",
+  subtitle = "generated data, 12,000 genes, four samples against four"
 )
 ```
 
@@ -96,7 +98,14 @@ expr <- log2(de$baseMean[top]) +
   matrix(rnorm(30 * 8, sd = rep(se[top] * sqrt(2), 8)), 30, 8)
 dimnames(expr) <- list(de$gene[top], samples)
 
-bioheatmap(expr, z_score = TRUE, colormap = "rdbu", legend_title = "z-score")
+bioheatmap(
+  expr,
+  z_score = TRUE,
+  colormap = "rdbu",
+  legend_title = "z-score",
+  title = "Top 30 genes by sample",
+  subtitle = "generated data, four donors untreated and treated, z-score of each gene"
+)
 ```
 
 `z_score = TRUE` scales each gene to mean 0 and standard deviation 1, so
@@ -124,7 +133,9 @@ km(
   risk_times = seq(0, 30, by = 6),
   p_label = sprintf("log-rank p = %.2g", p),
   x_label = "months",
-  legend_title = "sex"
+  legend_title = "sex",
+  title = "Survival in advanced lung cancer by sex",
+  subtitle = "lung data of the survival package, 228 patients"
 )
 ```
 
@@ -173,7 +184,7 @@ shinyApp(ui, server)
 
 ## Next steps
 
-All 16 plots work the same way: pass a data frame or a matrix (for `igv()`,
+All 17 plots work the same way: pass a data frame or a matrix (for `igv()`,
 a genome and the URLs of its tracks), set the options, and get back an
 htmlwidget. The function reference lists each plot and its arguments. The
 articles on the website, <https://www.samuelbharti.com/plotomics/r/>, use

@@ -18,6 +18,7 @@ Volcano(
     label_top_n=12,
     y_label="-log10 adjusted p-value",
     title="Dexamethasone in airway smooth muscle cells",
+    subtitle="airway, DESeq2, 16,596 genes",
 )
 ```
 

@@ -14,6 +14,8 @@ IGV(
                "a42c46dc-c33f-4906-8469-ba93e2cf30d3/ENCFF734CUT.bigWig",
         "format": "bigWig",
     }],
+    title="CTCF binding around MYC",
+    subtitle="hg38, CTCF ChIP-seq fold change in GM12878 cells (ENCODE ENCFF734CUT)",
 )
 ```
 

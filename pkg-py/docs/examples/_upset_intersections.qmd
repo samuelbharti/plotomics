@@ -14,7 +14,9 @@ hits = hits[hits.any(axis=1)]
 
 r = upset_intersections(hits, max_n=25)
 Upset({"size": r["size"]}, sets=r["sets"], membership=r["membership"],
-      set_sizes=r["set_sizes"], total=r["total"], y_label="patients")
+      set_sizes=r["set_sizes"], total=r["total"], y_label="patients",
+      title="Co-mutation of AML driver genes",
+      subtitle="TCGA LAML, 137 patients with a coding mutation in one of 9 genes")
 ```
 
 Data: TCGA LAML, as shipped in maftools.

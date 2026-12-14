@@ -70,7 +70,12 @@ umap <- data.frame(
   color = cells$cell_type,
   label = cells$barcode
 )
-embedding(umap, legend_position = "data")
+embedding(
+  umap,
+  legend_position = "data",
+  title = "Peripheral blood cell types",
+  subtitle = "PBMC 3k, 2,638 cells, UMAP"
+)
 ```
 
 `cell_type` is a factor, so the legend and the colours follow the order of
@@ -99,7 +104,12 @@ umap$color <- factor(
   lineage[as.character(cells$cell_type)],
   levels = c("T and NK", "B", "Myeloid", "Megakaryocyte")
 )
-embedding(umap, legend_position = "data")
+embedding(
+  umap,
+  legend_position = "data",
+  title = "Peripheral blood cells by lineage",
+  subtitle = "PBMC 3k, 2,638 cells, UMAP"
+)
 ```
 
 ## Expression of one gene
@@ -109,7 +119,11 @@ classical monocytes.
 
 ```{r cd14}
 umap$color <- panel[, "CD14"]
-embedding(umap, title = "CD14 expression")
+embedding(
+  umap,
+  title = "CD14 expression in blood cells",
+  subtitle = "PBMC 3k, 2,638 cells, UMAP, log-normalised expression"
+)
 ```
 
 `high_on_top = TRUE`, the default, draws the cells with the highest values
@@ -138,7 +152,11 @@ dots$pct <- mapply(
   function(g, t) 100 * mean(panel[in_type[[t]], g] > 0),
   as.character(dots$gene), as.character(dots$cluster)
 )
-dotplot(dots)
+dotplot(
+  dots,
+  title = "Marker genes by cell type",
+  subtitle = "PBMC 3k, 2,638 cells. Dot size is the share of cells that express the gene."
+)
 ```
 
 The order of the rows and columns follows the levels of `gene` and
@@ -161,7 +179,8 @@ for (g in genes) {
 }
 d <- violin_density(values, per_feature_grid = TRUE)
 violin(d$data, grid = d$grid, grids = d$grids, density = d$density,
-       median = d$median)
+       median = d$median, title = "Marker gene expression by cell type",
+       subtitle = "PBMC 3k, 2,638 cells, log-normalised expression")
 ```
 
 ## Cell type means as a heatmap
@@ -173,6 +192,8 @@ row shows where its gene is highest.
 ```{r heatmap}
 means <- sapply(in_type, function(rows) colMeans(panel[rows, ]))
 bioheatmap(means, z_score = TRUE, colormap = "rdbu", legend_title = "z-score",
+           title = "Panel genes by cell type",
+           subtitle = "PBMC 3k, 49 marker genes, z-score of the cell type means",
            height = 900)
 ```
 
@@ -191,12 +212,14 @@ zoom or pan in one moves the other.
 by_type <- embedding(
   data.frame(x = cells$umap_1, y = cells$umap_2, color = cells$cell_type,
              label = cells$barcode),
-  title = "Cell type"
+  title = "Cell types",
+  subtitle = "PBMC 3k, 2,638 cells, UMAP"
 )
 by_nkg7 <- embedding(
   data.frame(x = cells$umap_1, y = cells$umap_2, color = panel[, "NKG7"],
              label = cells$barcode),
-  title = "NKG7 expression"
+  title = "NKG7 expression",
+  subtitle = "PBMC 3k, 2,638 cells, log-normalised expression"
 )
 link_plots(by_type, by_nkg7, channels = c("select", "hover", "view"))
 ```

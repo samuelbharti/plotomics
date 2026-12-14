@@ -17,9 +17,18 @@ volcano = Volcano(
         "label": de["gene"],
     }),
     label_top_n=8,
+    title="Dexamethasone in airway smooth muscle cells",
+    subtitle="airway, DESeq2, 16,596 genes",
     height=420,
 )
-heatmap = Heatmap(expr, colormap="rdbu", legend_title="z-score", height=640)
+heatmap = Heatmap(
+    expr,
+    colormap="rdbu",
+    legend_title="z-score",
+    title="Top dexamethasone genes by sample",
+    subtitle="airway, 40 genes by 8 samples, z-score of each gene",
+    height=640,
+)
 link_plots(volcano, heatmap)
 ```
 

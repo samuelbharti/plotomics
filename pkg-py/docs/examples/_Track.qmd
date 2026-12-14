@@ -13,6 +13,8 @@ stack_plots(
     Track(np.log10(base_mean), orientation="vertical", y_label="log10 mean count"),
     direction="horizontal",
     sizes=[5, 1],
+    title="Top dexamethasone genes and their mean count",
+    subtitle="airway, 40 genes by 8 samples, z-score of each gene",
     height=640,
 )
 ```

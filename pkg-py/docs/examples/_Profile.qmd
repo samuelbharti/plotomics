@@ -23,6 +23,8 @@ Profile(
     group_colors=["#1EBFF0", "#050708", "#E62725", "#CBCACB", "#A1CF64", "#EDC8C5"],
     as_fraction=True,
     y_label="share of single-nucleotide variants",
+    title="Mutation spectrum of acute myeloid leukaemia",
+    subtitle="TCGA LAML, 2,002 single-nucleotide variants in 188 patients",
 )
 ```
 

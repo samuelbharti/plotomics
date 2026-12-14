@@ -22,7 +22,12 @@ tree = pd.concat([
         "value": counts["value"],
     }),
 ])
-Treemap(tree, root_label="PBMC 3k")
+Treemap(
+    tree,
+    root_label="PBMC 3k",
+    title="Blood cells by lineage and cell type",
+    subtitle="PBMC 3k, 2,638 cells, 8 cell types in 4 lineages",
+)
 ```
 
 Data: PBMC 3k from 10x Genomics (CC BY 4.0), as processed in the scanpy

@@ -13,6 +13,8 @@ HiC(
     start=region["start"],
     bin_size=region["bin_size"],
     legend_title="balanced contacts",
+    title="Micro-C contacts on chromosome 17",
+    subtitle="human foreskin fibroblasts, chr17:65.28-70.40 Mb in 10 kb bins",
     height=600,
 )
 ```

@@ -9,7 +9,7 @@ UMAP of PBMC 3k, in each of four hosts.
 
 Every section uses this frame of cells, read with scanpy as in
 [Single-cell data with scanpy](single-cell.qmd), with the columns
-`Embedding` reads:
+`Embedding` reads, and the title and subtitle of the plot:
 
 ```{python}
 #| include: false
@@ -31,6 +31,8 @@ umap = pd.DataFrame({
     "color": adata.obs["louvain"].values,
     "label": adata.obs_names,
 })
+title = "Peripheral blood cell types"
+subtitle = "PBMC 3k, 2,638 cells, UMAP"
 ```
 
 ## Jupyter, JupyterLab, VS Code and Colab
@@ -40,7 +42,7 @@ selection (drag with Shift held) fills `selected` with the rows of the
 selected cells, and `observe` runs a function on each new selection.
 
 ```{python}
-plot = Embedding(umap, legend_position="data")
+plot = Embedding(umap, legend_position="data", title=title, subtitle=subtitle)
 plot
 ```
 
@@ -65,7 +67,9 @@ Its `value` holds the traits of the plot, the selection among them.
 #| eval: false
 import marimo as mo
 
-plot = mo.ui.anywidget(Embedding(umap, legend_position="data"))
+plot = mo.ui.anywidget(
+    Embedding(umap, legend_position="data", title=title, subtitle=subtitle)
+)
 plot
 ```
 
@@ -97,7 +101,8 @@ app_ui = ui.page_fluid(
 def server(input, output, session):
     @render_widget
     def cells():
-        return Embedding(umap, legend_position="data", height=560)
+        return Embedding(umap, legend_position="data", title=title,
+                         subtitle=subtitle, height=560)
 
     @render.text
     def picked():
@@ -138,7 +143,8 @@ HEAD = (
     "<script data-jupyter-widgets-cdn-only></script>"
 )
 
-plot = Embedding(umap, legend_position="data", height=560)
+plot = Embedding(umap, legend_position="data", title=title, subtitle=subtitle,
+                 height=560)
 page = io.StringIO()
 embed_minimal_html(page, views=[plot], title="UMAP", drop_defaults=False)
 components.html(page.getvalue().replace("<head>", HEAD, 1), height=600)

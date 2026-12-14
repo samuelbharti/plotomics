@@ -14,6 +14,8 @@ Upset(
     set_sizes=shared["set_sizes"],
     total=shared["total"],
     y_label="genes",
+    title="Genes detected in each cell type",
+    subtitle="PBMC 3k, 2,781 genes, each in at least 20% of the cells of a type",
 )
 ```
 

@@ -30,7 +30,8 @@ de.head()
 
 A plot reads its columns by name. `Volcano` takes the fold change as `x`,
 the `-log10` p-value as `y` and the gene names as `label`. Build that frame
-from your own columns, and leave the rest of your table as it is.
+from your own columns, and leave the rest of your table as it is. A title
+says what the plot shows, and a subtitle names the data.
 
 ```{python}
 import numpy as np
@@ -42,7 +43,11 @@ points = pd.DataFrame({
     "y": -np.log10(de["padj"]),
     "label": de["gene"],
 })
-Volcano(points)
+Volcano(
+    points,
+    title="Dexamethasone in airway smooth muscle cells",
+    subtitle="airway, DESeq2, 16,596 genes",
+)
 ```
 
 A dict of NumPy arrays, a polars DataFrame or a pyarrow Table works in place
@@ -53,8 +58,8 @@ each plot reads.
 
 Options are keyword arguments. Here the fold change cut-off is 2 (a log2
 fold change of 1), the adjusted p-value cut-off is 0.01, three genes known
-to respond to glucocorticoids get labels whatever their rank, and the plot
-gets a title and a caption.
+to respond to glucocorticoids get labels whatever their rank, and a caption
+goes under the plot.
 
 ```{python}
 Volcano(
@@ -65,6 +70,7 @@ Volcano(
     select_labels=["DUSP1", "KLF15", "PER1"],
     y_label="-log10 adjusted p-value",
     title="Dexamethasone in airway smooth muscle cells",
+    subtitle="airway, DESeq2, 16,596 genes",
     caption="DESeq2, design ~ cell + dex",
 )
 ```

@@ -48,6 +48,7 @@ Volcano(
     label_top_n=10,
     y_label="-log10 adjusted p-value",
     title="Dexamethasone against untreated",
+    subtitle="airway smooth muscle cells, DESeq2, 16,596 genes",
 )
 ```
 
@@ -62,6 +63,8 @@ Volcano(
     label_top_n=0,
     select_labels=["CRISPLD2", "DUSP1", "KLF15", "PER1", "TSC22D3", "FKBP5"],
     y_label="-log10 adjusted p-value",
+    title="Glucocorticoid receptor targets",
+    subtitle="airway smooth muscle cells, DESeq2, 16,596 genes",
 )
 ```
 
@@ -84,6 +87,8 @@ Clustermap(
     center=0,
     legend_title="z-score",
     col_annotations=samples.rename(columns={"cell": "donor", "dex": "treatment"}),
+    title="Top dexamethasone genes, clustered",
+    subtitle="airway, 40 genes by 8 samples, variance-stabilised counts, z-score of each gene",
     height=720,
 )
 ```
@@ -107,8 +112,11 @@ from plotomics import Heatmap, link_plots
 
 order = samples.sort_values(["dex", "cell"], ascending=[False, True]).index
 volcano = Volcano(points, label_top_n=6, y_label="-log10 adjusted p-value",
-                  height=440)
+                  title="Dexamethasone against untreated",
+                  subtitle="airway, DESeq2, 16,596 genes", height=440)
 heatmap = Heatmap(expr[order], colormap="rdbu", legend_title="z-score",
+                  title="Top dexamethasone genes by sample",
+                  subtitle="airway, 40 genes, untreated samples first, z-score of each gene",
                   height=680)
 link_plots(volcano, heatmap)
 ```

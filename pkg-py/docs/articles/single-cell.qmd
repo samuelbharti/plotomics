@@ -48,7 +48,12 @@ cells = pd.DataFrame({
     "color": adata.obs["louvain"],
     "label": adata.obs_names,
 })
-Embedding(cells, legend_position="data")
+Embedding(
+    cells,
+    legend_position="data",
+    title="Peripheral blood cell types",
+    subtitle="PBMC 3k, 2,638 cells, UMAP",
+)
 ```
 
 `louvain` is a pandas Categorical, so the legend and the colours follow the
@@ -76,7 +81,12 @@ cells["color"] = pd.Categorical(
     adata.obs["louvain"].astype(str).map(lineage),
     categories=["T and NK", "B", "Myeloid", "Megakaryocyte"],
 )
-Embedding(cells, legend_position="data")
+Embedding(
+    cells,
+    legend_position="data",
+    title="Peripheral blood cells by lineage",
+    subtitle="PBMC 3k, 2,638 cells, UMAP",
+)
 ```
 
 ## Expression of one gene
@@ -87,7 +97,11 @@ gene; `adata.X` holds only the highly variable genes, scaled.
 
 ```{python}
 cells["color"] = sc.get.obs_df(adata, keys=["CD14"], use_raw=True)["CD14"].to_numpy()
-Embedding(cells, title="CD14 expression")
+Embedding(
+    cells,
+    title="CD14 expression in blood cells",
+    subtitle="PBMC 3k, 2,638 cells, UMAP, log-normalised expression",
+)
 ```
 
 With a continuous colour the cells with the highest values are drawn on
@@ -114,7 +128,13 @@ summary = (
     .agg(value="mean", pct=lambda v: (v > 0).mean() * 100)
     .reset_index()
 )
-Dotplot(summary.rename(columns={"cell_type": "cluster"}), genes=markers, height=620)
+Dotplot(
+    summary.rename(columns={"cell_type": "cluster"}),
+    genes=markers,
+    title="Marker genes by cell type",
+    subtitle="PBMC 3k, 2,638 cells. Dot size is the share of cells that express the gene.",
+    height=620,
+)
 ```
 
 ## Marker genes as violins
@@ -136,7 +156,8 @@ values = {
 }
 d = violin_density(values, per_feature_grid=True)
 Violin(d["data"], grid=d["grid"], grids=d["grids"], density=d["density"],
-       median=d["median"], height=620)
+       median=d["median"], title="Marker gene expression by cell type",
+       subtitle="PBMC 3k, 2,638 cells, log-normalised expression", height=620)
 ```
 
 ## Heatmap of cell type means
@@ -155,7 +176,15 @@ top = ranked.groupby("group", observed=True).head(5)["names"].drop_duplicates().
 
 top_expr = sc.get.obs_df(adata, keys=top, use_raw=True)
 means = top_expr.groupby(adata.obs["louvain"], observed=True).mean().T
-Heatmap(means, z_score=True, colormap="rdbu", legend_title="z-score", height=720)
+Heatmap(
+    means,
+    z_score=True,
+    colormap="rdbu",
+    legend_title="z-score",
+    title="Top marker genes of each cell type",
+    subtitle="PBMC 3k, five genes per cell type, z-score of the cell type means",
+    height=720,
+)
 ```
 
 ## Two linked views of the same cells
@@ -175,6 +204,8 @@ def embedding(key, name):
                       "color": adata.obs["louvain"], "label": adata.obs_names}),
         x_label=f"{name} 1",
         y_label=f"{name} 2",
+        title=f"Cell types on the {name}",
+        subtitle="PBMC 3k, 2,638 cells",
         height=420,
     )
 

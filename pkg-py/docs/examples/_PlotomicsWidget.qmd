@@ -9,9 +9,13 @@ from plotomics import Embedding
 from example_data import pbmc_cells
 
 cells = pbmc_cells()
-umap = Embedding(pd.DataFrame({
-    "x": cells["umap_1"], "y": cells["umap_2"], "color": cells["cell_type"],
-}))
+umap = Embedding(
+    pd.DataFrame({
+        "x": cells["umap_1"], "y": cells["umap_2"], "color": cells["cell_type"],
+    }),
+    title="Peripheral blood cell types",
+    subtitle="PBMC 3k, 2,638 cells, UMAP",
+)
 
 def report(change):
     picked = cells.iloc[change["new"]]

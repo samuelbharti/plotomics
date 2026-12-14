@@ -76,7 +76,8 @@ volcano(
   p_threshold = 0.01,
   label_top_n = 10,
   y_label = "-log10 adjusted p-value",
-  title = "Dexamethasone against untreated"
+  title = "Dexamethasone against untreated",
+  subtitle = "airway smooth muscle cells, DESeq2, 16,596 genes"
 )
 ```
 
@@ -97,7 +98,9 @@ volcano(
   p_threshold = 0.01,
   label_top_n = 0,
   select_labels = c("CRISPLD2", "DUSP1", "KLF15", "PER1", "TSC22D3", "FKBP5"),
-  y_label = "-log10 adjusted p-value"
+  y_label = "-log10 adjusted p-value",
+  title = "Glucocorticoid receptor targets",
+  subtitle = "airway smooth muscle cells, DESeq2, 16,596 genes"
 )
 ```
 
@@ -121,6 +124,8 @@ clustermap(
     treatment = samples$dex,
     row.names = samples$sample
   ),
+  title = "Top dexamethasone genes, clustered",
+  subtitle = "airway, 40 genes by 8 samples, variance-stabilised counts, z-score of each gene",
   height = 760
 )
 ```
@@ -143,9 +148,13 @@ left to right.
 untreated_first <- order(samples$dex != "untrt", samples$cell)
 link_plots(
   volcano(points, label_top_n = 6, y_label = "-log10 adjusted p-value",
-          height = 440),
+          title = "Dexamethasone against untreated",
+          subtitle = "airway, DESeq2, 16,596 genes", height = 440),
   bioheatmap(expr[, untreated_first], colormap = "rdbu",
-             legend_title = "z-score", height = 680)
+             legend_title = "z-score",
+             title = "Top dexamethasone genes by sample",
+             subtitle = "airway, 40 genes, untreated samples first, z-score of each gene",
+             height = 680)
 )
 ```
 

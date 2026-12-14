@@ -12,6 +12,7 @@ Spatial(
     image=image,
     spot_diameter=spot_diameter,
     title="Regions of an adult mouse brain",
+    subtitle="10x Visium H&E section, 2,688 spots in 15 region clusters",
     height=640,
 )
 ```

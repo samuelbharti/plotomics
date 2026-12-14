@@ -21,7 +21,15 @@ variants = (
     .rename(columns={"Variant_Classification": "class"})
 )
 length, domains = laml_protein("DNMT3A")
-Lollipop(variants, length=length, gene="DNMT3A", domains=domains, label_top_n=5)
+Lollipop(
+    variants,
+    length=length,
+    gene="DNMT3A",
+    domains=domains,
+    label_top_n=5,
+    title="DNMT3A mutations along the protein",
+    subtitle="TCGA LAML, 51 coding mutations in 47 patients, 912 amino acids",
+)
 ```
 
 Data: TCGA LAML and the protein domains, as shipped in maftools.
