@@ -188,9 +188,11 @@ describe("upset layout at other text sizes", () => {
   });
 
   it("shrinks the names and counts to rows shorter than the label size", () => {
+    // Past the floor of the bars, the rows are too short for the label
+    // size.
     const cases = [
-      [16, 16],
-      [22, 12],
+      [40, 16],
+      [50, 12],
       [60, 16],
     ] as const;
     for (const [n, fontSize] of cases) {
@@ -224,6 +226,47 @@ describe("upset layout at other text sizes", () => {
   });
 });
 
+describe("upset matrix with many sets", () => {
+  const opts = { barFraction: 0.55, showSetSizes: true };
+
+  it("keeps the bar share for a few sets", () => {
+    const l = layoutUpset(1000, 520, 6, 40, opts);
+    expect(l.barH / (l.barH + l.matrixH)).toBeCloseTo(0.55, 10);
+    expect(l.rowText).toBe(textSizes({ fontSize: 12 }).label);
+  });
+
+  it("gives the matrix the height for set names of 10 px or more at 30 sets", () => {
+    // A widget 520 px tall has a plot box 500 px tall with the default
+    // padding. Before the change its rows were 7.2 px and its names 6.4 px.
+    const s = textSizes({ fontSize: 12 });
+    const l = layoutUpset(980, 500, 30, 3000, opts);
+    expect(l.rowText).toBeGreaterThanOrEqual(10);
+    expect(l.rowText).toBeLessThanOrEqual(s.label);
+    // The bars keep a quarter of the height.
+    const avail = l.barH + l.matrixH;
+    expect(l.barH).toBeCloseTo(0.25 * avail, 10);
+    expect(l.rowH).toBeCloseTo(l.matrixH / 30, 10);
+  });
+
+  it("takes only the height the names need at the label size", () => {
+    // 20 sets need 20 rows of 12.3 px; the bars keep the rest, more than
+    // the floor and less than the bar fraction.
+    const s = textSizes({ fontSize: 12 });
+    const l = layoutUpset(1000, 520, 20, 300, opts);
+    const avail = l.barH + l.matrixH;
+    expect(l.rowText).toBe(s.label);
+    expect(l.matrixH).toBeCloseTo(20 * 12.3, 6);
+    expect(l.barH).toBeGreaterThan(0.25 * avail);
+    expect(l.barH).toBeLessThan(0.55 * avail);
+  });
+
+  it("never gives the bars more than the bar fraction", () => {
+    const low = { barFraction: 0.2, showSetSizes: true };
+    const l = layoutUpset(1000, 520, 40, 300, low);
+    expect(l.barH / (l.barH + l.matrixH)).toBeCloseTo(0.2, 10);
+  });
+});
+
 describe("upset total beside the top tick", () => {
   const opts = { barFraction: 0.55, showSetSizes: true };
 
@@ -252,7 +295,7 @@ describe("upset total beside the top tick", () => {
       const s = textSizes({ fontSize });
       const plain = layoutUpset(300, 312, 6, 30, opts, 200, 30, s);
       const l = layoutUpset(300, 312, 6, 30, opts, 200, 30, s, 7 * s.label);
-      expect(300 - 2 - 7 * s.label).toBeLessThan(l.left - 6);
+      expect(300 - 2 - 7 * s.label).toBeLessThan(l.left - 8);
       // The line of the total ends 0.3 of a label under its baseline; the
       // line of the top tick label starts 1.08 of a label above its
       // baseline, which is 0.35 of a label under its tick, 6 px under the

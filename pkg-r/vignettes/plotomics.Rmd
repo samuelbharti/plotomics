@@ -104,6 +104,11 @@ When `color` is a factor, the legend order and colour assignment follow the
 factor levels. This matches the `drop = FALSE` convention in ggplot2: unused
 levels are kept and the palette stays stable across subsets.
 
+Large data reaches the browser as binary: each numeric column of 1,000
+values or more goes as bytes, and the cluster names as numbered levels. An
+embedding of 500,000 points is 6.0 MB that way, against 24.5 MB as JSON
+numbers. `?plotomics` has the details.
+
 ## Shiny usage
 
 Every widget has a `*Output()` / `render*()` pair for Shiny. A minimal

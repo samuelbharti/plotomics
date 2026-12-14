@@ -44,8 +44,9 @@ figures are drawn by the same code.
    reimplementations, so the drawing cannot drift.
 2. Large data works by construction. The data layer renders on the GPU or a
    canvas, never as per-datum DOM. From Python, numeric columns reach the
-   browser as a binary buffer and are read as typed arrays; R sends JSON
-   arrays. A million floats is 4 MB as a
+   browser as a binary buffer and are read as typed arrays; R sends large
+   numeric vectors as base64 bytes, decoded into the same typed arrays. A
+   million floats is 4 MB as a
    `Float32Array` buffer against roughly 20 MB as JSON text, and it arrives
    ready to use.
 3. The output is ready for publication, not a screenshot. Axes, guides, labels
@@ -163,7 +164,8 @@ that hold are narrower, and less exciting than "it is faster":
    text in a JSON document. From Python, plotomics ships numeric columns as one
    binary buffer through anywidget, and the browser reads it as typed arrays.
    The 8 MB against 40 MB above is the comparison with JSON numbers. From R,
-   plotomics sends JSON too.
+   plotomics sends large numeric vectors as base64 text, as plotly.py does:
+   500,000 points are 6.0 MB, against 24.5 MB as JSON numbers.
 2. The domain figures already exist. `scattergl` gives you a fast scatter. It
    does not give you an oncoprint with burden and frequency margins and memo
    sorting, a Kaplan-Meier with a number-at-risk table aligned to the same time

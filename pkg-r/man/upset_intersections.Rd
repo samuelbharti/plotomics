@@ -4,7 +4,7 @@
 \alias{upset_intersections}
 \title{Exclusive set intersections from a membership matrix}
 \usage{
-upset_intersections(m, max_n = 40)
+upset_intersections(m, max_n = 40, max_sets = NULL)
 }
 \arguments{
 \item{m}{A logical matrix, elements x sets, with set names as column names.}
@@ -12,6 +12,14 @@ upset_intersections(m, max_n = 40)
 \item{max_n}{Keep only the \code{max_n} largest intersections, 40 by default:
 about as many as \code{\link[=upset]{upset()}} draws with readable columns at its default
 size. A message says how many were left out. \code{NULL} keeps all.}
+
+\item{max_sets}{Keep only the \code{max_sets} largest sets, in the order of
+their columns, and count the intersections over them alone: an element
+in a kept set and a set left out counts in the intersection of its kept
+sets, and an element in no kept set is left out. A tie in size keeps
+the earlier column. A message says how many sets were left out. \code{NULL},
+the default, keeps every set. \code{\link[=upset]{upset()}} keeps the set names readable
+for about 30 sets in a 520 px widget.}
 }
 \value{
 A list with \code{size} (integer vector), \code{membership} (logical matrix,
