@@ -131,3 +131,83 @@ test_that("clustermap() accepts every colormap the browser draws", {
   }
   expect_error(clustermap(m, colormap = "plasma"), "should be one of")
 })
+
+test_that("clustermap() reads an hclust result as a leaf order and a dendrogram", {
+  m <- matrix(c(1, 2, 10, 11, 30, 0, 1, 0, 1, 0), ncol = 2)
+  rownames(m) <- paste0("g", 1:5)
+  h <- stats::hclust(stats::dist(m))
+  w <- clustermap(m, row_linkage = h)
+  link <- w$x$data$meta$rowLinkage
+  expect_identical(link$order, as.integer(h$order - 1L))
+  expect_length(link$merges, 4L)
+  # hclust writes leaf k as -k and merge step k as k; the browser counts
+  # leaves 0..4 and names merge k (from 0) node 5 + k.
+  node <- function(e) if (e < 0) -e - 1L else 5L + e - 1L
+  for (k in 1:4) {
+    expect_identical(link$merges[[k]]$left, as.integer(node(h$merge[k, 1])))
+    expect_identical(link$merges[[k]]$right, as.integer(node(h$merge[k, 2])))
+    expect_identical(link$merges[[k]]$height, h$height[k])
+  }
+  hc <- stats::hclust(stats::dist(t(m)))
+  expect_identical(
+    clustermap(m, col_linkage = hc)$x$data$meta$colLinkage$order,
+    as.integer(hc$order - 1L)
+  )
+  # An hclust of the columns, given for the rows.
+  expect_error(
+    clustermap(m, row_linkage = hc),
+    "a length-5 permutation"
+  )
+  other <- h
+  other$labels <- paste0("x", 1:5)
+  expect_error(
+    clustermap(m, row_linkage = other),
+    "its labels differ from the names of `mat`",
+    fixed = TRUE
+  )
+})
+
+test_that("clustermap() warns when an axis is too large to cluster", {
+  m <- matrix(seq_len(1001 * 2), ncol = 2)
+  expect_warning(
+    clustermap(m),
+    "`mat` has 1001 rows, more than the 1000 that are clustered",
+    fixed = TRUE
+  )
+  expect_no_warning(clustermap(m, cluster_rows = FALSE))
+  expect_no_warning(clustermap(m, row_linkage = 1000:0))
+  expect_warning(
+    clustermap(t(m)),
+    "`mat` has 1001 columns",
+    fixed = TRUE
+  )
+  expect_no_warning(clustermap(matrix(seq_len(1000 * 2), ncol = 2)))
+})
+
+test_that("clustermap() sends vmin, vmax and center when given", {
+  m <- matrix(rnorm(12), 3, 4)
+  w <- clustermap(m, vmin = -2L, vmax = 3, center = 0.5)
+  expect_identical(w$x$options$vmin, -2)
+  expect_identical(w$x$options$vmax, 3)
+  expect_identical(w$x$options$center, 0.5)
+  auto <- clustermap(m)
+  expect_null(auto$x$options$vmin)
+  expect_null(auto$x$options$vmax)
+  expect_null(auto$x$options$center)
+  for (name in c("vmin", "vmax", "center")) {
+    for (bad in list(NA, NaN, Inf, "1", c(1, 2))) {
+      args <- list(m)
+      args[[name]] <- bad
+      expect_error(
+        do.call(clustermap, args),
+        sprintf("`%s` has to be a single finite number.", name),
+        fixed = TRUE
+      )
+    }
+  }
+  expect_error(
+    clustermap(m, vmin = 2, vmax = 2),
+    "`vmax` has to be greater than `vmin`.",
+    fixed = TRUE
+  )
+})

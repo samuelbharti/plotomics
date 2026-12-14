@@ -14,8 +14,13 @@
  */
 import { agnes, type AgglomerationMethod, type Cluster } from "ml-hclust";
 
-/** Above this many rows/cols, refuse to auto-cluster (document precomputed path). */
-export const MAX_CLUSTER_N = 2000;
+/**
+ * Above this many rows/cols, refuse to auto-cluster (document precomputed
+ * path). Clustering runs on the page's main thread and its time grows with
+ * the cube of the leaves: 2000 leaves held the page for about 20 s, 1000
+ * for about a second or two.
+ */
+export const MAX_CLUSTER_N = 1000;
 
 /** Distance between two rows or columns: euclidean, or 1 minus their
  * Pearson correlation. */

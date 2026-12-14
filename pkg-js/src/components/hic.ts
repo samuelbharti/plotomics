@@ -2,8 +2,10 @@
  * Hi-C contact matrix: a symmetric genomic contact map drawn on the GPU.
  *
  * Chromatin contact matrices are large (thousands of bins per axis, so millions
- * of cells) and heavily skewed, so the intensity is shown on a log scale with a
- * perceptually uniform sequential colormap. The CPU normalizes each level of
+ * of cells) and heavily skewed, so the intensity is shown on a log10 scale with
+ * a perceptually uniform sequential colormap. The log scale starts at the
+ * smallest positive value (or `vmin`), so balanced values well below 1 spread
+ * over the colours as counts do. The CPU normalizes each level of
  * the matrix into an 8-bit single-channel texture: byte 0 is a missing cell,
  * byte 1 a cell with no signal, and bytes 2-255 span the color scale. `regl`
  * draws it as one textured quad. The colormap lookup runs in the fragment
@@ -22,7 +24,8 @@
  *
  * The view always stays inside the map, down to a window of a few bins. A
  * double-click or the reset button in the top right corner of the map goes back
- * to the whole map (see core/view.ts).
+ * to the whole map (see core/view.ts). The wheel zooms only over the map, so
+ * over the axes and the colour bar it scrolls the page.
  */
 import {
   type PlotomicsData,
@@ -44,10 +47,13 @@ import {
   compositePNG,
   RAMPS,
   type RGB,
+  colorDomain,
   domainTicks,
   fitDomainTicks,
   formatTick,
   formatTicks,
+  formatValue,
+  isDivergingRamp,
   createResetButton,
 } from "../core/index.js";
 import { releaseRegl } from "../core/gl.js";
@@ -63,10 +69,16 @@ export type HicTransform = "log" | "linear";
 export interface HicOptions {
   /**
    * Colormap for intensity: sequential `"viridis"` or `"ltc"`, or diverging
-   * `"rdbu"` or `"ltcdiv"`.
+   * `"rdbu"` or `"ltcdiv"`. A diverging map puts its middle colour on 0 with
+   * the linear transform, and on 1 with the log transform, as for ratios
+   * such as observed over expected.
    */
   colormap: HicColormap;
-  /** Intensity transform applied before color mapping. */
+  /**
+   * Intensity transform applied before color mapping: `"log"` for log10,
+   * or `"linear"`. On the log scale a value of 0 or less has no colour and
+   * is drawn as background.
+   */
   transform: HicTransform;
   /**
    * Upper clip of the intensity scale. With `null`, a high percentile is picked
@@ -78,14 +90,22 @@ export interface HicOptions {
    * is 0 or more, values at or below it are drawn as background (no
    * contacts). With the linear transform and a negative `vmin` (for example
    * observed/expected log2 ratios), values below it take the lowest color.
+   * `null` picks it: 0 on the linear scale, the smallest positive value on
+   * the log scale, and for a diverging map the mirror of `vmax` about its
+   * middle.
    */
-  vmin: number;
+  vmin: number | null;
   /** Percentile (0-1) that sets the vmax when `vmax` is null. */
   vmaxPercentile: number;
   /** Treat the matrix as symmetric (mirror sparse i/j/v across the diagonal). */
   symmetric: boolean;
   /** Axis title or chromosome label. */
   label: string;
+  /**
+   * Colour bar title. `null` gives "contacts (log)" with the log transform
+   * and "contacts" otherwise.
+   */
+  legendTitle: string | null;
   theme: Partial<PlotomicsTheme>;
 }
 
@@ -102,10 +122,11 @@ export const defaultHicOptions: HicOptions = {
   colormap: "viridis",
   transform: "log",
   vmax: null,
-  vmin: 0,
+  vmin: null,
   vmaxPercentile: 0.99,
   symmetric: true,
   label: "",
+  legendTitle: null,
   theme: {},
 };
 
@@ -172,11 +193,24 @@ export function densifySymmetric(
  * there are no positive values.
  */
 export function autoVmax(values: ArrayLike<number>, percentile = 0.99): number {
+  return upperPercentile(values, percentile);
+}
+
+/**
+ * {@link autoVmax} of the entries as `read` gives them, or as they are.
+ * `read` maps an entry to the size to rank it by; one it maps to 0 or less,
+ * or to a value that is not finite, is left out.
+ */
+function upperPercentile(
+  values: ArrayLike<number>,
+  percentile: number,
+  read?: (v: number) => number,
+): number {
   const n = values.length;
   let max = 0;
   let positive = 0;
   for (let k = 0; k < n; k += 1) {
-    const v = values[k] as number;
+    const v = read ? read(values[k] as number) : (values[k] as number);
     if (v > 0 && v < Infinity) {
       positive += 1;
       if (v > max) max = v;
@@ -187,7 +221,7 @@ export function autoVmax(values: ArrayLike<number>, percentile = 0.99): number {
   const logMax = Math.log1p(max);
   const hist = new Int32Array(BINS);
   for (let k = 0; k < n; k += 1) {
-    const v = values[k] as number;
+    const v = read ? read(values[k] as number) : (values[k] as number);
     if (!(v > 0 && v < Infinity)) continue;
     let b = Math.floor((Math.log1p(v) / logMax) * BINS);
     if (b >= BINS) b = BINS - 1;
@@ -206,7 +240,93 @@ export function autoVmax(values: ArrayLike<number>, percentile = 0.99): number {
   return max;
 }
 
-/** Normalize a value into [0,1] given a transform and clip bounds. */
+/** The smallest finite value above 0, or NaN when there is none. */
+export function minPositive(values: ArrayLike<number>): number {
+  let min = Number.POSITIVE_INFINITY;
+  for (let k = 0; k < values.length; k += 1) {
+    const v = values[k] as number;
+    if (v > 0 && v < min) min = v;
+  }
+  return Number.isFinite(min) ? min : Number.NaN;
+}
+
+/**
+ * The colour scale of a Hi-C map: its low and high ends, and the floor at
+ * or below which a cell is drawn as background, as no contacts.
+ */
+export interface HicScale {
+  lo: number;
+  hi: number;
+  floor: number;
+}
+
+/**
+ * The colour scale for `values`. A sequential map runs from `vmin` to
+ * `vmax`. `vmax` is a high percentile of the positive values when not
+ * given. `vmin` is 0 on the linear scale when not given, and on the log
+ * scale it is the smallest positive value unless a positive `vmin` is
+ * given, or a tenth of `vmax` when no positive value lies under `vmax`, so
+ * those values take the top colour. Values at or below the given
+ * `vmin`, or 0, are background, except
+ * below a negative `vmin` on the linear scale, where they take the lowest
+ * colour. A diverging map is centred, as {@link colorDomain} centres it: on
+ * 0 on the linear scale and on 1 on the log scale, with the high percentile
+ * of the distance from the middle for an end not given, and an end given
+ * alone mirrored. Only a value of 0 or less on the log scale is background
+ * then.
+ */
+export function hicScale(
+  values: ArrayLike<number>,
+  opts: {
+    vmin: number | null;
+    vmax: number | null;
+    vmaxPercentile: number;
+    transform: HicTransform;
+    diverging: boolean;
+  },
+): HicScale {
+  const log = opts.transform === "log";
+  const given = (v: number | null | undefined) =>
+    typeof v === "number" && Number.isFinite(v) ? v : null;
+  const vmin = given(opts.vmin);
+  const vmax = given(opts.vmax);
+  if (opts.diverging) {
+    // In log10 units on the log scale, where the middle, 1, is 0.
+    const f = (v: number | null) =>
+      v == null ? null : log ? (v > 0 ? Math.log10(v) : null) : v;
+    const m = upperPercentile(values, opts.vmaxPercentile, (v) =>
+      Math.abs(log ? Math.log10(v) : v),
+    );
+    const [lo, hi] = colorDomain([-m, m], {
+      vmin: f(vmin),
+      vmax: f(vmax),
+      diverging: true,
+    });
+    return log
+      ? { lo: 10 ** lo, hi: 10 ** hi, floor: 0 }
+      : { lo, hi, floor: Number.NEGATIVE_INFINITY };
+  }
+  const hi = vmax ?? autoVmax(values, opts.vmaxPercentile);
+  if (log) {
+    const floor = Math.max(0, vmin ?? 0);
+    const start = floor > 0 ? floor : minPositive(values);
+    // With every positive value at or above vmax (one value repeated, or a
+    // vmax under the smallest), the scale starts a decade lower so those
+    // values take the top colour. The automatic vmax can sit a rounding
+    // step above the one value.
+    const lo = start * (1 + 1e-9) < hi ? start : hi / 10;
+    return { lo, hi, floor };
+  }
+  const lo = vmin ?? 0;
+  return { lo, hi, floor: lo >= 0 ? lo : Number.NEGATIVE_INFINITY };
+}
+
+/**
+ * Normalize a value into [0,1] given a transform and clip bounds. The log
+ * scale is log10, from `vmin` to `vmax`; it needs a `vmin` above 0, and
+ * puts a value of 0 or less, and every value on a scale that does not
+ * start above 0, at 0.
+ */
 export function normalizeIntensity(
   v: number,
   vmin: number,
@@ -214,10 +334,11 @@ export function normalizeIntensity(
   transform: HicTransform,
 ): number {
   if (transform === "log") {
-    const lo = Math.log1p(Math.max(0, vmin));
-    const hi = Math.log1p(Math.max(vmin, vmax));
+    if (!(vmin > 0) || !(v > 0)) return 0;
+    const lo = Math.log10(vmin);
+    const hi = Math.log10(Math.max(vmin, vmax));
     if (hi <= lo) return 0;
-    const t = (Math.log1p(Math.max(0, v)) - lo) / (hi - lo);
+    const t = (Math.log10(v) - lo) / (hi - lo);
     return t < 0 ? 0 : t > 1 ? 1 : t;
   }
   if (vmax <= vmin) return 0;
@@ -227,27 +348,36 @@ export function normalizeIntensity(
 
 /**
  * Encode raw intensities as texture bytes for the shader. Byte 0 is a missing
- * cell (NaN), byte 1 a cell at or below a floor of no signal, and bytes 2-255
- * map linearly onto the color scale. Both 0 and 1 draw the background, but a
- * missing cell is left out when the shader blends neighbouring cells, while a
- * cell with no signal is blended in as the value under the scale. The floor
- * counts as no signal with the log transform and whenever `vmin >= 0`; with
- * the linear transform and a negative `vmin`, low values clamp to the lowest
- * color instead.
+ * cell (NaN), byte 1 a cell at or below `floor`, which has no signal, and
+ * bytes 2-255 map linearly onto the color scale. Both 0 and 1 draw the
+ * background, but a missing cell is left out when the shader blends
+ * neighbouring cells, while a cell with no signal is blended in as the
+ * value under the scale. `floor` is, unless given, `vmin` when it is 0 or
+ * more and nothing otherwise, and with the log transform `vmin` or 0,
+ * whichever is higher; a negative `vmin` on the linear scale clamps low
+ * values to the lowest color instead.
  */
 export function encodeIntensity(
   values: ArrayLike<number>,
   vmin: number,
   vmax: number,
   transform: HicTransform,
+  floor = transform === "log"
+    ? Math.max(0, vmin)
+    : vmin >= 0
+      ? vmin
+      : Number.NEGATIVE_INFINITY,
 ): Uint8Array {
   const out = new Uint8Array(values.length);
-  const floorIsBackground = transform === "log" || vmin >= 0;
   for (let k = 0; k < values.length; k += 1) {
     const v = values[k] as number;
     if (Number.isNaN(v)) continue;
+    if (v <= floor) {
+      out[k] = 1;
+      continue;
+    }
     const t = normalizeIntensity(v, vmin, vmax, transform);
-    out[k] = t <= 0 && floorIsBackground ? 1 : 2 + Math.round(t * 253);
+    out[k] = 2 + Math.round(t * 253);
   }
   return out;
 }
@@ -418,7 +548,8 @@ export interface ColorbarTick {
 /**
  * The scale of a Hi-C colour bar: its ends and the place of a value along
  * it, as {@link normalizeIntensity} maps the value to a colour. A scale with
- * no width is flat and places every value at the middle.
+ * no width is flat and places every value at the middle. A log scale that
+ * does not start above 0 has no ends.
  */
 function colorbarScale(
   vmin: number,
@@ -426,16 +557,19 @@ function colorbarScale(
   transform: HicTransform,
 ): { lo: number; hi: number; flat: boolean; at: (v: number) => number } {
   if (transform === "log") {
-    const lo = Math.max(0, vmin);
+    if (!(vmin > 0)) {
+      return { lo: Number.NaN, hi: Number.NaN, flat: true, at: () => 0.5 };
+    }
+    const lo = vmin;
     const hi = Math.max(lo, vmax);
-    const l0 = Math.log1p(lo);
-    const l1 = Math.log1p(hi);
+    const l0 = Math.log10(lo);
+    const l1 = Math.log10(hi);
     const flat = !(l1 > l0);
     return {
       lo,
       hi,
       flat,
-      at: (v) => (flat ? 0.5 : (Math.log1p(v) - l0) / (l1 - l0)),
+      at: (v) => (flat ? 0.5 : (Math.log10(v) - l0) / (l1 - l0)),
     };
   }
   const flat = !(vmax > vmin);
@@ -449,58 +583,58 @@ function colorbarScale(
 
 /**
  * The candidate values for a log colour bar, densest first. A scale that
- * reaches two powers of ten above 1 is labelled at 1, 2 and 5 times each
- * power of ten, then at every power, every second power and so on, each
- * set with 0 when the scale starts at 0 and then without it. Below that,
- * log1p is near linear, and the candidates are round linear ticks.
- * `exponent` says which notation the powers take (see powerLabel): the
- * exponent form when the scale reaches a billion.
+ * holds two powers of ten or more is labelled at 1, 2 and 5 times each
+ * power of ten, then at every power, every second power and so on. Below
+ * that the candidates are round linear ticks, each at its place on the
+ * log scale. `exponent` says which notation the powers take (see
+ * powerLabel): the exponent form when the scale reaches a billion or goes
+ * below a thousandth.
  */
 function logColorbarSets(
   lo: number,
   hi: number,
 ): { sets: number[][]; powers: boolean; exponent: boolean } {
-  const kLow = Math.max(0, Math.ceil(Math.log10(Math.max(lo, 1)) - 1e-9));
-  const kTop = Math.floor(Math.log10(Math.max(hi, 1)) + 1e-9);
+  const kLow = Math.ceil(Math.log10(lo) - 1e-9);
+  const kTop = Math.floor(Math.log10(hi) + 1e-9);
   if (kTop <= kLow) {
     const sets: number[][] = [];
     for (let count = 5; count >= 1; count -= 1) {
-      sets.push(domainTicks(lo, hi, count).ticks);
+      sets.push(domainTicks(lo, hi, count).ticks.filter((v) => v > 0));
     }
     return { sets, powers: false, exponent: false };
   }
-  const zero = lo === 0 ? [0] : [];
   const dense: number[] = [];
   for (let k = kLow; k <= kTop; k += 1) {
     for (const m of [1, 2, 5]) {
-      const v = m * 10 ** k;
+      const v = Number((m * 10 ** k).toPrecision(12));
       if (v >= lo && v <= hi) dense.push(v);
     }
   }
-  const sets = [[...zero, ...dense]];
+  const sets = [dense];
   for (let every = 1; every <= kTop - kLow + 1; every += 1) {
     const powers: number[] = [];
-    for (let k = kTop; k >= kLow; k -= every) powers.unshift(10 ** k);
-    if (zero.length) sets.push([0, ...powers]);
+    for (let k = kTop; k >= kLow; k -= every) {
+      powers.unshift(Number((10 ** k).toPrecision(12)));
+    }
     sets.push(powers);
   }
-  return { sets, powers: true, exponent: kTop >= 9 };
+  return { sets, powers: true, exponent: kTop >= 9 || kLow <= -4 };
 }
 
 /**
  * A power of ten, or 2 or 5 times one, as a log colour bar labels it,
- * exactly and in at most five characters. Below a billion each takes the
- * unit of its own size, as log scales print them: "1", "200", "5k",
- * "100k", "1M", "500M". With `exponent`, for a scale that reaches a
- * billion, every one takes the exponent form: "1e+0", "2e+3", "1e+15". 0
- * reads "0".
+ * exactly and in at most five characters. Between a thousandth and a
+ * billion each takes the unit of its own size, as log scales print them:
+ * "0.001", "1", "200", "5k", "100k", "1M", "500M". With `exponent`, for a
+ * scale that reaches a billion or goes below a thousandth, every one takes
+ * the exponent form: "1e+0", "2e+3", "1e+15", "5e-6". 0 reads "0".
  */
 function powerLabel(v: number, exponent: boolean): string {
   if (v === 0) return "0";
   const exact = (x: number) => String(Number(x.toPrecision(12)));
   if (exponent) {
     const k = Math.floor(Math.log10(v) + 1e-9);
-    return `${exact(v / 10 ** k)}e+${k}`;
+    return `${exact(v / 10 ** k)}e${k < 0 ? "-" : "+"}${Math.abs(k)}`;
   }
   if (v < 1e3) return exact(v);
   return v < 1e6 ? `${exact(v / 1e3)}k` : `${exact(v / 1e6)}M`;
@@ -533,10 +667,10 @@ function logColorbarLabels(
  * bars do. When their labels are wider than `roomPx`, as `labelPx`
  * measures them, it takes the exponent form, then a coarser step with
  * shorter labels. A log bar takes
- * powers of ten, with 2 and 5 times them when the bar has room, and 0 at
- * the bottom of a scale that starts there, keeping the top power when it
- * thins them; below two powers of ten above 1, where log1p is near linear,
- * round linear ticks. A flat scale has one label, at the middle.
+ * powers of ten, with 2 and 5 times them when the bar has room, keeping the
+ * top power when it thins them; a scale that holds fewer than two powers of
+ * ten takes round linear ticks, each at its place on the log scale. A flat
+ * scale has one label, at the middle.
  */
 export function hicColorbarTicks(
   vmin: number,
@@ -684,9 +818,11 @@ export const createHic: PlotomicsFactory<HicOptions, HicInstance> = (
   // Matrix state.
   let n = 0; // bins per axis
   let binSize = 1; // bp per bin (from meta.binSize)
+  let start = 0; // bp where bin 0 starts (from meta.start)
   let dense: Float32Array | null = null;
   let levels: Level[] = [];
-  let vmaxResolved = 1;
+  // The colour scale for the matrix and the options.
+  let scale: HicScale = { lo: 0, hi: 1, floor: 0 };
 
   // View window in bin coordinates: [lo, hi] on both axes (square, symmetric).
   let viewLo = 0;
@@ -821,11 +957,13 @@ export const createHic: PlotomicsFactory<HicOptions, HicInstance> = (
           float weight = dot(w, has);
           // Background where most of the pixel falls on missing texels.
           if (weight < 0.5) { gl_FragColor = vec4(background, 1.0); return; }
+          // Byte 1 is a cell with no signal. The background shows only where
+          // nearly all of the pixel has no contacts.
+          float none = dot(w, has * (1.0 - step(1.5, b)));
+          if (none > 0.98 * weight) { gl_FragColor = vec4(background, 1.0); return; }
           // No signal blends in as 0 and the scale runs from 1 to 254, so a
-          // cell with no contacts dims its neighbours, and the background
-          // shows only where nearly all of the pixel has no contacts.
+          // cell with no contacts dims its neighbours.
           float v = dot(w * has, b - 1.0) / weight;
-          if (v < 0.5) { gl_FragColor = vec4(background, 1.0); return; }
           float t = clamp((v - 1.0) / 253.0, 0.0, 1.0);
           gl_FragColor = texture2D(cmap, vec2(t, 0.5));
         }`,
@@ -861,9 +999,10 @@ export const createHic: PlotomicsFactory<HicOptions, HicInstance> = (
     if (!level.bytes) {
       level.bytes = encodeIntensity(
         level.data,
-        opts.vmin,
-        vmaxResolved,
+        scale.lo,
+        scale.hi,
         opts.transform,
+        scale.floor,
       );
     }
     level.texture = regl.texture({
@@ -889,13 +1028,18 @@ export const createHic: PlotomicsFactory<HicOptions, HicInstance> = (
     }
   }
 
-  function resolveVmax() {
-    vmaxResolved =
+  /** The colour scale for the matrix and the options (see hicScale). */
+  function resolveScale() {
+    scale =
       dense == null
-        ? 1
-        : opts.vmax != null
-          ? opts.vmax
-          : autoVmax(dense, opts.vmaxPercentile);
+        ? { lo: 0, hi: 1, floor: 0 }
+        : hicScale(dense, {
+            vmin: opts.vmin,
+            vmax: opts.vmax,
+            vmaxPercentile: opts.vmaxPercentile,
+            transform: opts.transform,
+            diverging: isDivergingRamp(opts.colormap),
+          });
   }
 
   /** Read the data into the dense matrix and its LOD pyramid. */
@@ -913,6 +1057,10 @@ export const createHic: PlotomicsFactory<HicOptions, HicInstance> = (
 
     n = matrixSize(meta, values ? values.length : undefined);
     binSize = typeof meta?.binSize === "number" ? (meta.binSize as number) : 1;
+    start =
+      typeof meta?.start === "number" && Number.isFinite(meta.start)
+        ? (meta.start as number)
+        : 0;
 
     if (values && values.length >= n * n && n > 0) {
       dense = toFloat32(values, n * n);
@@ -924,7 +1072,7 @@ export const createHic: PlotomicsFactory<HicOptions, HicInstance> = (
       n = 0;
       return;
     }
-    resolveVmax();
+    resolveScale();
     levels = buildLODPyramid(dense, n).map((p) => ({
       ...p,
       bytes: null,
@@ -951,14 +1099,15 @@ export const createHic: PlotomicsFactory<HicOptions, HicInstance> = (
   const axisTitle = () =>
     opts.label || (data.meta?.chrom ? String(data.meta.chrom) : "");
   const colorbarTitle = () =>
-    opts.transform === "log" ? "contacts (log)" : "contacts";
+    opts.legendTitle ??
+    (opts.transform === "log" ? "contacts (log)" : "contacts");
   /**
    * The colour bar's round values for a bar `lengthPx` long, as many as
    * keep a line and a half of text between their labels, with labels no
    * wider than `roomPx` where a coarser step gives them.
    */
   const colorbarTicks = (lengthPx: number, roomPx: number) =>
-    hicColorbarTicks(opts.vmin, vmaxResolved, opts.transform, lengthPx, {
+    hicColorbarTicks(scale.lo, scale.hi, opts.transform, lengthPx, {
       minGapPx: 1.6 * sizes.label,
       endGapPx: sizes.label + 2,
       roomPx,
@@ -977,24 +1126,24 @@ export const createHic: PlotomicsFactory<HicOptions, HicInstance> = (
     return lo > 0 ? `${s.slice(0, lo)}\u2026` : "";
   }
   /**
-   * The labels of ticks `ticks` (in bins) on an axis ticked every `stepBp`:
-   * genomic coordinates all in one unit, or bin numbers.
+   * Whether the axes read genome coordinates, `start` plus the bin times
+   * the bin size, or bin numbers.
    */
-  const tickLabels = (ticks: number[], stepBp: number) =>
-    binSize > 1
-      ? formatCoords(
-          ticks.map((t) => t * binSize),
-          stepBp,
-        )
-      : ticks.map((t) => String(Math.round(t)));
+  const genomic = () => binSize > 1 || start !== 0;
+  /** The axis value at `b` bins: its genome coordinate, or `b`. */
+  const toAxis = (b: number) => (genomic() ? start + b * binSize : b);
   /**
    * The ticks the axes can take for the view, finest step first: the steps
-   * for 6 down to 2 ticks, each with its ticks (in bins), their labels and
-   * the width of the widest label.
+   * for 6 down to 2 ticks, each with its step and ticks (in bins), their
+   * labels and the width of the widest label. A genomic axis ticks round
+   * coordinates, in one unit; a bin axis ticks whole bins.
    */
   function tickChoices() {
     // Bin-index axes tick whole bins only; genomic axes may tick inside a bin.
-    const minStep = binSize > 1 ? 0 : 1;
+    const minStep = genomic() ? 0 : 1;
+    const per = genomic() ? binSize : 1;
+    const lo = toAxis(viewLo);
+    const hi = toAxis(viewHi);
     const out: {
       step: number;
       ticks: number[];
@@ -1002,14 +1151,18 @@ export const createHic: PlotomicsFactory<HicOptions, HicInstance> = (
       widest: number;
     }[] = [];
     for (let target = 6; target >= 2; target -= 1) {
-      const step = tickStep(viewLo, viewHi, target, minStep);
-      const ticks = axisTicks(viewLo, viewHi, target, minStep).filter(
-        (t) => t >= viewLo - 1e-6 && t <= viewHi + 1e-6,
-      );
-      const labels = tickLabels(ticks, step * binSize);
+      const step = tickStep(lo, hi, target, minStep);
+      const values = axisTicks(lo, hi, target, minStep).filter((u) => {
+        const t = (u - (genomic() ? start : 0)) / per;
+        return t >= viewLo - 1e-6 && t <= viewHi + 1e-6;
+      });
+      const ticks = values.map((u) => (u - (genomic() ? start : 0)) / per);
+      const labels = genomic()
+        ? formatCoords(values, step)
+        : values.map((u) => String(Math.round(u)));
       let widest = 0;
       for (const s of labels) widest = Math.max(widest, tw(s, sizes.label));
-      out.push({ step, ticks, labels, widest });
+      out.push({ step: step / per, ticks, labels, widest });
     }
     return out;
   }
@@ -1074,11 +1227,7 @@ export const createHic: PlotomicsFactory<HicOptions, HicInstance> = (
     );
     // Every label the colour bar can take, as its length is not known yet.
     let valueW = 0;
-    for (const t of hicColorbarLabels(
-      opts.vmin,
-      vmaxResolved,
-      opts.transform,
-    )) {
+    for (const t of hicColorbarLabels(scale.lo, scale.hi, opts.transform)) {
       valueW = Math.max(valueW, tw(t, label));
     }
     [margin.right, titleOn.right] = withTitle(
@@ -1393,8 +1542,18 @@ export const createHic: PlotomicsFactory<HicOptions, HicInstance> = (
   let dragging = false;
   let dragStart = { x: 0, y: 0, lo: 0, hi: 0 };
 
+  /** Whether a point of the plot box, in px, is over the map. */
+  function overMap(x: number, y: number): boolean {
+    const mx = x - plotLeft();
+    const my = y - plotTop();
+    return mx >= 0 && my >= 0 && mx < plotSize() && my < plotSize();
+  }
+
   const onDown = (e: MouseEvent) => {
     if (n === 0) return;
+    // A drag pans the map only when it starts on the map.
+    const at = plot.pointer(e.clientX, e.clientY);
+    if (!overMap(at.x, at.y)) return;
     dragging = true;
     canvas.style.cursor = "grabbing";
     dragStart = { x: e.clientX, y: e.clientY, lo: viewLo, hi: viewHi };
@@ -1406,6 +1565,9 @@ export const createHic: PlotomicsFactory<HicOptions, HicInstance> = (
   const onMove = (e: MouseEvent) => {
     const at = plot.pointer(e.clientX, e.clientY);
     if (dragging) {
+      // The map moves under a still cursor, so the tooltip would name the
+      // wrong cell; it comes back on the next move after the drag.
+      tooltip.hide();
       const span = dragStart.hi - dragStart.lo;
       const dxBins = ((e.clientX - dragStart.x) / plotSize()) * span;
       // Pan the symmetric window (drag moves the underlying map with the cursor).
@@ -1427,14 +1589,15 @@ export const createHic: PlotomicsFactory<HicOptions, HicInstance> = (
     }
     // Hover tooltip, only over the plot square: when zoomed, the margins map to
     // bins outside the view that are not on screen. The reset button covers
-    // the cell under it.
+    // the cell under it. The hand shows only where a drag pans.
+    canvas.style.cursor = n > 0 && overMap(at.x, at.y) ? "grab" : "default";
     if (n === 0 || !dense || resetButton.element.contains(e.target as Node)) {
       tooltip.hide();
       return;
     }
     const mx = at.x - plotLeft();
     const my = at.y - plotTop();
-    if (mx < 0 || my < 0 || mx >= plotSize() || my >= plotSize()) {
+    if (!overMap(at.x, at.y)) {
       tooltip.hide();
       return;
     }
@@ -1446,9 +1609,9 @@ export const createHic: PlotomicsFactory<HicOptions, HicInstance> = (
     }
     const val = dense[by * n + bx] as number;
     const coord = (b: number) =>
-      binSize > 1 ? formatCoord(b * binSize, binSize) : String(b);
+      genomic() ? formatCoord(toAxis(b), binSize) : String(b);
     tooltip.show(
-      `<b>${coord(bx)} × ${coord(by)}</b><br/>contacts: ${fmtVal(val)}`,
+      `<b>${coord(bx)} × ${coord(by)}</b><br/>contacts: ${formatValue(val)}`,
       e.clientX,
       e.clientY,
     );
@@ -1456,8 +1619,11 @@ export const createHic: PlotomicsFactory<HicOptions, HicInstance> = (
 
   const onWheel = (e: WheelEvent) => {
     if (n === 0) return;
+    // Over the axes and the colour bar the wheel scrolls the page.
+    const at = plot.pointer(e.clientX, e.clientY);
+    if (!overMap(at.x, at.y)) return;
     e.preventDefault();
-    const anchorX = pxToBin(plot.pointer(e.clientX, e.clientY).x);
+    const anchorX = pxToBin(at.x);
     const factor = e.deltaY > 0 ? 1.15 : 1 / 1.15;
     let span = (viewHi - viewLo) * factor;
     // Stop at a few bins, or at the whole map when it has fewer bins than that.
@@ -1595,10 +1761,11 @@ export const createHic: PlotomicsFactory<HicOptions, HicInstance> = (
         opts.vmin !== prev.vmin ||
         opts.vmax !== prev.vmax ||
         opts.vmaxPercentile !== prev.vmaxPercentile ||
-        opts.transform !== prev.transform
+        opts.transform !== prev.transform ||
+        isDivergingRamp(opts.colormap) !== isDivergingRamp(prev.colormap)
       ) {
         // The color scale is baked into the texture bytes.
-        resolveVmax();
+        resolveScale();
         invalidateLevels();
       }
       // A new padding changes the plot box.
@@ -1690,14 +1857,6 @@ function toFloat32(col: ArrayLike<number>, len: number): Float32Array {
     out[i] = v == null ? Number.NaN : v;
   }
   return out;
-}
-
-function fmtVal(v: number): string {
-  if (Number.isNaN(v)) return "NA";
-  if (!isFinite(v)) return v > 0 ? "Inf" : "-Inf";
-  const a = Math.abs(v);
-  if (a >= 10000 || (a > 0 && a < 0.01)) return v.toExponential(1);
-  return Number(v.toFixed(2)).toString();
 }
 
 const colorCache = new Map<string, [number, number, number]>();

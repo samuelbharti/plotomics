@@ -488,9 +488,12 @@ describe("hic cells with no contacts", () => {
   // overview it is blended into its neighbours as the value under the scale.
   // Drawn as missing, it took the whole pixel it fell on: far contacts
   // shrank to specks and single zeros near the diagonal turned to white
-  // specks. The bounds hold the overview with zeros blended in (58.1%
-  // background and a mean grey of 174.5; then 0.05% background) and leave
+  // specks. The bounds hold the overview with zeros blended in (57.9%
+  // background and a mean grey of 170.1; then 0.08% background) and leave
   // out the overview that drew zeros as missing (82.1% and 223.4; then 3.1%).
+  // On the log10 scale the smallest count takes the lowest colour, so a
+  // pixel is background only where nearly all of it has no contacts; with
+  // the background wherever zeros outweighed it, 82.1% was background again.
   it("dims the far contacts of raw counts, not blanks them", async () => {
     const el = container(700, 700);
     instances.push(createHic(el, { data: rawCounts(2000, 30, 1) }));
@@ -641,7 +644,7 @@ describe("hic colour bar labels", () => {
     }
   }
 
-  it("labels a log bar at powers of ten from 0", () => {
+  it("labels a log bar at powers of ten from the smallest count", () => {
     const el = container(600, 480);
     instances.push(
       createHic(el, {
@@ -652,13 +655,16 @@ describe("hic colour bar labels", () => {
         options: { transform: "log", vmin: 0, vmax: 12_345.6 },
       }),
     );
+    // The log10 scale starts at the smallest count, 1000 / 64; 0 is not on
+    // it, and a cell of 0 is drawn as background.
     expect(barLabels(el).map((t) => t.textContent)).toEqual([
       "10k",
+      "5k",
+      "2k",
       "1k",
+      "500",
+      "200",
       "100",
-      "10",
-      "1",
-      "0",
     ]);
   });
 
@@ -734,4 +740,263 @@ describe("hic colour bar labels", () => {
       }
     });
   }
+});
+
+/** The frame of the map, in client px. */
+function mapRect(el: HTMLElement): DOMRect {
+  return (
+    el.querySelector('svg rect[fill="none"]') as SVGRectElement
+  ).getBoundingClientRect();
+}
+
+/** The tooltip, or null. */
+function tipOf(el: HTMLElement): HTMLElement | null {
+  return (Array.from(el.children).find((c) => c.tagName === "DIV") ??
+    null) as HTMLElement | null;
+}
+
+/** Hover cell (row, col) of an n x n map; the tooltip text when shown. */
+function hoverCell(el: HTMLElement, n: number, row: number, col: number) {
+  const r = mapRect(el);
+  el.dispatchEvent(
+    new MouseEvent("mousemove", {
+      clientX: r.left + ((col + 0.5) / n) * r.width,
+      clientY: r.top + ((row + 0.5) / n) * r.height,
+      bubbles: true,
+    }),
+  );
+  const tip = tipOf(el);
+  return tip && tip.style.opacity === "1" ? (tip.textContent ?? "") : "";
+}
+
+/** RGB of the map canvas at a client px point. */
+function mapPixel(el: HTMLElement, x: number, y: number): number[] {
+  const canvas = el.querySelector("canvas") as HTMLCanvasElement;
+  const box = canvas.getBoundingClientRect();
+  const ratio = canvas.width / box.width;
+  const copy = document.createElement("canvas");
+  copy.width = canvas.width;
+  copy.height = canvas.height;
+  const ctx = copy.getContext("2d") as CanvasRenderingContext2D;
+  ctx.drawImage(canvas, 0, 0);
+  const d = ctx.getImageData(
+    Math.floor((x - box.left) * ratio),
+    Math.floor((y - box.top) * ratio),
+    1,
+    1,
+  ).data;
+  return [d[0] as number, d[1] as number, d[2] as number];
+}
+
+/** The colour bar's labels with their y, top to bottom. */
+function barTicks(el: HTMLElement): { label: string; y: number }[] {
+  return (
+    Array.from(
+      el.querySelectorAll('svg text[text-anchor="start"]'),
+    ) as SVGTextElement[]
+  )
+    .filter((t) => t.textContent)
+    .map((t) => ({
+      label: t.textContent ?? "",
+      y: Number(t.getAttribute("y")),
+    }))
+    .sort((a, b) => a.y - b.y);
+}
+
+describe("hic colour scale", () => {
+  it("centres a diverging map on 0", () => {
+    // Observed/expected log2 ratios: all 0 but one cell of -2 and one of 1.
+    const n = 8;
+    const values = new Float64Array(n * n);
+    values[0] = -2;
+    values[n * n - 1] = 1;
+    const el = container(500, 400);
+    instances.push(
+      createHic(el, {
+        data: { columns: { values }, meta: { n } },
+        options: { colormap: "rdbu", transform: "linear", vmin: -2 },
+      }),
+    );
+    // Before the fix the scale ran from -2 to 1, so a cell of 0 was pink.
+    const r = mapRect(el);
+    const white = mapPixel(el, r.left + r.width * 0.5, r.top + r.height * 0.3);
+    for (const v of white) expect(Math.abs(v - 247)).toBeLessThanOrEqual(4);
+    // The bar runs from -2 to 2, with 0 in the middle.
+    const ticks = barTicks(el);
+    expect(ticks[0]?.label).toBe("2");
+    expect(ticks[ticks.length - 1]?.label).toBe("-2");
+    const zero = ticks.find((t) => t.label === "0")?.y as number;
+    const mid =
+      ((ticks[0]?.y as number) + (ticks[ticks.length - 1]?.y as number)) / 2;
+    expect(Math.abs(zero - mid)).toBeLessThan(0.5);
+  });
+
+  it("spreads balanced values below 1 on the log scale", () => {
+    // Before the fix the log scale was log1p, nearly linear below 1, so a
+    // balanced map took round linear ticks and few colours.
+    const values = decay(64).map((v) => v * 1e-4);
+    const el = container(600, 480);
+    instances.push(
+      createHic(el, { data: { columns: { values }, meta: { n: 64 } } }),
+    );
+    const ticks = barTicks(el);
+    const y = (s: string) => ticks.find((t) => t.label === s)?.y as number;
+    for (const s of ["0.01", "0.02", "0.05"])
+      expect(ticks.map((t) => t.label)).toContain(s);
+    // On a log10 bar, 0.02 to 0.05 is 1.32 times 0.01 to 0.02.
+    expect((y("0.02") - y("0.05")) / (y("0.01") - y("0.02"))).toBeCloseTo(
+      Math.log10(2.5) / Math.log10(2),
+      1,
+    );
+  });
+
+  it("titles the colour bar with legendTitle", () => {
+    const el = container(600, 480);
+    const hic = createHic(el, {
+      data: { columns: { values: decay(16) }, meta: { n: 16 } },
+      options: { legendTitle: "observed / expected" },
+    });
+    instances.push(hic);
+    const texts = () =>
+      Array.from(el.querySelectorAll("svg text")).map((t) => t.textContent);
+    expect(texts()).toContain("observed / expected");
+    hic.setOptions({ legendTitle: null });
+    expect(texts()).toContain("contacts (log)");
+  });
+});
+
+describe("hic tooltip and interaction", () => {
+  it("states each value in full in the tooltip", () => {
+    // Before the fix 12345 read 1.2e+4 and 0.004 read 4.0e-3.
+    const el = container(600, 400);
+    instances.push(
+      createHic(el, {
+        data: {
+          columns: { values: [12_345, 2000.07, 2010.07, 0.004] },
+          meta: { n: 2 },
+        },
+        options: { transform: "linear" },
+      }),
+    );
+    expect(hoverCell(el, 2, 0, 0)).toContain("contacts: 12,345");
+    expect(hoverCell(el, 2, 0, 1)).toContain("contacts: 2,000.07");
+    expect(hoverCell(el, 2, 1, 0)).toContain("contacts: 2,010.07");
+    expect(hoverCell(el, 2, 1, 1)).toContain("contacts: 0.004");
+  });
+
+  it("hides the tooltip while a drag pans the map", () => {
+    const el = container(600, 400);
+    const hic = createHic(el, {
+      data: { columns: { values: decay(64) }, meta: { n: 64 } },
+    });
+    instances.push(hic);
+    const canvas = el.querySelector("canvas") as HTMLCanvasElement;
+    const r = mapRect(el);
+    const at = (x: number, y: number) => ({
+      clientX: x,
+      clientY: y,
+      bubbles: true,
+      cancelable: true,
+    });
+    // Zoom in, so there is room to pan.
+    canvas.dispatchEvent(
+      new WheelEvent("wheel", {
+        deltaY: -400,
+        ...at(r.left + r.width / 2, r.top + r.height / 2),
+      }),
+    );
+    expect(hoverCell(el, 64, 32, 32)).toContain("contacts");
+    const x0 = r.left + r.width / 2;
+    const y0 = r.top + r.height / 2;
+    canvas.dispatchEvent(new MouseEvent("mousedown", at(x0, y0)));
+    el.dispatchEvent(new MouseEvent("mousemove", at(x0 + 30, y0)));
+    // Before the fix the tooltip stayed, naming a cell no longer under it.
+    expect(tipOf(el)?.style.opacity).not.toBe("1");
+    window.dispatchEvent(new MouseEvent("mouseup", at(x0 + 30, y0)));
+  });
+
+  it("zooms only over the map, and lets the wheel scroll the page elsewhere", () => {
+    const el = container(600, 400);
+    instances.push(
+      createHic(el, {
+        data: {
+          columns: { values: decay(64) },
+          meta: { n: 64, binSize: 10_000 },
+        },
+      }),
+    );
+    const canvas = el.querySelector("canvas") as HTMLCanvasElement;
+    const bar = (
+      Array.from(el.querySelectorAll("svg rect")).find((r) =>
+        (r.getAttribute("fill") ?? "").startsWith("url("),
+      ) as SVGRectElement
+    ).getBoundingClientRect();
+    const wheelAt = (x: number, y: number) => {
+      const e = new WheelEvent("wheel", {
+        deltaY: -200,
+        clientX: x,
+        clientY: y,
+        bubbles: true,
+        cancelable: true,
+      });
+      canvas.dispatchEvent(e);
+      return e.defaultPrevented;
+    };
+    const before = xTicks(el);
+    const r = mapRect(el);
+    // Over the colour bar and over the axis labels under the map.
+    expect(wheelAt(bar.left + bar.width / 2, bar.top + bar.height / 2)).toBe(
+      false,
+    );
+    expect(wheelAt(r.left + r.width / 2, r.bottom + 15)).toBe(false);
+    expect(xTicks(el)).toEqual(before);
+    // Over the map it zooms.
+    expect(wheelAt(r.left + r.width / 2, r.top + r.height / 2)).toBe(true);
+    expect(xTicks(el)).not.toEqual(before);
+  });
+});
+
+describe("hic genomic start", () => {
+  it("labels the axes and the tooltip from the start coordinate", () => {
+    const el = container(600, 400);
+    instances.push(
+      createHic(el, {
+        data: {
+          columns: { values: decay(64) },
+          meta: { n: 64, binSize: 10_000, start: 1_000_000 },
+        },
+      }),
+    );
+    expect(xTicks(el)).toEqual([
+      "1.0Mb",
+      "1.1Mb",
+      "1.2Mb",
+      "1.3Mb",
+      "1.4Mb",
+      "1.5Mb",
+      "1.6Mb",
+    ]);
+    expect(hoverCell(el, 64, 0, 0)).toContain("1.00Mb × 1.00Mb");
+    expect(hoverCell(el, 64, 0, 63)).toContain("1.63Mb × 1.00Mb");
+  });
+
+  it("ticks round coordinates from a start that is not round", () => {
+    const el = container(600, 400);
+    instances.push(
+      createHic(el, {
+        data: {
+          columns: { values: decay(64) },
+          meta: { n: 64, binSize: 10_000, start: 1_234_567 },
+        },
+      }),
+    );
+    const labels = xTicks(el);
+    expect(labels.length).toBeGreaterThan(2);
+    for (const s of labels) {
+      const bp = Math.round(Number.parseFloat(s) * 1e6);
+      expect(bp % 100_000, s).toBe(0);
+      expect(bp).toBeGreaterThanOrEqual(1_234_567);
+      expect(bp).toBeLessThanOrEqual(1_874_567);
+    }
+  });
 });

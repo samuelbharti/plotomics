@@ -233,7 +233,7 @@ describe("dotplot colour bar", () => {
       Number(x.getAttribute("x")),
       Number(a.getAttribute("y")) - 3,
     );
-    expect(tip).toContain("mean expression 1.00");
+    expect(tip).toMatch(/mean expression 1(<|$)/);
   });
 
   /** Colour of a dot of group x, 4 px above its centre, off the gridline. */
@@ -1107,5 +1107,157 @@ describe("dotplot colour bar far from 0", () => {
       expect(v).toBeGreaterThanOrEqual(150000123);
       expect(v).toBeLessThanOrEqual(150001123);
     }
+  });
+});
+
+describe("dotplot with a diverging ramp", () => {
+  it("puts the middle colour on 0", () => {
+    // Values from -2.5 to 4.5; before the fix the middle colour sat at 1.
+    const gene: string[] = [];
+    const cluster: string[] = [];
+    const value: number[] = [];
+    for (const [g, v] of [
+      ["A", -2.5],
+      ["B", 0],
+      ["C", 4.5],
+    ] as const) {
+      gene.push(g);
+      cluster.push("x");
+      value.push(v);
+    }
+    const el = container();
+    instances.push(
+      createDotplot(el, {
+        data: { columns: { gene, cluster, pct: [100, 100, 100], value } },
+        options: { colormap: "rdbu", showGrid: false },
+      }),
+    );
+    const labels = Array.from(el.querySelectorAll("svg text"));
+    const b = labels.find((t) => t.textContent === "B") as SVGTextElement;
+    const x = labels.find((t) => t.textContent === "x") as SVGTextElement;
+    const fill = pixel(
+      el,
+      Number(x.getAttribute("x")),
+      Number(b.getAttribute("y")) - 0.35 * 11,
+    );
+    expect(far(fill, [247, 247, 247])).toBeLessThanOrEqual(2);
+    // The bar is symmetric about 0.
+    const ticks = svgTexts(el).filter((s) => /^-?\d+(\.\d+)?$/.test(s));
+    expect(ticks).toContain("-4");
+    expect(ticks).toContain("4");
+  });
+});
+
+describe("dotplot names and sizes", () => {
+  it("writes a missing gene or group name as NA on the axes", () => {
+    // R and Python send a missing name as null; before the fix its label
+    // was blank.
+    const el = container();
+    instances.push(
+      createDotplot(el, {
+        data: {
+          columns: {
+            gene: ["A", null, "A", null] as unknown as string[],
+            cluster: ["x", "x", null, null] as unknown as string[],
+            pct: [50, 60, 70, 80],
+            value: [1, 2, 3, 4],
+          },
+        },
+      }),
+    );
+    const texts = svgTexts(el);
+    expect(texts.filter((s) => s === "NA").length).toBe(2);
+    expect(texts).not.toContain("null");
+  });
+
+  it("draws the largest dot at sizeMax and keys the legend from it", () => {
+    const data = {
+      columns: {
+        gene: ["A", "B"],
+        cluster: ["x", "x"],
+        pct: [40, 100],
+        value: [1, 2],
+      },
+    };
+    const ink = (el: HTMLElement, name: string) => {
+      const labels = Array.from(el.querySelectorAll("svg text"));
+      const row = labels.find((t) => t.textContent === name) as SVGTextElement;
+      const x = labels.find((t) => t.textContent === "x") as SVGTextElement;
+      const cx = Number(x.getAttribute("x"));
+      const cy = Number(row.getAttribute("y")) - 0.35 * 11;
+      // Half the width of the dot along its row.
+      let r = 0;
+      while (
+        r < 40 &&
+        far(pixel(el, cx + r + 1, cy - 1), [255, 255, 255]) > 30
+      ) {
+        r += 1;
+      }
+      return r;
+    };
+    const el = container();
+    const plot = createDotplot(el, {
+      data,
+      options: { showGrid: false, sizeMax: 40 },
+    });
+    instances.push(plot);
+    // 40% and 100% both draw at the largest size.
+    expect(Math.abs(ink(el, "A") - ink(el, "B"))).toBeLessThanOrEqual(1);
+    const texts = svgTexts(el);
+    for (const s of ["40%", "20%", "10%"]) expect(texts).toContain(s);
+    plot.setOptions({ sizeMax: 100 });
+    expect(ink(el, "A")).toBeLessThan(ink(el, "B") - 2);
+    expect(svgTexts(el)).toContain("100%");
+  });
+});
+
+describe("dotplot PNG export", () => {
+  it("draws the dots at the scale of the image", async () => {
+    // Before the fix the dots were drawn at screen size and scaled up, so
+    // at scale 2 every edge pixel came as a square of four.
+    const el = container(300, 240);
+    const plot = createDotplot(el, {
+      data: {
+        columns: {
+          gene: ["A", "B"],
+          cluster: ["x", "y"],
+          pct: [100, 100],
+          value: [1, 2],
+        },
+      },
+      options: { showGrid: false, showLegend: false, maxRadius: 20 },
+    });
+    instances.push(plot);
+    const png = (await plot.exportPNG?.(2)) as Blob;
+    const bitmap = await createImageBitmap(png);
+    const c = document.createElement("canvas");
+    c.width = bitmap.width;
+    c.height = bitmap.height;
+    const ctx = c.getContext("2d") as CanvasRenderingContext2D;
+    ctx.drawImage(bitmap, 0, 0);
+    // The dot of A in x, inside the padding: blocks of 2 x 2 pixels at even
+    // places are not all one colour along its edge.
+    const labels = Array.from(el.querySelectorAll("svg text"));
+    const a = labels.find((t) => t.textContent === "A") as SVGTextElement;
+    const x = labels.find((t) => t.textContent === "x") as SVGTextElement;
+    const o = boxOffset(el);
+    const k = bitmap.width / 300;
+    const cx = Math.round((Number(x.getAttribute("x")) + o.x) * k);
+    const cy = Math.round((Number(a.getAttribute("y")) - 0.35 * 11 + o.y) * k);
+    const half = Math.round(24 * k);
+    const x0 = (cx - half) & ~1;
+    const y0 = (cy - half) & ~1;
+    const d = ctx.getImageData(x0, y0, 2 * half, 2 * half).data;
+    const w = 2 * half;
+    let mixed = 0;
+    for (let y = 0; y + 1 < w; y += 2) {
+      for (let xx = 0; xx + 1 < w; xx += 2) {
+        const at = (dx: number, dy: number) =>
+          d[((y + dy) * w + xx + dx) * 4] as number;
+        const v = at(0, 0);
+        if (at(1, 0) !== v || at(0, 1) !== v || at(1, 1) !== v) mixed += 1;
+      }
+    }
+    expect(mixed).toBeGreaterThan(10);
   });
 });

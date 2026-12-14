@@ -10,11 +10,12 @@
 #' row still shows, fainter the more rows share its pixel.
 #'
 #' Clustering builds a full distance matrix, so its cost is at least `O(n^2)` in
-#' the number of rows or columns. `clustermap()` therefore clusters a dimension
-#' automatically only when it has at most 2000 leaves. For a larger matrix,
-#' compute a leaf order (or a dendrogram) elsewhere and pass it as `row_linkage`
-#' or `col_linkage` to skip clustering. The heatmap itself can draw much larger
-#' matrices.
+#' the number of rows or columns, and it runs in the browser while the page
+#' waits. `clustermap()` therefore clusters a dimension automatically only when
+#' it has at most 1000 leaves, and a warning says when a larger one keeps its
+#' order. For a larger matrix, cluster it in R, for example with
+#' [stats::hclust()], and pass the result as `row_linkage` or `col_linkage`.
+#' The heatmap itself can draw much larger matrices.
 #'
 #' @param mat A numeric matrix. Row and column names, if present, become the
 #'   labels. Values go to the browser in row-major order. A missing cell (`NA`,
@@ -34,13 +35,21 @@
 #'   about zero. `NULL` (the default) uses `"rdbu"` when `z_score` is `TRUE`,
 #'   so values above and below the row mean get opposite colours, and
 #'   `"viridis"` otherwise.
+#' @param vmin,vmax Ends of the colour range, each a single finite number.
+#'   Values beyond an end take its colour. `NULL` takes the end from the data
+#'   (after `z_score`). For a diverging colormap, and for z-scores, an end
+#'   given alone is mirrored about `center`.
+#' @param center The value that takes the middle colour of a diverging
+#'   colormap, and of z-scores, a single finite number. `NULL` uses 0. A
+#'   sequential colormap ignores it.
 #' @param z_score Standardize each row to mean 0 and sd 1 before coloring.
 #' @param cluster_rows,cluster_cols Cluster and reorder the rows or the columns.
 #'   Ignored for an axis that has a precomputed `row_linkage` or `col_linkage`.
 #' @param show_row_dendrogram,show_col_dendrogram Draw the row or column
 #'   dendrogram.
-#' @param show_labels Draw the row and column tick labels. They are hidden when
-#'   the cells get too small to read.
+#' @param show_labels Draw the row and column tick labels. When the cells are
+#'   smaller than the text, every 2nd, 3rd or 4th label is drawn, and when
+#'   they are smaller still, none.
 #' @param legend_title Colorbar legend title.
 #' @param theme Optional named list of theme overrides (colors, fonts, ...),
 #'   merged over the component defaults in the browser. `NULL` uses the default
@@ -55,10 +64,11 @@
 #'   canvas keep the old colour until the plot draws again. To update them,
 #'   resize the widget or render it again.
 #' @param row_linkage,col_linkage Optional precomputed leaf order or dendrogram,
-#'   which skips clustering on that axis. Either an integer vector giving the
-#'   0-based leaf order, or a list with `order` (0-based) and `merges` (each a
-#'   list with `left`, `right` and `height`; leaves are `0..n-1`, and internal
-#'   node `k` is `n + k`).
+#'   which skips clustering on that axis. An `hclust` object, such as
+#'   `stats::hclust(dist(mat))` for the rows, draws its dendrogram. Otherwise
+#'   an integer vector giving the 0-based leaf order, or a list with `order`
+#'   (0-based) and `merges` (each a list with `left`, `right` and `height`;
+#'   leaves are `0..n-1`, and internal node `k` is `n + k`).
 #' @param width,height Widget dimensions (any valid CSS size).
 #' @param element_id Optional explicit DOM id.
 #' @return An `htmlwidget` object.
@@ -77,6 +87,9 @@ clustermap <- function(mat,
                        metric = c("euclidean", "correlation"),
                        linkage = c("average", "complete", "ward"),
                        colormap = NULL,
+                       vmin = NULL,
+                       vmax = NULL,
+                       center = NULL,
                        z_score = FALSE,
                        cluster_rows = TRUE,
                        cluster_cols = TRUE,
@@ -110,6 +123,18 @@ clustermap <- function(mat,
   if (!is.null(colormap)) {
     colormap <- match.arg(colormap, c("viridis", "rdbu", "ltc", "ltcdiv"))
   }
+  for (name in c("vmin", "vmax", "center")) {
+    x <- get(name)
+    if (!is.null(x) &&
+      (!is.numeric(x) || length(x) != 1L || !is.finite(x))) {
+      stop(sprintf("`%s` has to be a single finite number.", name),
+        call. = FALSE
+      )
+    }
+  }
+  if (!is.null(vmin) && !is.null(vmax) && vmax <= vmin) {
+    stop("`vmax` has to be greater than `vmin`.", call. = FALSE)
+  }
 
   nr <- nrow(mat)
   nc <- ncol(mat)
@@ -120,8 +145,28 @@ clustermap <- function(mat,
   values <- bv_require_numeric(as.vector(t(mat)), "mat")
   bv_check_finite(values, "mat")
 
+  if (inherits(row_linkage, "hclust")) {
+    row_linkage <- hclust_linkage(row_linkage, rownames(mat), "row_linkage")
+  }
+  if (inherits(col_linkage, "hclust")) {
+    col_linkage <- hclust_linkage(col_linkage, colnames(mat), "col_linkage")
+  }
   if (!is.null(row_linkage)) bv_check_linkage(row_linkage, nr, "row_linkage")
   if (!is.null(col_linkage)) bv_check_linkage(col_linkage, nc, "col_linkage")
+  # Clustering runs in the browser, where it holds the page; past 1000 leaves
+  # an axis keeps its order.
+  for (axis in list(
+    list("rows", nr, cluster_rows, row_linkage, "row_linkage"),
+    list("columns", nc, cluster_cols, col_linkage, "col_linkage")
+  )) {
+    if (isTRUE(axis[[3]]) && is.null(axis[[4]]) && axis[[2]] > 1000L) {
+      warning(sprintf(paste0(
+        "`mat` has %d %s, more than the 1000 that are clustered in the ",
+        "browser, so the %s keep their order. To order them, pass ",
+        "`stats::hclust()` of them as `%s`."
+      ), axis[[2]], axis[[1]], axis[[1]], axis[[5]]), call. = FALSE)
+    }
+  }
 
   meta <- list(nrows = nr, ncols = nc)
   rn <- rownames(mat)
@@ -142,6 +187,9 @@ clustermap <- function(mat,
     showLabels = show_labels,
     legendTitle = legend_title
   )
+  if (!is.null(vmin)) options$vmin <- as.numeric(vmin)
+  if (!is.null(vmax)) options$vmax <- as.numeric(vmax)
+  if (!is.null(center)) options$center <- as.numeric(center)
   # A NULL colormap drops the key, and the browser then draws "rdbu" for
   # z-scores and "viridis" otherwise.
   options$colormap <- colormap
@@ -154,6 +202,36 @@ clustermap <- function(mat,
     width = width, height = height, element_id = element_id,
     array_meta = c("rowLabels", "colLabels")
   )
+}
+
+#' A leaf order and dendrogram from an `hclust` object
+#'
+#' `hclust` counts leaves from 1 and writes a leaf as a negative number and an
+#' earlier merge as a positive one. The browser counts leaves from 0 and
+#' numbers merge `k` (from 0) as node `n + k`.
+#'
+#' @param h An `hclust` object.
+#' @param names Row or column names of the matrix on that axis, or `NULL`.
+#' @param name Argument name, for the error.
+#' @noRd
+hclust_linkage <- function(h, names, name) {
+  n <- length(h$order)
+  if (!is.null(names) && !is.null(h$labels) &&
+    !identical(as.character(h$labels), as.character(names))) {
+    stop(sprintf(paste0(
+      "`%s` has to cluster the matrix on that axis, in its order: its ",
+      "labels differ from the names of `mat`."
+    ), name), call. = FALSE)
+  }
+  node <- function(e) if (e < 0) -e - 1 else n + e - 1
+  merges <- lapply(seq_len(nrow(h$merge)), function(k) {
+    list(
+      left = as.integer(node(h$merge[k, 1])),
+      right = as.integer(node(h$merge[k, 2])),
+      height = as.numeric(h$height[k])
+    )
+  })
+  list(order = as.integer(h$order - 1L), merges = merges)
 }
 
 #' Shiny bindings for clustermap

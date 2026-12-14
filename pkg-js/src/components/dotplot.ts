@@ -19,8 +19,10 @@
  * differently would draw two different figures.
  *
  * ## Data
- * - `columns.gene`     `string[]`  row key per dot (required)
- * - `columns.cluster`  `string[]`  column key per dot (required)
+ * - `columns.gene`     `string[]`  row key per dot (required); a missing
+ *   name (null) reads "NA"
+ * - `columns.cluster`  `string[]`  column key per dot (required); a missing
+ *   name (null) reads "NA"
  * - `columns.pct`      `number[]`  percent expressing, 0-100 (dot size)
  * - `columns.value`    `number[]`  expression level (dot colour)
  * - `meta.genes`      `string[]`  row order; defaults to order of appearance
@@ -36,6 +38,9 @@ import {
   type RampName,
   type TextSizes,
   ramp,
+  colorDomain,
+  isDivergingRamp,
+  formatValue,
   resolveTheme,
   defaultTheme,
   textSizes,
@@ -61,15 +66,28 @@ import {
 } from "../core/paint.js";
 
 export interface DotplotOptions {
-  /** Sequential ramp for the expression channel. */
+  /**
+   * Ramp for the expression channel. A diverging ramp, "rdbu" or
+   * "ltcdiv", puts its middle colour on 0.
+   */
   colormap: RampName;
-  /** Radius in pixels of a dot at 100 percent. */
+  /** Radius in pixels of the largest dot, at `sizeMax` percent. */
   maxRadius: number;
+  /**
+   * The percentage drawn as the largest dot, 100 by default. A higher one
+   * draws at the same size. Give several plots the same value to compare
+   * their dots by size.
+   */
+  sizeMax: number;
   /** Draw faint gridlines through the dot centres. */
   showGrid: boolean;
   /** Draw the colourbar and the size legend. */
   showLegend: boolean;
-  /** Explicit `[min, max]` for the colour channel; `null` uses the data range. */
+  /**
+   * Explicit `[min, max]` for the colour channel; `null` uses the data range.
+   * With a diverging ramp the range taken from the data is symmetric about
+   * 0, and an end given alone (the other not finite) is mirrored about 0.
+   */
   valueDomain: [number, number] | null;
   theme: Partial<PlotomicsTheme>;
 }
@@ -77,6 +95,7 @@ export interface DotplotOptions {
 export const defaultDotplotOptions: DotplotOptions = {
   colormap: "viridis",
   maxRadius: 9,
+  sizeMax: 100,
   showGrid: true,
   showLegend: true,
   valueDomain: null,
@@ -214,16 +233,27 @@ export function dotMaxRadius(
 }
 
 /**
- * Radius for a percentage, area-proportional.
+ * Radius for a percentage, area-proportional, with `sizeMax` percent (100
+ * unless given) and more at `maxRadius`.
  *
  * `sqrt` is not cosmetic: readers compare dots by the ink they see, which is
  * area. A linear radius would make a 50 percent dot look a quarter of a 100
- * percent one rather than half.
+ * percent one, not half.
  */
-export function dotRadius(pct: number, maxRadius: number): number {
+export function dotRadius(
+  pct: number,
+  maxRadius: number,
+  sizeMax = 100,
+): number {
   // Number.isFinite, since R sends NA as null and isFinite(null) is true.
   if (!Number.isFinite(pct) || pct <= 0) return 0;
-  return maxRadius * Math.sqrt(Math.min(100, pct) / 100);
+  const top = Number.isFinite(sizeMax) && sizeMax > 0 ? sizeMax : 100;
+  return maxRadius * Math.sqrt(Math.min(top, pct) / top);
+}
+
+/** A row or column name as the plot writes it: "NA" when it is missing. */
+export function nameText(name: unknown): string {
+  return name == null ? "NA" : String(name);
 }
 
 /**
@@ -312,10 +342,21 @@ export const createDotplot: PlotomicsFactory<DotplotOptions> = (
     return given && given.length ? given : uniqueInOrder(clusterCol());
   }
   function domain(): [number, number] {
+    const given = opts.valueDomain;
+    // A diverging ramp puts its middle colour on 0: the range taken from
+    // the data is symmetric about it, and a lone end is mirrored.
+    if (isDivergingRamp(opts.colormap)) {
+      const end = (v: number | undefined) =>
+        typeof v === "number" && Number.isFinite(v) ? v : null;
+      return colorDomain(valueCol(), {
+        vmin: end(given?.[0]),
+        vmax: end(given?.[1]),
+        diverging: true,
+      });
+    }
     // A non-finite end of a given domain (null from R's NA or Inf) falls
     // back to the data's own end, so the colour bar always has numbers.
     const auto = valueExtent(valueCol());
-    const given = opts.valueDomain;
     if (!given) return auto;
     const lo = Number.isFinite(given[0]) ? given[0] : auto[0];
     const hi = Number.isFinite(given[1]) ? given[1] : auto[1];
@@ -395,6 +436,11 @@ export const createDotplot: PlotomicsFactory<DotplotOptions> = (
       flat: !(step > 0),
     };
   }
+  /** The percentage drawn as the largest dot. */
+  const sizeTop = () =>
+    Number.isFinite(opts.sizeMax) && opts.sizeMax > 0 ? opts.sizeMax : 100;
+  /** The size legend's percentages: the largest dot, a half and a quarter. */
+  const sizeSteps = () => [1, 0.5, 0.25].map((f) => sizeTop() * f);
   /** Width of the widest line of the two legends. */
   function legendWidth(barLabels: string[]): number {
     const { label, axisTitle } = sizes;
@@ -403,7 +449,7 @@ export const createDotplot: PlotomicsFactory<DotplotOptions> = (
       tw(valueTitle(), axisTitle),
       tw(sizeTitle(), axisTitle),
       14 + barLabels.reduce((m, s) => Math.max(m, tw(s, label)), 0),
-      entry + tw("100%", label),
+      ...sizeSteps().map((p) => entry + tw(`${formatValue(p)}%`, label)),
       anyMissing() ? entry + tw("no value", label) : 0,
     );
   }
@@ -440,11 +486,11 @@ export const createDotplot: PlotomicsFactory<DotplotOptions> = (
     const pct = pctCol()[i] as number;
     const value = valueCol()[i] as number;
     // A missing gene or group name (null from R and Python) reads "NA", as
-    // the legend keys do.
+    // the axes do.
     tooltip.show(
-      `<b>${esc(geneCol()[i] ?? "NA")}</b> in ${esc(clusterCol()[i] ?? "NA")}<br/>` +
+      `<b>${esc(nameText(geneCol()[i]))}</b> in ${esc(nameText(clusterCol()[i]))}<br/>` +
         `${Number.isFinite(pct) ? `${pct.toFixed(1)}%` : "NA"} expressing<br/>` +
-        `${esc(valueLabel)} ${Number.isFinite(value) ? value.toFixed(2) : "NA"}`,
+        `${esc(valueLabel)} ${formatValue(value)}`,
       lastPointer.x,
       lastPointer.y,
     );
@@ -471,10 +517,17 @@ export const createDotplot: PlotomicsFactory<DotplotOptions> = (
   function render() {
     const ctx = canvas.getContext("2d");
     if (!ctx || !width || !height) return;
+    fitLayout();
+    paintMarks(ctx);
+    renderOverlay();
+  }
+
+  /** Lay out the grid for the labels and legends at the widget's size. */
+  function fitLayout() {
     const g = genes();
     const c = clusters();
     const longest = (labels: string[]) =>
-      labels.reduce((m, s) => Math.max(m, tw(s, sizes.label)), 0);
+      labels.reduce((m, s) => Math.max(m, tw(nameText(s), sizes.label)), 0);
     const labels = { sizes, rowLabel: longest(g), colLabel: longest(c) };
     // The colour bar's labels set the right gutter. The bar's height does
     // not depend on that gutter, so it is read off a layout made without it.
@@ -494,15 +547,21 @@ export const createDotplot: PlotomicsFactory<DotplotOptions> = (
       ...labels,
       legend,
     });
+  }
 
+  /**
+   * Paint the background, the gridlines and the dots on `ctx`, in CSS px of
+   * the plot box; the context's transform sets the pixels per px, so the
+   * PNG export draws the dots at its own scale.
+   */
+  function paintMarks(ctx: CanvasRenderingContext2D) {
+    const g = genes();
+    const c = clusters();
     ctx.clearRect(0, 0, width, height);
     if (setCanvasColour(ctx, "fillStyle", theme.background, el)) {
       ctx.fillRect(0, 0, width, height);
     }
-    if (!g.length || !c.length) {
-      renderOverlay();
-      return;
-    }
+    if (!g.length || !c.length) return;
 
     // Gridlines first, so the dots are drawn over them. A grid colour that
     // paints nothing, such as "none", draws no line.
@@ -528,6 +587,7 @@ export const createDotplot: PlotomicsFactory<DotplotOptions> = (
     const cIndex = new Map(c.map((v, i) => [v, i]));
     // Cap the radius so dots do not overlap, down to a 1 px floor.
     const maxR = dotMaxRadius(opts.maxRadius, layout.cellW, layout.cellH);
+    const top = sizeTop();
     // The ring of a dot with no value, as the canvas reads the colour;
     // null when it paints nothing, which leaves the ring out.
     const ring = canvasColour(theme.muted, el);
@@ -536,7 +596,7 @@ export const createDotplot: PlotomicsFactory<DotplotOptions> = (
       const row = gIndex.get(gc[i] as string);
       const col = cIndex.get(cc[i] as string);
       if (row === undefined || col === undefined) continue;
-      const r = dotRadius(pct[i] as number, maxR);
+      const r = dotRadius(pct[i] as number, maxR, top);
       if (r <= 0) continue;
       const v = val[i] as number;
       ctx.beginPath();
@@ -563,8 +623,6 @@ export const createDotplot: PlotomicsFactory<DotplotOptions> = (
       ctx.fillStyle = paint(Math.max(0, Math.min(1, t)));
       ctx.fill();
     }
-
-    renderOverlay();
   }
 
   /**
@@ -584,7 +642,7 @@ export const createDotplot: PlotomicsFactory<DotplotOptions> = (
     const c = clusters();
 
     // Row labels, thinned when the rows are tighter than the type, and cut
-    // to the gutter.
+    // to the gutter. A missing name reads "NA".
     const { label, axisTitle } = sizes;
     const rowStep = Math.max(1, Math.ceil(label / layout.cellH));
     for (let r = 0; r < g.length; r += rowStep) {
@@ -592,7 +650,7 @@ export const createDotplot: PlotomicsFactory<DotplotOptions> = (
         text(
           layout.left - 7,
           layout.top + (r + 0.5) * layout.cellH + 0.35 * label,
-          fit(g[r] ?? "", layout.left - 9, label),
+          fit(nameText(g[r]), layout.left - 9, label),
           theme.foreground,
           "end",
           label,
@@ -615,7 +673,7 @@ export const createDotplot: PlotomicsFactory<DotplotOptions> = (
       const t = text(
         x,
         y,
-        fit(c[k] ?? "", colRoom, label),
+        fit(nameText(c[k]), colRoom, label),
         theme.foreground,
         "end",
         label,
@@ -708,9 +766,9 @@ export const createDotplot: PlotomicsFactory<DotplotOptions> = (
       2 +
       Math.max(swatchR, 0.6 * label);
     const entryStep = Math.max(swatchR * 2 + 6, 1.5 * label);
-    for (const p of [100, 50, 25]) {
+    for (const p of sizeSteps()) {
       if (!fits(sy)) return;
-      const r = dotRadius(p, maxR);
+      const r = dotRadius(p, maxR, sizeTop());
       const circ = document.createElementNS(SVG_NS, "circle");
       circ.setAttribute("cx", String(lx + swatchR));
       circ.setAttribute("cy", String(sy));
@@ -721,7 +779,7 @@ export const createDotplot: PlotomicsFactory<DotplotOptions> = (
         text(
           entryX,
           sy + 0.35 * label,
-          fit(`${p}%`, entryRoom, label),
+          fit(`${formatValue(p)}%`, entryRoom, label),
           theme.muted,
           "start",
           label,
@@ -828,7 +886,18 @@ export const createDotplot: PlotomicsFactory<DotplotOptions> = (
       );
     },
     async exportPNG(scale = 2) {
-      // The canvas with the axes, labels and legend over it.
+      // The dots painted again at the image's own pixels, so their edges
+      // stay smooth at any scale, with the axes, labels and legend over
+      // them.
+      const k = dpr() * scale;
+      const marks = document.createElement("canvas");
+      marks.width = Math.max(1, Math.round(width * k));
+      marks.height = Math.max(1, Math.round(height * k));
+      const mctx = marks.getContext("2d");
+      if (mctx && width && height) {
+        mctx.setTransform(k, 0, 0, k, 0, 0);
+        paintMarks(mctx);
+      }
       return compositePNG({
         width,
         height,
@@ -836,7 +905,9 @@ export const createDotplot: PlotomicsFactory<DotplotOptions> = (
         padding: plot.padding,
         background: theme.background,
         element: el,
-        layers: [{ canvas, x: 0, y: 0, width, height }],
+        layers: [
+          { canvas: mctx && width ? marks : canvas, x: 0, y: 0, width, height },
+        ],
         overlay: svg,
       });
     },

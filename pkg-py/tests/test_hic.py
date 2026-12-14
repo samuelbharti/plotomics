@@ -1,4 +1,5 @@
 import math
+import warnings
 
 import numpy as np
 import pytest
@@ -264,3 +265,110 @@ def test_hic_takes_a_0d_array_as_one_value():
     assert w.options["symmetric"] is False
     with pytest.raises(ValueError, match="`vmax` must be a single finite number"):
         HiC(m, vmax=np.array([2.0]))
+
+
+def test_hic_leaves_vmin_to_the_browser_unless_one_is_given():
+    # The browser starts a log scale at the smallest positive value, and a
+    # linear one at 0.
+    m = np.ones((2, 2))
+    assert "vmin" not in HiC(m).options
+    assert "vmin" not in HiC(m, transform="linear").options
+    assert HiC(m, vmin=0).options["vmin"] == 0.0
+
+
+def test_hic_warns_when_the_smallest_sparse_index_is_1():
+    with pytest.warns(UserWarning, match="smallest `i`/`j` index is 1"):
+        w = HiC(i=[1, 2], j=[2, 3], v=[5.0, 7.0])
+    assert w.data["meta"]["n"] == 4
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        HiC(i=[0, 2], j=[2, 3], v=[5.0, 7.0])
+        HiC(i=[2, 3], j=[2, 3], v=[5.0, 7.0])
+
+
+class _Coo:
+    """The parts of a SciPy COO matrix that HiC reads."""
+
+    def __init__(self, row, col, data):
+        self.row = np.asarray(row)
+        self.col = np.asarray(col)
+        self.data = np.asarray(data, dtype=float)
+
+    def sum_duplicates(self):
+        pass
+
+
+class _Sparse:
+    """A stand-in for a SciPy sparse matrix: a shape and ``tocoo``."""
+
+    def __init__(self, shape, row, col, data):
+        self.shape = shape
+        self._coo = _Coo(row, col, data)
+
+    def tocoo(self, copy=False):
+        return self._coo
+
+
+def _triplet(w):
+    offsets = {c["name"]: c for c in w.schema["columns"]}
+    out = {}
+    for name, dtype in (("i", np.int32), ("j", np.int32), ("v", np.float32)):
+        spec = offsets[name]
+        out[name] = np.frombuffer(
+            w.buffer, dtype=dtype, count=spec["length"], offset=spec["byteOffset"]
+        ).tolist()
+    return out
+
+
+def test_hic_reads_a_sparse_matrix_from_bin_0():
+    m = _Sparse((4, 4), [1, 0], [2, 3], [5.0, 7.0])
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        w = HiC(m, n=99)
+    assert w.data["meta"]["n"] == 4
+    assert _triplet(w) == {"i": [1, 0], "j": [2, 3], "v": [5.0, 7.0]}
+    with pytest.raises(ValueError) as e:
+        HiC(_Sparse((2, 3), [0], [1], [1.0]))
+    assert str(e.value) == "`matrix` has to be a square sparse matrix."
+
+
+def test_hic_reads_a_scipy_sparse_matrix():
+    sparse = pytest.importorskip("scipy.sparse")
+    m = sparse.csr_matrix(
+        (np.array([5.0, 7.0, 9.0]), (np.array([0, 0, 1]), np.array([0, 2, 3]))),
+        shape=(4, 4),
+    )
+    w = HiC(m)
+    assert w.data["meta"]["n"] == 4
+    got = _triplet(w)
+    cells = sorted(zip(got["i"], got["j"], got["v"]))
+    assert cells == [(0, 0, 5.0), (0, 2, 7.0), (1, 3, 9.0)]
+    # A COO matrix given twice the same cell sums it, and is not changed.
+    coo = sparse.coo_matrix(
+        (np.array([1.0, 2.0]), (np.array([1, 1]), np.array([2, 2]))), shape=(3, 3)
+    )
+    got = _triplet(HiC(coo))
+    assert (got["i"], got["j"], got["v"]) == ([1], [2], [3.0])
+    assert coo.nnz == 2
+
+
+def test_hic_sends_a_genomic_start_and_a_colour_bar_title():
+    m = np.ones((2, 2))
+    w = HiC(m, bin_size=1000, start=np.int64(1_000_000), legend_title="observed")
+    assert w.data["meta"]["start"] == 1_000_000.0
+    assert type(w.data["meta"]["start"]) is float
+    assert w.options["legendTitle"] == "observed"
+    plain = HiC(m, bin_size=1000)
+    assert "start" not in plain.data["meta"]
+    assert "legendTitle" not in plain.options
+    for bad in (-1, float("nan"), float("inf"), "1", [1, 2], True):
+        with pytest.raises(ValueError) as e:
+            HiC(m, bin_size=1000, start=bad)
+        assert str(e.value) == "`start` has to be a single number of 0 or more."
+    with pytest.raises(ValueError) as e:
+        HiC(m, start=100)
+    assert str(e.value) == "`start` needs `bin_size`."
+    for bad in (1, ["a", "b"]):
+        with pytest.raises(ValueError) as e:
+            HiC(m, legend_title=bad)
+        assert str(e.value) == "`legend_title` has to be a single string."
