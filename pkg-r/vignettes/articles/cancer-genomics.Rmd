@@ -76,11 +76,11 @@ make the rows.
 
 Without `samples`, the plot shows only the patients with a mutation in one
 of these genes. To keep every patient of the clinical table, the ones with
-none of these mutations as empty columns, pass them all as `samples`: first
-the patients with a mutation, in the order
-[`oncoplot_memo_sort()`](../reference/oncoplot_memo_sort.html) gives, then
-the others. The frequencies on the right then divide by the whole cohort. The FAB subtype of each
-patient goes in as an annotation strip.
+none of these mutations as empty columns, pass them all as `samples`, in
+the order [`oncoplot_memo_sort()`](../reference/oncoplot_memo_sort.html)
+gives: the patients with mutations in the top genes first, the others last.
+The frequencies on the right then divide by the whole cohort. The FAB
+subtype of each patient goes in as an annotation strip.
 
 ```{r oncoplot}
 per_gene <- tapply(coding$Tumor_Sample_Barcode, coding$Hugo_Symbol,
@@ -92,14 +92,13 @@ alterations <- data.frame(
   sample = in_top$Tumor_Sample_Barcode,
   class = in_top$Variant_Classification
 )
-sorted <- oncoplot_memo_sort(alterations)
-patients <- c(sorted$samples,
-              setdiff(clinical$Tumor_Sample_Barcode, sorted$samples))
+sorted <- oncoplot_memo_sort(alterations,
+                             samples = clinical$Tumor_Sample_Barcode)
 
 oncoplot(
   alterations,
   genes = sorted$genes,
-  samples = patients,
+  samples = sorted$samples,
   annotations = list(list(
     name = "FAB subtype",
     values = setNames(clinical$FAB_classification,

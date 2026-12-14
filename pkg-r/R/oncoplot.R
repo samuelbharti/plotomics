@@ -215,7 +215,8 @@ oncoplot <- function(alterations,
     genes = genes, samples = samples
   )
   genes <- ord$genes
-  samples <- ord$samples
+  # Given samples keep their order here, as in Python's Oncoplot.
+  samples <- if (samples_given) as.character(samples) else ord$samples
   nrows <- length(genes)
   ncols <- length(samples)
   bv_require_nonempty(nrows * ncols, "alterations")
@@ -379,8 +380,11 @@ oncoplot <- function(alterations,
 #' @param genes Optional character vector to use instead of the derived gene
 #'   order. The derived order counts only the samples in `samples` when it is
 #'   given.
-#' @param samples Optional character vector to use instead of the derived sample
-#'   order.
+#' @param samples Optional character vector of the samples to order, such as
+#'   every sample of a cohort. They are memo-sorted as the samples present
+#'   in `alterations` are, so a sample with no alteration in `genes` comes
+#'   last, by name, as Python's `memo_sort()` orders them. Without it, the
+#'   samples are those present in `alterations`.
 #' @return A list with `genes` and `samples` character vectors.
 #' @examples
 #' alt <- data.frame(
@@ -413,20 +417,26 @@ oncoplot_memo_sort <- function(alterations, genes = NULL, samples = NULL) {
   } else {
     genes <- as.character(genes)
   }
-  if (is.null(samples)) {
-    samples <- bv_sort_text(s)
-    hit <- matrix(FALSE, nrow = length(genes), ncol = length(samples),
-                  dimnames = list(genes, samples))
-    gi <- match(g, genes)
-    si <- match(s, samples)
-    ok <- !is.na(gi) & !is.na(si)
-    hit[cbind(gi[ok], si[ok])] <- TRUE
-    # order() with one key per gene row, top gene first, so the top row
-    # dominates and later rows only break ties.
-    keys <- lapply(seq_len(nrow(hit)), function(i) -as.integer(hit[i, ]))
-    samples <- samples[do.call(order, c(keys, list(method = "radix")))]
+  # Given samples are sorted too, so that the samples of the cohort with no
+  # alteration in `genes` come last. Sorting by name first makes it the tie
+  # order of the stable sort below.
+  samples <- if (is.null(samples)) {
+    bv_sort_text(s)
   } else {
-    samples <- as.character(samples)
+    sort(as.character(samples), method = "radix")
+  }
+  ids <- unique(samples)
+  hit <- matrix(FALSE, nrow = length(genes), ncol = length(ids))
+  gi <- match(g, genes)
+  si <- match(s, ids)
+  ok <- !is.na(gi) & !is.na(si)
+  hit[cbind(gi[ok], si[ok])] <- TRUE
+  # order() with one key per gene row, top gene first, so the top row
+  # dominates and later rows only break ties.
+  col <- match(samples, ids)
+  keys <- lapply(seq_len(nrow(hit)), function(i) -as.integer(hit[i, col]))
+  if (length(keys) > 0L) {
+    samples <- samples[do.call(order, c(keys, list(method = "radix")))]
   }
   list(genes = genes, samples = samples)
 }

@@ -395,6 +395,37 @@ test_that("the gene order counts only the samples shown", {
   expect_equal(oncoplot_memo_sort(alt)$genes, c("A", "B"))
 })
 
+test_that("memo sort orders given samples as Python's memo_sort() does", {
+  # The same table and orders as test_memo_sort_orders_given_samples in
+  # pkg-py/tests/test_oncoplot.py.
+  alt <- data.frame(
+    gene = c("TP53", "TP53", "KRAS", "KRAS", "EGFR", "TP53"),
+    sample = c("P3", "P1", "P1", "P4", "P2", "Px"),
+    class = "Missense"
+  )
+  cohort <- c("P6", "P4", "p0", "P1", "P2", "P3", "P5", "P10")
+  # Px is not in the cohort, so TP53 counts two samples and ties with KRAS.
+  # Samples with no alteration come last, by name in code point order.
+  ord <- oncoplot_memo_sort(alt, samples = cohort)
+  expect_identical(ord$genes, c("KRAS", "TP53", "EGFR"))
+  expect_identical(
+    ord$samples,
+    c("P1", "P4", "P3", "P2", "P10", "P5", "P6", "p0")
+  )
+  ord <- oncoplot_memo_sort(alt, genes = c("EGFR", "TP53", "KRAS"),
+                            samples = cohort)
+  expect_identical(ord$genes, c("EGFR", "TP53", "KRAS"))
+  expect_identical(
+    ord$samples,
+    c("P2", "P1", "P3", "P4", "P10", "P5", "P6", "p0")
+  )
+  # oncoplot() draws given samples in the order given.
+  w <- oncoplot(alt, samples = cohort)
+  expect_identical(as.character(w$x$data$meta$samples), cohort)
+  w <- oncoplot(alt, samples = ord$samples)
+  expect_identical(as.character(w$x$data$meta$samples), ord$samples)
+})
+
 test_that("numeric annotation levels sort as numbers", {
   w <- oncoplot(alt_fixture(),
     samples = c("S1", "S2", "S3", "S4"),

@@ -494,6 +494,27 @@ def test_gene_order_counts_only_the_samples_shown():
     assert genes == ["A", "B"]
 
 
+def test_memo_sort_orders_given_samples():
+    # The same table and orders as the test "memo sort orders given samples
+    # as Python's memo_sort() does" in pkg-r/tests/testthat/test-oncoplot.R.
+    gene = ["TP53", "TP53", "KRAS", "KRAS", "EGFR", "TP53"]
+    sample = ["P3", "P1", "P1", "P4", "P2", "Px"]
+    alt = {"gene": gene, "sample": sample, "class": ["Missense"] * 6}
+    cohort = ["P6", "P4", "p0", "P1", "P2", "P3", "P5", "P10"]
+    # Px is not in the cohort, so TP53 counts two samples and ties with KRAS.
+    # Samples with no alteration come last, by name in code point order.
+    genes, samples = memo_sort(None, cohort, gene, sample)
+    assert genes == ["KRAS", "TP53", "EGFR"]
+    assert samples == ["P1", "P4", "P3", "P2", "P10", "P5", "P6", "p0"]
+    genes, samples = memo_sort(["EGFR", "TP53", "KRAS"], cohort, gene, sample)
+    assert genes == ["EGFR", "TP53", "KRAS"]
+    assert samples == ["P2", "P1", "P3", "P4", "P10", "P5", "P6", "p0"]
+    # Oncoplot draws given samples in the order given.
+    assert Oncoplot(alt, samples=cohort).data["meta"]["samples"] == cohort
+    w = Oncoplot(alt, samples=samples)
+    assert w.data["meta"]["samples"] == samples
+
+
 def test_memo_sort_keeps_given_genes_as_r_does():
     d = make_data()
     # GATA3 is the least altered gene, and it stays on top.

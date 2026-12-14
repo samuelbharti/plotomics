@@ -13,8 +13,11 @@ oncoplot_memo_sort(alterations, genes = NULL, samples = NULL)
 order. The derived order counts only the samples in \code{samples} when it is
 given.}
 
-\item{samples}{Optional character vector to use instead of the derived sample
-order.}
+\item{samples}{Optional character vector of the samples to order, such as
+every sample of a cohort. They are memo-sorted as the samples present
+in \code{alterations} are, so a sample with no alteration in \code{genes} comes
+last, by name, as Python's \code{memo_sort()} orders them. Without it, the
+samples are those present in \code{alterations}.}
 }
 \value{
 A list with \code{genes} and \code{samples} character vectors.
