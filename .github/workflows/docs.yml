@@ -17,11 +17,20 @@ name: Docs
 #
 # Trigger: every push to main, so a merged PR publishes on its own. The
 # manual workflow_dispatch trigger stays too, for a republish with no code
-# change.
+# change. A pull request that changes the docs or a package builds the same
+# sites, so a broken build shows before the merge, and publishes nothing:
+# the deploy job runs only for a push to main or a manual run.
 
 on:
   push:
     branches: [main]
+  pull_request:
+    paths:
+      - "docs/**"
+      - "pkg-py/**"
+      - "pkg-r/**"
+      - "pkg-js/**"
+      - ".github/workflows/docs.yml"
   workflow_dispatch:
 
 permissions:
@@ -29,9 +38,11 @@ permissions:
   pages: write
   id-token: write
 
+# Deploys queue one after another. A newer commit to a pull request
+# cancels the build of the older one.
 concurrency:
-  group: pages
-  cancel-in-progress: false
+  group: ${{ github.event_name == 'pull_request' && format('docs-pr-{0}', github.ref) || 'pages' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   build:
@@ -66,6 +77,12 @@ jobs:
       - uses: quarto-dev/quarto-actions/setup@v2
         with:
           version: 1.8.27
+      # scanpy keeps its download here (see SCANPY_DIR in example_data.py).
+      # The file does not change, so one fixed key serves every run.
+      - uses: actions/cache@v6
+        with:
+          path: pkg-py/docs/.cache/scanpy
+          key: scanpy-pbmc3k-processed
       - name: Build Python docs (Quarto)
         working-directory: pkg-py/docs
         run: |
@@ -128,6 +145,9 @@ jobs:
   deploy:
     name: Deploy to GitHub Pages
     needs: build
+    if: >-
+      (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+      github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     environment:
       name: github-pages
