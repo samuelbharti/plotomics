@@ -99,6 +99,7 @@ import {
   type LegendHandle,
   type LegendSpec,
   layoutLegend,
+  legendCutsNames,
   drawLegend,
   createEmphasis,
   fromLegend,
@@ -245,6 +246,11 @@ const SVG_NS = "http://www.w3.org/2000/svg";
 const LEGEND_MAX = 14;
 /** The largest share of the widget's width that the legend gutter takes. */
 const MAX_LEGEND_SHARE = 0.35;
+/**
+ * The largest share of the width the legend gutter takes when a level name
+ * would be cut at MAX_LEGEND_SHARE.
+ */
+const WIDE_LEGEND_SHARE = 0.45;
 /** Space left and right of the legend, in px. */
 const LEGEND_PAD = 8;
 /** The largest share of the widget's height a legend above or below takes. */
@@ -1073,7 +1079,7 @@ const createUntitled: PlotomicsFactory<SpatialOptions, SpatialInstance> = (
     const im = new Image();
     if (cors && !url.startsWith("data:")) im.crossOrigin = "anonymous";
     im.onload = () => {
-      // A late load must not paint onto a stale dataset.
+      // A late load never paints onto a stale dataset.
       if (imageUrl === url) {
         image = im;
         render();
@@ -1552,8 +1558,9 @@ const createUntitled: PlotomicsFactory<SpatialOptions, SpatialInstance> = (
 
   /**
    * Fit the legend into the widget, with the room it takes: a gutter right
-   * of the image, at most a share of the widget's width, or a band above
-   * or below it, at most a share of its height. Null, and no room, with no
+   * of the image, at most a share of the widget's width, and a larger
+   * share when a level name would be cut, or a band above or below it, at
+   * most a share of its height. Null, and no room, with no
    * legend or when it does not fit.
    *
    * The legend of the levels is laid out by layoutLegend: it lists the
@@ -1578,7 +1585,16 @@ const createUntitled: PlotomicsFactory<SpatialOptions, SpatialInstance> = (
     const cap = Math.floor(width * MAX_LEGEND_SHARE);
     if (legend.kind === "categorical") {
       if (position === "data") return { kind: "names", gutter: 0 };
-      const box = layoutLegend(legendSpec(legend, position, cap));
+      let box = layoutLegend(legendSpec(legend, position, cap));
+      if (
+        position === "right" &&
+        legendCutsNames(box, legendSpec(legend, position, cap))
+      ) {
+        const wide = layoutLegend(
+          legendSpec(legend, position, Math.floor(width * WIDE_LEGEND_SHARE)),
+        );
+        if (wide.width > 0 && wide.height > 0) box = wide;
+      }
       if (!(box.width > 0) || !(box.height > 0)) return null;
       if (position === "right") {
         const gutter = LEGEND_PAD + box.width + LEGEND_PAD;

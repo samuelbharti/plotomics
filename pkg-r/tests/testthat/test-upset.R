@@ -94,7 +94,7 @@ test_that("upset_intersections() sizes never exceed the set totals", {
               dimnames = list(NULL, c("A", "B", "C", "D", "E")))
   r <- upset_intersections(m)
   for (k in seq_along(r$sets)) {
-    # Every element counted for a set across exclusive intersections must add
+    # Every element counted for a set across exclusive intersections has to add
     # up to exactly that set's total.
     expect_equal(sum(r$size[r$membership[, k]]), unname(r$set_sizes[k]))
   }

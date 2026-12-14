@@ -4,6 +4,7 @@ import {
   dressBrowser,
   dressTrack,
   featureColor,
+  featureMargin,
   ideogramColor,
   igvLook,
   igvStyleSheet,
@@ -263,6 +264,49 @@ describe("igv look on a context", () => {
     expect(log).toContain(
       `text geneA #000000 ${look.smallSize}px ${defaultTheme.fontFamily}`,
     );
+  });
+});
+
+describe("igv feature track margin", () => {
+  const feature = (config: Record<string, unknown>) => ({
+    type: "annotation",
+    margin: 10,
+    config,
+    getColorForFeature: () => "rgb(0,0,150)",
+  });
+
+  it("starts the features under the track name", () => {
+    // Before the fix the first row of features started 10 px down, under
+    // the track name igv.js sets 8 px down in a line 1.4 times its size.
+    const track = feature({ name: "genes" });
+    dressTrack(track, look);
+    expect(track.margin).toBe(featureMargin(look));
+    expect(track.margin).toBeGreaterThanOrEqual(8 + 1.4 * look.labelSize);
+  });
+
+  it("keeps a margin the config sets", () => {
+    const track = feature({ name: "genes", margin: 4 });
+    track.margin = 4;
+    dressTrack(track, look);
+    expect(track.margin).toBe(4);
+  });
+
+  it("reads the height of a dressed track again", () => {
+    let checked = 0;
+    const browser = {
+      trackViews: [
+        {
+          track: feature({}),
+          viewports: [],
+          checkContentHeight: () => {
+            checked += 1;
+          },
+        },
+      ],
+      addTrack: async (t: unknown) => t,
+    };
+    dressBrowser(browser, look);
+    expect(checked).toBe(1);
   });
 });
 

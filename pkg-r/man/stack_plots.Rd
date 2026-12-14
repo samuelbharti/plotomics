@@ -29,7 +29,8 @@ single list of plots works too.}
 
 \item{sizes}{Optional share of the stack each plot takes along
 \code{direction}, as positive weights, one per plot: \code{c(1, 3)} gives the
-second plot three times the room of the first. \code{NULL} (the default)
+second plot three times the room of the first. Titles and the padding
+at the two ends do not count in the shares. \code{NULL} (the default)
 gives each plot of a vertical stack a share by its own height, and the
 plots of a horizontal stack the same share.}
 

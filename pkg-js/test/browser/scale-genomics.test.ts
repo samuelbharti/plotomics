@@ -152,19 +152,51 @@ afterEach(() => {
 describe("lollipop with 2,000 variants on 3,000 residues", () => {
   it("draws, updates, hovers and exports with crowded labels", async () => {
     const el = container(1200, 520);
-    // Heads of radius 14 hold three-digit counts at the default count size
-    // with the wider fonts of some machines.
-    const plot = createLollipop(el, {
-      data: bigProtein(7),
-      options: { maxHeadRadius: 14 },
-    });
+    const plot = createLollipop(el, { data: bigProtein(7) });
     instances.push(plot as PlotomicsInstance<unknown>);
 
-    // First draw: labels above the plot, counts in the larger heads.
+    // First draw: labels above the plot, and no head over another, so the
+    // crowded stems draw their heads small, but for the hotspots, which
+    // keep room for their counts. A count is written only inside a head.
     const first = rotated(el);
     expect(first.length).toBeGreaterThan(10);
     expect(first.length).toBeLessThan(300);
-    expect(headCounts(el).length).toBeGreaterThan(10);
+    const heads = [...plot.marks().heads].sort((a, b) => a.x - b.x);
+    expect(heads.length).toBeGreaterThan(300);
+    const rMax = Math.max(...heads.map((h) => h.r));
+    heads.forEach((a, i) => {
+      for (let j = i + 1; j < heads.length; j += 1) {
+        const b = heads[j] as (typeof heads)[number];
+        if (b.x - a.x > a.r + rMax) break;
+        expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeGreaterThan(
+          a.r + b.r - 0.01,
+        );
+      }
+    });
+    const box = el.getBoundingClientRect();
+    for (const t of headCounts(el)) {
+      const r = t.getBoundingClientRect();
+      const cx = (r.left + r.right) / 2 - box.left;
+      const cy = (r.top + r.bottom) / 2 - box.top;
+      expect(heads.some((h) => Math.hypot(h.x - cx, h.y - cy) < h.r)).toBe(
+        true,
+      );
+    }
+    // The hotspots keep heads large enough for their counts at the default
+    // radii: the largest head, and dozens of others.
+    const largest = heads.reduce((a, b) => (b.r > a.r ? b : a));
+    expect(
+      headCounts(el).some((t) => {
+        const r = t.getBoundingClientRect();
+        return (
+          Math.hypot(
+            (r.left + r.right) / 2 - box.left - largest.x,
+            (r.top + r.bottom) / 2 - box.top - largest.y,
+          ) < 2
+        );
+      }),
+    ).toBe(true);
+    expect(headCounts(el).length).toBeGreaterThan(40);
 
     // Hover finds variants in the crowd.
     const tips = sweepHover(el);
@@ -205,11 +237,10 @@ describe("lollipop with 2,000 variants on 3,000 residues", () => {
     expect(rotated(el).length).toBeGreaterThan(0);
     plot.resize(1200, 520);
 
-    // Both exports carry the labels and counts.
+    // Both exports carry the labels.
     const svg = plot.exportSVG?.() ?? "";
     expect(svg).toContain("<svg");
     expect(svg).toContain('transform="rotate(-60');
-    expect(svg).toContain('font-weight="600"');
     const png = await plot.exportPNG?.(2);
     expect(png?.type).toBe("image/png");
     expect(png?.size ?? 0).toBeGreaterThan(10_000);

@@ -67,6 +67,8 @@ export {
   defaultLollipopOptions,
   DOMAIN_PALETTE,
   type LollipopInstance,
+  type LollipopBox,
+  type LollipopMarks,
   type LollipopOptions,
   type LollipopDomain,
   type LollipopPtm,
@@ -83,6 +85,7 @@ export {
   createKm,
   defaultKmOptions,
   type KmOptions,
+  type KmCorner,
   type KmLayout,
   type KmLegendPlace,
 } from "../components/km.js";

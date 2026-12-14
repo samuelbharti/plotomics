@@ -782,7 +782,15 @@ describe("text sizes follow theme.fontSize", () => {
     expect(sizeOf(km, "140")).toBe(small);
     const profile = container(PROFILE.width, PROFILE.height);
     instances.push(PROFILE.make(profile, { fontSize: 16 }));
-    expect(sizeOf(profile, "A[C>A]A")).toBe(small);
+    // The bar labels, such as "A[C>A]A". The first can be left out, when it
+    // would reach under the "0" of the y axis.
+    const bars = texts(profile).filter((n) =>
+      /^[ACGT]\[[CT]>[ACGT]\][ACGT]$/.test(n.textContent ?? ""),
+    );
+    expect(bars.length).toBeGreaterThan(10);
+    for (const b of bars) {
+      expect(Number(b.getAttribute("font-size"))).toBe(small);
+    }
   });
 });
 

@@ -7,7 +7,9 @@
  * node per tile, so thousands of leaves stay smooth. An SVG overlay carries
  * only the vector layer, which has few elements: labels for the tiles above a
  * minimum side, group names, and a breadcrumb. Every group is set off by a
- * gap, and named in a header strip when it has room. Colored by parent, a
+ * gap, and named in a header strip when it has room, on two lines when its
+ * name is too long for one. A tile label too long to lie flat in its tile
+ * stands upright when the tile is tall enough for it. Colored by parent, a
  * group right under the root has its header strip in its palette colour,
  * and the groups and tiles inside take lighter tints of it, a step lighter
  * each level down, with 1 px borders in the background colour. Every label
@@ -435,6 +437,8 @@ const createUntitled: PlotomicsFactory<TreemapOptions> = (el, initial) => {
   // Groups given a header strip in the last layout. The decision is made on
   // the unrounded rect, so it is recorded then and read when labelling.
   let headerIds = new Set<string>();
+  // The lines of the name in each header strip of the last layout.
+  let headerRows = new Map<string, string[]>();
   // The colour the tints move toward, and the fills of the last draw by
   // colour and tint. The tiles take a few fills between them, so each is
   // read once a draw, and the labels read the fill of their tile from it
@@ -468,6 +472,38 @@ const createUntitled: PlotomicsFactory<TreemapOptions> = (el, initial) => {
   const breadcrumbH = () => Math.round(sizes.axisTitle + 11);
   /** Header strip for a group's name: 18 px at the default text size. */
   const headerH = () => Math.round(sizes.label + 5);
+  /**
+   * The step to the second line of a header that takes two. The line box
+   * of a text is up to 1.35 times its size, so two lines this far apart do
+   * not overlap.
+   */
+  const headerLineH = () => Math.ceil(1.35 * sizes.label);
+
+  /**
+   * The name of group `d` in its header strip: one line when it fits, else
+   * two, broken at a space, when the group is tall enough to give up a
+   * second line. A line still too long is cut with an ellipsis when drawn.
+   */
+  function headerLinesOf(d: HierarchyRectangularNode<TreeRow>): string[] {
+    const label = d.data.label || d.data.id;
+    const room = d.x1 - d.x0 - 2 * GROUP_PAD - 8;
+    // Measured as tileText measures the bold names.
+    const w = (s: string) => textWidth(s, sizes.label, theme.fontFamily) * 1.1;
+    if (w(label) <= room) return [label];
+    if (d.y1 - d.y0 < 3 * headerH() + headerLineH()) return [label];
+    const words = label.split(" ").filter((x) => x !== "");
+    if (words.length < 2) return [label];
+    let k = 1;
+    while (k < words.length - 1 && w(words.slice(0, k + 1).join(" ")) <= room)
+      k += 1;
+    const first = words.slice(0, k).join(" ");
+    if (w(first) > room) return [label];
+    return [first, words.slice(k).join(" ")];
+  }
+
+  /** The height of the header strip of a group with `lines` of name. */
+  const headerHeight = (lines: number) =>
+    headerH() + Math.max(0, lines - 1) * headerLineH();
 
   /** Whether a group tile has room for its name in a header strip. */
   const hasHeader = (d: HierarchyRectangularNode<TreeRow>) =>
@@ -582,6 +618,7 @@ const createUntitled: PlotomicsFactory<TreemapOptions> = (el, initial) => {
     // when there is room.
     const sub = focus.copy();
     const headers = new Set<string>();
+    const rows = new Map<string, string[]>();
     const isGroup = (d: HierarchyNode<TreeRow>) => d.depth >= 1 && !!d.children;
     // The tiles of a group so crowded that the gaps would cover more than
     // a third of it go edge to edge (see gapShare). The group's rect is
@@ -607,10 +644,13 @@ const createUntitled: PlotomicsFactory<TreemapOptions> = (el, initial) => {
         if (!hasHeader(d as HierarchyRectangularNode<TreeRow>))
           return GROUP_PAD;
         headers.add(d.data.id);
-        return GROUP_PAD + headerH();
+        const lines = headerLinesOf(d as HierarchyRectangularNode<TreeRow>);
+        rows.set(d.data.id, lines);
+        return GROUP_PAD + headerHeight(lines.length);
       })
       .round(true)(sub);
     headerIds = headers;
+    headerRows = rows;
     const laid = sub as HierarchyRectangularNode<TreeRow>;
     layoutLeaves = laid.leaves();
     // Pre-order, so a group is drawn before the groups inside it.
@@ -742,7 +782,7 @@ const createUntitled: PlotomicsFactory<TreemapOptions> = (el, initial) => {
         g.x0 + GROUP_PAD,
         g.y0 + GROUP_PAD,
         g.x1 - g.x0 - 2 * GROUP_PAD,
-        headerH() - 1,
+        headerHeight(headerRows.get(g.data.id)?.length ?? 1) - 1,
       );
     }
 
@@ -933,7 +973,7 @@ const createUntitled: PlotomicsFactory<TreemapOptions> = (el, initial) => {
    */
   function renderValueKey(crumbsEnd: number) {
     // The labels state values that tiles have: valueExtent widens an all-
-    // equal range for the color scale, which the key must not print.
+    // equal range for the color scale, which the key does not print.
     let lo = Infinity;
     let hi = -Infinity;
     for (const l of layoutLeaves) {
@@ -1004,10 +1044,13 @@ const createUntitled: PlotomicsFactory<TreemapOptions> = (el, initial) => {
     size: number,
     ink: { dark: string; bytes: RGB },
     weight?: string,
+    upright = false,
   ) {
     const colour =
       textOnTile(fill ?? tintBase, ink.bytes) === "dark" ? ink.dark : "#ffffff";
-    const t = text(x, y, "", colour, "start", size);
+    // Upright, the text reads upward and ends at (x, y), its top.
+    const t = text(x, y, "", colour, upright ? "end" : "start", size);
+    if (upright) t.setAttribute("transform", `rotate(-90 ${x} ${y})`);
     if (weight) t.setAttribute("font-weight", weight);
     // Bold text sets about 10% wider than the regular weight that is measured.
     t.textContent = fitLabel(label, maxWidth, size, weight ? 1.1 : 1);
@@ -1066,17 +1109,19 @@ const createUntitled: PlotomicsFactory<TreemapOptions> = (el, initial) => {
     // around the group, level with its tiles.
     for (const g of layoutGroups) {
       if (!headerIds.has(g.data.id)) continue;
-      const label = g.data.label || g.data.id;
-      tileText(
-        g.x0 + GROUP_PAD + 4,
-        yOff + g.y0 + GROUP_PAD + headerH() - 4,
-        headerFill(g)?.rgb ?? null,
-        label,
-        g.x1 - g.x0 - 2 * GROUP_PAD - 8,
-        sizes.label,
-        ink,
-        "600",
-      );
+      const lines = headerRows.get(g.data.id) ?? [g.data.label || g.data.id];
+      lines.forEach((line, k) => {
+        tileText(
+          g.x0 + GROUP_PAD + 4,
+          yOff + g.y0 + GROUP_PAD + headerH() - 4 + k * headerLineH(),
+          headerFill(g)?.rgb ?? null,
+          line,
+          g.x1 - g.x0 - 2 * GROUP_PAD - 8,
+          sizes.label,
+          ink,
+          "600",
+        );
+      });
     }
     // labelMinSize is set for the labels of the default theme and scales
     // with them.
@@ -1084,14 +1129,22 @@ const createUntitled: PlotomicsFactory<TreemapOptions> = (el, initial) => {
     for (const leaf of layoutLeaves) {
       if (!tileFitsLabel(leaf, minSide)) continue;
       const label = leaf.data.label || leaf.data.id;
+      const w = leaf.x1 - leaf.x0;
+      const h = leaf.y1 - leaf.y0;
+      // A label too long for the width stands upright in a tile tall enough
+      // to hold it whole, down its left side.
+      const long = textWidth(label, sizes.label, theme.fontFamily);
+      const upright = long > w - 8 && long <= h - 8 && h > w;
       tileText(
-        leaf.x0 + 4,
-        yOff + leaf.y0 + Math.round(sizes.label + 3),
+        upright ? leaf.x0 + Math.round(sizes.label + 3) : leaf.x0 + 4,
+        yOff + leaf.y0 + (upright ? 4 : Math.round(sizes.label + 3)),
         tileFill(leaf),
         label,
-        leaf.x1 - leaf.x0 - 8,
+        (upright ? h : w) - 8,
         sizes.label,
         ink,
+        undefined,
+        upright,
       );
     }
   }

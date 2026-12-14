@@ -110,7 +110,7 @@ test_that("treemap() rejects a cycle disjoint from the root", {
 })
 
 test_that("treemap() treats a literal \"NA\" parent as the root", {
-  # Matches the JS/Python contract: both "" and "NA" mark the root.
+  # Matches JS and Python: both "" and "NA" mark the root.
   df <- data.frame(
     id = c("root", "g1"), parent = c("NA", "root"),
     stringsAsFactors = FALSE

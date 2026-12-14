@@ -46,7 +46,7 @@ describe("dotplot helpers", () => {
     expect(dotRadius(0, 10)).toBe(0);
     expect(dotRadius(-5, 10)).toBe(0);
     expect(dotRadius(Number.NaN, 10)).toBe(0);
-    // Over 100 saturates rather than growing past the legend's largest swatch.
+    // Over 100 saturates, and never grows past the legend's largest swatch.
     expect(dotRadius(150, 10)).toBe(10);
   });
 

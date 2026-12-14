@@ -266,3 +266,23 @@ test_that("legend_position goes to the browser, and a bad one is an error", {
     c("y_scale", "legend_position", "title", "subtitle", "caption")
   )
 })
+
+test_that("lollipop() sends the classes of the data and leaves the colours out", {
+  v <- data.frame(
+    position = c(882, 300, 500, 635, 700),
+    count = c(18, 1, 1, 3, 1),
+    class = c(
+      "Missense_Mutation", "Frame_Shift_Del", "Frame_Shift_Del",
+      "Missense_Mutation", "Missense_Mutation"
+    )
+  )
+  w <- lollipop(v, length = 912)
+  # The browser colours them as the oncoplot does: fixed colours for the
+  # common classes of a MAF file.
+  expect_equal(
+    as.character(w$x$data$meta$classes),
+    c("Missense_Mutation", "Frame_Shift_Del")
+  )
+  expect_null(w$x$data$meta$classColors)
+  expect_equal(w$x$data$columns$class, v$class)
+})

@@ -22,7 +22,7 @@ import { PLOTS, settled } from "./plots.js";
 // read var(): given one as it is, a canvas keeps black or the colour it drew
 // before, regl-scatterplot paints white and sigma black. So each plot is
 // drawn twice, once with its colours given directly and once with the same
-// colours as var(), and the two must look the same, on screen and in both
+// colours as var(), and the two have to look the same, on screen and in both
 // exports, with the custom properties set on the plot's element or on a
 // parent. Before the fix the UpSet bars, the profile bars and banner, the
 // lollipop PTM track and heads, the KM curves, the oncoplot cells, the
