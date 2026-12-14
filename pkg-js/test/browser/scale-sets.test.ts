@@ -1,21 +1,27 @@
 import { afterEach, describe, expect, it } from "vitest";
+import { createProfile } from "../../src/components/profile.js";
 import {
   createTreemap,
   mixBytes,
   tintAmount,
 } from "../../src/components/treemap.js";
 import { createUpset } from "../../src/components/upset.js";
+import { createViolin } from "../../src/components/violin.js";
 import {
+  categoricalColors,
   type PlotomicsInstance,
   type PlotomicsTheme,
+  resolveTheme,
   rgbToHex,
 } from "../../src/core/index.js";
 
-// The UpSet plot and the treemap at the sizes omics data reaches: 30 gene
-// sets over 20,000 genes with every intersection that holds a gene, and
-// 60,000 genes in 600 gene sets under 20 pathways. Each check draws,
-// hovers, updates and exports at that size, and looks for the row bands,
-// the counts, the hover fade and the tinted tiles. Nothing here is timed.
+// The set plots at the sizes omics data reaches: 30 gene sets over 20,000
+// genes with every intersection that holds a gene, 60,000 genes in 600
+// gene sets under 20 pathways (and under 200 pathways for the colours),
+// 50 genes in 30 clusters as violins, and 1,536 mutation contexts as a
+// profile. Each check draws, hovers, updates and exports at that size, and
+// looks for the row bands, the counts, the hover fade and the tinted
+// tiles. Nothing here is timed.
 
 let instances: PlotomicsInstance<unknown>[] = [];
 afterEach(() => {
@@ -62,6 +68,27 @@ function tooltip(el: HTMLElement): string {
     | HTMLElement
     | undefined;
   return tip && tip.style.opacity === "1" ? (tip.textContent ?? "") : "";
+}
+
+/** Move the pointer to a point of the element, in px of the element. */
+function moveTo(el: HTMLElement, x: number, y: number) {
+  const r = el.getBoundingClientRect();
+  el.dispatchEvent(
+    new MouseEvent("mousemove", {
+      clientX: r.left + x,
+      clientY: r.top + y,
+      bubbles: true,
+    }),
+  );
+}
+
+/** Wait, a frame at a time, until `ok()` holds; fail after `ms`. */
+async function until(ok: () => boolean, ms = 3000): Promise<void> {
+  const end = performance.now() + ms;
+  while (!ok()) {
+    if (performance.now() > end) throw new Error("timed out");
+    await new Promise((r) => requestAnimationFrame(r));
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -196,9 +223,15 @@ describe("UpSet plot at scale", () => {
     const shown = Number(m?.[1]?.replace(/,/g, ""));
     expect(shown).toBeGreaterThan(100);
     expect(shown).toBeLessThan(n);
-    // Every set keeps its name; 3 px columns leave no room for counts.
+    // Every set keeps its name, in text of 10 px or more: the bars give
+    // up height to the matrix. 3 px columns leave no room for counts.
     const g = upsetGeometry(el, shown);
-    for (let k = 0; k < 30; k += 1) expect(g.name(k)).toBeDefined();
+    for (let k = 0; k < 30; k += 1) {
+      expect(g.name(k)).toBeDefined();
+      expect(
+        Number(g.name(k).getAttribute("font-size")),
+      ).toBeGreaterThanOrEqual(10);
+    }
     expect(countTexts(el)).toHaveLength(0);
 
     // A column hover fades the plot and names the column's sets.
@@ -427,20 +460,26 @@ describe("treemap at scale", () => {
       svgTexts(el)
         .filter((t) => t.style.cursor === "pointer")
         .map((t) => t.textContent);
+    // A click starts the zoom into a pathway; a second click, while it
+    // moves, finishes it and zooms on into a gene set. The breadcrumb
+    // follows each click at once, the tile labels the end of the motion.
     canvas.dispatchEvent(new MouseEvent("click", at(0.3, 0.4)));
     canvas.dispatchEvent(new MouseEvent("click", at(0.3, 0.4)));
     expect(crumbs()).toHaveLength(3);
+    const genes = () =>
+      svgTexts(el).filter((t) => /^GENE\d+/.test(t.textContent ?? ""));
+    await until(() => genes().length > 0);
     // Zoomed into one gene set, the genes have room: they are named, in
     // text that reads, and the 1 px borders are back.
-    const genes = svgTexts(el).filter((t) =>
-      /^GENE\d+/.test(t.textContent ?? ""),
-    );
-    expect(genes.length).toBeGreaterThan(10);
+    expect(genes().length).toBeGreaterThan(10);
     expect(Math.min(...labelContrasts(el))).toBeGreaterThanOrEqual(3);
     expect(shares(el).get("#ffffff") ?? 0).toBeGreaterThan(0.005);
     const root = svgTexts(el).find((t) => t.textContent === "All pathways");
     root?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     expect(crumbs()).toEqual(["All pathways"]);
+    await until(() =>
+      svgTexts(el).some((t) => /^Pathway \d+$/.test(t.textContent ?? "")),
+    );
 
     plot.setData(tree);
     plot.resize(900, 600);
@@ -451,6 +490,36 @@ describe("treemap at scale", () => {
     expect(svg).toContain("Pathway 1");
     const png = (await plot.exportPNG?.(1)) as Blob;
     expect(png.size).toBeGreaterThan(1000);
+  });
+
+  it("colours 200 pathways as the theme's palette gives 200 colours", () => {
+    // 60,000 genes in 600 gene sets under 200 pathways, in the default
+    // palette: pathway i takes colour i of the palette the theme gives for
+    // 200 groups, past the first 20 too.
+    const el = mount(1200, 800);
+    instances.push(
+      createTreemap(el, {
+        data: geneTree(200, 3, 100),
+        options: { theme: { background: "#ffffff", foreground: "#111111" } },
+      }),
+    );
+    const colours = categoricalColors(resolveTheme({}).categorical, 200);
+    const canvas = el.querySelector("canvas") as HTMLCanvasElement;
+    const top = Number.parseFloat(canvas.style.top);
+    let past20 = 0;
+    for (const t of svgTexts(el)) {
+      const m = /^Pathway (\d+)$/.exec(t.textContent ?? "");
+      if (!m) continue;
+      const a = Number(m[1]) - 1;
+      const x = Number(t.getAttribute("x")) - 2;
+      const y = Number(t.getAttribute("y")) - top - 4;
+      expect(
+        rgbToHex(px(canvas, x, y).slice(0, 3) as [number, number, number]),
+        `Pathway ${a + 1}`,
+      ).toBe(colours[a]);
+      if (a >= 20) past20 += 1;
+    }
+    expect(past20).toBeGreaterThan(50);
   });
 
   it("sets the canvas fill once for each run of tiles that share it", () => {
@@ -477,5 +546,154 @@ describe("treemap at scale", () => {
     }
     expect(sets).toBeGreaterThan(20);
     expect(sets).toBeLessThan(2000);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Violin
+// ---------------------------------------------------------------------------
+
+/** 50 genes in 30 clusters, each density on a 64-point grid. */
+function violinData(nF = 50, nG = 30, n = 64) {
+  const rand = seeded(3);
+  const feature: string[] = [];
+  const group: string[] = [];
+  const density: number[] = [];
+  const median: number[] = [];
+  const features = Array.from({ length: nF }, (_, i) => `GENE${i + 1}`);
+  const groups = Array.from({ length: nG }, (_, j) => `cluster ${j + 1}`);
+  for (let i = 0; i < nF; i += 1) {
+    for (let j = 0; j < nG; j += 1) {
+      feature.push(features[i] as string);
+      group.push(groups[j] as string);
+      const peak = rand();
+      const wide = 0.08 + 0.2 * rand();
+      for (let k = 0; k < n; k += 1) {
+        density.push(Math.exp(-(((k / (n - 1) - peak) / wide) ** 2)));
+      }
+      median.push(peak * (i + 1));
+    }
+  }
+  // Each gene on its own value range: 0 to 1 for GENE1, 0 to 50 for GENE50.
+  const grids: number[] = [];
+  for (let i = 0; i < nF; i += 1) {
+    for (let k = 0; k < n; k += 1) grids.push((k / (n - 1)) * (i + 1));
+  }
+  return {
+    columns: { feature, group },
+    meta: {
+      grid: Array.from({ length: n }, (_, k) => k / (n - 1)),
+      grids,
+      density,
+      median,
+      features,
+      groups,
+    },
+  };
+}
+
+describe("violin plot at scale", () => {
+  it("draws 50 genes in 30 clusters, fades the other clusters on hover, updates and exports", async () => {
+    const el = mount(1200, 900);
+    const plot = createViolin(el, {
+      data: violinData(),
+      options: {
+        theme: { categorical: palette, background: "#ffffff", padding: 0 },
+      },
+    });
+    instances.push(plot);
+    const text = (s: string) =>
+      svgTexts(el).find((t) => t.textContent === s) as SVGTextElement;
+    for (const s of ["GENE1", "GENE50", "cluster 1", "cluster 30"]) {
+      expect(text(s), s).toBeDefined();
+    }
+    // A hover over cluster 5 in the row of GENE10 fades the other clusters.
+    const x = Number(text("cluster 5").getAttribute("x"));
+    const y = Number(text("GENE10").getAttribute("y")) - 4;
+    moveTo(el, x, y);
+    expect(tooltip(el)).toContain("GENE10 in cluster 5");
+    expect(text("cluster 5").getAttribute("opacity")).toBeNull();
+    expect(text("cluster 4").getAttribute("opacity")).toBe("0.25");
+    expect(text("cluster 30").getAttribute("opacity")).toBe("0.25");
+    el.dispatchEvent(new MouseEvent("mouseleave"));
+    expect(text("cluster 4").getAttribute("opacity")).toBeNull();
+
+    // Updates and exports at this size.
+    plot.setOptions({
+      theme: { categorical: palette, background: "#ffffff", padding: 30 },
+    });
+    plot.resize(900, 700);
+    plot.setData(violinData());
+    plot.resize(1200, 900);
+    const svg = plot.exportSVG?.() ?? "";
+    expect(svg).toContain("<image");
+    expect(svg).toContain("cluster 30");
+    const png = (await plot.exportPNG?.(1)) as Blob;
+    expect(png.size).toBeGreaterThan(1000);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Profile
+// ---------------------------------------------------------------------------
+
+/** 1,536 contexts: 6 substitution classes of 256 pentanucleotides. */
+function profileData() {
+  const subs = ["C>A", "C>G", "C>T", "T>A", "T>C", "T>G"];
+  const b = ["A", "C", "G", "T"];
+  const value: number[] = [];
+  const group: string[] = [];
+  const label: string[] = [];
+  const rand = seeded(9);
+  for (const s of subs) {
+    for (const p of b)
+      for (const q of b)
+        for (const r of b)
+          for (const t of b) {
+            group.push(s);
+            label.push(`${p}${q}[${s}]${r}${t}`);
+            value.push(Math.round(200 * rand() ** 2));
+          }
+  }
+  return { columns: { value, group, label } };
+}
+
+describe("profile at scale", () => {
+  it("draws 1,536 contexts with a value axis, hovers, updates and exports", async () => {
+    const el = mount(1200, 400);
+    const theme = {
+      categorical: palette,
+      background: "#ffffff",
+      axis: "#334455",
+      muted: "#777777",
+      padding: 0,
+    };
+    const plot = createProfile(el, { data: profileData(), options: { theme } });
+    instances.push(plot);
+    // The six classes name their blocks; the value axis has its line.
+    for (const s of ["C>A", "T>G"]) {
+      expect(svgTexts(el).some((t) => t.textContent === s)).toBe(true);
+    }
+    const lines = Array.from(el.querySelectorAll("svg line"));
+    const axis = lines.find(
+      (l) =>
+        l.getAttribute("x1") === l.getAttribute("x2") &&
+        l.getAttribute("stroke") === theme.axis,
+    );
+    expect(axis).toBeDefined();
+    // Every column of the plot names its context.
+    for (const fx of [0.1, 0.5, 0.9]) {
+      moveTo(el, 1200 * fx, 250);
+      expect(tooltip(el)).toMatch(/^[ACGT]{2}\[[CT]>[ACGT]\][ACGT]{2} [CT]>/);
+    }
+
+    plot.setOptions({ theme: { ...theme, padding: 30 } });
+    plot.resize(900, 300);
+    plot.setData(profileData());
+    const svg = plot.exportSVG?.() ?? "";
+    // The class names, with ">" written as XML text writes it.
+    expect(svg).toContain("T&gt;G");
+    const png = (await plot.exportPNG?.(1)) as Blob;
+    expect(png.size).toBeGreaterThan(1000);
   });
 });

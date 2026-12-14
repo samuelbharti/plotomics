@@ -193,9 +193,10 @@ describe("violin helpers", () => {
         { showFeatureLabels: true, showValueAxis: true },
         { valueLabel },
       );
-    // Labels start 9 px right of the grid and keep 4 px from the edge.
+    // Labels start 11 px right of the grid, past the axis line and its
+    // 4 px ticks, and keep 4 px from the edge.
     expect(800 - at(20).left - at(20).plotW).toBe(44);
-    expect(800 - at(60).left - at(60).plotW).toBe(73);
+    expect(800 - at(60).left - at(60).plotW).toBe(75);
   });
 
   it("makes room on the right for the value axis", () => {

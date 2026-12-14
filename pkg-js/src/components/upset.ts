@@ -14,7 +14,13 @@
  *
  * Bars, dots and the gridlines under them are drawn on a canvas. Labels and
  * axes are an SVG overlay. Bars and filled dots take the theme's axis
- * colour, a dark grey, and every other set row lies on a light band.
+ * colour, a dark grey, and every other set row lies on a light band. The
+ * bar axis has a thin line, short ticks pointing out of the plot and light
+ * gridlines (see axisStyle).
+ *
+ * With many sets the matrix takes more of the height, so every row holds
+ * its set name at the label size, and the bars give up height for it down
+ * to a quarter of the plot. Past that the names shrink with the rows.
  *
  * Hovering a column keeps its bar, its dots, and the names and set sizes
  * of its sets at full strength and fades the rest, and the tooltip gives
@@ -54,6 +60,7 @@ import {
   compositePNG,
   zeroTicks,
   fitZeroTicks,
+  axisStyle,
   formatTick,
   formatTicks,
   formatValue,
@@ -79,7 +86,9 @@ export interface UpsetOptions extends TitleOptions {
   /**
    * Fraction of the height given to the intersection bars. Values below 0.2
    * or above 0.8 count as 0.2 or 0.8, so neither the bars nor the matrix
-   * vanish.
+   * vanish. When the matrix rows would be too short for the set names at
+   * the label size, as with many sets, the bars give the matrix some of
+   * their height, down to a quarter of the plot.
    */
   barFraction: number;
   /**
@@ -150,6 +159,20 @@ const BAND_ALPHA = 0.6;
 const SET_BAR_ALPHA = 0.55;
 /** The share of the empty-dot grey taken from the muted colour. */
 const EMPTY_DOT_MIX = 0.2;
+/**
+ * The smallest share of the height the intersection bars keep when many
+ * sets take the rest for the matrix, or `barFraction` when that is less.
+ */
+const BAR_FLOOR = 0.25;
+
+/**
+ * The height of a matrix row that holds a set name at `size` px: the
+ * names fill nine tenths of a row (see frameUpset), rounded up to a tenth
+ * of a pixel.
+ */
+function rowFor(size: number): number {
+  return Math.ceil((100 * size) / 9) / 10;
+}
 
 /** How far below a line a text's baseline goes to centre the text on it. */
 function midline(size: number): number {
@@ -206,6 +229,9 @@ const BOTTOM = 6;
 /**
  * Frame the three panels. The left gutter holds set names and, when shown,
  * their total bars; the matrix gets whatever height the bars do not take.
+ * The bars take `barFraction` of the height, less when the matrix needs
+ * more for its rows to hold the set names at the label size, but never
+ * less than a quarter of it (or `barFraction`, when that is less).
  */
 export function layoutUpset(
   width: number,
@@ -237,12 +263,12 @@ export function layoutUpset(
     Math.max(14, firstLine),
   );
   // The total ends at the right edge, level with the top tick label, which
-  // ends 6 px left of the bars. A total wider than the space between them
-  // takes a line of its own, and the bars start low enough that the line
-  // of the top tick label, centred 6 px under their top, starts 1 px under
-  // the line of the total, whose letters reach 0.3 of its size below its
-  // baseline.
-  if (totalWidth > 0 && width - RIGHT - totalWidth < base.left - 6 + 4) {
+  // ends 8 px left of the bars, past its tick. A total wider than the space
+  // between them takes a line of its own, and the bars start low enough
+  // that the line of the top tick label, centred 6 px under their top,
+  // starts 1 px under the line of the total, whose letters reach 0.3 of
+  // its size below its baseline.
+  if (totalWidth > 0 && width - RIGHT - totalWidth < base.left - 8 + 4) {
     const label = sizes.label;
     const top = Math.ceil(
       firstLine + 0.3 * label + ASCENT * label - midline(label) - 6 + 1,
@@ -281,7 +307,15 @@ function frameUpset(
   const avail = Math.max(1, height - top - bottom);
   // Clamp the split so neither panel can vanish at extreme aspect ratios.
   const frac = Math.min(0.8, Math.max(0.2, opts.barFraction));
-  const barH = avail * frac;
+  // With many sets the matrix takes more of the height, so each row holds
+  // its set name at the label size; the bars give it up down to a floor.
+  const barH = Math.min(
+    avail * frac,
+    Math.max(
+      avail * Math.min(frac, BAR_FLOOR),
+      avail - nSets * rowFor(sizes.label),
+    ),
+  );
   const matrixH = avail - barH;
   const rowH = nSets > 0 ? matrixH / nSets : matrixH;
   // Every set keeps its name: in rows shorter than the label size, the
@@ -811,10 +845,13 @@ const createUntitled: PlotomicsFactory<UpsetOptions> = (el, initial) => {
       shown = layout.shown;
     }
 
-    // Gridlines first, so the bars are drawn over them. A grid colour that
-    // paints nothing, such as "none", draws no line.
-    if (setCanvasColour(ctx, "strokeStyle", theme.grid, el)) {
-      ctx.lineWidth = 1;
+    // Gridlines first, so the bars are drawn over them, light as the axis
+    // style draws them. A grid colour that paints nothing, such as "none",
+    // draws no line.
+    const ax = axisStyle(theme);
+    if (setCanvasColour(ctx, "strokeStyle", ax.gridColor, el)) {
+      ctx.lineWidth = ax.gridWidth;
+      ctx.globalAlpha = ax.gridOpacity;
       ctx.beginPath();
       for (const v of axis.ticks) {
         // On a half pixel, so the 1 px line fills one row of pixels.
@@ -823,6 +860,7 @@ const createUntitled: PlotomicsFactory<UpsetOptions> = (el, initial) => {
         ctx.lineTo(width - RIGHT, y);
       }
       ctx.stroke();
+      ctx.globalAlpha = 1;
     }
     if (empty) {
       renderOverlay(axis);
@@ -1066,12 +1104,26 @@ const createUntitled: PlotomicsFactory<UpsetOptions> = (el, initial) => {
     if (!width || !height) return;
     const names = sets();
 
-    // Bar axis labels, on round steps, each stating its value; the
-    // gridlines are on the canvas, under the bars. The zero label sits on
-    // the baseline, which is also the top of the first matrix row. Letters
-    // reach 0.8 em above a baseline and 0.2 em below it, so when that row is
-    // too short to keep the first set name clear of the zero, the zero is
-    // left out: the bars start there anyway.
+    // The bar axis: a thin line left of the bars, a short tick pointing
+    // out of the plot at each round step, and its label past the tick,
+    // each stating its value; the gridlines are on the canvas, under the
+    // bars. The zero label sits on the baseline, which is also the top of
+    // the first matrix row. Letters reach 0.8 em above a baseline and 0.2
+    // em below it, so when that row is too short to keep the first set name
+    // clear of the zero, the zero is left out: the bars start there anyway.
+    const ax = axisStyle(theme);
+    // On a half pixel, so the 1 px line fills one column of pixels.
+    const axisX = Math.round(layout.left) - 0.5;
+    svg.appendChild(
+      line(
+        axisX,
+        tickY(axis.top, axis.top),
+        axisX,
+        layout.barBaseline,
+        ax.domainColor,
+        ax.domainWidth,
+      ),
+    );
     const label = fontSizes.label;
     const rowText = layout.rowText;
     const zeroClear =
@@ -1081,13 +1133,17 @@ const createUntitled: PlotomicsFactory<UpsetOptions> = (el, initial) => {
     const tickLabels = formatTicks(axis.ticks, axis.step);
     axis.ticks.forEach((v, i) => {
       const y = tickY(v, axis.top);
+      const at = Math.round(y) + 0.5;
+      svg.appendChild(
+        line(axisX - ax.tickLength, at, axisX, at, ax.tickColor, ax.tickWidth),
+      );
       if (v === 0 && !zeroClear) return;
       svg.appendChild(
         text(
-          layout.left - 6,
+          layout.left - 8,
           y + midline(fontSizes.label),
           tickLabels[i] ?? "",
-          theme.muted,
+          ax.labelColor,
           "end",
           fontSizes.label,
         ),
@@ -1225,6 +1281,23 @@ const createUntitled: PlotomicsFactory<UpsetOptions> = (el, initial) => {
     t.setAttribute("transform", `rotate(-90 ${x} ${y})`);
     return t;
   }
+  function line(
+    x1: number,
+    y1: number,
+    x2: number,
+    y2: number,
+    stroke: string,
+    strokeWidth: number,
+  ) {
+    const l = document.createElementNS(SVG_NS, "line");
+    l.setAttribute("x1", String(x1));
+    l.setAttribute("y1", String(y1));
+    l.setAttribute("x2", String(x2));
+    l.setAttribute("y2", String(y2));
+    l.setAttribute("stroke", stroke);
+    l.setAttribute("stroke-width", String(strokeWidth));
+    return l;
+  }
   function doResize(w: number, h: number) {
     fitBox(w, h);
     layoutCanvas();
@@ -1245,7 +1318,8 @@ const createUntitled: PlotomicsFactory<UpsetOptions> = (el, initial) => {
       opts = mergeOptions(opts, next);
       theme = resolveTheme(opts.theme);
       fontSizes = textSizes(theme);
-      // A new padding changes the plot box.
+      // A new padding changes the plot box: it is drawn as a resize is,
+      // from the data as it is.
       doResize(outerW, outerH);
     },
     resize(w, h) {
