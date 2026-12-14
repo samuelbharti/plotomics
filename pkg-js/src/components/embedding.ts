@@ -59,6 +59,7 @@ import {
   frameView,
   atView,
   boundCamera,
+  holdCamera,
   createResetButton,
   createRenderLoop,
   afterQuiet,
@@ -663,14 +664,21 @@ export const createEmbedding: PlotomicsFactory<
     aspect: () => innerW() / innerH(),
     home: () => homeView,
   });
+  // A pan or zoom made while a fit runs waits, and applies on top of the
+  // fitted view once the fit is done.
+  holdCamera(scatterplot, () => fitting);
   const loop = createRenderLoop((fit) => render(fit));
   let destroyed = false;
   // Until the person pans or zooms, the plot keeps showing all the data, so
   // it fits again once a resize has settled. This also covers the first
   // draw, which happens at measure()'s 640x480 fallback when the container
   // has not been laid out yet. After a pan or zoom it keeps their view.
+  // The camera is read again here: the view event of a pan or zoom comes
+  // on a timer after the frame that applied it, and can come after this.
   const refitAfterResize = afterQuiet(() => {
-    if (data.columns.x && atHome) applyData(true);
+    if (!data.columns.x) return;
+    syncHome();
+    if (atHome) applyData(true);
   }, 120);
 
   scatterplot.subscribe("pointOver", (k: number) => {

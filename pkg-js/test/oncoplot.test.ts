@@ -1,6 +1,12 @@
 import { describe, it, expect } from "vitest";
 import {
+  burdenAxis,
+  burdenPanelHeight,
+  cellCap,
+  classKey,
   columnMax,
+  defaultClassColors,
+  fixedClassColor,
   hitTest,
   layoutOncoplot,
   visibleRowLabels,
@@ -22,7 +28,7 @@ describe("oncoplot layout", () => {
     expect(l.freqW).toBe(96);
     expect(l.burdenH).toBeGreaterThan(0);
     // two strips plus the gap
-    expect(l.annH).toBe(6 + 2 * 13);
+    expect(l.annH).toBe(6 + 2 * 18);
     // grid fills what is left over
     expect(l.left + l.gridW + l.freqW).toBeLessThanOrEqual(1000);
     expect(l.cellW).toBeCloseTo(l.gridW / 100);
@@ -171,16 +177,18 @@ describe("oncoplot layout at other text sizes", () => {
   const huge = textSizes({ fontSize: 24 });
 
   it("makes the strips taller and the grid shorter for larger text", () => {
-    const small = layoutOncoplot(600, 560, 6, 20, 2, OPTS);
-    const large = layoutOncoplot(600, 560, 6, 20, 2, OPTS, 96, 2, huge);
+    // Without caps, so the grid takes the room the text leaves it.
+    const free = { ...OPTS, maxCellWidth: null, maxCellHeight: null };
+    const small = layoutOncoplot(600, 560, 6, 20, 2, free);
+    const large = layoutOncoplot(600, 560, 6, 20, 2, free, 96, 2, huge);
     expect(large.annRowH).toBeGreaterThanOrEqual(huge.label + 2);
     expect(large.annH).toBeGreaterThan(small.annH);
     expect(large.gridH).toBeLessThan(small.gridH);
   });
 
-  it("keeps the burden panel tall enough for its maximum and its title", () => {
-    // The maximum sits at the top and the title's baseline 8 px above the
-    // grid; the panel holds both font boxes.
+  it("keeps the burden panel tall enough for its ticks and its title", () => {
+    // The panel holds two tick label font boxes, and the title beside
+    // them.
     const l = layoutOncoplot(600, 200, 6, 20, 0, OPTS, 96, 1, huge);
     const max = Math.ceil(1.08 * huge.label);
     expect(l.burdenH).toBeGreaterThanOrEqual(
@@ -192,5 +200,162 @@ describe("oncoplot layout at other text sizes", () => {
     expect(layoutOncoplot(600, 560, 6, 20, 2, OPTS, 150, 1, huge).left).toBe(
       150,
     );
+  });
+});
+
+describe("oncoplot cell caps", () => {
+  it("reads a cap option as a number of px, no cap, or the default", () => {
+    expect(cellCap(20, 48)).toBe(20);
+    expect(cellCap(null, 48)).toBe(Number.POSITIVE_INFINITY);
+    expect(cellCap(Number.POSITIVE_INFINITY, 48)).toBe(
+      Number.POSITIVE_INFINITY,
+    );
+    for (const bad of [undefined, 0, -5, Number.NaN, "20", true]) {
+      expect(cellCap(bad, 48)).toBe(48);
+    }
+  });
+
+  it("stops the cells of a small grid at 48 x 32 px", () => {
+    const l = layoutOncoplot(1000, 600, 3, 4, 2, OPTS);
+    expect(l.cellW).toBe(48);
+    expect(l.cellH).toBe(32);
+    expect(l.gridW).toBe(4 * 48);
+    expect(l.gridH).toBe(3 * 32);
+    // The height the grid leaves unused is the room the legend moves up by.
+    const free = layoutOncoplot(1000, 600, 3, 4, 2, {
+      ...OPTS,
+      maxCellWidth: null,
+      maxCellHeight: null,
+    });
+    expect(free.slackH).toBe(0);
+    expect(l.slackH).toBeCloseTo(free.gridH - l.gridH);
+    // Without caps the grid fills the room, as before.
+    expect(free.gridW).toBe(1000 - 96 - 96 - 8);
+    expect(free.cellW).toBeCloseTo(free.gridW / 4);
+  });
+
+  it("takes caps from the options and leaves a large grid alone", () => {
+    const l = layoutOncoplot(1000, 600, 3, 4, 2, {
+      ...OPTS,
+      maxCellWidth: 10,
+      maxCellHeight: 12,
+    });
+    expect([l.cellW, l.cellH]).toEqual([10, 12]);
+    const big = layoutOncoplot(1000, 600, 40, 300, 2, OPTS);
+    expect(big.gridW).toBe(1000 - 96 - 96 - 8);
+    expect(big.cellW).toBeLessThan(48);
+    expect(big.slackH).toBe(0);
+  });
+
+  it("keeps the full width when there are no samples", () => {
+    const l = layoutOncoplot(1000, 600, 0, 0, 0, OPTS);
+    expect(l.gridW).toBe(1000 - 96 - 96 - 8);
+    expect(l.slackH).toBe(0);
+  });
+});
+
+describe("oncoplot burden axis", () => {
+  const sizes = textSizes({ fontSize: 12 });
+
+  it("puts round whole ticks from 0 on whole burdens", () => {
+    const a = burdenAxis(7, 72, true, sizes);
+    expect(a.ticks[0]).toBe(0);
+    expect(a.top).toBeGreaterThanOrEqual(7);
+    expect(a.ticks[a.ticks.length - 1]).toBe(a.top);
+    for (const t of a.ticks) expect(Number.isInteger(t)).toBe(true);
+    // The bars run from 6 px above the grid to below the top tick label.
+    expect(a.length).toBe(72 - 6 - Math.ceil(1.08 * 11 - 0.35 * 11));
+    // Neighbouring labels keep their gap.
+    const gap = a.length / (a.ticks.length - 1);
+    expect(gap).toBeGreaterThanOrEqual(sizes.label + 5);
+  });
+
+  it("takes decimal steps for burdens below 1", () => {
+    const a = burdenAxis(0.37, 72, false, sizes);
+    expect(a.ticks[0]).toBe(0);
+    expect(a.top).toBeGreaterThanOrEqual(0.37);
+    expect(a.step).toBeLessThan(1);
+  });
+
+  it("keeps 0 and the top alone on a short panel", () => {
+    const a = burdenAxis(250, 38, true, sizes);
+    expect(a.ticks).toEqual([0, a.top]);
+    expect(burdenPanelHeight(200, sizes)).toBeGreaterThanOrEqual(38);
+  });
+});
+
+describe("oncoplot class colours", () => {
+  it("reads a class name in any case, with spaces, underscores or hyphens", () => {
+    expect(classKey("Missense_Mutation")).toBe("missense mutation");
+    expect(classKey("  Frame-Shift  del ")).toBe("frame shift del");
+    for (const name of [
+      "Missense_Mutation",
+      "missense mutation",
+      "Missense-Mutation",
+    ]) {
+      expect(fixedClassColor(name)).toBe("#009E73");
+    }
+    expect(fixedClassColor("Frame_Shift_Del")).not.toBe(
+      fixedClassColor("Frame_Shift_Ins"),
+    );
+    expect(fixedClassColor("Multi-hit")).toBe("#3A3A3A");
+    expect(fixedClassColor("Amplification")).toBe("#B2182B");
+    expect(fixedClassColor("Something else")).toBeUndefined();
+    expect(fixedClassColor(null)).toBeUndefined();
+  });
+
+  it("gives a common class the same colour whatever the other classes", () => {
+    const a = defaultClassColors([
+      "Missense_Mutation",
+      "Frame_Shift_Del",
+      "Nonsense_Mutation",
+    ]);
+    const b = defaultClassColors([
+      "Nonsense_Mutation",
+      "Splice_Site",
+      "Frame_Shift_Del",
+      "Missense_Mutation",
+    ]);
+    expect(b[3]).toBe(a[0]);
+    expect(b[2]).toBe(a[1]);
+    expect(b[0]).toBe(a[2]);
+  });
+
+  it("gives other classes colours no common class uses", () => {
+    const fixed = [
+      "Missense_Mutation",
+      "Nonsense_Mutation",
+      "Frame_Shift_Del",
+      "Frame_Shift_Ins",
+      "Splice_Site",
+      "In_Frame_Del",
+      "In_Frame_Ins",
+      "Nonstop_Mutation",
+      "Translation_Start_Site",
+      "Multi-hit",
+      "Amplification",
+      "Gain",
+      "Deep_Deletion",
+      "Shallow_Deletion",
+      "Fusion",
+    ];
+    const colours = defaultClassColors([...fixed, "Odd", "Rare", null]);
+    // Every class has its own colour.
+    expect(new Set(colours.map((c) => c.toLowerCase())).size).toBe(
+      colours.length,
+    );
+    // Two names of one fixed colour get two colours.
+    const pair = defaultClassColors(["Frameshift", "Frame_Shift_Del"]);
+    expect(pair[0]).toBe("#6A3D9A");
+    expect(pair[1]).not.toBe("#6A3D9A");
+  });
+
+  it("gives a theme palette to the classes in order, Multi-hit in grey", () => {
+    expect(
+      defaultClassColors(
+        ["Missense_Mutation", "Multi-hit", "Nonsense_Mutation"],
+        ["#ff00ff", "#00ffff"],
+      ),
+    ).toEqual(["#ff00ff", "#3A3A3A", "#00ffff"]);
   });
 });

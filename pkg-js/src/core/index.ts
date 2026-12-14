@@ -106,6 +106,7 @@ export {
   boundView,
   type CameraBounds,
   boundCamera,
+  holdCamera,
   type RenderLoop,
   createRenderLoop,
   afterQuiet,

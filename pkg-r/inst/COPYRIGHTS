@@ -1,9 +1,123 @@
-plotomics bundles igv.js (https://github.com/igvteam/igv.js) in
-inst/htmlwidgets/lib/plotomics/igv.js. igv.js is under the MIT license:
+plotomics bundles the JavaScript libraries listed below in
+inst/htmlwidgets/lib/plotomics/. Each library keeps its own license, and its
+copyright holders are named in Authors@R in DESCRIPTION. The texts of the
+licenses follow the list.
 
-The MIT License (MIT)
 
-Copyright (c) 2014-2025 Broad Institute of MIT and Harvard, Regents of the University of California
+Libraries and the bundles that contain them
+===========================================
+
+d3-array 3.2.5 (https://github.com/d3/d3-array)
+  ISC. Copyright 2010-2026 Mike Bostock.
+  In clustermap.js, dotplot.js, embedding.js, heatmap.js, hic.js,
+  lollipop.js, profile.js, spatial.js, upset.js, violin.js and volcano.js.
+
+d3-color 3.1.1, d3-format 3.1.3, d3-interpolate 3.0.2 and d3-scale 4.0.3
+(https://github.com/d3)
+  ISC. Copyright 2010-2026 Mike Bostock.
+  In embedding.js and volcano.js.
+
+d3-hierarchy 3.1.3 (https://github.com/d3/d3-hierarchy)
+  ISC. Copyright 2010-2026 Mike Bostock.
+  In treemap.js.
+
+regl 2.1.1 (https://github.com/regl-project/regl)
+  MIT. Copyright (c) 2016 Mikola Lysenko.
+  In embedding.js, heatmap.js, hic.js and volcano.js.
+
+regl-scatterplot 1.16.0 (https://github.com/flekschas/regl-scatterplot)
+  MIT. Copyright (c) 2018 Fritz Lekschas.
+  In embedding.js and volcano.js. The regl-scatterplot build contains:
+  - regl-line (https://github.com/flekschas/regl-line): MIT.
+    Copyright (c) 2018 Fritz Lekschas.
+  - dom-2d-camera (https://github.com/flekschas/dom-2d-camera): MIT.
+    By Fritz Lekschas.
+  - @flekschas/utils (https://github.com/flekschas/utils): MIT.
+    Copyright (c) 2020 Fritz Lekschas.
+  - gl-matrix (https://github.com/toji/gl-matrix): MIT.
+    Copyright (c) 2015-2025, Brandon Jones, Colin MacKenzie IV.
+  - earcut (https://github.com/mapbox/earcut): ISC.
+    Copyright (c) 2024, Mapbox.
+  - kdbush 4.0.2 (https://github.com/mourner/kdbush): ISC.
+    Copyright Vladimir Agafonkin 2018.
+  - Code from simplify-js (https://github.com/mourner/simplify-js):
+    BSD-2-Clause. Copyright Vladimir Agafonkin 2013.
+  - A line shader by Matt DesLauriers: MIT.
+    Copyright (c) 2015 Matt DesLauriers.
+
+pub-sub-es 3.0.0 (https://github.com/flekschas/pub-sub-es)
+  MIT. Copyright (c) 2018 Fritz Lekschas.
+  In embedding.js and volcano.js.
+
+sigma 3.0.3 (https://www.sigmajs.org)
+  MIT. Copyright (C) 2013-2025, Alexis Jacomy, Guillaume Plique, Benoît
+  Simard.
+  In network.js.
+
+graphology 0.26.0 and graphology-layout-forceatlas2 0.10.1
+(https://github.com/graphology/graphology)
+  MIT. Copyright (c) 2016-2021 Guillaume Plique (Yomguithereal).
+  In network.js.
+
+graphology-utils 2.5.2 (https://github.com/graphology/graphology)
+  MIT. Copyright (c) 2017-2021 Guillaume Plique (Yomguithereal).
+  In network.js.
+
+events 3.3.0 (https://github.com/browserify/events)
+  MIT. Copyright Joyent, Inc. and other Node contributors.
+  In network.js.
+
+ml-hclust 4.0.0 and ml-distance-euclidean 3.0.1 (https://github.com/mljs)
+  MIT. Copyright (c) 2015 ml.js.
+  In clustermap.js.
+
+ml-distance-matrix 2.0.1 (https://github.com/mljs/distance-matrix)
+  MIT. Copyright (c) 2017 ml.js.
+  In clustermap.js.
+
+ml-matrix 6.13.0 (https://github.com/mljs/matrix)
+  MIT. Copyright (c) 2014 Michaël Zasso.
+  In clustermap.js.
+
+heap 0.2.7 (https://github.com/qiao/heap.js)
+  MIT. By Xueqiao Xu.
+  In clustermap.js.
+
+igv.js 3.8.10 (https://github.com/igvteam/igv.js)
+  MIT. Copyright (c) 2014-2025 Broad Institute of MIT and Harvard, Regents of
+  the University of California.
+  In igv.js. The notices below are the ones that the igv.js build carries:
+  - pako 2.1.0 and 2.0.4 (https://github.com/nodeca/pako): MIT AND Zlib.
+    Copyright (C) 2014-2017 by Vitaly Puzrin and Andrei Tuputcyn. The zlib
+    port is (C) 1995-2013 Jean-loup Gailly and Mark Adler.
+  - DOMPurify 3.4.16 (https://github.com/cure53/DOMPurify): (c) Cure53 and
+    other contributors. Released under the Apache License 2.0
+    (https://www.apache.org/licenses/LICENSE-2.0) and the Mozilla Public
+    License 2.0 (https://www.mozilla.org/en-US/MPL/2.0/).
+  - regenerator-runtime: MIT. Copyright (c) 2014-present, Facebook, Inc.
+  - vanilla-picker 2.12.3 and 2.12.1 (https://vanilla-picker.js.org): ISC.
+    Copyright 2017-2024 Andreas Borgen and Adam Brooks.
+  - is-number (https://github.com/jonschlinkert/is-number): MIT.
+    Copyright (c) 2014-present, Jon Schlinkert.
+  - Canvas 2 Svg 1.0.19, by Kerry Liu: MIT. Copyright (c) 2014 Gliffy Inc.
+  The CRAM reader of igv.js contains:
+  - xzwasm (https://github.com/SteveSanderson/xzwasm): MIT.
+    (c) Steve Sanderson.
+  - xz-embedded, by Lasse Collin and Igor Pavlov: public domain.
+  - walloc (https://github.com/wingo/walloc): MIT. (c) 2020 Igalia, S.L.
+  - is-buffer and buffer, by Feross Aboukhadijeh: MIT.
+  - ieee754, by Feross Aboukhadijeh: BSD-3-Clause.
+    Copyright 2008 Fair Oaks Labs, Inc.
+
+
+License texts
+=============
+
+MIT License
+===========
+
+For the libraries above marked MIT, with the copyright line given
+for each.
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -12,35 +126,113 @@ to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
 copies of the Software, and to permit persons to whom the Software is
 furnished to do so, subject to the following conditions:
 
-The above copyright notice and this permission notice shall be included in
-all copies or substantial portions of the Software.
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
 
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
 IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
 FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
 AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
-THE SOFTWARE.
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
 
-The igv.js bundle contains these libraries, each under its own license. The
-notices below are the ones that igv.js 3.8.10 carries.
 
-- pako 2.1.0 and 2.0.4 (https://github.com/nodeca/pako): MIT AND Zlib.
-- DOMPurify 3.4.16 (https://github.com/cure53/DOMPurify): (c) Cure53 and
-  other contributors. Released under the Apache License 2.0 and the Mozilla
-  Public License 2.0.
-- regenerator-runtime: Copyright (c) 2014-present, Facebook, Inc. MIT.
-- vanilla-picker 2.12.3 and 2.12.1 (https://vanilla-picker.js.org):
-  Copyright 2017-2024 Andreas Borgen and Adam Brooks. ISC.
-- is-number (https://github.com/jonschlinkert/is-number): Copyright (c)
-  2014-present, Jon Schlinkert. MIT.
-- Canvas 2 Svg 1.0.19, by Kerry Liu: Copyright (c) 2014 Gliffy Inc. MIT.
+ISC License
+===========
 
-The CRAM reader of igv.js contains:
+For the libraries above marked ISC, with the copyright line given
+for each.
 
-- xzwasm (https://github.com/SteveSanderson/xzwasm): (c) Steve Sanderson. MIT.
-- xz-embedded, by Lasse Collin and Igor Pavlov: public domain.
-- walloc (https://github.com/wingo/walloc): (c) 2020 Igalia, S.L. MIT.
-- is-buffer and buffer, by Feross Aboukhadijeh: MIT.
-- ieee754, by Feross Aboukhadijeh: BSD-3-Clause.
+Permission to use, copy, modify, and/or distribute this software for any
+purpose with or without fee is hereby granted, provided that the above
+copyright notice and this permission notice appear in all copies.
+
+THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH
+REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY
+AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT,
+INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM
+LOSS OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR
+OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR
+PERFORMANCE OF THIS SOFTWARE.
+
+
+BSD 2-Clause License
+====================
+
+For the code from simplify-js, Copyright Vladimir Agafonkin 2013.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+1. Redistributions of source code must retain the above copyright notice, this
+   list of conditions and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright notice,
+   this list of conditions and the following disclaimer in the documentation
+   and/or other materials provided with the distribution.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
+FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+
+BSD 3-Clause License
+====================
+
+For ieee754, Copyright 2008 Fair Oaks Labs, Inc.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+1. Redistributions of source code must retain the above copyright notice, this
+   list of conditions and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright notice,
+   this list of conditions and the following disclaimer in the documentation
+   and/or other materials provided with the distribution.
+
+3. Neither the name of the copyright holder nor the names of its
+   contributors may be used to endorse or promote products derived from
+   this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
+FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+
+zlib License
+============
+
+For the zlib port in pako, (C) 1995-2013 Jean-loup Gailly and Mark
+Adler, (C) 2014-2017 Vitaly Puzrin and Andrei Tuputcyn.
+
+This software is provided 'as-is', without any express or implied
+warranty.  In no event will the authors be held liable for any damages
+arising from the use of this software.
+
+Permission is granted to anyone to use this software for any purpose,
+including commercial applications, and to alter it and redistribute it
+freely, subject to the following restrictions:
+
+1. The origin of this software must not be misrepresented; you must not
+   claim that you wrote the original software. If you use this software
+   in a product, an acknowledgment in the product documentation would be
+   appreciated but is not required.
+2. Altered source versions must be plainly marked as such, and must not be
+   misrepresented as being the original software.
+3. This notice may not be removed or altered from any source distribution.

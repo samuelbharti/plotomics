@@ -75,6 +75,119 @@ function zoomIn(el: HTMLElement) {
   }
 }
 
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/**
+ * Run `fn`, and hold back the timers it starts, as a busy page delays them.
+ * Returns a function that starts them.
+ */
+function holdTimers(fn: () => void): () => void {
+  const start = window.setTimeout;
+  const held: Parameters<typeof window.setTimeout>[] = [];
+  window.setTimeout = ((...args: Parameters<typeof window.setTimeout>) => {
+    held.push(args);
+    return 0;
+  }) as typeof window.setTimeout;
+  try {
+    fn();
+  } finally {
+    window.setTimeout = start;
+  }
+  return () => {
+    for (const args of held) start(...args);
+  };
+}
+
+interface HeldFrames {
+  /** Run the frame callbacks held so far, now, as one frame. */
+  frame(): void;
+  /** Hand the held callbacks to the browser, and let frames run again. */
+  resume(): void;
+}
+
+/**
+ * Hold back animation frames, as a busy page does while its timers still
+ * run. Resolves once the frame asked for before the call has run, which
+ * asks for the next one here.
+ */
+async function holdFrames(): Promise<HeldFrames> {
+  const request = window.requestAnimationFrame;
+  let held: FrameRequestCallback[] = [];
+  window.requestAnimationFrame = (callback) => {
+    held.push(callback);
+    return 0;
+  };
+  await new Promise<void>((resolve) => request.call(window, () => resolve()));
+  return {
+    frame() {
+      const now = performance.now();
+      const callbacks = held;
+      held = [];
+      for (const callback of callbacks) callback(now);
+    },
+    resume() {
+      window.requestAnimationFrame = request;
+      for (const callback of held) request.call(window, callback);
+      held = [];
+    },
+  };
+}
+
+// The camera applies a zoom on the next frame, and regl-scatterplot reports
+// the new view on a timer after that frame. On a busy page, frames and
+// timers wait their turn, so the refit that follows a resize (120 ms after
+// it) can start before the camera applies a zoom made as the resize
+// settles, or run between the frame that applies it and the report. Each
+// case zooms in its own way, with frames held from the resize on.
+const busyZooms: [string, (frames: HeldFrames, el: HTMLElement) => unknown][] =
+  [
+    [
+      "made before the refit after a resize, and applied after it starts",
+      async (_frames, el) => {
+        zoomIn(el);
+        await sleep(300);
+      },
+    ],
+    [
+      "made while the refit after a resize runs",
+      async (_frames, el) => {
+        await sleep(300);
+        zoomIn(el);
+      },
+    ],
+    [
+      "applied before the refit after a resize, and reported after it",
+      async (frames, el) => {
+        // A frame applies the new size first. The camera reads its size
+        // then, and a zoom before that would centre on the wrong point.
+        frames.frame();
+        zoomIn(el);
+        const report = holdTimers(() => frames.frame());
+        await sleep(300);
+        report();
+      },
+    ],
+  ];
+
+/**
+ * Resize `plot` to 500 x 500 px and zoom in, in the way `zoom` does, with
+ * frames held from the resize on.
+ */
+async function resizeAndZoom(
+  el: HTMLElement,
+  plot: PlotomicsInstance<unknown>,
+  zoom: (frames: HeldFrames, el: HTMLElement) => unknown,
+) {
+  const frames = await holdFrames();
+  try {
+    el.style.cssText = "width:500px;height:500px;";
+    plot.resize(500, 500);
+    await zoom(frames, el);
+  } finally {
+    frames.resume();
+  }
+}
+
 const N = 2000;
 let instances: PlotomicsInstance<unknown>[] = [];
 
@@ -209,6 +322,43 @@ describe("scatter components frame their data", () => {
     expect(after.x).not.toContain(6);
     expect(after.x).not.toContain(14);
   });
+
+  for (const [when, zoom] of busyZooms) {
+    it(`embedding: keeps a zoom ${when}`, async () => {
+      const el = container(800, 400);
+      const embedding = createEmbedding(el, {
+        data: {
+          columns: { x: spread(N, 5, 15, 3), y: spread(N, -20, -10, 4) },
+        },
+        options: { showAxes: true },
+      });
+      instances.push(embedding);
+      await expect.poll(() => box(el), poll).toSatisfy(fillsPlotArea);
+
+      await resizeAndZoom(el, embedding, zoom);
+      const zoomed = (y: number[]) => y.length > 0 && !y.includes(-20);
+      await expect.poll(() => ticks(el).y, poll).toSatisfy(zoomed);
+      // A refit that came late would undo it.
+      await sleep(300);
+      expect(ticks(el).y).toSatisfy(zoomed);
+    });
+
+    it(`volcano: keeps a zoom ${when}`, async () => {
+      const el = container(800, 400);
+      const volcano = createVolcano(el, {
+        data: { columns: { x: spread(N, -4, 4, 1), y: spread(N, 0, 20, 2) } },
+        options: { labelTopN: 0 },
+      });
+      instances.push(volcano);
+      await expect.poll(() => box(el), poll).toSatisfy(fillsPlotArea);
+
+      await resizeAndZoom(el, volcano, zoom);
+      const zoomed = (x: number[]) => x.length > 0 && !x.includes(-4);
+      await expect.poll(() => ticks(el).x, poll).toSatisfy(zoomed);
+      await sleep(300);
+      expect(ticks(el).x).toSatisfy(zoomed);
+    });
+  }
 
   it("embedding: the last of two quick setData calls wins, points and axes", async () => {
     const el = container(800, 400);

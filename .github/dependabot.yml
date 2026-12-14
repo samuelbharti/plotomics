@@ -1,12 +1,19 @@
 version: 2
 updates:
-  # JavaScript / TypeScript — pnpm workspace manifest at the repo root.
+  # JavaScript / TypeScript: pnpm workspace manifest at the repo root.
   - package-ecosystem: npm
     directory: "/"
     schedule:
       interval: weekly
       day: monday
     open-pull-requests-limit: 5
+    ignore:
+      # sigma 4 draws its labels in WebGL and drops the defaultDrawNodeLabel
+      # setting, which the network uses to place and thin its labels. It
+      # also removes EdgeArrowProgram and needs WebGL 2. The network stays on
+      # sigma 3 until its labels are rebuilt for sigma 4.
+      - dependency-name: "sigma"
+        update-types: ["version-update:semver-major"]
     groups:
       # @vitest/browser-playwright requires the exact vitest version it was
       # released with, so the two only install together. This group comes
@@ -41,6 +48,10 @@ updates:
       interval: weekly
       day: monday
     open-pull-requests-limit: 5
+    # pyproject.toml gives lower bounds, and a new release that already
+    # fits a bound needs no change. Raising "anywidget>=0.9.0" to 0.11
+    # would make every user upgrade with no code that needs it.
+    versioning-strategy: increase-if-necessary
     groups:
       pip-minor-patch:
         update-types:

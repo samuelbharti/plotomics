@@ -280,3 +280,58 @@ test_that("annotation colours follow the factor levels and the colour names", {
     fixed = TRUE
   )
 })
+
+test_that("oncoplot() caps the cell size, and NULL or Inf turn a cap off", {
+  json <- function(w) {
+    as.character(jsonlite::toJSON(w$preRenderHook(w)$x,
+      auto_unbox = TRUE,
+      null = "null", na = "null"
+    ))
+  }
+  d <- oncoplot(alt_fixture())
+  expect_equal(d$x$options$maxCellWidth, 48)
+  expect_equal(d$x$options$maxCellHeight, 32)
+
+  w <- oncoplot(alt_fixture(), max_cell_width = 20, max_cell_height = 12)
+  expect_equal(w$x$options$maxCellWidth, 20)
+  expect_equal(w$x$options$maxCellHeight, 12)
+
+  # The browser reads null as no cap. The option has to stay in the
+  # payload, or the browser falls back to its default cap.
+  for (off in list(NULL, Inf)) {
+    w <- oncoplot(alt_fixture(), max_cell_width = off, max_cell_height = off)
+    expect_true(all(c("maxCellWidth", "maxCellHeight") %in%
+      names(w$x$options)))
+    expect_match(json(w), '"maxCellWidth":null', fixed = TRUE)
+    expect_match(json(w), '"maxCellHeight":null', fixed = TRUE)
+  }
+  # A named value is sent as a plain number.
+  w <- oncoplot(alt_fixture(), max_cell_width = c(a = 20))
+  expect_match(json(w), '"maxCellWidth":20', fixed = TRUE)
+})
+
+test_that("oncoplot() checks the cell size caps", {
+  for (bad in list(0, -1, NA_real_, NA, TRUE, "1", c(1, 2), numeric(0))) {
+    expect_error(oncoplot(alt_fixture(), max_cell_width = bad),
+      "`max_cell_width` has to be a single positive number.",
+      fixed = TRUE
+    )
+    expect_error(oncoplot(alt_fixture(), max_cell_height = bad),
+      "`max_cell_height` has to be a single positive number.",
+      fixed = TRUE
+    )
+  }
+})
+
+test_that("oncoplot() keeps the argument order of earlier releases", {
+  # Calls that pass arguments by position keep working: the arguments
+  # added since come after the old ones.
+  old <- c(
+    "alterations", "genes", "samples", "classes", "class_colors", "burden",
+    "annotations", "show_burden", "show_frequency", "show_annotations",
+    "show_legend", "empty_color", "burden_color", "frequency_color",
+    "x_label", "burden_label", "cell_gap_x", "cell_gap_y", "theme", "width",
+    "height", "element_id"
+  )
+  expect_equal(head(names(formals(oncoplot)), length(old)), old)
+})
