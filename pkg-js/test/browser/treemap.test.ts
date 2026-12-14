@@ -316,6 +316,152 @@ describe("treemap levels", () => {
   });
 });
 
+describe("treemap zoom motion", () => {
+  /** Two groups of three subgroups of four leaves. */
+  function twoLevels() {
+    const id = ["root"];
+    const parent = [""];
+    const value = [0];
+    const labels = ["All"];
+    for (let a = 0; a < 2; a += 1) {
+      id.push(`A${a}`);
+      parent.push("root");
+      value.push(0);
+      labels.push(`Group ${a}`);
+      for (let b = 0; b < 3; b += 1) {
+        id.push(`A${a}B${b}`);
+        parent.push(`A${a}`);
+        value.push(0);
+        labels.push(`Subgroup ${a}.${b}`);
+        for (let c = 0; c < 4; c += 1) {
+          id.push(`A${a}B${b}C${c}`);
+          parent.push(`A${a}B${b}`);
+          value.push(1 + ((a * 7 + b * 5 + c * 3) % 9));
+          labels.push(`leaf ${a}.${b}.${c}`);
+        }
+      }
+    }
+    return { columns: { id, parent, value }, meta: { labels } };
+  }
+
+  function mountTree() {
+    const el = document.createElement("div");
+    el.style.cssText = "width:900px;height:480px;";
+    document.body.appendChild(el);
+    const plot = createTreemap(el, { data: twoLevels() });
+    instances.push(plot);
+    return {
+      el,
+      plot,
+      canvas: el.querySelector("canvas") as HTMLCanvasElement,
+    };
+  }
+
+  /** A hash of the pixels of a canvas. */
+  function pixels(canvas: HTMLCanvasElement): string {
+    const d = (
+      canvas.getContext("2d") as CanvasRenderingContext2D
+    ).getImageData(0, 0, canvas.width, canvas.height).data;
+    let h = 2166136261;
+    for (let i = 0; i < d.length; i += 1) {
+      h ^= d[i] as number;
+      h = Math.imul(h, 16777619);
+    }
+    return `${d.length}:${h >>> 0}`;
+  }
+  const crumbs = (el: HTMLElement) =>
+    (Array.from(el.querySelectorAll("svg text")) as SVGTextElement[])
+      .filter((t) => t.style.pointerEvents === "auto")
+      .map((t) => t.textContent);
+  const leafLabels = (el: HTMLElement) =>
+    texts(el).filter((t) => t.startsWith("leaf "));
+  function clickAt(canvas: HTMLCanvasElement, x: number, y: number) {
+    const r = canvas.getBoundingClientRect();
+    canvas.dispatchEvent(
+      new MouseEvent("click", {
+        clientX: r.left + x,
+        clientY: r.top + y,
+        bubbles: true,
+      }),
+    );
+  }
+  async function until(ok: () => boolean) {
+    for (let k = 0; k < 100 && !ok(); k += 1) {
+      await new Promise((r) => setTimeout(r, 20));
+    }
+  }
+
+  it("moves into a group and back over several frames, labels last", async () => {
+    // Before the change a zoom jumped: the new tiles and their labels were
+    // drawn at once.
+    const { el, plot, canvas } = mountTree();
+    let frames = 0;
+    const raf = window.requestAnimationFrame;
+    window.requestAnimationFrame = (cb) =>
+      raf.call(window, (t) => {
+        frames += 1;
+        cb(t);
+      });
+    try {
+      const atRoot = pixels(canvas);
+      clickAt(canvas, 30, 60);
+      // The breadcrumb follows at once; the labels of the tiles wait for
+      // the end of the move.
+      const opened = crumbs(el);
+      expect(opened[0]).toBe("All");
+      expect(opened[1]).toMatch(/^Group \d$/);
+      expect(leafLabels(el)).toEqual([]);
+      await until(() => leafLabels(el).length > 0);
+      expect(frames).toBeGreaterThanOrEqual(3);
+      expect(leafLabels(el).length).toBeGreaterThan(4);
+      // The move ends on the view a full draw gives.
+      const zoomed = pixels(canvas);
+      expect(zoomed).not.toEqual(atRoot);
+      plot.resize(900, 480);
+      expect(pixels(canvas)).toEqual(zoomed);
+
+      // Back to the root through the breadcrumb.
+      frames = 0;
+      const root = (
+        Array.from(el.querySelectorAll("svg text")) as SVGTextElement[]
+      ).find((t) => t.textContent === "All");
+      root?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      expect(crumbs(el)).toEqual(["All"]);
+      expect(texts(el)).not.toContain(opened[1]);
+      await until(() => texts(el).includes(opened[1] as string));
+      expect(frames).toBeGreaterThanOrEqual(3);
+      expect(pixels(canvas)).toEqual(atRoot);
+    } finally {
+      window.requestAnimationFrame = raf;
+    }
+  });
+
+  it("jumps to the end at once under reduced motion", () => {
+    const real = window.matchMedia;
+    window.matchMedia = ((query: string) => ({
+      ...real.call(window, query),
+      matches: query.includes("prefers-reduced-motion: reduce"),
+    })) as typeof window.matchMedia;
+    try {
+      const { el, canvas } = mountTree();
+      clickAt(canvas, 30, 60);
+      expect(crumbs(el)).toHaveLength(2);
+      expect(leafLabels(el).length).toBeGreaterThan(4);
+    } finally {
+      window.matchMedia = real;
+    }
+  });
+
+  it("shows the end of a zoom on its way in an export", () => {
+    const { el, plot, canvas } = mountTree();
+    clickAt(canvas, 30, 60);
+    expect(leafLabels(el)).toEqual([]);
+    const svg = plot.exportSVG?.() ?? "";
+    expect(svg).toMatch(/leaf \d\.\d\.\d/);
+    expect(leafLabels(el).length).toBeGreaterThan(4);
+  });
+});
+
 describe("treemap roots and problems", () => {
   it("draws several rows with no parent under one named root", () => {
     // Before the fix two roots drew a blank plot.
