@@ -29,9 +29,11 @@ class Network(PlotomicsWidget):
     coordinates, a bounded ForceAtlas2 layout places them in the browser;
     otherwise the given ``x`` and ``y`` are used. Categorical node groups take
     the theme's palette: Paul Tol's bright palette (colour-blind safe) for up
-    to 7 groups, and a 20-colour palette past 7. Hovering over a node
-    highlights it and its neighbors. When the nodes have groups, a legend of
-    the groups sits in a gutter on the right.
+    to 7 groups, and a 20-colour palette past 7. Hovering over a node fades
+    the rest of the graph and keeps the node, its neighbors and their edges
+    in full colour. When the nodes have groups, a legend of the groups sits
+    where ``legend_position`` puts it. Node labels have a halo in the theme
+    background colour, so they stay readable over edges and other nodes.
 
     Parameters
     ----------
@@ -80,8 +82,8 @@ class Network(PlotomicsWidget):
         Optional list of hex colors that replaces the default categorical
         palette.
     show_legend:
-        Draw a legend of the node groups, in a gutter on the right, when
-        ``nodes`` has a ``group`` column.
+        Draw a legend of the node groups, where ``legend_position`` puts it,
+        when ``nodes`` has a ``group`` column.
     bounded_view:
         Keep pan and zoom inside the graph: zooming out stops at the view that
         shows all of it, a pan stops at its edges, and zooming in stops at
@@ -103,6 +105,13 @@ class Network(PlotomicsWidget):
         update them, resize the widget or display it again.
     height:
         Initial widget height in CSS pixels.
+    legend_position:
+        Where the legend of the node groups goes: ``"right"``, the default, in
+        a column right of the graph; ``"top"``, in a row above it;
+        ``"bottom"``, in a row under it; or ``"none"``, which draws no legend,
+        as ``show_legend=False`` does. Hovering a legend entry fades the
+        nodes, edges and labels of the other groups. A click keeps one group
+        picked out until a second click on it or a click on empty space.
     title, subtitle, caption:
         Optional text around the plot, each a single string. The title goes
         at the top left in semibold, and the subtitle under it in a muted
@@ -158,12 +167,22 @@ class Network(PlotomicsWidget):
         bounded_view: bool = True,
         theme: dict | None = None,
         height: int = 480,
+        legend_position: str = "right",
         title: str | None = None,
         subtitle: str | None = None,
         caption: str | None = None,
         **kwargs: Any,
     ) -> None:
         bounded_view = _require_flag(bounded_view, "bounded_view")
+        if not isinstance(legend_position, str) or legend_position not in (
+            "top",
+            "bottom",
+            "right",
+            "none",
+        ):
+            raise ValueError(
+                '`legend_position` has to be one of "top", "bottom", "right" or "none".'
+            )
         node_id = _column(nodes, "id")
         if node_id is None:
             raise ValueError("`nodes` must provide an `id` column.")
@@ -217,7 +236,7 @@ class Network(PlotomicsWidget):
             json_columns["color"] = color_list
 
         # Numeric columns go through the packed binary buffer. Node columns
-        # (x/y/size) and the per-edge weight legitimately differ in length, so
+        # (x/y/size) and the per-edge weight can differ in length, so
         # equal-length checking is done per group here, not across the buffer.
         numeric: dict[str, Any] = {}
         x = _column(nodes, "x")
@@ -269,6 +288,7 @@ class Network(PlotomicsWidget):
             "directed": directed,
             "showLegend": show_legend,
             "boundedView": bounded_view,
+            "legendPosition": legend_position,
         }
         if default_edge_color is not None:
             options["defaultEdgeColor"] = str(default_edge_color)

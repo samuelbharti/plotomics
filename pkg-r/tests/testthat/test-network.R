@@ -219,3 +219,25 @@ test_that("network() reads columns by their exact names", {
   expect_error(network(nodes, edges, layout = "precomputed"),
                "requires `x` and `y` columns")
 })
+
+test_that("network() sends legend_position, and a bad one is an error", {
+  nodes <- data.frame(id = c("a", "b"), group = c("G1", "G2"))
+  edges <- data.frame(source = "a", target = "b")
+  expect_equal(network(nodes, edges)$x$options$legendPosition, "right")
+  for (p in c("top", "bottom", "none")) {
+    expect_equal(
+      network(nodes, edges, legend_position = p)$x$options$legendPosition, p
+    )
+  }
+  for (bad in list("left", c("top", "right"), NA_character_, 1, NULL)) {
+    expect_error(network(nodes, edges, legend_position = bad),
+      '`legend_position` has to be one of "top", "bottom", "right" or "none".',
+      fixed = TRUE
+    )
+  }
+  # It comes after the arguments of earlier releases, before the titles.
+  expect_equal(
+    utils::tail(names(formals(network)), 4),
+    c("legend_position", "title", "subtitle", "caption")
+  )
+})

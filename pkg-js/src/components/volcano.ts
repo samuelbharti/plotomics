@@ -20,6 +20,17 @@
  * keep their colours and the others fade. With a `linkGroup` the plot shares
  * its selection and hover with the other plots of that group, which match
  * genes by `linkKey` (see core/link.ts).
+ *
+ * The legend of the up, down and not significant classes, where
+ * `legendPosition` puts it, emphasizes a class: hovering an entry fades the
+ * genes of the other classes to FADED_OPACITY of their opacity, and a click
+ * pins it. The emphasis fade and the selection fade multiply: a gene of a
+ * faded class outside the selection shows at both fades.
+ *
+ * Up to OUTLINE_MAX points, each point has a thin outline in the theme
+ * background, so overlapping points stay distinct. The scatterplot draws every
+ * point twice for it, an outline and then its fill, so above that count the
+ * outline is left out to keep the first draw quick.
  */
 import {
   type PlotomicsData,
@@ -66,6 +77,18 @@ import {
   createLinkPort,
   linkKeyColumn,
   linkKeys,
+  type LegendBox,
+  type LegendHandle,
+  type LegendPosition,
+  FADED_OPACITY,
+  layoutLegend,
+  drawLegend,
+  fromLegend,
+  createEmphasis,
+  axisStyle,
+  addHalo,
+  animate,
+  type Transition,
 } from "../core/index.js";
 import { type TitleOptions, withTitles } from "../core/titles.js";
 import { guardDestroy } from "../core/dom.js";
@@ -97,7 +120,13 @@ export interface VolcanoOptions extends TitleOptions {
   /**
    * Label the N most significant up- and down-regulated genes. The up and
    * down genes take turns for room, most significant first, so neither side
-   * loses all its labels.
+   * loses all its labels. Each label goes next to its point, or a little
+   * further out with a leader line, inside the plot and clear of the other
+   * labels and the labelled points. When the labels do not all fit, the
+   * most significant keep theirs: the labels are placed in turn, and one
+   * with no free place within about seven text heights of its point is
+   * left out.
+   * The labels follow pan and zoom, and are placed again for each view.
    */
   labelTopN: number;
   /**
@@ -148,6 +177,17 @@ export interface VolcanoOptions extends TitleOptions {
    * the plot area, or `resetView()` goes back to the view of all the data.
    */
   boundedView: boolean;
+  /**
+   * Where the legend of the up, down and not significant classes goes:
+   * "right", "top", "bottom", or "none" (the default), which draws no
+   * legend. A legend at the right takes at most 30% of the width, and one
+   * above or below at most a fifth of the height. Hovering an entry fades
+   * the genes of the other classes, and their labels; a click pins the
+   * class, and a second click, or a click where there is no point, clears
+   * it, as new data does. Within a selection, a gene of a faded class
+   * shows at both fades multiplied.
+   */
+  legendPosition: LegendPosition;
   theme: Partial<PlotomicsTheme>;
 }
 
@@ -160,8 +200,9 @@ export interface VolcanoInstance extends PlotomicsInstance<VolcanoOptions> {
   readonly selectedIndices: number[];
   /**
    * Go back to the home view, the one that shows all the data, as a
-   * double-click or the reset button does. Does nothing at the home view,
-   * and nothing after `destroy()`.
+   * double-click or the reset button does: the view moves there over
+   * 200 ms, or at once when the page asks for reduced motion. Does nothing
+   * at the home view, and nothing after `destroy()`.
    */
   resetView(): void;
 }
@@ -183,8 +224,27 @@ export const defaultVolcanoOptions: VolcanoOptions = {
   linkChannels: [...DEFAULT_LINK_CHANNELS],
   onLink: null,
   boundedView: true,
+  legendPosition: "none",
   theme: {},
 };
+
+/**
+ * The most points drawn with an outline. Each outlined point is drawn
+ * twice, so past this count the points have no outline: at 200k points the
+ * outline made the first draw about a tenth slower, and each frame of a
+ * zoom about a quarter slower.
+ */
+export const OUTLINE_MAX = 100_000;
+/** Width of a point's outline, in px, past the edge of the point. */
+const OUTLINE_WIDTH = 0.75;
+/** Space between the plot area and a legend beside it, in px. */
+const LEGEND_GAP = 12;
+/** The largest share of the width a legend at the right takes. */
+const LEGEND_RIGHT_SHARE = 0.3;
+/** The largest share of the height a legend above or below takes. */
+const LEGEND_ROW_SHARE = 0.2;
+/** The classes, in the order of their categories: down, other, up. */
+const CLASS_KEYS = ["down", "ns", "up"] as const;
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 /** The most points a hover from the link group outlines. */
@@ -474,78 +534,247 @@ export interface LabelBox {
   bottom: number;
 }
 
+/** A gene label to place, from {@link placeLabels}: its point and its text. */
+export interface LabelItem {
+  /** The point, in px. */
+  x: number;
+  y: number;
+  /** The width of the text, in px. */
+  width: number;
+  /** The radius of the point, in px; 0 when left out. */
+  r?: number;
+  /** Whether the label is drawn even with no free place: a gene asked for by name. */
+  force?: boolean;
+}
+
+/** Where {@link placeLabels} puts a label. */
+export interface LabelSpot {
+  /** The x of the text anchor and the baseline, in px. */
+  x: number;
+  y: number;
+  anchor: "start" | "middle" | "end";
+  /** The box the letters take. */
+  box: LabelBox;
+  /**
+   * The leader line from the edge of the point to the nearest point of the
+   * label, for a label set away from its point; null for one next to it.
+   */
+  leader: { x1: number; y1: number; x2: number; y2: number } | null;
+}
+
+/** Rings of places a label tries around its point; the first is next to it. */
+export const LABEL_RINGS = 8;
+
+/** Options of {@link placeLabels}. */
+export interface LabelLayoutOptions {
+  /** How many rings of places a label tries; {@link LABEL_RINGS} by default. */
+  rings?: number;
+  /** The height of the text above its baseline, in px; 0.92 of the font size by default. */
+  ascent?: number;
+  /** The depth of the text below its baseline, in px; 0.24 of the font size by default. */
+  descent?: number;
+}
+
 /**
- * Place labels next to their points without overlap. Each label tries the
- * four corners around its point (right-above first) and takes the first one
- * that stays inside `bounds` and clears every label placed before it, and
- * every box in `taken`, such as the reset button; a label with no free
- * corner is left out, unless it is `force`d: it then takes the first corner
- * inside `bounds`, or the first corner, over the labels there. Labels are
- * placed in the order given, so pass the most important first.
+ * Place gene labels so that no two overlap, and no label covers a labelled
+ * point, its own included. The layout is deterministic: each label, in the
+ * order given, tries eight places around its point (right above, left
+ * above, right below, left below, right, left, above, below), first next
+ * to the point and then on rings further out, each one text line wider, and
+ * takes the first place that stays inside `bounds` and clears the labels
+ * and leader lines placed before it, every labelled point and every box in
+ * `taken`, such as the reset button. A label set away from its point gets a
+ * leader line, which crosses no label and no other leader line. A label
+ * with no free place on any ring is left out, unless it is
+ * `force`d: it then takes the first place next to its point inside
+ * `bounds`, over the labels there. Labels are placed in the order given,
+ * so pass the most important first: when the labels do not all fit, the
+ * last ones are left out.
  */
 export function placeLabels(
-  items: { x: number; y: number; width: number; force?: boolean }[],
+  items: readonly LabelItem[],
   bounds: LabelBox,
   fontSize: number,
   taken: readonly LabelBox[] = [],
-): ({ x: number; y: number; anchor: "start" | "end" } | null)[] {
+  options: LabelLayoutOptions = {},
+): (LabelSpot | null)[] {
   const placed: LabelBox[] = [...taken];
-  const gap = 4;
-  // Baseline offsets: above the point, or below it.
-  const above = -gap;
-  const below = gap + fontSize;
-  const tries: [number, number, "start" | "end"][] = [
-    [gap, above, "start"],
-    [-gap, above, "end"],
-    [gap, below, "start"],
-    [-gap, below, "end"],
-  ];
-  return items.map((it) => {
-    // The first corner inside the bounds, and the first of all, for a
-    // forced label with no free corner.
-    type Corner = {
-      box: LabelBox;
-      x: number;
-      y: number;
-      anchor: "start" | "end";
-    };
-    let inside: Corner | null = null;
-    let first: Corner | null = null;
-    for (const [dx, dy, anchor] of tries) {
-      const bx = it.x + dx;
-      const by = it.y + dy;
-      const box: LabelBox = {
-        left: anchor === "start" ? bx : bx - it.width,
-        right: anchor === "start" ? bx + it.width : bx,
-        top: by - fontSize * 0.8,
-        bottom: by + fontSize * 0.2,
-      };
-      first ??= { box, x: bx, y: by, anchor };
-      if (
-        box.left < bounds.left ||
-        box.right > bounds.right ||
-        box.top < bounds.top ||
-        box.bottom > bounds.bottom
-      ) {
-        continue;
-      }
-      inside ??= { box, x: bx, y: by, anchor };
-      const hit = placed.some(
-        (p) =>
-          box.left < p.right + 1 &&
-          box.right > p.left - 1 &&
-          box.top < p.bottom + 1 &&
-          box.bottom > p.top - 1,
+  const leaders: { x1: number; y1: number; x2: number; y2: number }[] = [];
+  const rings = options.rings ?? LABEL_RINGS;
+  // Room the halo of a label takes past its letters, which a label keeps
+  // clear of the letters of another.
+  const pad = 1;
+  // The box of a line of text above and below its baseline, as the font
+  // gives it.
+  const ascent = options.ascent ?? fontSize * 0.92;
+  const descent = options.descent ?? fontSize * 0.24;
+  const step = ascent + descent;
+  const points = items.map((it) => ({
+    x: it.x,
+    y: it.y,
+    r: Math.max(0, it.r ?? 0),
+  }));
+  const overlaps = (a: LabelBox, b: LabelBox, room: number) =>
+    a.left < b.right + room &&
+    a.right > b.left - room &&
+    a.top < b.bottom + room &&
+    a.bottom > b.top - room;
+  const inside = (b: LabelBox) =>
+    b.left >= bounds.left &&
+    b.right <= bounds.right &&
+    b.top >= bounds.top &&
+    b.bottom <= bounds.bottom;
+
+  /** The box of a label `width` px wide with its anchor at x and baseline at y. */
+  const boxAt = (
+    x: number,
+    y: number,
+    width: number,
+    anchor: LabelSpot["anchor"],
+  ): LabelBox => {
+    const left =
+      anchor === "start" ? x : anchor === "end" ? x - width : x - width / 2;
+    return { left, right: left + width, top: y - ascent, bottom: y + descent };
+  };
+
+  /** The places a label tries, nearest first. */
+  const places = (it: LabelItem) => {
+    const out: { x: number; y: number; anchor: LabelSpot["anchor"] }[] = [];
+    const r = Math.max(0, it.r ?? 0);
+    for (let ring = 0; ring < rings; ring += 1) {
+      // The room between the point's centre and the label.
+      const g = r + 2 + ring * step;
+      const d = g * Math.SQRT1_2;
+      const mid = it.y + ascent / 2 - descent / 2;
+      out.push(
+        { x: it.x + d, y: it.y - d - descent, anchor: "start" },
+        { x: it.x - d, y: it.y - d - descent, anchor: "end" },
+        { x: it.x + d, y: it.y + d + ascent, anchor: "start" },
+        { x: it.x - d, y: it.y + d + ascent, anchor: "end" },
+        { x: it.x + g, y: mid, anchor: "start" },
+        { x: it.x - g, y: mid, anchor: "end" },
+        { x: it.x, y: it.y - g - descent, anchor: "middle" },
+        { x: it.x, y: it.y + g + ascent, anchor: "middle" },
       );
-      if (hit) continue;
-      placed.push(box);
-      return { x: bx, y: by, anchor };
     }
-    const forced = it.force ? (inside ?? first) : null;
-    if (!forced) return null;
-    placed.push(forced.box);
-    return { x: forced.x, y: forced.y, anchor: forced.anchor };
+    return out;
+  };
+
+  return items.map((it) => {
+    const tries = places(it);
+    let fallback: LabelSpot | null = null;
+    for (let t = 0; t < tries.length; t += 1) {
+      const p = tries[t] as (typeof tries)[number];
+      const box = boxAt(p.x, p.y, it.width, p.anchor);
+      if (!inside(box)) continue;
+      // A forced label with no free place takes the first place next to
+      // its point inside the bounds.
+      if (t < 8) fallback ??= { ...p, box, leader: null };
+      if (placed.some((q) => overlaps(box, q, pad))) continue;
+      if (points.some((q) => circleHitsBox(q, box))) continue;
+      if (leaders.some((l) => segmentHitsBox(l, box, pad))) continue;
+      let leader: LabelSpot["leader"] = null;
+      if (t >= 8) {
+        leader = leaderLine(it.x, it.y, Math.max(0, it.r ?? 0), box);
+        // The line crosses no label, and no other leader line.
+        if (placed.some((q) => segmentHitsBox(leader!, q, 0))) continue;
+        if (leaders.some((l) => segmentsCross(l, leader!))) continue;
+        leaders.push(leader);
+      }
+      placed.push(box);
+      return { ...p, box, leader };
+    }
+    if (!it.force || !fallback) return null;
+    placed.push(fallback.box);
+    return fallback;
   });
+}
+
+/**
+ * The leader line from the edge of a point at x, y of radius r to the
+ * nearest point of `box`.
+ */
+function leaderLine(
+  x: number,
+  y: number,
+  r: number,
+  box: LabelBox,
+): { x1: number; y1: number; x2: number; y2: number } {
+  const x2 = Math.min(Math.max(x, box.left), box.right);
+  const y2 = Math.min(Math.max(y, box.top), box.bottom);
+  const len = Math.hypot(x2 - x, y2 - y) || 1;
+  const k = (r + 1) / len;
+  return { x1: x + (x2 - x) * k, y1: y + (y2 - y) * k, x2, y2 };
+}
+
+/** Whether a segment passes through `box` grown by `room`. */
+function segmentHitsBox(
+  s: { x1: number; y1: number; x2: number; y2: number },
+  box: LabelBox,
+  room: number,
+): boolean {
+  const left = box.left - room;
+  const right = box.right + room;
+  const top = box.top - room;
+  const bottom = box.bottom + room;
+  // Clip the segment to the box (Liang-Barsky).
+  let t0 = 0;
+  let t1 = 1;
+  const dx = s.x2 - s.x1;
+  const dy = s.y2 - s.y1;
+  const edges: [number, number][] = [
+    [-dx, s.x1 - left],
+    [dx, right - s.x1],
+    [-dy, s.y1 - top],
+    [dy, bottom - s.y1],
+  ];
+  for (const [p, q] of edges) {
+    if (p === 0) {
+      if (q < 0) return false;
+      continue;
+    }
+    const t = q / p;
+    if (p < 0) {
+      if (t > t1) return false;
+      if (t > t0) t0 = t;
+    } else {
+      if (t < t0) return false;
+      if (t < t1) t1 = t;
+    }
+  }
+  // A line that only touches the box at its end, where it meets its own
+  // label, does not count.
+  return t1 - t0 > 1e-6;
+}
+
+/** Whether a point, a circle at x, y of radius r, covers part of `box`. */
+function circleHitsBox(
+  c: { x: number; y: number; r: number },
+  box: LabelBox,
+): boolean {
+  const dx = c.x - Math.min(Math.max(c.x, box.left), box.right);
+  const dy = c.y - Math.min(Math.max(c.y, box.top), box.bottom);
+  return dx * dx + dy * dy < c.r * c.r;
+}
+
+/** Whether two segments cross. */
+function segmentsCross(
+  a: { x1: number; y1: number; x2: number; y2: number },
+  b: { x1: number; y1: number; x2: number; y2: number },
+): boolean {
+  const side = (
+    px: number,
+    py: number,
+    qx: number,
+    qy: number,
+    rx: number,
+    ry: number,
+  ) => Math.sign((qx - px) * (ry - py) - (qy - py) * (rx - px));
+  const d1 = side(a.x1, a.y1, a.x2, a.y2, b.x1, b.y1);
+  const d2 = side(a.x1, a.y1, a.x2, a.y2, b.x2, b.y2);
+  const d3 = side(b.x1, b.y1, b.x2, b.y2, a.x1, a.y1);
+  const d4 = side(b.x1, b.y1, b.x2, b.y2, a.x2, a.y2);
+  return d1 * d2 < 0 && d3 * d4 < 0;
 }
 
 /**
@@ -614,8 +843,11 @@ const createUntitled: PlotomicsFactory<VolcanoOptions, VolcanoInstance> = (
   let theme = resolveTheme(opts.theme);
   // Text sizes and the margins that hold the axis text, from the theme.
   let sizes = textSizes(theme);
-  // The margins the text sizes give, and those in use, whose left and
-  // right sides widen for long tick labels.
+  // The legend of the classes, laid out for the plot box of now; null for
+  // none (see layoutClassLegend).
+  let legendBox: LegendBox | null = null;
+  // The margins the text sizes and the legend give, and those in use, whose
+  // left and right sides widen for long tick labels.
   let baseMargin = axisMargins(sizes);
   let margin = baseMargin;
   // True while the plot area takes margins just widened. The view it then
@@ -687,6 +919,29 @@ const createUntitled: PlotomicsFactory<VolcanoOptions, VolcanoInstance> = (
   }
   const plot = createPlotBox(el);
   plot.box.append(under, canvas, svg);
+  // The overlay holds the axes, the lines and the labels, drawn again for
+  // each view, and after them the legend, which stays while it is the
+  // same, so the entry under the pointer stays the same element.
+  const marks = document.createElementNS(SVG_NS, "g") as SVGGElement;
+  svg.appendChild(marks);
+  /** The legend drawn last, and what it was drawn from; null with none. */
+  let legendShown: LegendHandle | null = null;
+  let legendKey = "";
+  /**
+   * The class emphasized from the legend, whose genes keep their opacity
+   * while the others fade. A change repaints the points and the labels and
+   * leaves the legend's elements in place.
+   */
+  const emphasis = createEmphasis((active) => {
+    legendShown?.setActive(active);
+    if (destroyed) return;
+    if (shownPts.rows.length) applyColors();
+    renderOverlay();
+  });
+  /** Whether the pointer is over a point, so a click there is not on empty space. */
+  let overPoint = false;
+  /** The transition of a reset of the view, while it runs. */
+  let homing: Transition | null = null;
   const tooltip: Tooltip = createTooltip(el, theme);
   // Over the layers, in the top right corner of the plot area. A wheel
   // over it zooms the points.
@@ -740,20 +995,38 @@ const createUntitled: PlotomicsFactory<VolcanoOptions, VolcanoInstance> = (
   }, 120);
 
   scatterplot.subscribe("pointOver", (i: number) => {
+    overPoint = true;
     // A drag pans the view or draws a lasso: no tooltip until it ends.
     if (pressed) forgetHover();
     else {
-      showTip(i);
-      shareHover(pts.rows[i] ?? null);
+      const k = Math.floor(i / glStep(pts));
+      showTip(k);
+      shareHover(pts.rows[k] ?? null);
     }
   });
   scatterplot.subscribe("pointOut", () => {
+    overPoint = false;
     tooltip.hide();
     shareHover(null);
   });
   scatterplot.subscribe("select", ({ points }: { points: number[] }) => {
-    // Report data rows, not the scatterplot's point numbers.
-    selected = points.map((k) => pts.rows[k] ?? k);
+    // Report data rows, not the scatterplot's point numbers. An outlined
+    // point is drawn twice, and both its entries are selected, in the
+    // order that draws its outline under its fill.
+    const step = glStep(pts);
+    const ks =
+      step === 1
+        ? points
+        : [...new Set(points.map((k) => Math.floor(k / step)))].sort(
+            (a, b) => a - b,
+          );
+    if (step === 2) {
+      const entries = glIndices(ks, step);
+      if (entries.some((v, i) => v !== points[i])) {
+        scatterplot.select(entries, { preventEvent: true });
+      }
+    }
+    selected = ks.map((k) => pts.rows[k] ?? k);
     opts.onSelect?.(selected.slice());
     shareSelection();
   });
@@ -794,6 +1067,29 @@ const createUntitled: PlotomicsFactory<VolcanoOptions, VolcanoInstance> = (
   // The points of the last finished draw: what the scatterplot shows, which
   // a selection or hover from the link group is mapped onto.
   let shownPts: VolcanoPoints = pts;
+
+  /**
+   * How many entries of the scatterplot each point takes: 2 for points
+   * drawn with an outline, an outline and then the fill, else 1.
+   */
+  function glStep(p: VolcanoPoints): 1 | 2 {
+    return p.rows.length <= OUTLINE_MAX ? 2 : 1;
+  }
+  /**
+   * The scatterplot entries of the points `ks`, as a selection takes them.
+   * regl-scatterplot draws a selection from its last entry to its first,
+   * so for outlined points the list runs backwards: each point's outline
+   * is drawn before its fill, and the points in the order of `ks`.
+   */
+  function glIndices(ks: readonly number[], step: 1 | 2): number[] {
+    if (step === 1) return ks.slice();
+    const out: number[] = [];
+    for (let i = ks.length - 1; i >= 0; i -= 1) {
+      const k = ks[i] as number;
+      out.push(2 * k + 1, 2 * k);
+    }
+    return out;
+  }
 
   // ---- linked plots ----
   const link = createLinkPort({
@@ -887,14 +1183,15 @@ const createUntitled: PlotomicsFactory<VolcanoOptions, VolcanoInstance> = (
   function showGroupSelection() {
     if (destroyed || shownPts.rows.length === 0) return;
     const rows = groupKeys ? keys().rowsOf(groupKeys) : [];
-    const points: number[] = [];
+    const ks: number[] = [];
     const next: number[] = [];
     for (const row of rows) {
       const k = pointOfRow(row);
       if (k === undefined) continue;
-      points.push(k);
+      ks.push(k);
       next.push(row);
     }
+    const points = glIndices(ks, glStep(shownPts));
     if (points.length) scatterplot.select(points, { preventEvent: true });
     else scatterplot.deselect({ preventEvent: true });
     const same =
@@ -956,14 +1253,72 @@ const createUntitled: PlotomicsFactory<VolcanoOptions, VolcanoInstance> = (
   // also clears the selection on it.
   const onDblClick = () => resetView();
   canvas.addEventListener("dblclick", onDblClick);
+  // A click where there is no point clears a class pinned from the legend.
+  const onClick = (e: MouseEvent) => {
+    if (fromLegend(e) || overPoint) return;
+    emphasis.click(null);
+  };
+  canvas.addEventListener("click", onClick);
+  // A pan or a zoom stops a reset of the view where it is.
+  const stopHoming = () => {
+    homing?.cancel();
+    homing = null;
+  };
+  canvas.addEventListener("mousedown", stopHoming);
+  canvas.addEventListener("wheel", stopHoming, { passive: true });
 
   /**
-   * Go back to the home view: fit all the data again, at the plot area and
-   * the options of now. At the home view there is nothing to do.
+   * Go back to the home view: the camera moves there over TRANSITION_MS,
+   * or at once under reduced motion, and the axes and labels follow it. At
+   * the home view there is nothing to do.
    */
   function resetView() {
-    if (destroyed || !data.columns.x || atHome) return;
-    applyData(true);
+    if (destroyed || !data.columns.x || atHome || !shownPts.rows.length) {
+      return;
+    }
+    stopHoming();
+    const now = scatterplot.get("cameraView") as ArrayLike<number> | undefined;
+    if (!now) return;
+    const parts = [0, 5, 12, 13];
+    const from = parts.map((i) => now[i] as number);
+    const to = parts.map((i) => homeView[i] as number);
+    homing = animate(
+      from,
+      to,
+      (v) => {
+        if (destroyed) return;
+        const view = Float32Array.from(START_VIEW);
+        parts.forEach((i, k) => {
+          view[i] = v[k] as number;
+        });
+        setCamera(view);
+      },
+      { onEnd: () => (homing = null) },
+    );
+  }
+
+  /**
+   * Set the camera view, and have the scatterplot move its scales to it,
+   * and report it, on its next frame. It does neither for a view set on
+   * its own, which left the axes and labels at the view before.
+   */
+  function setCamera(view: ArrayLike<number>) {
+    void scatterplot.set({ cameraView: Float32Array.from(view) });
+    viewMoved();
+  }
+
+  /**
+   * Have the scatterplot read its camera again on its next frame: it then
+   * moves its scales to it and reports the view, which draws the overlay.
+   * A move by nothing marks the camera as moved.
+   */
+  function viewMoved() {
+    if (destroyed) return;
+    const camera = scatterplot.get("camera") as
+      | { translate?(by: [number, number]): void }
+      | undefined;
+    camera?.translate?.([0, 0]);
+    scatterplot.redraw();
   }
 
   /**
@@ -1017,9 +1372,10 @@ const createUntitled: PlotomicsFactory<VolcanoOptions, VolcanoInstance> = (
       };
     }
     const f = fitParts;
-    // Each side keeps the radius of a point, and a pixel, past the
-    // outermost points, so a large point is not cut by the plot's edge.
-    const room = opts.pointSize / 2 + 1;
+    // Each side keeps the radius of a point, its outline and a pixel past
+    // the outermost points, so a large point is not cut by the plot's edge.
+    const room =
+      opts.pointSize / 2 + 1 + (glStep(pts) === 2 ? OUTLINE_WIDTH : 0);
     const [x0, x1] = roomForPoints([...f.x], f.xLo, f.xHi, room, w);
     // The x range stays centred on 0.
     const half = Math.max(Math.abs(x0), Math.abs(x1));
@@ -1047,9 +1403,10 @@ const createUntitled: PlotomicsFactory<VolcanoOptions, VolcanoInstance> = (
       baseY,
       innerW() / innerH(),
     );
+    // Bounding the camera to the new home view can move it.
     cameraBounds.update();
-    if (follow)
-      void scatterplot.set({ cameraView: Float32Array.from(homeView) });
+    if (follow) setCamera(homeView);
+    else viewMoved();
     syncHome();
   }
 
@@ -1078,7 +1435,7 @@ const createUntitled: PlotomicsFactory<VolcanoOptions, VolcanoInstance> = (
       );
       const k = cameraHeight / h;
       for (const i of [0, 5, 12, 13]) view[i] = (view[i] as number) * k;
-      void scatterplot.set({ cameraView: view });
+      setCamera(view);
     }
     cameraHeight = h;
     updateHome(atHome);
@@ -1150,7 +1507,7 @@ const createUntitled: PlotomicsFactory<VolcanoOptions, VolcanoInstance> = (
     if (left === margin.left && right === margin.right) return false;
     margin = { ...margin, left, right };
     layoutCanvas();
-    void resizeView(scatterplot, innerW(), innerH());
+    void resizeView(scatterplot, innerW(), innerH()).then(viewMoved);
     return true;
   }
 
@@ -1184,6 +1541,8 @@ const createUntitled: PlotomicsFactory<VolcanoOptions, VolcanoInstance> = (
   // new data and a settled resize ask for it. Options only recolor and
   // relabel, so they redraw at the current pan/zoom.
   function applyData(fit = true) {
+    // A fit places the camera itself; a reset still moving would undo it.
+    if (fit) stopHoming();
     loop.request(fit);
   }
 
@@ -1263,22 +1622,28 @@ const createUntitled: PlotomicsFactory<VolcanoOptions, VolcanoInstance> = (
     }
     const [xBase, yBase] = [baseX, baseY];
 
-    const yThresh = -Math.log10(opts.pThreshold);
     const n = pts.rows.length;
-    const z = new Float32Array(n);
-    for (let i = 0; i < n; i += 1) {
-      z[i] = classify(
-        pts.x[i] as number,
-        pts.y[i] as number,
-        opts.fcThreshold,
-        yThresh,
-      );
+    const classes = pointClasses();
+    const nx = toNdc(pts.x, xBase);
+    const ny = toNdc(pts.yDraw, yBase);
+    let points: { x: Float32Array; y: Float32Array; z: Float32Array };
+    if (glStep(pts) === 2) {
+      // Each point twice: its outline, in categories 3 to 5, and then its
+      // fill, so a later point's outline covers the points under it.
+      const x = new Float32Array(2 * n);
+      const y = new Float32Array(2 * n);
+      const z = new Float32Array(2 * n);
+      for (let i = 0; i < n; i += 1) {
+        const c = classes[i] as number;
+        x[2 * i] = x[2 * i + 1] = nx[i] as number;
+        y[2 * i] = y[2 * i + 1] = ny[i] as number;
+        z[2 * i] = c + 3;
+        z[2 * i + 1] = c;
+      }
+      points = { x, y, z };
+    } else {
+      points = { x: nx, y: ny, z: Float32Array.from(classes) };
     }
-    const points = {
-      x: toNdc(pts.x, xBase),
-      y: toNdc(pts.yDraw, yBase),
-      z,
-    };
     renderOverlay();
     if (fit) {
       await fitView(scatterplot, xScale, yScale, xBase, yBase);
@@ -1298,6 +1663,41 @@ const createUntitled: PlotomicsFactory<VolcanoOptions, VolcanoInstance> = (
   }
 
   /**
+   * The class of each point of `pts`, 0 down, 1 other and 2 up, kept for
+   * the points and the cutoffs they were read with.
+   */
+  let classCache: {
+    pts: VolcanoPoints;
+    fc: number;
+    p: number;
+    classes: Uint8Array;
+  } | null = null;
+  function pointClasses(): Uint8Array {
+    const c = classCache;
+    if (
+      c &&
+      c.pts === pts &&
+      c.fc === opts.fcThreshold &&
+      c.p === opts.pThreshold
+    ) {
+      return c.classes;
+    }
+    const yThresh = -Math.log10(opts.pThreshold);
+    const n = pts.rows.length;
+    const classes = new Uint8Array(n);
+    for (let i = 0; i < n; i += 1) {
+      classes[i] = classify(
+        pts.x[i] as number,
+        pts.y[i] as number,
+        opts.fcThreshold,
+        yThresh,
+      );
+    }
+    classCache = { pts, fc: opts.fcThreshold, p: opts.pThreshold, classes };
+    return classes;
+  }
+
+  /**
    * The down, other and up colours, in the order of the categories.
    * regl-scatterplot reads hex and RGBA arrays only, so each colour is read
    * first, var() and currentColor included.
@@ -1308,16 +1708,71 @@ const createUntitled: PlotomicsFactory<VolcanoOptions, VolcanoInstance> = (
     );
   }
 
-  function applyColors() {
+  /**
+   * The share of its opacity each class keeps, from the emphasis: 1 for
+   * every class with none, else 1 for the class emphasized and
+   * FADED_OPACITY for the others.
+   */
+  function classFades(): number[] {
+    const active = emphasis.active;
+    return CLASS_KEYS.map((k) =>
+      active === null || active === k ? 1 : FADED_OPACITY,
+    );
+  }
+
+  /**
+   * The colours, sizes and opacities of the categories of the points of
+   * now: the classes, and for outlined points their outlines after them.
+   * A point's opacity is its class's colour alpha times `opacity` times the
+   * fade of the emphasis. A selection fades the points outside it to
+   * LINK_FADE of that, and keeps the points in it at their colour alpha
+   * times the emphasis fade, so the two fades multiply.
+   */
+  function pointStyle() {
     const colours = pointColours();
+    const fades = classFades();
+    const alpha = (c: number[], k: number) =>
+      (c[3] as number) * (fades[k] as number);
+    const fill = colours.map((c) => c.slice(0, 3));
+    const outlined = glStep(pts) === 2;
+    const bg = scatterColour(theme.background, el);
+    const pointColor: number[][] = colours.map((c) => [...c.slice(0, 3), 1]);
+    const active = colours.map((c, k) => [
+      ...(fill[k] as number[]),
+      alpha(c, k),
+    ]);
+    const hover = colours.map((c) => [...c.slice(0, 3), c[3] as number]);
+    const opacity = colours.map((c, k) => opts.opacity * alpha(c, k));
+    const size = colours.map(() => opts.pointSize);
+    if (outlined) {
+      colours.forEach((c, k) => {
+        pointColor.push([...bg.slice(0, 3), 1]);
+        active.push([
+          ...bg.slice(0, 3),
+          (bg[3] as number) * (fades[k] as number),
+        ]);
+        // A hovered outline is drawn in its point's colour.
+        hover.push([...c.slice(0, 3), c[3] as number]);
+        opacity.push(opts.opacity * (bg[3] as number) * (fades[k] as number));
+        size.push(opts.pointSize + 2 * OUTLINE_WIDTH);
+      });
+    }
+    return { pointColor, active, hover, opacity, size };
+  }
+
+  function applyColors() {
+    const style = pointStyle();
     scatterplot.set({
       colorBy: "category",
-      pointColor: colours,
+      sizeBy: "category",
+      opacityBy: "category",
+      pointColor: style.pointColor as never,
       // One colour per category, as for pointColor: regl-scatterplot
       // reads a list here too, though its types name one colour.
-      pointColorActive: colours as never,
-      pointSize: opts.pointSize,
-      opacity: opts.opacity,
+      pointColorActive: style.active as never,
+      pointColorHover: style.hover as never,
+      pointSize: style.size,
+      opacity: style.opacity,
       backgroundColor: scatterBackground(theme, el),
     });
   }
@@ -1336,23 +1791,28 @@ const createUntitled: PlotomicsFactory<VolcanoOptions, VolcanoInstance> = (
   }
 
   function drawOverlay() {
-    for (const layer of [under, svg]) {
-      while (layer.firstChild) layer.removeChild(layer.firstChild);
+    while (under.firstChild) under.removeChild(under.firstChild);
+    while (marks.firstChild) marks.removeChild(marks.firstChild);
+    if (!width || !height) {
+      drawClassLegend();
+      return;
     }
-    if (!width || !height) return;
     // Margins widened for long tick labels apply to the plot area at once.
     // Its view follows on the next frame, and draws the overlay again.
     settling = fitTickMargins(settling);
 
-    const axisColor = theme.axis;
-    const gridColor = theme.grid;
+    const ax = axisStyle(theme);
+    // The axis lines on the half pixel just outside the plot area, so a
+    // 1 px line fills one row of pixels and covers no point.
+    const axisX = Math.round(margin.left) - 0.5;
+    const axisY = Math.round(height - margin.bottom) + 0.5;
 
     // Baseline offset that centres a tick label on its tick.
     const mid = Math.round(sizes.label * 0.35);
     const { x: xAxis, y: yAxis } = axisTicks();
     // Gridlines go in the SVG under the canvas, so no line crosses a point.
     // A label that would still leave the plot box, past a margin at its
-    // largest share, is left out; its gridline stays.
+    // largest share, is left out; its gridline and tick stay.
     // x ticks
     xAxis.ticks.forEach((t, i) => {
       const x = pxX(t);
@@ -1366,17 +1826,30 @@ const createUntitled: PlotomicsFactory<VolcanoOptions, VolcanoInstance> = (
         return;
       }
       under.appendChild(
-        line(x, margin.top, x, height - margin.bottom, gridColor, 1),
+        grid(
+          line(
+            x,
+            margin.top,
+            x,
+            height - margin.bottom,
+            ax.gridColor,
+            ax.gridWidth,
+          ),
+          ax.gridOpacity,
+        ),
+      );
+      marks.appendChild(
+        line(x, axisY, x, axisY + ax.tickLength, ax.tickColor, ax.tickWidth),
       );
       const label = xAxis.labels[i] ?? "";
       const half = labelWidth(label) / 2;
       if (x - half < 0 || x + half > width) return;
-      svg.appendChild(
+      marks.appendChild(
         text(
           x,
           height - margin.bottom + 5 + sizes.label,
           label,
-          axisColor,
+          ax.labelColor,
           "middle",
         ),
       );
@@ -1392,40 +1865,48 @@ const createUntitled: PlotomicsFactory<VolcanoOptions, VolcanoInstance> = (
         return;
       }
       under.appendChild(
-        line(margin.left, y, width - margin.right, y, gridColor, 1),
+        grid(
+          line(
+            margin.left,
+            y,
+            width - margin.right,
+            y,
+            ax.gridColor,
+            ax.gridWidth,
+          ),
+          ax.gridOpacity,
+        ),
+      );
+      marks.appendChild(
+        line(axisX - ax.tickLength, y, axisX, y, ax.tickColor, ax.tickWidth),
       );
       const label = yAxis.labels[i] ?? "";
       if (margin.left - 8 - labelWidth(label) < 0) return;
-      svg.appendChild(text(margin.left - 8, y + mid, label, axisColor, "end"));
+      marks.appendChild(
+        text(margin.left - 8, y + mid, label, ax.labelColor, "end"),
+      );
     });
 
-    // axis frame
-    svg.appendChild(
+    // The axis lines along the bottom and the left of the plot area.
+    marks.appendChild(
       line(
-        margin.left,
-        height - margin.bottom,
+        axisX,
+        axisY,
         width - margin.right,
-        height - margin.bottom,
-        axisColor,
-        1.5,
+        axisY,
+        ax.domainColor,
+        ax.domainWidth,
       ),
     );
-    svg.appendChild(
-      line(
-        margin.left,
-        margin.top,
-        margin.left,
-        height - margin.bottom,
-        axisColor,
-        1.5,
-      ),
+    marks.appendChild(
+      line(axisX, margin.top, axisX, axisY, ax.domainColor, ax.domainWidth),
     );
 
     // axis titles, each cut to the length of its axis
-    svg.appendChild(
+    marks.appendChild(
       text(
         margin.left + innerW() / 2,
-        height - Math.round(sizes.axisTitle * 0.6),
+        height - legendBelow() - Math.round(sizes.axisTitle * 0.6),
         fitText(opts.xLabel, innerW(), sizes.axisTitle, theme.fontFamily),
         theme.foreground,
         "middle",
@@ -1449,84 +1930,128 @@ const createUntitled: PlotomicsFactory<VolcanoOptions, VolcanoInstance> = (
         "transform",
         `rotate(-90 ${titleX} ${margin.top + innerH() / 2})`,
       );
-      svg.appendChild(yTitle);
+      marks.appendChild(yTitle);
     }
 
     if (opts.showThresholdLines) renderThresholds();
     renderLabels();
+    drawClassLegend();
   }
 
   function renderThresholds() {
     const yThresh = -Math.log10(opts.pThreshold);
     const yp = pxY(yThresh);
     if (yp > margin.top && yp < height - margin.bottom) {
-      svg.appendChild(
+      marks.appendChild(
         dashed(margin.left, yp, width - margin.right, yp, theme.muted),
       );
     }
     for (const fx of [-opts.fcThreshold, opts.fcThreshold]) {
       const xp = pxX(fx);
       if (xp > margin.left && xp < width - margin.right) {
-        svg.appendChild(
+        marks.appendChild(
           dashed(xp, margin.top, xp, height - margin.bottom, theme.muted),
         );
       }
     }
   }
 
-  function renderLabels() {
+  /**
+   * The genes to label, most important first, with their texts and widths,
+   * kept for the points, the label column and the options they come from,
+   * so a pan or a zoom reads no point: only the labels are placed again.
+   */
+  let labelPlan: {
+    key: string;
+    pts: VolcanoPoints;
+    label: Column | undefined;
+    order: number[];
+    forced: number;
+    texts: string[];
+    widths: number[];
+  } | null = null;
+  function labelsToPlace() {
     const cols = data.columns;
-    const wanted = new Set((opts.selectLabels ?? []).map(String));
-    if (!cols.label || pts.rows.length === 0) return;
-    if (!opts.labelTopN && wanted.size === 0) return;
-    const yThresh = -Math.log10(opts.pThreshold);
-    const classes = new Uint8Array(pts.rows.length);
-    for (let i = 0; i < pts.rows.length; i += 1) {
-      classes[i] = classify(
-        pts.x[i] as number,
-        pts.y[i] as number,
-        opts.fcThreshold,
-        yThresh,
-      );
+    const key = [
+      opts.fcThreshold,
+      opts.pThreshold,
+      opts.labelTopN,
+      sizes.label,
+      theme.fontFamily,
+      ...(opts.selectLabels ?? []).map(String),
+    ]
+      .map(String)
+      .join("\u0000");
+    const plan = labelPlan;
+    if (
+      plan &&
+      plan.key === key &&
+      plan.pts === pts &&
+      plan.label === cols.label
+    ) {
+      return plan;
     }
+    const wanted = new Set((opts.selectLabels ?? []).map(String));
     const labelOf = (i: number) => str(cols.label, pts.rows[i] as number);
+    const empty = {
+      key,
+      pts,
+      label: cols.label,
+      order: [],
+      forced: 0,
+      texts: [],
+      widths: [],
+    };
+    if (
+      !cols.label ||
+      pts.rows.length === 0 ||
+      (!opts.labelTopN && wanted.size === 0)
+    ) {
+      labelPlan = empty;
+      return empty;
+    }
     // A gene with no label (NA from R) takes no label slot or space.
-    const { order: chosen, forced } = labelOrder(
-      classes,
+    const { order, forced } = labelOrder(
+      pointClasses(),
       pts.y,
       opts.labelTopN,
       (i) => wanted.has(labelOf(i) ?? ""),
       (i) => !!labelOf(i),
     );
+    const texts = order.map((i) => labelOf(i) ?? "");
+    const widths = texts.map((t) =>
+      textWidth(t, sizes.label, theme.fontFamily),
+    );
+    labelPlan = { key, pts, label: cols.label, order, forced, texts, widths };
+    return labelPlan;
+  }
+
+  function renderLabels() {
+    const plan = labelsToPlace();
+    if (!plan.order.length) return;
     const bounds = {
       left: margin.left,
       right: width - margin.right,
       top: margin.top,
       bottom: height - margin.bottom,
     };
-    const items: {
-      i: number;
-      x: number;
-      y: number;
-      width: number;
-      label: string;
-      force: boolean;
-    }[] = [];
-    chosen.forEach((i, k) => {
+    // The radius of a point on screen, its outline included.
+    const r = opts.pointSize / 2 + (glStep(pts) === 2 ? OUTLINE_WIDTH : 0);
+    const items: (LabelItem & { k: number })[] = [];
+    plan.order.forEach((i, k) => {
       const x = pxX(pts.x[i] as number);
       const y = pxY(pts.yDraw[i] as number);
       // Points outside the current view keep no label.
       if (!Number.isFinite(x) || x < bounds.left || x > bounds.right) return;
       if (!Number.isFinite(y) || y < bounds.top || y > bounds.bottom) return;
-      const label = labelOf(i) ?? "";
       items.push({
-        i,
+        k,
         x,
         y,
-        width: textWidth(label, sizes.label, theme.fontFamily),
-        label,
+        r,
+        width: plan.widths[k] as number,
         // The genes asked for by name are always labelled.
-        force: k < forced,
+        force: k < plan.forced,
       });
     });
     // No label goes under the reset button.
@@ -1541,23 +2066,144 @@ const createUntitled: PlotomicsFactory<VolcanoOptions, VolcanoInstance> = (
           },
         ]
       : [];
-    const spots = placeLabels(items, bounds, sizes.label, taken);
+    const spots = placeLabels(
+      items,
+      bounds,
+      sizes.label,
+      taken,
+      fontBox(sizes.label, theme.fontFamily),
+    );
+    const classes = pointClasses();
+    const fades = classFades();
+    // Leader lines first, so every label's halo goes over them.
+    const leaders = document.createElementNS(SVG_NS, "g");
+    const labels = document.createElementNS(SVG_NS, "g");
     items.forEach((it, k) => {
       const spot = spots[k];
       if (!spot) return;
+      const i = plan.order[it.k] as number;
+      const fade = fades[classes[i] as number] ?? 1;
+      if (spot.leader) {
+        const l = line(
+          spot.leader.x1,
+          spot.leader.y1,
+          spot.leader.x2,
+          spot.leader.y2,
+          theme.muted,
+          1,
+        );
+        if (fade < 1) l.setAttribute("opacity", String(fade));
+        leaders.appendChild(l);
+      }
       const t = text(
         spot.x,
         spot.y,
-        it.label,
+        plan.texts[it.k] ?? "",
         theme.foreground,
         spot.anchor,
         sizes.label,
       );
-      // Widths are measured at normal weight; a bold page must not widen
+      // Widths are measured at normal weight, so a bold page cannot widen
       // the drawn text past its measured box.
       t.setAttribute("font-weight", "normal");
       t.setAttribute("letter-spacing", "normal");
-      svg.appendChild(t);
+      addHalo(t, theme.background);
+      if (fade < 1) t.setAttribute("opacity", String(fade));
+      labels.appendChild(t);
+    });
+    marks.appendChild(leaders);
+    marks.appendChild(labels);
+  }
+
+  /** Where the legend goes now: "none" for a position it does not know. */
+  function legendPosition(): LegendPosition {
+    const p = opts.legendPosition;
+    return p === "right" || p === "top" || p === "bottom" ? p : "none";
+  }
+
+  /** The legend of the classes, laid out in the plot box; null for none. */
+  function layoutClassLegend(): LegendBox | null {
+    const position = legendPosition();
+    if (position === "none" || !(width > 0) || !(height > 0)) return null;
+    const axis = axisMargins(sizes);
+    const right = position === "right";
+    const box = layoutLegend({
+      items: [
+        { key: "up", label: "up", color: opts.colors.up },
+        { key: "down", label: "down", color: opts.colors.down },
+        { key: "ns", label: "not significant", color: opts.colors.ns },
+      ],
+      position,
+      shape: "circle",
+      maxWidth: right
+        ? Math.floor(LEGEND_RIGHT_SHARE * width)
+        : Math.max(0, width - axis.left - axis.right),
+      maxHeight: right
+        ? Math.max(0, height - axis.top - axis.bottom)
+        : Math.floor(LEGEND_ROW_SHARE * height),
+      theme,
+    });
+    return box.width > 0 && box.height > 0 ? box : null;
+  }
+
+  /** The room under the x title that a legend below the plot takes, in px. */
+  function legendBelow(): number {
+    return legendBox?.position === "bottom" ? legendBox.height + 8 : 0;
+  }
+
+  /** The margins the text sizes give, with room for the legend. */
+  function marginsWithLegend(): Margins {
+    const m = axisMargins(sizes);
+    const b = legendBox;
+    if (!b) return m;
+    if (b.position === "right") {
+      return { ...m, right: m.right + b.width + LEGEND_GAP };
+    }
+    if (b.position === "top") return { ...m, top: m.top + b.height + 8 };
+    return { ...m, bottom: m.bottom + b.height + 8 };
+  }
+
+  /**
+   * Draw the legend where its position puts it, unless the one drawn last
+   * is the same: the entry under the pointer then stays the same element.
+   */
+  function drawClassLegend() {
+    const box = legendBox;
+    if (!box) {
+      legendShown?.element.remove();
+      legendShown = null;
+      legendKey = "";
+      return;
+    }
+    const x = box.position === "right" ? width - box.width : margin.left;
+    const y =
+      box.position === "top"
+        ? 0
+        : box.position === "bottom"
+          ? height - box.height
+          : margin.top;
+    const key = JSON.stringify([
+      x,
+      y,
+      box.entries,
+      theme.foreground,
+      theme.muted,
+    ]);
+    if (
+      legendShown &&
+      key === legendKey &&
+      legendShown.element.parentNode === svg
+    ) {
+      return;
+    }
+    legendShown?.element.remove();
+    legendKey = key;
+    legendShown = drawLegend(svg, box, {
+      x,
+      y,
+      active: emphasis.active,
+      onHover: (k) => emphasis.hover(k),
+      onClick: (k) => emphasis.click(k),
     });
   }
 
@@ -1590,6 +2236,11 @@ const createUntitled: PlotomicsFactory<VolcanoOptions, VolcanoInstance> = (
     l.setAttribute("stroke-dasharray", "4 3");
     return l;
   }
+  /** A gridline: a line at the grid opacity of the axis style. */
+  function grid(l: SVGLineElement, opacity: number) {
+    l.setAttribute("opacity", String(opacity));
+    return l;
+  }
   function text(
     x: number,
     y: number,
@@ -1613,9 +2264,23 @@ const createUntitled: PlotomicsFactory<VolcanoOptions, VolcanoInstance> = (
     outerW = w;
     outerH = h;
     ({ width, height } = plot.fit(w, h, theme));
+    relayoutLegend();
     layoutCanvas();
-    void resizeView(scatterplot, innerW(), innerH());
+    void resizeView(scatterplot, innerW(), innerH()).then(viewMoved);
     renderOverlay();
+  }
+
+  /**
+   * Lay the legend out for the plot box of now, and take the margins it
+   * leaves; new margins start again from these, as new text sizes do.
+   */
+  function relayoutLegend() {
+    legendBox = layoutClassLegend();
+    const next = marginsWithLegend();
+    if (!sameSides(next, baseMargin)) {
+      baseMargin = next;
+      margin = next;
+    }
   }
 
   // Initial sizing from the container (or sensible defaults when detached).
@@ -1631,6 +2296,8 @@ const createUntitled: PlotomicsFactory<VolcanoOptions, VolcanoInstance> = (
     setData(next) {
       const prevData = data;
       data = next;
+      // New data starts with no class picked out.
+      emphasis.clear();
       // A selection names rows of the old data; drop it and say so, so
       // Shiny's input and Python's trait do not keep stale rows. A Shiny
       // re-render sends the same points again, and then it still holds.
@@ -1654,15 +2321,29 @@ const createUntitled: PlotomicsFactory<VolcanoOptions, VolcanoInstance> = (
       const prevBase = baseMargin;
       const [prevW, prevH] = [width, height];
       sizes = textSizes(theme);
-      baseMargin = axisMargins(sizes);
-      // New text sizes start the margins again from their own; the overlay
-      // widens them as its tick labels need.
-      if (!sameSides(baseMargin, prevBase)) margin = baseMargin;
       ({ width, height } = plot.fit(outerW, outerH, theme));
+      legendBox = layoutClassLegend();
+      // With no legend, no class stays picked out.
+      if (!legendBox) emphasis.clear();
+      baseMargin = marginsWithLegend();
+      // New text sizes or a new legend start the margins again from their
+      // own; the overlay widens them as its tick labels need.
+      if (!sameSides(baseMargin, prevBase)) margin = baseMargin;
       // The reset button takes the colours and size of the new theme.
       placeReset();
       if ((opts.boundedView !== false) !== (prevOpts.boundedView !== false)) {
+        // Bounding the view can move it, and the axes follow.
         cameraBounds.update();
+        viewMoved();
+      }
+      // A new padding alone, as the titles set it, moves the plot area as
+      // a resize does: the camera follows the home view, and the points
+      // are not read or sent to the GPU again.
+      if (paddingOnly(prevOpts, opts)) {
+        if (!sameSides(margin, prev) || width !== prevW || height !== prevH) {
+          doResize(outerW, outerH);
+        }
+        return;
       }
       if (!sameSides(margin, prev) || width !== prevW || height !== prevH) {
         // A new text size or padding changes the plot area, which refits
@@ -1694,14 +2375,7 @@ const createUntitled: PlotomicsFactory<VolcanoOptions, VolcanoInstance> = (
       // its new value here, also at the same size and away from the start
       // view. The view, the hover and the selection stay. The overlay and
       // the reset button keep var() as given, so they follow the page.
-      if (pts.rows.length > 0) {
-        const colours = pointColours();
-        void scatterplot.set({
-          backgroundColor: scatterBackground(theme, el),
-          pointColor: colours,
-          pointColorActive: colours as never,
-        });
-      }
+      if (pts.rows.length > 0) applyColors();
       if (w === outerW && h === outerH) return;
       doResize(w, h);
       refitAfterResize();
@@ -1763,6 +2437,10 @@ const createUntitled: PlotomicsFactory<VolcanoOptions, VolcanoInstance> = (
       el.removeEventListener("mousemove", onMove);
       el.removeEventListener("mouseleave", onLeave);
       canvas.removeEventListener("dblclick", onDblClick);
+      canvas.removeEventListener("click", onClick);
+      canvas.removeEventListener("mousedown", stopHoming);
+      canvas.removeEventListener("wheel", stopHoming);
+      stopHoming();
       tooltip.destroy();
       scatterplot.destroy();
       linkLayer.remove();
@@ -1778,6 +2456,41 @@ const createUntitled: PlotomicsFactory<VolcanoOptions, VolcanoInstance> = (
 export const createVolcano = withTitles(createUntitled);
 
 // ---- small utilities ----
+let fontCanvas: CanvasRenderingContext2D | null | undefined;
+const fontBoxes = new Map<string, { ascent: number; descent: number }>();
+/**
+ * The box of a line of text in `family` at `size` px above and below its
+ * baseline, as the browser lays SVG text out, so labels placed clear of
+ * each other by it do not overlap on screen. A browser that cannot measure
+ * it gets 0.92 and 0.24 of the size.
+ */
+function fontBox(size: number, family: string) {
+  const key = `${size}px ${family}`;
+  let box = fontBoxes.get(key);
+  if (box) return box;
+  box = { ascent: size * 0.92, descent: size * 0.24 };
+  if (fontCanvas === undefined) {
+    fontCanvas =
+      typeof document === "undefined"
+        ? null
+        : document.createElement("canvas").getContext("2d");
+  }
+  if (fontCanvas) {
+    // A family the canvas cannot parse keeps the font before; a generic
+    // family first sets the size, as textWidth does.
+    fontCanvas.font = `${size}px sans-serif`;
+    fontCanvas.font = `${size}px ${family}`;
+    const m = fontCanvas.measureText("Mg");
+    if (m.fontBoundingBoxAscent > 0 && m.fontBoundingBoxDescent >= 0) {
+      box = {
+        ascent: m.fontBoundingBoxAscent,
+        descent: m.fontBoundingBoxDescent,
+      };
+    }
+  }
+  fontBoxes.set(key, box);
+  return box;
+}
 function escapeHTML(s: string): string {
   return s.replace(
     /[&<>"']/g,
@@ -1792,6 +2505,36 @@ function str(col: Column | undefined, i: number): string | undefined {
   const v = (col as unknown[])[i];
   return v == null ? undefined : String(v);
 }
+/**
+ * Whether `b` differs from `a` in the theme padding alone, as the title
+ * wrapper changes it, or not at all.
+ */
+function paddingOnly(a: VolcanoOptions, b: VolcanoOptions): boolean {
+  const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
+  for (const k of keys) {
+    if (k === "theme" || k === "colors") continue;
+    const key = k as keyof VolcanoOptions;
+    if (a[key] !== b[key]) return false;
+  }
+  const same = (
+    p: Record<string, unknown>,
+    q: Record<string, unknown>,
+    skip = "",
+  ) => {
+    const all = new Set([...Object.keys(p), ...Object.keys(q)]);
+    for (const k of all) if (k !== skip && p[k] !== q[k]) return false;
+    return true;
+  };
+  return (
+    same(a.colors, b.colors) &&
+    same(
+      a.theme as Record<string, unknown>,
+      b.theme as Record<string, unknown>,
+      "padding",
+    )
+  );
+}
+
 /** Whether two payloads hold the same x and y values, row for row. */
 function samePoints(a: PlotomicsData, b: PlotomicsData): boolean {
   const same = (p?: Column, q?: Column) => {
