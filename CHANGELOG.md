@@ -127,19 +127,21 @@ be behind the tag.
 - `legend_position` in R and Python, `legendPosition` in JavaScript, puts the
   legend at the "right", "top" or "bottom", or leaves it out with "none". KM
   takes it with "top" as the default, the oncoplot and lollipop with "bottom",
-  and the embedding, spatial plot, heatmap, clustermap, Hi-C map, dot plot,
-  track and stack with "right". A legend in a row writes its title first,
-  followed by a colon. (#255, #260, #261, #262, #263)
+  and the embedding, spatial plot, network, heatmap, clustermap, Hi-C map, dot
+  plot, track and stack with "right". The volcano takes it with "none", and its
+  legend lists the up, down and not significant classes. A legend in a row
+  writes its title first, followed by a colon. (#255, #260, #261, #262, #263,
+  #264)
 - `legend_position = "data"` (`legendPosition: "data"`) on the embedding and
   the spatial plot writes the name of each group on the plot, at the median of
   its points, with a halo, in place of the side legend. When two names would
   overlap, the name of the smaller group moves or is left out, and groups under
   0.2 percent of the points get no name. (#261)
 - Hovering a legend entry fades the other groups in KM, the oncoplot, the
-  lollipop, the embedding and the spatial plot. Hovering a KM curve, a violin
-  group, an embedding point or a spatial spot does the same. A click keeps one
-  group picked out until a second click on it or a click on empty space. (#255,
-  #258, #260, #261)
+  lollipop, the embedding, the spatial plot, the volcano and the network.
+  Hovering a KM curve, a violin group, an embedding point or a spatial spot does
+  the same. A click keeps one group picked out until a second click on it or a
+  click on empty space. (#255, #258, #260, #261, #264)
 - Hovering an UpSet column fades the rest of the plot and keeps the column's
   bar, dots and count and the names and set sizes of its sets; the tooltip gives
   its sets and its size. Hovering a set name or its set-size bar keeps that
@@ -453,8 +455,17 @@ be behind the tag.
   the end when the page asks for reduced motion. The breadcrumb changes at
   once, the tile labels come when the motion ends, and an export during the
   motion shows the end. (#258)
-- The reset view of the embedding, heatmap and Hi-C map moves back over 200 ms,
-  and at once when the page asks for reduced motion. (#261, #262)
+- The reset view of the volcano, embedding, heatmap and Hi-C map moves back
+  over 200 ms, and at once when the page asks for reduced motion. (#261, #262,
+  #264)
+- Volcano labels are placed next to their point, or further out with a leader
+  line, and have a halo in the background colour. Two labels never overlap and
+  no label covers a labelled point; when not all fit, the most significant
+  genes keep theirs. Labels are placed again after each pan and zoom. Network
+  node labels have the same halo. (#264)
+- Volcano points have a thin outline in the background colour up to 100,000
+  points, so points that overlap stay distinct. The volcano axes take the
+  shared ticks, muted tick labels and the theme grid colour. (#264)
 - A clustermap dendrogram without a split takes the theme's muted colour, the
   grey of the part above a cut. (#254)
 - The clustermap SVG export draws each dendrogram colour as one path, so at
@@ -704,6 +715,12 @@ be behind the tag.
   white with a dark halo. (#253)
 - The oncoplot frequency labels have a halo in the background colour, so a
   label over a bar stays readable. (#260)
+- Network hover stays fast on large graphs: at 5,000 nodes and 20,000 edges a
+  pointer move takes about 1 ms, where it took about 58 ms and up to 152 ms.
+  (#264)
+- A change of padding alone lays the volcano out again without sending its
+  points to the GPU again, and the network keeps its graph and positions.
+  (#264)
 
 ## [0.2.0] - 2026-08-14
 

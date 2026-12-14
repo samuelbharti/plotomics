@@ -158,14 +158,17 @@
 * `legend_position` puts the legend at the `"right"`, `"top"` or `"bottom"`,
   or leaves it out with `"none"`. `km()` takes it with `"top"` as the default,
   `oncoplot()` and `lollipop()` with `"bottom"`, and `embedding()`,
-  `spatial()`, `bioheatmap()`, `clustermap()`, `hic()`, `dotplot()`, `track()`
-  and `stack_plots()` with `"right"`.
+  `spatial()`, `network()`, `bioheatmap()`, `clustermap()`, `hic()`,
+  `dotplot()`, `track()` and `stack_plots()` with `"right"`. `volcano()` takes
+  it with `"none"`, and its legend lists the up, down and not significant
+  classes.
 * `embedding()` and `spatial()` take `legend_position = "data"`, which writes
   the name of each group on the plot, at the median of its points, in place of
   the side legend. Names do not overlap, and groups under 0.2 percent of the
   points get no name.
 * Hovering a legend entry fades the other groups in `km()`, `oncoplot()`,
-  `lollipop()`, `embedding()` and `spatial()`, and so does hovering a `km()`
+  `lollipop()`, `embedding()`, `spatial()`, `volcano()` and `network()`, and
+  so does hovering a `km()`
   curve, a `violin()` group, a point or a spot. A click keeps one group picked
   out until a second click on it or a click on empty space.
 * `link_plots()` links `embedding()`, `spatial()`, `volcano()` and
@@ -210,8 +213,14 @@
   `oncoplot()` and `lollipop()` have an axis line and 4 px ticks pointing out,
   with labels in the muted colour, and the `hic()` axes take the same ticks and
   labels.
-* The reset view of `embedding()`, `bioheatmap()` and `hic()` moves back over
-  200 ms, and at once when the system asks for reduced motion.
+* The reset view of `volcano()`, `embedding()`, `bioheatmap()` and `hic()`
+  moves back over 200 ms, and at once when the system asks for reduced motion.
+* `volcano()` labels sit next to their point, or further out with a leader
+  line, with a halo in the background colour. Two labels never overlap and no
+  label covers a labelled point; when not all fit, the most significant genes
+  keep theirs. `network()` node labels have the same halo.
+* `volcano()` points have a thin outline in the background colour up to
+  100,000 points, and its axes take the shared ticks and grid colour.
 * `embedding()` and `spatial()` draw missing values in the grey the default
   palette keeps for them.
 * Large numeric data go to the browser as binary, as in Python. Each numeric
@@ -333,6 +342,8 @@
   tile; they were white with a dark halo.
 * `oncoplot()` frequency labels have a halo, so a label over a bar stays
   readable.
+* `network()` hover stays fast on large graphs: about 1 ms per pointer move at
+  5,000 nodes and 20,000 edges, where it took about 58 ms.
 * When igv.js cannot start the browser, `igv()` shows the reason.
 
 # plotomics 0.1.0
