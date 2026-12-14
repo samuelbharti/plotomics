@@ -73,6 +73,50 @@ be behind the tag.
   default, so a cohort of a few samples or genes no longer stretches each cell
   into a large block. The strips, the sample count and the legend move up
   under the grid. `NULL`, `None` or `null` turns a cap off. (#246)
+- The volcano labels the genes named in `select_labels` (R and Python) or
+  `selectLabels` (JavaScript) whatever their statistics. A click on a point or a
+  lasso drawn with Shift sends the selected rows to `input$<id>_selected` in
+  Shiny and to `selected` in Python, as the embedding does. (#252)
+- The embedding and the spatial plot take `vmin`, `vmax` and `vcenter` for a
+  continuous colour range, and `high_on_top` (`highOnTop`), on by default, draws
+  high values over low ones. (#252)
+- The spatial `image` is optional, and takes the path of a local image file in R
+  and Python, or a PIL image or a numpy array in Python. `scale_factor` places
+  spots given in another unit over the image, such as full-resolution Visium
+  coordinates over the low-resolution image. (#252)
+- The clustermap takes `vmin`, `vmax` and `center`, labels every 2nd, 3rd or 4th
+  row or column when the cells are smaller than the text, and takes an `hclust`
+  object in R or a SciPy linkage matrix in Python as `row_linkage` and
+  `col_linkage`. (#251)
+- The Hi-C map takes `start`, the genomic coordinate of the first bin, so the
+  axes and the tooltip read genome positions, and `legend_title` for the colour
+  bar. R reads sparse matrices from the Matrix package (`dgCMatrix`,
+  `dgTMatrix`, `dsCMatrix`) and Python reads SciPy sparse matrices. (#251)
+- The dot plot takes `size_max` (`sizeMax`), the percentage that gets the
+  largest dot, so several plots can share one size scale. R and Python warn when
+  every percentage is 1 or less. (#251)
+- Oncoplot tooltips cover the burden bars and the gene frequency bars, and
+  `show_sample_labels` (`showSampleLabels`) writes the sample names under the
+  columns when the cells are wide enough. (#250)
+- KM tooltips show the confidence interval and the number at risk, from a new
+  `n_risk` column that R fills from a `survfit`, and `legend_title`
+  (`legendTitle`) titles the legend. (#250)
+- Lollipop modification sites have a tooltip, and the legend ends with a key
+  that names their types. (#250)
+- The IGV component exports PNG, so `export("png")` in Python works for it.
+  (#250)
+- UpSet bars carry their count above them when every count fits its column;
+  `show_counts` (`showCounts`) turns them off. (#249)
+- Several treemap rows with no parent go under one root named by `root_label`
+  (`rootLabel`, "All" by default), and the treemap tooltip gives each tile's
+  share of its parent and of the total. (#249)
+- `violin_density(per_feature_grid = TRUE)` in R and Python gives each feature
+  its own grid and returns `grids` for `violin()`, so a feature with large
+  values no longer flattens the rest. (#249)
+- A block of the profile banner shows its group, its number of bars and their
+  total on hover. (#249)
+- The JavaScript core exports `formatValue`, the number format of the tooltips,
+  and `colorDomain`, which now takes a `center` for a diverging ramp. (#248)
 
 ### Changed
 
@@ -234,6 +278,28 @@ be behind the tag.
 - The R package names every JavaScript library its bundles hold, with its
   licence, in `inst/COPYRIGHTS`, and lists their authors as copyright holders
   in `DESCRIPTION`. (#245)
+- The Hi-C `log` transform is log10 from the smallest positive value; it was
+  log1p, nearly linear for balanced values below 1. The colour bar ticks are the
+  values, and `vmin` defaults to `NULL` in R and `None` in Python. (#251)
+- The clustermap clusters at most 1000 rows or columns, down from 2000, which
+  held the page for about 20 s. R and Python warn when an axis keeps its order.
+  (#251)
+- `upset_intersections()` keeps the 40 largest intersections by default and says
+  how many it left out; `max_n = NULL` (`None`) keeps all. With more
+  intersections than the width holds, the UpSet plot draws the first ones that
+  fit and says "first k of n intersections". (#249)
+- Treemap top-level branches take the palette in the order of their rows, so a
+  branch keeps its colour when the values change. Every level is framed and
+  named where it fits, and a click zooms one level down; it could skip levels.
+  (#249)
+- The oncoplot gives Silent, the UTRs, Intron, RNA, IGR and the flanks fixed
+  colours, and spare colours for other classes skip any colour close to a fixed
+  one. (#250)
+- Python `memo_sort()` keeps given genes in their order, as R
+  `oncoplot_memo_sort()` does, and `sort_genes` is off by default; it sorted
+  given genes. (#250)
+- The volcano, and an embedding with axes, no longer turn with Alt and a drag,
+  which left the axes behind the points. (#252)
 
 ### Removed
 
@@ -359,6 +425,72 @@ be behind the tag.
   ends, as they escape names, so a value from the data cannot add markup.
   The trim of a trailing "domain", "motif" or "family" from a domain name
   takes one pass; a name with a long run of spaces took seconds. (#233)
+- Tooltips print values in full (1,057, 2,000.07, 0.004) in the heatmap,
+  clustermap, Hi-C map, dot plot, violin, spatial plot, embedding and volcano;
+  they read 1.1e+3, 2.0e+3 or 0.00. (#248, #249, #251, #252)
+- Diverging colour maps in the Hi-C map, the dot plot, the embedding and the
+  spatial plot put their middle colour on 0. (#251, #252)
+- Colours given by name in R and Python (KM `group_colors`, oncoplot and
+  lollipop `class_colors`) go to the level of that name, or stop with an error
+  that names the levels with no colour. Python sent the names as colours, so
+  curves vanished, and R matched them by position. (#250)
+- Python sends embedding, spatial, treemap and profile values as float64, so
+  248,956,422 no longer reads 248,956,416, and embedding numbers read as
+  categories go as JSON ("0.1", not "0.10000000149011612"). (#249, #252)
+- A lollipop variant with a missing position is left out; it was drawn at
+  residue 0 and stretched the count axis. A missing lollipop or oncoplot class
+  reads "NA", and the lollipop gives it a colour. Nested lollipop domains keep
+  both names readable, and the tooltip names the innermost one. (#250)
+- A KM stratum whose first row comes after time 0 starts at 100% at time 0. A
+  missing risk count reads "NA", factor levels with no rows are left out, and
+  the tooltip names the time with the axis label. (#250)
+- With a theme palette, the maftools `Multi_Hit` class takes the oncoplot
+  Multi-hit grey. The burden "0" no longer touches the first gene name, the
+  burden title no longer reads as part of a tick, the gene order counts only the
+  samples shown, and numeric annotation levels sort as numbers (Python writes
+  "1", not "1.0"). (#250)
+- IGV with `genome = NULL` (`None`), tracks and no config stops with an error in
+  R and Python, and a browser that igv.js cannot start shows the reason; both
+  showed a spinner for good. (#250)
+- The spatial plot draws the spots when no image size is given, and a failed
+  image load says so on the plot. Values of `color` that the given `levels`
+  leave out follow those levels, with a warning in R and Python; they were grey.
+  (#252)
+- R `volcano()`, `embedding()`, `spatial()` and `network()` read columns by
+  their exact names; partial matching took a `size_factor` column for `size` and
+  `x_umap` for `x`. (#252)
+- A Shiny app that draws the volcano, the embedding or the network again with
+  the same data keeps the zoom. The network changes colours, labels and sizes in
+  place and lays the graph out again only when an option moves the nodes. (#252)
+- Continuous colour on a text column stops with an error in R and Python; in
+  JavaScript the embedding draws categories and warns. (#252)
+- Volcano axis titles fit small widgets, up and down genes take turns for label
+  room, and the fold-change lines are drawn when no gene reaches them. Tooltips
+  without labels count rows from 1 in the volcano, embedding, heatmap,
+  clustermap and profile. Python network groups of 1.0 read "1", and `selected`
+  starts as `None`. (#249, #251, #252)
+- The dot plot in R and Python stops on a gene or cluster named twice, which
+  left an empty row, and checks `max_radius`. Missing dot plot and violin names
+  read "NA", and a dot plot PNG at scale 2 has smooth dot edges. (#249, #251)
+- Hi-C triplets whose smallest index is 1 give a warning in R and Python, since
+  indices count from 0, and a cell repeated in a `dgTMatrix` is the sum of its
+  entries. The Hi-C tooltip hides while a drag pans, and the wheel zooms only
+  over the map. (#251)
+- Heatmap and clustermap column labels sit centred on their columns, the heatmap
+  drops the colour bar margin when the bar is off, the clustermap tooltip says
+  "z:" for z-scores, and R `bioheatmap()` reads a data frame of numeric columns.
+  (#251)
+- A NumPy bool or number given as a Python option no longer breaks the Jupyter
+  message. (#251)
+- UpSet membership counts any value that is not 0 or missing, sizes below 0 stop
+  in R and Python, set sizes from five digits up have thousands separators, the
+  set-size gutter goes when there are no set sizes, empty dots sit under the
+  connecting line, and a missing set name from Python reads "NA". (#249)
+- A treemap with a cycle, a repeated id or an unknown parent shows a message in
+  place of a blank widget, and leaves below 0 give a warning. (#249)
+- A violin whose values are all equal draws a line at its median, where it drew
+  nothing, and the median tick reads on its violin on any background. A profile
+  banner name too long for its block ends with an ellipsis. (#249)
 
 ## [0.2.0] - 2026-08-14
 

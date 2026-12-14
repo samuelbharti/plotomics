@@ -113,6 +113,32 @@
   annotation strips are taller, in stronger colours.
 * `inst/COPYRIGHTS` names every JavaScript library the package bundles, with
   its licence, and `DESCRIPTION` lists their authors as copyright holders.
+* `volcano()` takes `select_labels`, genes it labels whatever their statistics,
+  and sends a click or Shift lasso selection to `input$<id>_selected`.
+* `embedding()` and `spatial()` take `vmin`, `vmax`, `vcenter` and
+  `high_on_top`. The `spatial()` `image` is optional and takes a local file, and
+  `scale_factor` places the spots over it.
+* `clustermap()` takes `vmin`, `vmax` and `center`, thins crowded labels, and
+  takes an `hclust` object as `row_linkage` or `col_linkage`. It clusters at
+  most 1000 rows or columns, down from 2000, with a warning.
+* `hic()` takes `start`, `legend_title` and sparse matrices from the Matrix
+  package. Its `log` transform is log10 from the smallest positive value, where
+  it was log1p, and `vmin` defaults to `NULL`.
+* `dotplot()` takes `size_max`, and warns when every percentage is 1 or less.
+* `oncoplot()` has tooltips on the burden and frequency bars and takes
+  `show_sample_labels`. Silent, the UTRs, Intron, RNA, IGR and the flanks have
+  fixed colours.
+* `km()` shows the confidence interval and the number at risk in the tooltip,
+  from a new `n_risk` column filled from a `survfit`, and takes `legend_title`.
+* `lollipop()` has a tooltip and a legend key for modification sites, and
+  `igv()` exports PNG.
+* `upset()` takes `show_counts`. `upset_intersections()` keeps the 40 largest
+  intersections by default; `max_n = NULL` keeps all.
+* `treemap()` takes `root_label` for several rows with no parent, gives shares
+  in the tooltip, keeps branch colours in row order, and zooms one level per
+  click.
+* `violin_density(per_feature_grid = TRUE)` gives each feature its own grid, and
+  `bioprofile()` banner blocks have a tooltip.
 
 ## Bug fixes
 
@@ -178,6 +204,28 @@
 * `lollipop()` labels stay clear of domains at small sizes, a one-sample
   `oncoplot()` reads "1 sample", `treemap()` tooltips print values in full, and
   a missing `network()` edge colour takes the default colour.
+* Tooltips print values in full in `bioheatmap()`, `clustermap()`, `hic()`,
+  `dotplot()`, `violin()`, `spatial()`, `embedding()` and `volcano()`, and
+  diverging colour maps in `hic()`, `dotplot()`, `embedding()` and `spatial()`
+  centre on 0.
+* Colours given by name in `km()` `group_colors` and `oncoplot()` and
+  `lollipop()` `class_colors` go to the level of that name; they went by
+  position.
+* `volcano()`, `embedding()`, `spatial()` and `network()` read columns by their
+  exact names, with no partial matching. `volcano()`, `embedding()` and
+  `network()` keep the zoom when Shiny draws them again with the same data.
+* `lollipop()` leaves out a variant with a missing position, `km()` starts each
+  curve at 100% at time 0 and drops unused factor levels, and `igv()` stops with
+  an error for tracks with no genome and no config.
+* `spatial()` draws without an image size, warns about values its `levels` leave
+  out, and shows a message when the image fails to load.
+* `dotplot()` stops on repeated gene or cluster names and checks `max_radius`.
+  `hic()` warns about 1-based triplets. `bioheatmap()` reads a numeric data
+  frame.
+* `upset()` counts any non-zero membership value, refuses sizes below 0, and
+  adds thousands separators to large set sizes. `treemap()` names a broken tree
+  on the plot and warns about leaves below 0. A `violin()` group whose values
+  are all equal draws a line at its median.
 
 # plotomics 0.1.0
 
