@@ -14,8 +14,11 @@ export interface DemoContext {
   say(text: string | null): void;
 }
 
-/** Mounts one live demo into `el` and returns the plot. */
+/**
+ * Mounts one live demo into `el` and returns the plot, once its data has
+ * loaded.
+ */
 export type DemoMount = (
   el: HTMLElement,
   ctx: DemoContext,
-) => PlotomicsInstance<unknown>;
+) => Promise<PlotomicsInstance<unknown>>;

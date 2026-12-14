@@ -7,10 +7,10 @@
 //
 //   node scripts/build-landing.mjs --site <dir> [--serve [port]]
 //       Assemble the landing page the way docs.yml does (the page, its
-//       images, the gallery thumbnails and the bundle) into <dir>, and with
-//       --serve, serve <dir> at http://127.0.0.1:<port>/ (8000 by default)
-//       until Ctrl+C. This is the local preview. It listens on this machine
-//       only, and serves nothing outside <dir>.
+//       images, the gallery thumbnails, the demo data and the bundle) into
+//       <dir>, and with --serve, serve <dir> at http://127.0.0.1:<port>/
+//       (8000 by default) until Ctrl+C. This is the local preview. It
+//       listens on this machine only, and serves nothing outside <dir>.
 //
 // esbuild comes from pkg-js, which lists it as a dev dependency, so the
 // repository root needs no dependency of its own for this script.
@@ -84,6 +84,15 @@ async function assembleSite(dir) {
       await cp(path.join(gallery, f), path.join(dir, "gallery", f));
     }
   }
+  // The data files of the live demo; their README stays behind.
+  const data = path.join(docs, "data");
+  await rm(path.join(dir, "data"), { recursive: true, force: true });
+  await mkdir(path.join(dir, "data"), { recursive: true });
+  for (const f of await readdir(data)) {
+    if (!f.endsWith(".md")) {
+      await cp(path.join(data, f), path.join(dir, "data", f));
+    }
+  }
   await buildLanding(path.join(dir, "landing"));
 }
 
@@ -95,6 +104,7 @@ const TYPES = {
   ".webp": "image/webp",
   ".png": "image/png",
   ".json": "application/json",
+  ".jpg": "image/jpeg",
 };
 
 /**

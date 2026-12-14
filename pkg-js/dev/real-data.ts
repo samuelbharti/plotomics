@@ -1,0 +1,1169 @@
+/**
+ * Plots of real data for the landing page, its gallery and the dev page,
+ * each with its title and subtitle. The data files are in docs/data, and
+ * docs/data/README.md lists their sources and how to rebuild them. Each
+ * page serves them at data/ next to the page: the docs deploy copies them
+ * there, scripts/landing-thumbnails.mjs serves them there, and the dev
+ * server maps /data/ to docs/data (see pkg-js/vite.config.ts). The genome
+ * viewer loads hg38 and an ENCODE track over the network instead.
+ *
+ * Each builder takes the loaded file and returns the data and the options
+ * of one plot. The pages add their own options, such as a theme or a
+ * callback, on top. The scale tests at the end draw many more points than
+ * the files hold, and keep the shape of the real data: most draw from it
+ * again with a little jitter, the network test weaves copies of the
+ * neighbour graph, and the Hi-C test cuts each bin in two.
+ */
+import type { ClustermapOptions } from "../src/components/clustermap.js";
+import type { DotplotOptions } from "../src/components/dotplot.js";
+import type { EmbeddingOptions } from "../src/components/embedding.js";
+import type { HeatmapOptions } from "../src/components/heatmap.js";
+import type { HicOptions } from "../src/components/hic.js";
+import type { IgvOptions } from "../src/components/igv-config.js";
+import type { KmOptions } from "../src/components/km.js";
+import type { LollipopOptions } from "../src/components/lollipop.js";
+import type { NetworkOptions } from "../src/components/network.js";
+import type { OncoplotOptions } from "../src/components/oncoplot.js";
+import type { ProfileOptions } from "../src/components/profile.js";
+import type { SpatialOptions } from "../src/components/spatial.js";
+import type { TrackOptions } from "../src/components/track.js";
+import type { TreemapOptions } from "../src/components/treemap.js";
+import type { UpsetOptions } from "../src/components/upset.js";
+import type { ViolinOptions } from "../src/components/violin.js";
+import type { VolcanoOptions } from "../src/components/volcano.js";
+import type { PlotomicsData } from "../src/core/index.js";
+import { seededRandom } from "./demo-data.js";
+
+/** The data and the options of one plot. */
+export interface Plot<T> {
+  data: PlotomicsData;
+  options: Partial<T>;
+}
+
+// ---------------------------------------------------------------------------
+// Files
+// ---------------------------------------------------------------------------
+
+/** docs/data/pbmc.json, written by scripts/demo-data/make_pbmc.py. */
+export interface Pbmc {
+  barcodes: string[];
+  /** x and y of each cell in turn. */
+  umap: number[];
+  types: string[];
+  /** The index of each cell's type in `types`. */
+  type: number[];
+  lineages: string[];
+  lineage: number[];
+  nCounts: number[];
+  markers: string[];
+  markerValues: Record<string, number[]>;
+  /** The 49 genes of pbmc-panel.f32, six per cell type, then CD14. */
+  panel: string[];
+  /** Mean expression of each panel gene, cell types x genes. */
+  typeMean: number[][];
+  /** Percent of cells that express each panel gene, cell types x genes. */
+  typePct: number[][];
+  violin: {
+    feature: string[];
+    group: string[];
+    grids: number[];
+    density: number[];
+    median: number[];
+    n: number;
+  };
+  upset: {
+    sets: string[];
+    setSizes: number[];
+    size: number[];
+    membership: number[];
+    total: number;
+  };
+  /** Correlation of the panel genes, in average-linkage order. */
+  corr: { genes: string[]; values: number[] };
+  /** The neighbour graph, as indices into `barcodes`. */
+  edges: { source: number[]; target: number[] };
+}
+
+/** docs/data/airway.json, written by scripts/demo-data/make_data.R. */
+export interface Airway {
+  volcano: {
+    gene: string[];
+    lfc: number[];
+    /** -log10 adjusted p. */
+    nlp: number[];
+    baseMean: number[];
+    chrom: (string | null)[];
+  };
+  /** The 40 top genes, z-scores of each gene in the 8 samples. */
+  heat: {
+    genes: string[];
+    samples: string[];
+    values: number[];
+    dex: string[];
+    cell: string[];
+  };
+}
+
+/** One gene of the LAML lollipops in docs/data/laml.json. */
+export interface LamlGene {
+  gene: string;
+  refseq: string;
+  length: number;
+  domains: { name: string[]; start: number[]; end: number[] };
+  position: number[];
+  count: number[];
+  class: string[];
+  label: string[];
+}
+
+/** docs/data/laml.json, written by scripts/demo-data/make_data.R. */
+export interface Laml {
+  onco: {
+    genes: string[];
+    samples: string[];
+    classes: string[];
+    /** Genes x samples, 0 unaltered, k for `classes[k - 1]`. */
+    codes: number[];
+    tmb: number[];
+    fab: number[];
+    fabLevels: string[];
+  };
+  lollipops: LamlGene[];
+  km: {
+    time: number[];
+    surv: number[];
+    lower: number[];
+    upper: number[];
+    group: string[];
+    groups: string[];
+    riskTimes: number[];
+    riskCounts: number[];
+    censorTime: number[];
+    censorSurv: number[];
+    censorGroup: string[];
+    patients: number;
+    pLabel: string;
+  };
+}
+
+/** docs/data/sbs.json, written by scripts/demo-data/make_data.R. */
+export interface Sbs {
+  label: string[];
+  group: string[];
+  /** Each signature over the 96 contexts, in percent. */
+  signatures: Record<string, number[]>;
+  aetiology: Record<string, string>;
+}
+
+/** docs/data/hic.json, written by scripts/demo-data/make_hic.py. */
+export interface HicRegion {
+  chrom: string;
+  start: number;
+  binSize: number;
+  n: number;
+  /** The balancing weight of each bin; null for a masked bin. */
+  weight: (number | null)[];
+}
+
+/** The Micro-C region: hic.json and the counts of hic-counts.u16. */
+export interface Hic {
+  region: HicRegion;
+  /** The upper triangle, row by row: bin i with bins i to n - 1. */
+  counts: Uint16Array;
+}
+
+/** docs/data/visium.json, written by scripts/demo-data/make_visium.py. */
+export interface Visium {
+  /** Spot centres, in the pixels of visium-hne.jpg. */
+  x: number[];
+  y: number[];
+  regions: string[];
+  /** The index of each spot's region in `regions`. */
+  region: number[];
+  genes: Record<string, number[]>;
+  spotDiameter: number;
+  image: { width: number; height: number };
+}
+
+const cache = new Map<string, Promise<unknown>>();
+
+/** Fetch a file of data/ next to the page once, and read it with `read`. */
+function load<T>(name: string, read: (r: Response) => Promise<T>) {
+  let file = cache.get(name) as Promise<T> | undefined;
+  if (!file) {
+    file = fetch(new URL(`data/${name}`, document.baseURI)).then((r) => {
+      if (!r.ok) throw new Error(`data/${name}: ${r.status}`);
+      return read(r);
+    });
+    // A failed fetch is not kept, so the next call tries again.
+    file.catch(() => cache.delete(name));
+    cache.set(name, file);
+  }
+  return file;
+}
+
+export const loadPbmc = () => load<Pbmc>("pbmc.json", (r) => r.json());
+export const loadAirway = () => load<Airway>("airway.json", (r) => r.json());
+export const loadLaml = () => load<Laml>("laml.json", (r) => r.json());
+export const loadSbs = () => load<Sbs>("sbs.json", (r) => r.json());
+/** The panel genes of every cell, cells x genes, as in pbmc.json `panel`. */
+export const loadPanel = () =>
+  load("pbmc-panel.f32", async (r) => new Float32Array(await r.arrayBuffer()));
+export const loadVisium = () => load<Visium>("visium.json", (r) => r.json());
+export async function loadHic(): Promise<Hic> {
+  const [region, counts] = await Promise.all([
+    load<HicRegion>("hic.json", (r) => r.json()),
+    load("hic-counts.u16", async (r) => new Uint16Array(await r.arrayBuffer())),
+  ]);
+  return { region, counts };
+}
+
+const count = (n: number) => n.toLocaleString("en-US");
+const PBMC = (p: Pbmc) => `PBMC 3k, ${count(p.barcodes.length)} cells`;
+
+// ---------------------------------------------------------------------------
+// PBMC 3k
+// ---------------------------------------------------------------------------
+
+/**
+ * The cells on the UMAP, coloured by cell type, or by the expression of one
+ * of `p.markers` when `gene` names one.
+ */
+export function pbmcCells(p: Pbmc, gene?: string): Plot<EmbeddingOptions> {
+  const n = p.barcodes.length;
+  const x = new Float32Array(n);
+  const y = new Float32Array(n);
+  for (let i = 0; i < n; i += 1) {
+    x[i] = p.umap[2 * i] as number;
+    y[i] = p.umap[2 * i + 1] as number;
+  }
+  const values = gene ? p.markerValues[gene] : undefined;
+  if (gene && values) {
+    return {
+      data: {
+        columns: { x, y, color: Float32Array.from(values), label: p.barcodes },
+      },
+      options: {
+        colorMode: "continuous",
+        title: `${gene} expression in blood cells`,
+        subtitle: `${PBMC(p)}, UMAP, log-normalised expression`,
+      },
+    };
+  }
+  return {
+    data: {
+      columns: {
+        x,
+        y,
+        color: p.type.map((k) => p.types[k] as string),
+        label: p.barcodes,
+      },
+    },
+    options: {
+      colorMode: "categorical",
+      categories: p.types,
+      title: "Peripheral blood cell types",
+      subtitle: `${PBMC(p)}, UMAP`,
+    },
+  };
+}
+
+/** The correlation of the panel genes, after graph smoothing. */
+export function markerCorrelation(p: Pbmc): Plot<HeatmapOptions> {
+  const n = p.corr.genes.length;
+  return {
+    data: {
+      columns: { values: Float32Array.from(p.corr.values) },
+      meta: {
+        nrows: n,
+        ncols: n,
+        rowLabels: p.corr.genes,
+        colLabels: p.corr.genes,
+      },
+    },
+    options: {
+      colormap: "rdbu",
+      vmin: -1,
+      vmax: 1,
+      legendTitle: "correlation",
+      title: "Correlation of marker genes",
+      subtitle: `PBMC 3k, ${n} genes, each cell averaged with its graph neighbours`,
+    },
+  };
+}
+
+/** The cells sorted by cell type, then by UMAP x. */
+function cellOrder(p: Pbmc): number[] {
+  return p.barcodes
+    .map((_, i) => i)
+    .sort(
+      (a, b) =>
+        (p.type[a] as number) - (p.type[b] as number) ||
+        (p.umap[2 * a] as number) - (p.umap[2 * b] as number),
+    );
+}
+
+/**
+ * The panel genes across single cells: genes in rows, cells clustered
+ * within each cell type, with lineage and count strips.
+ */
+export function cellClustermap(
+  p: Pbmc,
+  panel: Float32Array,
+): Plot<ClustermapOptions> {
+  const genes = p.panel.length;
+  const cells = p.barcodes.length;
+  // The panel file is cells x genes; the plot puts genes in rows.
+  const values = new Float32Array(genes * cells);
+  for (let i = 0; i < cells; i += 1) {
+    for (let j = 0; j < genes; j += 1) {
+      values[j * cells + i] = panel[i * genes + j] as number;
+    }
+  }
+  return {
+    data: {
+      columns: { values },
+      meta: {
+        nrows: genes,
+        ncols: cells,
+        rowLabels: p.panel,
+        colLabels: p.barcodes,
+      },
+    },
+    options: {
+      zScore: true,
+      vmin: -2.5,
+      vmax: 2.5,
+      colSplit: {
+        values: p.type.map((k) => p.types[k] as string),
+        levels: p.types,
+      },
+      colAnnotations: [
+        {
+          name: "lineage",
+          values: p.lineage.map((k) => p.lineages[k] as string),
+        },
+        { name: "counts", values: p.nCounts },
+      ],
+      title: "Marker genes across single cells",
+      subtitle: `${PBMC(p)}, ${genes} genes, z-score, cells clustered within each type`,
+    },
+  };
+}
+
+/**
+ * The share of cells that express each panel gene and its mean, by cell
+ * type. With `perType`, only the first `perType` genes of each type's six.
+ */
+export function markerDots(p: Pbmc, perType = 6): Plot<DotplotOptions> {
+  const keep = p.panel
+    .map((g, j) => ({ g, j }))
+    .filter(({ j }) => j >= 48 || j % 6 < perType);
+  const gene: string[] = [];
+  const cluster: string[] = [];
+  const pct: number[] = [];
+  const value: number[] = [];
+  for (const { g, j } of keep) {
+    p.types.forEach((t, k) => {
+      gene.push(g);
+      cluster.push(t);
+      pct.push(p.typePct[k]?.[j] as number);
+      value.push(p.typeMean[k]?.[j] as number);
+    });
+  }
+  return {
+    data: {
+      columns: { gene, cluster, pct, value },
+      meta: {
+        genes: keep.map(({ g }) => g),
+        clusters: p.types,
+        valueLabel: "mean expression",
+        sizeLabel: "% of cells",
+      },
+    },
+    options: {
+      title: "Marker genes by cell type",
+      subtitle: `${PBMC(p)}. Dot size is the share of cells that express the gene.`,
+    },
+  };
+}
+
+/** The densities of the seven markers in each cell type. */
+export function markerViolins(p: Pbmc): Plot<ViolinOptions> {
+  const v = p.violin;
+  return {
+    data: {
+      columns: { feature: v.feature, group: v.group },
+      meta: {
+        grid: Array.from({ length: v.n }, (_, k) => k / (v.n - 1)),
+        grids: v.grids,
+        density: v.density,
+        median: v.median,
+        features: p.markers,
+        groups: p.types,
+      },
+    },
+    options: {
+      title: "Marker gene expression by cell type",
+      subtitle: `${PBMC(p)}, log-normalised expression`,
+    },
+  };
+}
+
+/** The genes detected in each cell type, as sets. */
+export function detectedGenes(p: Pbmc): Plot<UpsetOptions> {
+  const u = p.upset;
+  return {
+    data: {
+      columns: { size: u.size },
+      meta: {
+        sets: u.sets,
+        setSizes: u.setSizes,
+        membership: u.membership,
+        total: u.total,
+      },
+    },
+    options: {
+      title: "Genes detected in each cell type",
+      subtitle: `PBMC 3k, ${count(u.total)} genes, each in at least 20% of the cells of a type`,
+    },
+  };
+}
+
+/** The cells' neighbour graph, placed on the UMAP. */
+export function neighbourGraph(p: Pbmc): Plot<NetworkOptions> {
+  const n = p.barcodes.length;
+  const ids = p.barcodes;
+  return {
+    data: {
+      columns: {
+        id: ids,
+        x: Array.from({ length: n }, (_, i) => p.umap[2 * i] as number),
+        y: Array.from({ length: n }, (_, i) => p.umap[2 * i + 1] as number),
+        source: p.edges.source.map((i) => ids[i] as string),
+        target: p.edges.target.map((i) => ids[i] as string),
+      },
+      meta: {
+        nodeGroup: p.type.map((k) => p.types[k] as string),
+        nodeGroupLevels: p.types,
+      },
+    },
+    options: {
+      // Barcodes say nothing to a reader, so no node gets a label.
+      labelThreshold: 100,
+      title: "Neighbour graph of the cells",
+      subtitle: `${PBMC(p)}, ${count(p.edges.source.length)} edges, placed on the UMAP`,
+    },
+  };
+}
+
+/**
+ * Cell type means of the panel genes, clustered, under a track of the
+ * number of cells of each type: the two parts of a stack.
+ */
+export function typeMeans(p: Pbmc): {
+  track: Plot<TrackOptions>;
+  matrix: Plot<ClustermapOptions>;
+  title: string;
+  subtitle: string;
+} {
+  const genes = p.panel.length;
+  const k = p.types.length;
+  const mean = new Float32Array(genes * k);
+  for (let g = 0; g < genes; g += 1) {
+    for (let t = 0; t < k; t += 1) {
+      mean[g * k + t] = p.typeMean[t]?.[g] as number;
+    }
+  }
+  const cells = p.types.map((_, t) => p.type.filter((x) => x === t).length);
+  return {
+    track: {
+      data: { columns: { y: cells, label: p.types } },
+      options: { yLabel: "cells" },
+    },
+    matrix: {
+      data: {
+        columns: { values: mean },
+        meta: {
+          nrows: genes,
+          ncols: k,
+          rowLabels: p.panel,
+          colLabels: p.types,
+        },
+      },
+      options: { zScore: true },
+    },
+    title: "Cell type means with cell counts",
+    subtitle: `${PBMC(p)}, ${genes} marker genes, z-score of each gene`,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// airway
+// ---------------------------------------------------------------------------
+
+/** The DESeq2 result of dexamethasone against untreated. */
+export function airwayVolcano(a: Airway, labelTopN = 20): Plot<VolcanoOptions> {
+  const v = a.volcano;
+  return {
+    data: { columns: { x: v.lfc, y: v.nlp, label: v.gene } },
+    options: {
+      labelTopN,
+      xLabel: "log2 fold change, treated vs untreated",
+      yLabel: "-log10 adjusted p-value",
+      title: "Dexamethasone response in airway cells",
+      subtitle: `airway smooth muscle cells, DESeq2, ${count(v.gene.length)} genes`,
+    },
+  };
+}
+
+/**
+ * The tested genes by chromosome, and in each by their response: up, down
+ * or no change at adjusted p < 0.05. Tile area is log2 of the mean count.
+ * With `strong`, only the genes that change at least four-fold, by
+ * chromosome, with tile area -log10 adjusted p: few enough tiles to name.
+ */
+export function airwayTreemap(a: Airway, strong = false): Plot<TreemapOptions> {
+  const v = a.volcano;
+  const id = ["root"];
+  const parent = [""];
+  const value = [0];
+  const labels = [strong ? "Responding genes" : "Tested genes"];
+  const chroms = [
+    ...Array.from({ length: 22 }, (_, i) => String(i + 1)),
+    "X",
+    "Y",
+    "MT",
+  ];
+  const response = strong ? [] : ["up", "down", "no change"];
+  for (const c of chroms) {
+    id.push(`c${c}`);
+    parent.push("root");
+    value.push(0);
+    labels.push(`chr${c}`);
+    response.forEach((d, k) => {
+      id.push(`c${c}d${k}`);
+      parent.push(`c${c}`);
+      value.push(0);
+      labels.push(d);
+    });
+  }
+  const known = new Set(chroms);
+  const cutoff = -Math.log10(0.05);
+  let genes = 0;
+  for (let i = 0; i < v.gene.length; i += 1) {
+    const c = String(v.chrom[i]);
+    if (!known.has(c)) continue;
+    const lfc = v.lfc[i] as number;
+    const nlp = v.nlp[i] as number;
+    if (strong && !(nlp > cutoff && Math.abs(lfc) >= 2)) continue;
+    const k = nlp > cutoff ? (lfc > 0 ? 0 : 1) : 2;
+    id.push(`g${i}`);
+    parent.push(strong ? `c${c}` : `c${c}d${k}`);
+    value.push(strong ? nlp : Math.log2(1 + (v.baseMean[i] as number)));
+    labels.push(v.gene[i] as string);
+    genes += 1;
+  }
+  return {
+    data: { columns: { id, parent, value }, meta: { labels } },
+    options: strong
+      ? {
+          title: "Genes that respond to dexamethasone",
+          subtitle: `airway, ${count(genes)} genes at adjusted p < 0.05 and at least 4-fold, area -log10 p`,
+        }
+      : {
+          title: "Tested genes by chromosome",
+          subtitle: `airway, ${count(genes)} genes, by response to dexamethasone`,
+        },
+  };
+}
+
+/** The 40 top genes in the 8 samples, clustered, with treatment strips. */
+export function airwayClustermap(a: Airway): Plot<ClustermapOptions> {
+  const h = a.heat;
+  const dex = h.dex.map((d) => (d === "trt" ? "treated" : "untreated"));
+  return {
+    data: {
+      columns: { values: Float32Array.from(h.values) },
+      meta: {
+        nrows: h.genes.length,
+        ncols: h.samples.length,
+        rowLabels: h.genes,
+        colLabels: h.cell.map((c, j) => `${c} ${dex[j]}`),
+      },
+    },
+    options: {
+      colormap: "rdbu",
+      legendTitle: "z-score",
+      colAnnotations: [
+        { name: "dexamethasone", values: dex },
+        { name: "cell line", values: h.cell },
+      ],
+      title: "Top dexamethasone genes by sample",
+      subtitle: `airway, ${h.genes.length} genes, variance-stabilised counts, z-score of each gene`,
+    },
+  };
+}
+
+// ---------------------------------------------------------------------------
+// TCGA LAML
+// ---------------------------------------------------------------------------
+
+/** A maftools class name as text: "Missense_Mutation" as "Missense Mutation". */
+const className = (c: string) => c.replace(/_/g, " ");
+
+/** The `ngenes` most mutated genes by patient, with the FAB subtype. */
+export function lamlOncoplot(l: Laml, ngenes = 25): Plot<OncoplotOptions> {
+  const o = l.onco;
+  const nrows = Math.min(ngenes, o.genes.length);
+  const ncols = o.samples.length;
+  const codes = o.codes.slice(0, nrows * ncols);
+  const freq = Array.from({ length: nrows }, (_, g) => {
+    let hit = 0;
+    for (let s = 0; s < ncols; s += 1) {
+      if ((codes[g * ncols + s] as number) > 0) hit += 1;
+    }
+    return (100 * hit) / ncols;
+  });
+  return {
+    data: {
+      columns: { codes, tmb: o.tmb, freq },
+      meta: {
+        nrows,
+        ncols,
+        genes: o.genes.slice(0, nrows),
+        samples: o.samples,
+        classes: o.classes.map(className),
+        annotations: [
+          { name: "FAB subtype", levels: o.fabLevels, codes: o.fab },
+        ],
+      },
+    },
+    options: {
+      xLabel: "patients",
+      title: "Mutated genes in acute myeloid leukaemia",
+      subtitle: `TCGA LAML, ${nrows} genes by ${ncols} patients`,
+    },
+  };
+}
+
+/** The variants of one gene along its protein, over its domains. */
+export function lamlLollipop(l: Laml, gene = "DNMT3A"): Plot<LollipopOptions> {
+  const g = l.lollipops.find((x) => x.gene === gene) ?? l.lollipops[0];
+  if (!g) throw new Error("laml.json has no lollipops");
+  const variants = g.count.reduce((s, c) => s + c, 0);
+  // The classes of this gene, in the order of the oncoplot's classes.
+  const classes = l.onco.classes.filter((c) => g.class.includes(c));
+  return {
+    data: {
+      columns: {
+        position: g.position,
+        count: g.count,
+        class: g.class.map(className),
+        label: g.label,
+      },
+      meta: {
+        length: g.length,
+        gene: g.gene,
+        classes: classes.map(className),
+        domains: g.domains.name.map((name, i) => ({
+          name: name.replace(/_/g, " "),
+          start: g.domains.start[i],
+          end: g.domains.end[i],
+        })),
+      },
+    },
+    options: {
+      title: `${g.gene} mutations along the protein`,
+      subtitle: `TCGA LAML, ${variants} variants on ${g.refseq} (${count(g.length)} aa)`,
+    },
+  };
+}
+
+/** Overall survival by FAB subtype. */
+export function lamlSurvival(l: Laml): Plot<KmOptions> {
+  const k = l.km;
+  return {
+    data: {
+      columns: {
+        time: k.time,
+        surv: k.surv,
+        lower: k.lower,
+        upper: k.upper,
+        group: k.group,
+      },
+      meta: {
+        groups: k.groups,
+        riskTimes: k.riskTimes,
+        riskCounts: k.riskCounts,
+        censorTime: k.censorTime,
+        censorSurv: k.censorSurv,
+        censorGroup: k.censorGroup,
+      },
+    },
+    options: {
+      showCI: false,
+      xLabel: "months since diagnosis",
+      legendTitle: "FAB subtype",
+      title: "Overall survival by FAB subtype",
+      subtitle: `TCGA LAML, ${k.patients} patients, ${k.pLabel}`,
+    },
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Visium, Micro-C and the genome viewer
+// ---------------------------------------------------------------------------
+
+/**
+ * The spots of the mouse brain section over its H&E image, coloured by
+ * region, or by the expression of one of `v.genes` when `gene` names one.
+ */
+export function brainSpots(v: Visium, gene?: string): Plot<SpatialOptions> {
+  const image = new URL("data/visium-hne.jpg", document.baseURI).href;
+  const meta = {
+    image,
+    imgWidth: v.image.width,
+    imgHeight: v.image.height,
+    spotDiameter: v.spotDiameter,
+  };
+  const spots = `${count(v.x.length)} spots`;
+  const values = gene ? v.genes[gene] : undefined;
+  if (gene && values) {
+    return {
+      data: { columns: { x: v.x, y: v.y, color: values }, meta },
+      options: {
+        title: `${gene} expression in the mouse brain`,
+        subtitle: `10x Visium H&E section, ${spots}, log-normalised expression`,
+      },
+    };
+  }
+  return {
+    data: {
+      columns: {
+        x: v.x,
+        y: v.y,
+        color: v.region.map((k) => v.regions[k] as string),
+      },
+      meta: { ...meta, levels: v.regions },
+    },
+    options: {
+      title: "Brain regions over the tissue image",
+      subtitle: `10x Visium H&E section of a mouse brain, ${spots}`,
+    },
+  };
+}
+
+/**
+ * The balanced Micro-C contacts of the region. With `split` above 1, each
+ * bin is cut into `split` bins that share its contacts evenly, for the
+ * scale test.
+ */
+export function contactMap(h: Hic, split = 1): Plot<HicOptions> {
+  const { region, counts } = h;
+  const n = region.n;
+  const w = region.weight.map((x) => (x === null ? Number.NaN : x));
+  const m = n * split;
+  const values = new Float32Array(m * m);
+  const share = 1 / (split * split);
+  let k = 0;
+  for (let i = 0; i < n; i += 1) {
+    for (let j = i; j < n; j += 1) {
+      const v = (counts[k] as number) * (w[i] as number) * (w[j] as number);
+      k += 1;
+      for (let a = 0; a < split; a += 1) {
+        for (let b = 0; b < split; b += 1) {
+          const r = i * split + a;
+          const c = j * split + b;
+          values[r * m + c] = v * share;
+          values[c * m + r] = v * share;
+        }
+      }
+    }
+  }
+  const mb = (bp: number) => `${(bp / 1e6).toFixed(2)} Mb`;
+  const end = region.start + n * region.binSize;
+  const bin = region.binSize / split;
+  return {
+    data: {
+      columns: { values },
+      meta: { n: m, binSize: bin, start: region.start, chrom: region.chrom },
+    },
+    options: {
+      transform: "log",
+      colormap: "ltc",
+      title:
+        split > 1
+          ? `Scale test: ${count(m)} bins of Micro-C contacts`
+          : "Micro-C contacts in human fibroblasts",
+      subtitle:
+        split > 1
+          ? `The HFF map with each ${(bin * split) / 1000} kb bin cut into ${split}`
+          : `HFF cells, ${region.chrom} ${mb(region.start)} to ${mb(end)}, balanced, ${region.binSize / 1000} kb bins`,
+    },
+  };
+}
+
+/**
+ * The genome viewer at MYC on hg38, with the CTCF ChIP-seq signal of HFF
+ * cells from ENCODE. igv.js loads the genome, its RefSeq genes and the
+ * bigWig over the network; nothing of it is in docs/data.
+ */
+export const igvMyc: Partial<IgvOptions> = {
+  config: {
+    genome: "hg38",
+    locus: "chr8:127,700,000-127,780,000",
+    tracks: [
+      {
+        name: "CTCF ChIP-seq (HFF)",
+        // The ENCODE file in its public bucket: the download link of the
+        // ENCODE portal answers igv.js's first request with HTTP 405.
+        url: "https://encode-public.s3.amazonaws.com/2016/12/14/7ad4fa53-bac4-43f0-8e58-67a91f2701b4/ENCFF761RHS.bigWig",
+        format: "bigwig",
+        type: "wig",
+        height: 100,
+      },
+    ],
+  },
+  title: "CTCF binding around MYC",
+  subtitle: "hg38, CTCF ChIP-seq fold change in HFF cells (ENCODE ENCFF761RHS)",
+};
+
+// ---------------------------------------------------------------------------
+// COSMIC
+// ---------------------------------------------------------------------------
+
+/** One COSMIC v3.4 reference signature over the 96 contexts. */
+export function sbsProfile(s: Sbs, sig = "SBS1"): Plot<ProfileOptions> {
+  const values = s.signatures[sig];
+  if (!values) throw new Error(`sbs.json has no ${sig}`);
+  return {
+    data: { columns: { value: values, group: s.group, label: s.label } },
+    options: {
+      yLabel: "share of mutations (%)",
+      title: `Mutational signature ${sig}`,
+      subtitle: `COSMIC v3.4, 96 contexts. ${s.aetiology[sig] ?? ""}`,
+    },
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Scale tests: the real data sampled again, with jitter
+// ---------------------------------------------------------------------------
+
+/** A seeded standard normal draw (Box-Muller). */
+function normals(seed: number): () => number {
+  const r = seededRandom(seed);
+  return () =>
+    Math.sqrt(-2 * Math.log(Math.max(r(), 1e-12))) *
+    Math.cos(2 * Math.PI * r());
+}
+
+/** `n` genes drawn from the airway result, each moved a little. */
+export function volcanoScale(a: Airway, n = 200_000): Plot<VolcanoOptions> {
+  const v = a.volcano;
+  const r = seededRandom(31);
+  const g = normals(32);
+  const m = v.gene.length;
+  const x = new Float32Array(n);
+  const y = new Float32Array(n);
+  const label: string[] = new Array(n);
+  for (let i = 0; i < n; i += 1) {
+    const j = Math.floor(r() * m);
+    // A few pixels of jitter each way, so the copies of a gene read as one
+    // small cloud and not as a streak.
+    x[i] = (v.lfc[j] as number) + 0.04 * g();
+    y[i] = Math.max(0, (v.nlp[j] as number) + 0.4 * g());
+    label[i] = `${v.gene[j]}.${i + 1}`;
+  }
+  return {
+    data: { columns: { x, y, label } },
+    options: {
+      labelTopN: 8,
+      xLabel: "log2 fold change, treated vs untreated",
+      yLabel: "-log10 adjusted p-value",
+      title: `Scale test: ${count(n)} genes`,
+      subtitle: "Drawn from the airway result with jitter",
+    },
+  };
+}
+
+/**
+ * `n` cells drawn from the PBMC 3k UMAP with jitter, each with the cell
+ * type of its source cell, or with its expression of `gene` when given.
+ */
+export function cellsScale(
+  p: Pbmc,
+  n = 150_000,
+  gene?: string,
+): Plot<EmbeddingOptions> {
+  const r = seededRandom(41);
+  const g = normals(43);
+  const m = p.barcodes.length;
+  const values = gene ? p.markerValues[gene] : undefined;
+  const x = new Float32Array(n);
+  const y = new Float32Array(n);
+  const level = new Float32Array(n);
+  const type: string[] = new Array(n);
+  for (let i = 0; i < n; i += 1) {
+    const j = Math.floor(r() * m);
+    x[i] = (p.umap[2 * j] as number) + 0.18 * g();
+    y[i] = (p.umap[2 * j + 1] as number) + 0.18 * g();
+    type[i] = p.types[p.type[j] as number] as string;
+    if (values) level[i] = Math.max(0, (values[j] as number) + 0.1 * g());
+  }
+  const title = `Scale test: ${count(n)} cells`;
+  const subtitle = "Drawn from the PBMC 3k UMAP with jitter";
+  if (gene && values) {
+    return {
+      data: { columns: { x, y, color: level } },
+      options: {
+        colorMode: "continuous",
+        title,
+        subtitle: `${subtitle}, coloured by ${gene} expression`,
+      },
+    };
+  }
+  return {
+    data: { columns: { x, y, color: type } },
+    options: { colorMode: "categorical", categories: p.types, title, subtitle },
+  };
+}
+
+/**
+ * The correlation of `n` cells with each other over the panel genes, with
+ * the cells in cell type order: an `n` x `n` matrix of real values.
+ */
+export function cellCorrelation(
+  p: Pbmc,
+  panel: Float32Array,
+  n = 1000,
+): Plot<HeatmapOptions> {
+  const genes = p.panel.length;
+  const order = cellOrder(p);
+  const cells = Array.from(
+    { length: n },
+    (_, i) => order[Math.floor((i * order.length) / n)] as number,
+  );
+  // Each gene as a z-score over the chosen cells, then each cell centred
+  // and scaled to length 1, so a dot product is a Pearson correlation.
+  const z = new Float64Array(n * genes);
+  for (let g = 0; g < genes; g += 1) {
+    let s = 0;
+    let s2 = 0;
+    for (const c of cells) {
+      const v = panel[c * genes + g] as number;
+      s += v;
+      s2 += v * v;
+    }
+    const mean = s / n;
+    const sd = Math.sqrt(Math.max(s2 / n - mean * mean, 1e-12));
+    cells.forEach((c, i) => {
+      z[i * genes + g] = ((panel[c * genes + g] as number) - mean) / sd;
+    });
+  }
+  for (let i = 0; i < n; i += 1) {
+    let s = 0;
+    for (let g = 0; g < genes; g += 1) s += z[i * genes + g] as number;
+    const mean = s / genes;
+    let ss = 0;
+    for (let g = 0; g < genes; g += 1) {
+      const d = (z[i * genes + g] as number) - mean;
+      z[i * genes + g] = d;
+      ss += d * d;
+    }
+    const norm = Math.sqrt(ss) || 1;
+    for (let g = 0; g < genes; g += 1) {
+      z[i * genes + g] = (z[i * genes + g] as number) / norm;
+    }
+  }
+  const values = new Float32Array(n * n);
+  for (let i = 0; i < n; i += 1) {
+    for (let j = i; j < n; j += 1) {
+      let d = 0;
+      for (let g = 0; g < genes; g += 1) {
+        d += (z[i * genes + g] as number) * (z[j * genes + g] as number);
+      }
+      values[i * n + j] = d;
+      values[j * n + i] = d;
+    }
+  }
+  const labels = cells.map((c) => p.barcodes[c] as string);
+  return {
+    data: {
+      columns: { values },
+      meta: { nrows: n, ncols: n, rowLabels: labels, colLabels: labels },
+    },
+    options: {
+      colormap: "rdbu",
+      vmin: -1,
+      vmax: 1,
+      legendTitle: "correlation",
+      title: `Scale test: ${count(n)} x ${count(n)} cells`,
+      subtitle: `PBMC 3k, correlation of cells over ${genes} marker genes, in cell type order`,
+    },
+  };
+}
+
+/**
+ * `copies` copies of the PBMC 3k neighbour graph, woven together: each edge
+ * of each copy goes to the same neighbour in a copy picked at random. Every
+ * edge still joins two cells that are neighbours in the real data. The
+ * graph has no coordinates, so the network lays it out.
+ */
+export function cellGraphScale(p: Pbmc, copies = 2): Plot<NetworkOptions> {
+  const r = seededRandom(51);
+  const m = p.barcodes.length;
+  const n = m * copies;
+  const id: string[] = new Array(n);
+  const group: string[] = new Array(n);
+  for (let c = 0; c < copies; c += 1) {
+    for (let j = 0; j < m; j += 1) {
+      id[c * m + j] = `${p.barcodes[j]} copy ${c + 1}`;
+      group[c * m + j] = p.types[p.type[j] as number] as string;
+    }
+  }
+  const source: string[] = [];
+  const target: string[] = [];
+  const edges = p.edges.source.length;
+  for (let c = 0; c < copies; c += 1) {
+    for (let e = 0; e < edges; e += 1) {
+      const to = Math.floor(r() * copies);
+      source.push(id[c * m + (p.edges.source[e] as number)] as string);
+      target.push(id[to * m + (p.edges.target[e] as number)] as string);
+    }
+  }
+  return {
+    data: {
+      columns: { id, source, target },
+      meta: { nodeGroup: group, nodeGroupLevels: p.types },
+    },
+    options: {
+      iterations: 150,
+      labelThreshold: 100,
+      title: `Scale test: ${count(n)} cells, ${count(source.length)} edges`,
+      subtitle: `${copies} copies of the PBMC 3k neighbour graph, joined at random between copies, laid out here`,
+    },
+  };
+}
+
+/**
+ * `n` patients drawn from TCGA LAML, each with the mutations of its source
+ * patient, over all 60 genes in the file, sorted again by their pattern.
+ */
+export function cohortScale(l: Laml, n = 1200): Plot<OncoplotOptions> {
+  const o = l.onco;
+  const r = seededRandom(61);
+  const genes = o.genes.length;
+  const m = o.samples.length;
+  const from = Array.from({ length: n }, () => Math.floor(r() * m));
+  // Sort by the pattern, top gene first: altered before unaltered.
+  const order = from
+    .map((j, i) => ({ j, i }))
+    .sort((a, b) => {
+      for (let g = 0; g < genes; g += 1) {
+        const d =
+          Number((o.codes[g * m + b.j] as number) > 0) -
+          Number((o.codes[g * m + a.j] as number) > 0);
+        if (d !== 0) return d;
+      }
+      return a.i - b.i;
+    });
+  const codes = new Int16Array(genes * n);
+  const freq = new Float32Array(genes);
+  for (let g = 0; g < genes; g += 1) {
+    let hit = 0;
+    order.forEach(({ j }, s) => {
+      const c = o.codes[g * m + j] as number;
+      codes[g * n + s] = c;
+      if (c > 0) hit += 1;
+    });
+    freq[g] = (100 * hit) / n;
+  }
+  return {
+    data: {
+      columns: { codes, tmb: order.map(({ j }) => o.tmb[j] as number), freq },
+      meta: {
+        nrows: genes,
+        ncols: n,
+        genes: o.genes,
+        samples: order.map(({ j, i }) => `${o.samples[j]}.${i + 1}`),
+        classes: o.classes.map(className),
+        annotations: [
+          {
+            name: "FAB subtype",
+            levels: o.fabLevels,
+            codes: order.map(({ j }) => o.fab[j] as number),
+          },
+        ],
+      },
+    },
+    options: {
+      xLabel: "patients",
+      title: `Scale test: ${genes} genes by ${count(n)} patients`,
+      subtitle:
+        "Patients drawn from TCGA LAML, each with the mutations of its source",
+    },
+  };
+}
+
+/**
+ * `n` variants drawn from the TCGA LAML variants of one gene, in proportion
+ * to their counts. About half move along the protein by a few dozen
+ * residues and are named by their new position only, as their amino acids
+ * are not known; the others keep their residue and their label.
+ */
+export function lollipopScale(
+  l: Laml,
+  n = 3000,
+  gene = "DNMT3A",
+): Plot<LollipopOptions> {
+  const base = lamlLollipop(l, gene);
+  const g = l.lollipops.find((x) => x.gene === gene) ?? l.lollipops[0];
+  if (!g) throw new Error("laml.json has no lollipops");
+  const r = seededRandom(71);
+  const z = normals(73);
+  const total = g.count.reduce((s, c) => s + c, 0);
+  const rows = new Map<
+    string,
+    { p: number; cls: string; label: string; count: number }
+  >();
+  for (let i = 0; i < n; i += 1) {
+    // The variant whose count range holds a uniform draw.
+    let u = r() * total;
+    let j = 0;
+    while (j < g.count.length - 1 && u >= (g.count[j] as number)) {
+      u -= g.count[j] as number;
+      j += 1;
+    }
+    const cls = className(g.class[j] as string);
+    let p = g.position[j] as number;
+    let label = g.label[j] as string;
+    // A move that would leave the protein is dropped.
+    const q = Math.round(p + 30 * z());
+    if (r() < 0.5 && q >= 1 && q <= g.length) {
+      p = q;
+      label = `p.${p}`;
+    }
+    const key = `${label} ${cls}`;
+    const row = rows.get(key);
+    if (row) row.count += 1;
+    else rows.set(key, { p, cls, label, count: 1 });
+  }
+  const list = [...rows.values()];
+  return {
+    data: {
+      columns: {
+        position: list.map((x) => x.p),
+        count: list.map((x) => x.count),
+        class: list.map((x) => x.cls),
+        label: list.map((x) => x.label),
+      },
+      meta: base.data.meta,
+    },
+    options: {
+      title: `Scale test: ${count(n)} variants along ${g.gene}`,
+      subtitle: `Drawn from the ${total} TCGA LAML variants of ${g.gene}, about half of them moved along the protein`,
+    },
+  };
+}

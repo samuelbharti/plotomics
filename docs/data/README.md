@@ -1,0 +1,62 @@
+# Demo data
+
+These files hold the data of the demos on the landing page, of the gallery pictures in `docs/gallery/`, and of the dev page in `pkg-js/dev/`. Each is a small extract of a public data set. They are not part of the R, Python or npm packages.
+
+The docs deploy copies them to `data/` next to the landing page, `scripts/landing-thumbnails.mjs` serves them at `data/` while it draws the gallery, and the dev server serves them at `/data/` (see `pkg-js/vite.config.ts`). `pkg-js/dev/real-data.ts` reads them and builds each plot.
+
+## Files
+
+| File | Size | Contents | Source |
+| --- | --- | --- | --- |
+| `pbmc.json` | 424,588 B | 2,638 cells: barcodes, UMAP, cell type, lineage, counts, seven marker genes, the neighbour graph, a 49-gene marker panel summed by cell type, violin densities, genes detected by cell type, and the correlation of the panel genes | PBMC 3k |
+| `pbmc-panel.f32` | 517,048 B | the 49-gene panel for every cell, cells by genes, little-endian float32 | PBMC 3k |
+| `airway.json` | 583,298 B | the DESeq2 result of every tested gene, and the z-scores of the 40 top genes in each sample | airway |
+| `laml.json` | 37,014 B | the 60 most mutated genes by patient, the variants of six genes along their proteins, and overall survival by FAB subtype | TCGA LAML |
+| `sbs.json` | 5,514 B | six SBS signatures over the 96 contexts, with their aetiology | COSMIC v3.4 |
+| `visium.json` | 64,260 B | 2,688 spots in the pixels of the image, their brain region, and the expression of Hpca and Mbp | Visium mouse brain |
+| `visium-hne.jpg` | 135,582 B | the H&E image, cropped to the spots and scaled to 800 px tall | Visium mouse brain |
+| `hic.json` | 5,177 B | the region, chr17:65,280,000-70,400,000 in 512 bins of 10 kb, and the balancing weight of each bin | HFF Micro-C |
+| `hic-counts.u16` | 262,656 B | the raw contact counts of the upper triangle, row by row, little-endian uint16 | HFF Micro-C |
+
+The files add up to 2,035,137 bytes. The balanced contact of bins i and j is `count * weight[i] * weight[j]`, as cooler computes it.
+
+## Sources and terms
+
+PBMC 3k is the 10x Genomics data set of 3k peripheral blood mononuclear cells from a healthy donor, under CC BY 4.0, as processed in the scanpy PBMC 3k tutorial. scanpy downloads the processed file with `scanpy.datasets.pbmc3k_processed()`.
+
+airway is the Bioconductor data package `airway` (LGPL): RNA-seq of four airway smooth muscle cell lines, with and without dexamethasone, from Himes et al. 2014, PLoS ONE 9(6): e99625. `make_data.R` tests it with DESeq2, with the design `~ cell + dex`.
+
+TCGA LAML is the somatic mutation and clinical data of the TCGA acute myeloid leukaemia study (Cancer Genome Atlas Research Network, N Engl J Med 2013; 368: 2059-2074), as shipped in the R package maftools (MIT). The protein domains of the lollipops come from maftools too.
+
+COSMIC v3.4 is the set of SBS reference signatures as shipped in maftools (`SBS_v34_signatures.RDs`). The COSMIC download page, <https://cancer.sanger.ac.uk/signatures/downloads/>, says that use of the signature data is subject to the COSMIC Terms and Conditions.
+
+The Visium mouse brain is the 10x Genomics Visium H&E section of an adult mouse brain (V1_Adult_Mouse_Brain), under CC BY 4.0, as processed for the squidpy tutorials, with its region clusters. squidpy downloads it with `squidpy.datasets.visium_hne_adata()`, from <https://exampledata.scverse.org/squidpy/visium_hne_adata.h5ad>. The slide around the tissue is grey in that image, so `make_visium.py` divides the image by the colour of a strip along its top edge: the slide turns white and the stain gets brighter by the same factor.
+
+HFF Micro-C is the Micro-C map of human foreskin fibroblasts from Krietenstein et al. 2020, Molecular Cell 78(3): 554-565, in the cooltools test data (`test.mcool`, chromosomes 2 and 17 on hg38). cooltools downloads it with `cooltools.download_data("HFF_MicroC")`, from <https://osf.io/3h9js/download>. The OSF project of the test data states no licence.
+
+The genome viewer demo commits no data. igv.js loads the hg38 genome and its RefSeq genes from the genome list at igv.org, and the CTCF ChIP-seq fold change of HFF cells from ENCODE (file ENCFF761RHS, experiment ENCSR000DWQ) from the public ENCODE bucket. ENCODE asks users to cite its data as set out at <https://www.encodeproject.org/help/citing-encode/>.
+
+## Rebuild
+
+The scripts are in `scripts/demo-data/`. The Python scripts take the input file and the output folder; the R script reads installed packages and takes only the output folder. The header of each script gives its peak memory, which is under 1 GB for all four.
+
+```sh
+# PBMC 3k: pbmc.json, pbmc-panel.f32
+uv run --with anndata --with scipy python scripts/demo-data/make_pbmc.py \
+    <pbmc3k_processed.h5ad> docs/data
+
+# airway, TCGA LAML, COSMIC: airway.json, laml.json, sbs.json
+# Needs the R packages DESeq2, airway, SummarizedExperiment, maftools,
+# survival and jsonlite.
+Rscript scripts/demo-data/make_data.R docs/data
+
+# Visium: visium.json, visium-hne.jpg
+uv run --with anndata --with pillow python scripts/demo-data/make_visium.py \
+    <visium_hne_adata.h5ad> docs/data
+
+# Micro-C: hic.json, hic-counts.u16
+uv run --with cooler python scripts/demo-data/make_hic.py \
+    <test.mcool> docs/data
+```
+
+After a rebuild, redraw the gallery with `node scripts/landing-thumbnails.mjs`.
