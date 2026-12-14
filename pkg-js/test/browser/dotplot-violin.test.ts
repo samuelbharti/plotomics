@@ -13,6 +13,9 @@ import {
   textSizes,
 } from "../../src/core/index.js";
 
+/** The size of row and group labels at the default theme. */
+const LABEL = textSizes(defaultTheme).label;
+
 function container(width = 600, height = 400) {
   const el = document.createElement("div");
   el.style.cssText = `width:${width}px;height:${height}px;`;
@@ -246,7 +249,7 @@ describe("dotplot colour bar", () => {
     return pixel(
       el,
       Number(at("x").getAttribute("x")),
-      Number(at(gene).getAttribute("y")) - 0.35 * 11 - 4,
+      Number(at(gene).getAttribute("y")) - 0.35 * LABEL - 4,
     );
   };
   const two = (value: number[]) => ({
@@ -301,7 +304,7 @@ describe("dotplot colour bar", () => {
     ) as SVGRectElement;
     const top = Number(bar.getAttribute("y"));
     const bottom = top + Number(bar.getAttribute("height"));
-    const centre = Number(only[0]?.getAttribute("y")) - 0.35 * 11;
+    const centre = Number(only[0]?.getAttribute("y")) - 0.35 * LABEL;
     expect(centre).toBeCloseTo((top + bottom) / 2, 0);
     const rgb = (hex: string) =>
       [1, 3, 5].map((i) => Number.parseInt(hex.slice(i, i + 2), 16));
@@ -341,7 +344,7 @@ describe("dotplot colour bar", () => {
       pixel(
         el,
         Number(place(group).getAttribute("x")),
-        Number(place(gene).getAttribute("y")) - 0.35 * 11 - 4,
+        Number(place(gene).getAttribute("y")) - 0.35 * LABEL - 4,
       );
     const rgb = (hex: string) =>
       [1, 3, 5].map((i) => Number.parseInt(hex.slice(i, i + 2), 16));
@@ -368,10 +371,10 @@ describe("dotplot gridlines", () => {
     );
     const a = labels.find((t) => t.textContent === "A") as SVGTextElement;
     const x = labels.find((t) => t.textContent === "x") as SVGTextElement;
-    // The row label's baseline is 0.35 of the 11 px label size below it.
+    // The row label's baseline is 0.35 of the label size below it.
     return {
       cx: Number(x.getAttribute("x")),
-      cy: Number(a.getAttribute("y")) - 0.35 * 11,
+      cy: Number(a.getAttribute("y")) - 0.35 * LABEL,
     };
   }
 
@@ -505,9 +508,9 @@ describe("violin value axis and missing medians", () => {
       (el.querySelector("svg line") as SVGLineElement).getAttribute("y1"),
     );
     labels.forEach((t, i) => {
-      const middle = Number(t.getAttribute("y")) - 0.35 * 11;
+      const middle = Number(t.getAttribute("y")) - 0.35 * LABEL;
       expect(Math.abs(middle - (ticks[i] as number))).toBeLessThanOrEqual(
-        0.4 * 11,
+        0.4 * LABEL,
       );
     });
     expect(top).toBeLessThan(ticks[3] as number);
@@ -703,7 +706,7 @@ describe("violin group emphasis", () => {
     ).find((t) => t.textContent === "CD3E") as SVGTextElement;
     return {
       x: Number(labels(el)[c]?.getAttribute("x")),
-      y: Number(feature.getAttribute("y")) - 0.35 * 11,
+      y: Number(feature.getAttribute("y")) - 0.35 * LABEL,
     };
   }
 
@@ -981,10 +984,10 @@ describe("violin row separators", () => {
     );
     const at = (s: string, a: string) =>
       Number(texts.find((t) => t.textContent === s)?.getAttribute(a));
-    // A row label's baseline is 0.35 of the 11 px label size below the
+    // A row label's baseline is 0.35 of the label size below the
     // middle of its row; the group labels sit under the middle of their
     // column.
-    const y = (at("CD3E", "y") + at("MS4A1", "y")) / 2 - 0.35 * 11;
+    const y = (at("CD3E", "y") + at("MS4A1", "y")) / 2 - 0.35 * LABEL;
     return { x: (at("T", "x") + at("B", "x")) / 2, y: Math.round(y) + 0.5 };
   }
 
@@ -1184,10 +1187,10 @@ describe("violin shape", () => {
 
   it("never caps a violin under four times the label size", () => {
     // 20 features at 1440 x 560: rows of about 25 px, so the cap of 0.8
-    // times the row is under the floor of 4 x 11 = 44 px.
-    const rows = expectWidest(1440, 560, panel(20, 5), {}, () => 44);
+    // times the row is under the floor of 4 x 13 = 52 px.
+    const rows = expectWidest(1440, 560, panel(20, 5), {}, () => 4 * LABEL);
     expect(rows).toHaveLength(20);
-    for (const r of rows) expect(0.8 * r.rowH).toBeLessThan(44 - 5);
+    for (const r of rows) expect(0.8 * r.rowH).toBeLessThan(4 * LABEL - 5);
   });
 
   it("grows the floor with the label size", () => {
@@ -1206,7 +1209,7 @@ describe("violin shape", () => {
       {},
       (r) => 0.85 * r.cellW,
     );
-    for (const r of rows) expect(0.85 * r.cellW).toBeLessThan(44 - 5);
+    for (const r of rows) expect(0.85 * r.cellW).toBeLessThan(4 * LABEL - 5);
   });
 
   it("takes the cap from violinAspect", () => {
@@ -1315,7 +1318,7 @@ describe("dotplot with a diverging ramp", () => {
     const fill = pixel(
       el,
       Number(x.getAttribute("x")),
-      Number(b.getAttribute("y")) - 0.35 * 11,
+      Number(b.getAttribute("y")) - 0.35 * LABEL,
     );
     expect(far(fill, [247, 247, 247])).toBeLessThanOrEqual(2);
     // The bar is symmetric about 0.
@@ -1361,7 +1364,7 @@ describe("dotplot names and sizes", () => {
       const row = labels.find((t) => t.textContent === name) as SVGTextElement;
       const x = labels.find((t) => t.textContent === "x") as SVGTextElement;
       const cx = Number(x.getAttribute("x"));
-      const cy = Number(row.getAttribute("y")) - 0.35 * 11;
+      const cy = Number(row.getAttribute("y")) - 0.35 * LABEL;
       // Half the width of the dot along its row.
       let r = 0;
       while (
@@ -1420,7 +1423,9 @@ describe("dotplot PNG export", () => {
     const o = boxOffset(el);
     const k = bitmap.width / 300;
     const cx = Math.round((Number(x.getAttribute("x")) + o.x) * k);
-    const cy = Math.round((Number(a.getAttribute("y")) - 0.35 * 11 + o.y) * k);
+    const cy = Math.round(
+      (Number(a.getAttribute("y")) - 0.35 * LABEL + o.y) * k,
+    );
     const half = Math.round(24 * k);
     const x0 = (cx - half) & ~1;
     const y0 = (cy - half) & ~1;

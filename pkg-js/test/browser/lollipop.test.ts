@@ -1809,7 +1809,7 @@ describe("lollipop counts in the heads", () => {
         data: {
           columns: {
             position: [100, 200, 300],
-            count: [60, 30, 1],
+            count: [60, 40, 1],
             class: ["Missense", "Nonsense", "Missense"],
           },
           meta: {
@@ -1822,7 +1822,7 @@ describe("lollipop counts in the heads", () => {
     );
     const counts = headCounts(el);
     // The head seen once is too small for its count.
-    expect(counts.map((t) => t.textContent).sort()).toEqual(["30", "60"]);
+    expect(counts.map((t) => t.textContent).sort()).toEqual(["40", "60"]);
     for (const t of counts) {
       const x = Number(t.getAttribute("x"));
       const y = Number(t.getAttribute("y"));

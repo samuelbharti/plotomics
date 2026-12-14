@@ -361,12 +361,12 @@ describe("network room around the graph", () => {
 
   it("keeps sigma's 30 px less the padding, and whole nodes", async () => {
     // Sigma keeps 30 px between the node centres and its edges, less the
-    // padding, and at least the 11 px label size and 4 px: with a padding
-    // of 40 the top node, of radius 10, starts 40 + 15 - 10 px down.
+    // padding, and at least the 13 px label size and 4 px: with a padding
+    // of 40 the top node, of radius 10, starts 40 + 17 - 10 px down.
     for (const [padding, want] of [
       [0, 20],
       [undefined, 20],
-      [40, 45],
+      [40, 47],
     ] as const) {
       const el = document.createElement("div");
       el.style.cssText = "width:600px;height:400px;";

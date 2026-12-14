@@ -739,10 +739,11 @@ describe("spatial spot size and legend gutter", () => {
   }
 
   it("keeps every legend row inside a short widget", () => {
-    const el = container(600, 40);
+    const el = container(600, 47);
     instances.push(flush(el, { data: tissue(["A", "B", "C", null]) }));
-    // Before the fix the rows were "A", "+2 more" and "NA", the last at
-    // baseline 44 in a 40 px widget.
+    // Before the fix, with 11 px labels, the rows were "A", "+2 more" and
+    // "NA", the last at baseline 44 in a 40 px widget. 47 px is that height
+    // for the 13 px labels of the default theme.
     expect(svgTexts(el)).toEqual(["A", "+2 more"]);
     expect(outsideBox(el)).toEqual([]);
   });
@@ -1319,8 +1320,8 @@ describe("spatial colour bar with long labels", () => {
   // long for the gutter at 300 px, fontSize 16, and the widget drew no
   // colour bar. These widgets leave the labels clear room in any font.
   const cases: [number, number, number, number, number, string[]][] = [
-    [400, 300, 16, 1.2e-9, 5.1e-9, ["4e-9", "2e-9"]],
-    [400, 300, 16, 1.2e-6, 5.1e-6, ["4e-6", "2e-6"]],
+    [400, 300, 16, 1.2e-9, 5.1e-9, ["5e-9", "4e-9", "3e-9", "2e-9"]],
+    [400, 300, 16, 1.2e-6, 5.1e-6, ["5e-6", "4e-6", "3e-6", "2e-6"]],
     [
       400,
       300,

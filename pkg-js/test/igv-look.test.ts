@@ -118,6 +118,14 @@ describe("igv look colours", () => {
     expect(themeFont("small-caps", "Inter")).toBe("small-caps");
   });
 
+  it("raises a size in px under the least size to it", () => {
+    expect(themeFont("normal 10px Arial", "Inter", 11)).toBe(
+      "normal 11px Inter",
+    );
+    expect(themeFont("bold 12px Arial", "Inter", 11)).toBe("bold 12px Inter");
+    expect(themeFont("0.8em Arial", "Inter", 11)).toBe("0.8em Inter");
+  });
+
   it("styles track names without a box, in the muted colour and font", () => {
     const css = igvStyleSheet(look);
     expect(css).toMatch(/\.igv-track-label\{border:none;/);
@@ -249,7 +257,12 @@ describe("igv look on a context", () => {
     track.color = "#E69F00";
     expect(track.getColorForFeature.call(track)).toBe("#E69F00");
     track.draw({ context: ctx });
-    expect(log).toContain(`text geneA #000000 10px ${defaultTheme.fontFamily}`);
+    // igv.js names features at 10 px; the theme raises them to its small
+    // size.
+    expect(look.smallSize).toBe(11);
+    expect(log).toContain(
+      `text geneA #000000 ${look.smallSize}px ${defaultTheme.fontFamily}`,
+    );
   });
 });
 

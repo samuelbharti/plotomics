@@ -1,8 +1,16 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { userEvent } from "vitest/browser";
 import { type KmOptions, createKm } from "../../src/components/km.js";
-import type { PlotomicsData, PlotomicsInstance } from "../../src/core/index.js";
+import {
+  type PlotomicsData,
+  type PlotomicsInstance,
+  defaultTheme,
+  textSizes,
+} from "../../src/core/index.js";
 import { PLOTS } from "./plots.js";
+
+/** Time and survival labels, and the risk table counts, at the default theme. */
+const { label: LABEL, small: SMALL } = textSizes(defaultTheme);
 
 function container(width = 600, height = 400) {
   const el = document.createElement("div");
@@ -24,7 +32,7 @@ function tickY(el: HTMLElement, label: string): number {
   const t = Array.from(el.querySelectorAll('svg text[text-anchor="end"]')).find(
     (n) => n.textContent === label,
   );
-  return Number(t?.getAttribute("y")) - 3;
+  return Number(t?.getAttribute("y")) - 0.35 * LABEL;
 }
 
 /** Hover the plot at time-axis x and return the tooltip text. */
@@ -682,7 +690,7 @@ describe("km y ticks when y does not start at 0", () => {
     const ratio = canvas.width / canvas.clientWidth;
     const x = Math.round(tickX(el, "25") * ratio);
     for (const t of labels) {
-      const y = Number(t.getAttribute("y")) - 0.35 * 11;
+      const y = Number(t.getAttribute("y")) - 0.35 * LABEL;
       const [r, g, b] = ctx.getImageData(x, Math.round(y * ratio), 1, 1).data;
       expect([r, g, b], t.textContent ?? "").toEqual([0xef, 0xf1, 0xf3]);
     }
@@ -742,8 +750,8 @@ describe("km time labels on a narrow axis", () => {
           /^\d+$/.test(t.textContent ?? "") &&
           Number(t.getAttribute("font-size")) === size,
       );
-    const labels = numbers(11);
-    const counts = numbers(9);
+    const labels = numbers(LABEL);
+    const counts = numbers(SMALL);
     expect(labels[0]?.textContent).toBe("0");
     expect(labels.length).toBeGreaterThan(3);
     expect(labels.length).toBeLessThan(21);
@@ -889,7 +897,7 @@ function numberTexts(el: HTMLElement, size: number): SVGTextElement[] {
 }
 
 /** The rows of the risk table, top first, each sorted left to right. */
-function countRows(el: HTMLElement, size = 9): SVGTextElement[][] {
+function countRows(el: HTMLElement, size = SMALL): SVGTextElement[][] {
   const rows = new Map<number, SVGTextElement[]>();
   for (const t of numberTexts(el, size)) {
     const y = Number(t.getAttribute("y"));
@@ -928,7 +936,7 @@ describe("km time labels from risk times in any order", () => {
       const el = container(900, 520);
       instances.push(createKm(el, { data: strataData(["1", "2"], given) }));
       const x = (t: SVGTextElement) => Number(t.getAttribute("x"));
-      const labels = numberTexts(el, 11).sort((a, b) => x(a) - x(b));
+      const labels = numberTexts(el, LABEL).sort((a, b) => x(a) - x(b));
       expect(labels.map((t) => t.textContent)).toEqual(shown);
       // Under each label, the counts given for its time, at its first place
       // in the risk times: strataData counts 140 - 7 g - 6 j.
@@ -951,7 +959,7 @@ describe("km time labels from risk times in any order", () => {
     const el = container(300, 520);
     instances.push(createKm(el, { data: strataData(["1", "2"], times) }));
     const x = (t: SVGTextElement) => Number(t.getAttribute("x"));
-    const labels = numberTexts(el, 11).sort((a, b) => x(a) - x(b));
+    const labels = numberTexts(el, LABEL).sort((a, b) => x(a) - x(b));
     expect(labels.map((t) => t.textContent)).toEqual([
       "0",
       "200",
@@ -997,7 +1005,7 @@ describe("km risk table before the legend", () => {
         options: { theme: { fontSize: 20 } },
       }),
     );
-    expect(countRows(el, 15).length).toBe(7);
+    expect(countRows(el, textSizes({ fontSize: 20 }).small).length).toBe(7);
   });
 
   it("leaves the panel two thirds of the height it has with no legend", () => {

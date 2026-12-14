@@ -252,8 +252,8 @@ const MAX_RINGS = 64;
 
 /**
  * Margins around the plot area. They hold the tick labels and the axis
- * titles, so they grow with the text: 16, 18, 46 and 60 px at the default
- * sizes of 11 px ticks and 13 px titles. The left margin fits the y title
+ * titles, so they grow with the text: 18, 20, 50 and 71 px at the default
+ * sizes of 13 px ticks and 15 px titles. The left margin fits the y title
  * and tick labels of about five characters; the plot widens it, and the
  * right margin, for longer tick labels (see fitTickMargins).
  */
@@ -1372,10 +1372,12 @@ const createUntitled: PlotomicsFactory<VolcanoOptions, VolcanoInstance> = (
       };
     }
     const f = fitParts;
-    // Each side keeps the radius of a point, its outline and a pixel past
-    // the outermost points, so a large point is not cut by the plot's edge.
+    // Each side keeps the radius of a point, its outline and two pixels
+    // past the outermost points, so a large point is not cut by the plot's
+    // edge. One pixel is for the soft edge of a point, which reaches the
+    // last column of an area an odd number of px wide.
     const room =
-      opts.pointSize / 2 + 1 + (glStep(pts) === 2 ? OUTLINE_WIDTH : 0);
+      opts.pointSize / 2 + 2 + (glStep(pts) === 2 ? OUTLINE_WIDTH : 0);
     const [x0, x1] = roomForPoints([...f.x], f.xLo, f.xHi, room, w);
     // The x range stays centred on 0.
     const half = Math.max(Math.abs(x0), Math.abs(x1));

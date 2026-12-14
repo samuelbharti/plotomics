@@ -276,14 +276,16 @@ describe("heatmap helpers", () => {
   });
 
   it("labels every cell, every k-th cell, or none by the cell size", () => {
-    // The default 11 px labels need 13 px cells.
-    expect(labelEvery(14)).toBe(1);
-    expect(labelEvery(13)).toBe(1);
-    // 7 px rows, as with 60 rows in the default height: every 2nd.
-    expect(labelEvery(7)).toBe(2);
-    expect(labelEvery(3.25)).toBe(4);
+    // The default 13 px labels need 15 px cells.
+    expect(labelEvery(16)).toBe(1);
+    expect(labelEvery(15)).toBe(1);
+    // 7.5 px rows: every 2nd; 7 px rows, as with 60 rows in the default
+    // height: every 3rd.
+    expect(labelEvery(7.5)).toBe(2);
+    expect(labelEvery(7)).toBe(3);
+    expect(labelEvery(3.75)).toBe(4);
     // Tighter than that, a label could name any of many rows: none.
-    expect(labelEvery(3.2)).toBe(0);
+    expect(labelEvery(3.7)).toBe(0);
     expect(labelEvery(0)).toBe(0);
     // Larger labels need larger cells.
     expect(labelEvery(14, 16.7)).toBe(2);

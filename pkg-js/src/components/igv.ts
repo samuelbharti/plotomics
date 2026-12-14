@@ -262,7 +262,7 @@ const createUntitled: PlotomicsFactory<IgvOptions> = (el, initial) => {
       "justify-content:center;box-sizing:border-box;padding:12px;" +
       `text-align:center;background:${defaultTheme.background};` +
       `color:${defaultTheme.muted};font-family:${defaultTheme.fontFamily};` +
-      "font-size:13px;";
+      `font-size:${look.labelSize}px;`;
     n.textContent = text;
     el.appendChild(n);
     note = n;

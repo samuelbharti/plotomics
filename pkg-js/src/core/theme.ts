@@ -17,6 +17,10 @@ export interface PlotomicsTheme {
   grid: string;
   axis: string;
   fontFamily: string;
+  /**
+   * The base text size in px, {@link DEFAULT_FONT_SIZE} (14) by default.
+   * Every text role of a plot scales from it: see {@link textSizes}.
+   */
   fontSize: number;
   /**
    * Categorical palette. The default is {@link TOL_BRIGHT}, Paul Tol's
@@ -59,6 +63,9 @@ export interface PlotPadding {
 
 /** The padding of the default theme, in px on each side. */
 export const DEFAULT_PADDING = 10;
+
+/** The base text size of the default theme, in px. */
+export const DEFAULT_FONT_SIZE = 14;
 
 /**
  * Paul Tol's bright palette, 7 colours, in his order: blue, red, green,
@@ -328,7 +335,7 @@ export const defaultTheme: PlotomicsTheme = {
   axis: "#374151",
   fontFamily:
     "-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif",
-  fontSize: 12,
+  fontSize: DEFAULT_FONT_SIZE,
   categorical: TOL_BRIGHT,
   padding: DEFAULT_PADDING,
 };
@@ -363,22 +370,26 @@ export interface TextSizes {
 
 /**
  * The text size of each role, scaled from `theme.fontSize`. With the default
- * of 12 they are 11 px for labels, 13 px for axis and legend titles, 15 px
- * for plot titles, 12 px for subtitles, 10.5 px for captions and 9 px for
- * dense labels. A size that is not a positive number counts as 12.
+ * of 14 they are 13 px for labels, 15 px for axis and legend titles, 18 px
+ * for plot titles, 14 px for subtitles, 12 px for captions and 11 px for
+ * dense labels. Any other size scales each role by the same ratio, rounded
+ * to a tenth of a px: at 12, labels are 11.1 px and dense labels 9.4 px. A
+ * size that is not a positive number counts as 14.
  */
 export function textSizes(theme: Pick<PlotomicsTheme, "fontSize">): TextSizes {
   const base =
-    Number.isFinite(theme.fontSize) && theme.fontSize > 0 ? theme.fontSize : 12;
-  const k = base / 12;
+    Number.isFinite(theme.fontSize) && theme.fontSize > 0
+      ? theme.fontSize
+      : DEFAULT_FONT_SIZE;
+  const k = base / DEFAULT_FONT_SIZE;
   const round = (v: number) => Math.round(v * 10) / 10;
   return {
-    label: round(11 * k),
-    axisTitle: round(13 * k),
-    title: round(15 * k),
-    subtitle: round(12 * k),
-    caption: round(10.5 * k),
-    small: round(9 * k),
+    label: round(13 * k),
+    axisTitle: round(15 * k),
+    title: round(18 * k),
+    subtitle: round(14 * k),
+    caption: round(12 * k),
+    small: round(11 * k),
   };
 }
 

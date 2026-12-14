@@ -5,6 +5,7 @@ import { createSpatial } from "../../src/components/spatial.js";
 import { createTreemap } from "../../src/components/treemap.js";
 import { createVolcano } from "../../src/components/volcano.js";
 import {
+  DEFAULT_FONT_SIZE,
   MISSING_GREY,
   type PlotomicsInstance,
   type PlotomicsTheme,
@@ -21,7 +22,8 @@ const THEMES: { name: string; theme: Theme }[] = [
   { name: "the default theme", theme: {} },
   { name: "fontSize 16", theme: { fontSize: 16 } },
 ];
-const sizesOf = (theme: Theme) => textSizes({ fontSize: theme.fontSize ?? 12 });
+const sizesOf = (theme: Theme) =>
+  textSizes({ fontSize: theme.fontSize ?? DEFAULT_FONT_SIZE });
 
 function container(width: number, height: number) {
   const el = document.createElement("div");
@@ -808,7 +810,7 @@ describe("review cases", () => {
     [400, 220, {}],
     [600, 300, { fontSize: 16 }],
   ] as const) {
-    it(`keeps the NA entry as the last legend row when the list is cut, ${width} x ${height}, fontSize ${theme.fontSize ?? 12}`, async () => {
+    it(`keeps the NA entry as the last legend row when the list is cut, ${width} x ${height}, fontSize ${theme.fontSize ?? DEFAULT_FONT_SIZE}`, async () => {
       const el = container(width, height);
       const n = 240;
       const color = Array.from({ length: n }, (_, i) =>

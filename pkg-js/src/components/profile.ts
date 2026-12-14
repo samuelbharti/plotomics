@@ -764,7 +764,12 @@ const createUntitled: PlotomicsFactory<ProfileOptions> = (el, initial) => {
       const every = Math.max(1, Math.ceil((sizes.small + 1) / layout.slot));
       // A label longer than the band under the axis is cut to fit.
       const room = Math.max(8, height - layout.axisY - 8);
-      for (let i = 0; i < labs.length; i += every) {
+      // A turned label reaches 0.8 of its size left of its bar. The y tick
+      // labels end 8 px left of the first bar, so when the first label
+      // would reach under the "0", the labels start one step later.
+      const reach = layout.slot / 2 - 0.8 * sizes.small;
+      const first = reach < -7.5 ? every : 0;
+      for (let i = first; i < labs.length; i += every) {
         const x = layout.left + i * layout.slot + layout.slot / 2;
         const t = text(
           x,

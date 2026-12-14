@@ -75,7 +75,7 @@ class Violin(PlotomicsWidget):
         The largest width of the widest violin, as a multiple of its row
         height. A violin much wider than its row is tall reads as a flat band.
         The cap never makes a violin narrower than four times the label text
-        size (44 px at the default font size), so the violins stay visible with
+        size (52 px at the default font size), so the violins stay visible with
         many features. It also never makes a violin wider than ``violin_width``
         of its cell. ``None`` turns the cap off.
     scale_per_violin:
