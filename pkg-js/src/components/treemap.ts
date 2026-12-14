@@ -64,6 +64,7 @@ import { guardDestroy, uniqueId } from "../core/dom.js";
 import {
   bytesToColour,
   colourBytes,
+  contrastRatio,
   hideUnreadableColours,
   luminance,
   plainColour,
@@ -362,15 +363,9 @@ export function mixBytes(
   return [mix(0), mix(1), mix(2)];
 }
 
-/** The contrast ratio of two colours given as RGB bytes (WCAG 2), 1 to 21. */
-export function contrastRatio(
-  a: readonly number[],
-  b: readonly number[],
-): number {
-  const la = luminance(a);
-  const lb = luminance(b);
-  return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
-}
+// The contrast ratio of two colours, shared with the UpSet dots, from
+// core/paint.ts.
+export { contrastRatio };
 
 /**
  * The text that reads on a tile of colour `fill`: "dark", in the colour

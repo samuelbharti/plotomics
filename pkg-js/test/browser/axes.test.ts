@@ -313,9 +313,10 @@ describe("lollipop residue axis", () => {
 });
 
 describe("upset number units", () => {
-  it("prints the set sizes in the unit of the intersection axis", () => {
-    // Before the fix the axis read "1.0M, 1.5M" and the set sizes
-    // "2400k, 1950k".
+  it("prints large set sizes in full beside an axis in millions", () => {
+    // Before the first fix the axis read "1.0M, 1.5M" and the set sizes
+    // "2400k, 1950k"; before the second the set sizes read "2.40M" and
+    // "1.95M", and 33455 beside an axis in thousands read "33.455k".
     const el = container(600, 400);
     instances.push(
       createUpset(el, {
@@ -330,14 +331,35 @@ describe("upset number units", () => {
       }),
     );
     const all = texts(el).map((t) => t.textContent ?? "");
-    expect(all).toContain("2.40M");
-    expect(all).toContain("1.95M");
+    expect(all).toContain("2,400,000");
+    expect(all).toContain("1,950,000");
     expect(all.some((s) => /^[\d.]+k$/.test(s))).toBe(false);
-    expect(all.filter((s) => /^[\d.]+M$/.test(s)).length).toBeGreaterThan(3);
+    // The axis keeps its millions.
+    expect(all.filter((s) => /^[\d.]+M$/.test(s)).length).toBeGreaterThan(2);
+  });
+
+  it("prints set sizes beside an axis in thousands without a unit", () => {
+    const el = container(600, 400);
+    instances.push(
+      createUpset(el, {
+        data: {
+          columns: { size: [5800, 4900, 3600] },
+          meta: {
+            sets: ["A", "B", "C"],
+            setSizes: [33455, 9812, 999],
+            membership: [1, 0, 0, 0, 1, 0, 1, 1, 1],
+          },
+        },
+      }),
+    );
+    const all = texts(el).map((t) => t.textContent ?? "");
+    for (const s of ["33,455", "9,812", "999"]) expect(all).toContain(s);
+    expect(all.some((s) => /^\d+\.\d{3}k$/.test(s))).toBe(false);
+    expect(all).toContain("2k");
   });
 });
 
-describe("upset set sizes in the axis unit", () => {
+describe("upset set sizes below 10,000", () => {
   const plot = (setSizes: number[], size: number[]) => {
     const el = container(600, 400);
     instances.push(

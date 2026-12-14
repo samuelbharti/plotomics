@@ -1,3 +1,4 @@
+import inspect
 import warnings
 
 import numpy as np
@@ -130,6 +131,119 @@ def test_upset_defaults():
     assert w.options["showSetSizes"] is True
     assert w.options["yLabel"] == "intersection size"
     assert "barColor" not in w.options
+
+
+def test_upset_colours_by_set_by_default():
+    data, membership = make_args()
+    w = Upset(data, sets=["A", "B"], membership=membership)
+    assert w.options["colorBy"] == "set"
+    assert w.options["legendPosition"] == "top"
+    assert "setColors" not in w.options
+    assert "highlight" not in w.options
+    for mode in ("set", "degree", "none"):
+        w = Upset(data, sets=["A", "B"], membership=membership, color_by=mode)
+        assert w.options["colorBy"] == mode
+    for bad in ("sets", None, ["set"], 1):
+        with pytest.raises(ValueError) as err:
+            Upset(data, sets=["A", "B"], membership=membership, color_by=bad)
+        assert str(err.value) == (
+            '`color_by` has to be one of "set", "degree" or "none".'
+        )
+
+
+def test_upset_sends_legend_position_and_checks_it():
+    data, membership = make_args()
+    for p in ("top", "right", "bottom", "none"):
+        w = Upset(data, sets=["A", "B"], membership=membership, legend_position=p)
+        assert w.options["legendPosition"] == p
+    for bad in ("left", None, ["top"]):
+        with pytest.raises(ValueError, match="`legend_position` has to be one of"):
+            Upset(data, sets=["A", "B"], membership=membership, legend_position=bad)
+
+
+def test_upset_sends_set_colors_by_name_and_checks_the_names():
+    data, membership = make_args()
+    w = Upset(data, sets=["A", "B"], membership=membership,
+              set_colors={"B": "firebrick", "A": "#123456"})
+    assert w.options["setColors"] == {"B": "firebrick", "A": "#123456"}
+    w = Upset(data, sets=["A", "B"], membership=membership, set_colors={})
+    assert "setColors" not in w.options
+    with pytest.raises(ValueError) as err:
+        Upset(data, sets=["A", "B"], membership=membership,
+              set_colors={"A": "red", "C": "blue", "D": "green"})
+    assert str(err.value) == "`set_colors` names no set: C, D"
+    # A missing set name has no name to give a colour by, as in R.
+    with pytest.raises(ValueError) as err:
+        Upset(data, sets=["A", None], membership=membership,
+              set_colors={"NA": "red"})
+    assert str(err.value) == "`set_colors` names no set: NA"
+    for bad in (["red", "blue"], {"A": 1}, {"A": None}, {"": "red"},
+                {1: "red"}, "red"):
+        with pytest.raises(ValueError) as err:
+            Upset(data, sets=["A", "B"], membership=membership, set_colors=bad)
+        assert str(err.value) == (
+            "`set_colors` has to be a dict of colours keyed by set name."
+        )
+
+
+def test_upset_sends_highlight_entries_and_checks_them():
+    data, membership = make_args()
+    w = Upset(data, sets=["A", "B"], membership=membership,
+              highlight=[["B", "A"], {"sets": "A", "color": "#666666"}])
+    assert w.options["highlight"] == [
+        {"sets": ["B", "A"]},
+        {"sets": ["A"], "color": "#666666"},
+    ]
+    # A colour of None takes the default, so it is left out.
+    w = Upset(data, sets=["A", "B"], membership=membership,
+              highlight=[("A", "B"), {"sets": ["A", "B"], "color": None},
+                         np.array(["A"])])
+    assert w.options["highlight"] == [
+        {"sets": ["A", "B"]}, {"sets": ["A", "B"]}, {"sets": ["A"]},
+    ]
+    w = Upset(data, sets=["A", "B"], membership=membership, highlight=[])
+    assert "highlight" not in w.options
+    # A missing set name reads "NA", as the plot prints it.
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        Upset(data, sets=["A", None], membership=membership, highlight=["NA"])
+    with pytest.raises(ValueError) as err:
+        Upset(data, sets=["A", "B"], membership=membership,
+              highlight=[["A", "C"], "D"])
+    assert str(err.value) == "`highlight` names no set: C, D"
+    for bad in ("A", {"sets": "A"}, [1], [[]], [None], [{"color": "red"}],
+                [{"sets": "A", "colour": "red"}],
+                [{"sets": "A", "color": ["red", "blue"]}],
+                [{"sets": "A", "color": 2}]):
+        with pytest.raises(ValueError) as err:
+            Upset(data, sets=["A", "B"], membership=membership, highlight=bad)
+        assert str(err.value) == (
+            "`highlight` has to be a list whose entries are each set names, "
+            "or a dict with `sets` and an optional `color`."
+        )
+
+
+def test_upset_warns_on_a_highlight_with_no_intersection_in_the_data():
+    data = {"size": [40, 25]}
+    membership = np.array([[1, 0], [0, 1]])
+    with pytest.warns(UserWarning) as record:
+        w = Upset(data, sets=["A", "B"], membership=membership,
+                  highlight=["A", ["B", "A"]])
+    assert [str(r.message) for r in record] == [
+        "`highlight` names no intersection in the data: B + A"
+    ]
+    assert len(w.options["highlight"]) == 2
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        Upset(data, sets=["A", "B"], membership=membership, highlight=["B", "A"])
+
+
+def test_upset_takes_the_colour_arguments_before_the_titles():
+    params = list(inspect.signature(Upset.__init__).parameters)
+    i = params.index("title")
+    assert params[i - 4 : i] == [
+        "color_by", "set_colors", "highlight", "legend_position",
+    ]
 
 
 def test_upset_validates_its_input():

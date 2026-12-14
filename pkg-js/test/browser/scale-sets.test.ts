@@ -5,23 +5,34 @@ import {
   mixBytes,
   tintAmount,
 } from "../../src/components/treemap.js";
-import { createUpset } from "../../src/components/upset.js";
+import {
+  anyFaint,
+  createUpset,
+  DOT_CONTRAST,
+  degreeColours,
+  dotGrounds,
+  dotNeedsRing,
+  upsetSetColours,
+} from "../../src/components/upset.js";
 import { createViolin } from "../../src/components/violin.js";
 import {
   categoricalColors,
+  darkTheme,
   type PlotomicsInstance,
   type PlotomicsTheme,
   resolveTheme,
   rgbToHex,
 } from "../../src/core/index.js";
+import { contrastRatio } from "../../src/core/paint.js";
 
 // The set plots at the sizes omics data reaches: 30 gene sets over 20,000
-// genes with every intersection that holds a gene, 60,000 genes in 600
-// gene sets under 20 pathways (and under 200 pathways for the colours),
-// 50 genes in 30 clusters as violins, and 1,536 mutation contexts as a
-// profile. Each check draws, hovers, updates and exports at that size, and
-// looks for the row bands, the counts, the hover fade and the tinted
-// tiles. Nothing here is timed.
+// genes with every intersection that holds a gene, 200,000 open chromatin
+// peaks over 30 cell types in colour, 60,000 genes in 600 gene sets under
+// 20 pathways (and under 200 pathways for the colours), 50 genes in 30
+// clusters as violins, and 1,536 mutation contexts as a profile. Each
+// check draws, hovers, updates and exports at that size, and looks for the
+// row bands, the counts, the colours, the hover fade and the tinted tiles.
+// Only the UpSet colours are timed, against the plot in one colour.
 
 let instances: PlotomicsInstance<unknown>[] = [];
 afterEach(() => {
@@ -287,6 +298,485 @@ describe("UpSet plot at scale", () => {
       expect(far(px(plot, x, g.rowY(29)), [255, 255, 255])).toBeLessThan(3);
     }
   });
+});
+
+// ---------------------------------------------------------------------------
+// UpSet colours
+// ---------------------------------------------------------------------------
+
+/** Thirty cell types in six lineages: T and NK, B, myeloid, progenitors, stroma, epithelium. */
+const CELL_TYPES = [
+  "naive CD4 T",
+  "memory CD4 T",
+  "regulatory T",
+  "naive CD8 T",
+  "effector CD8 T",
+  "MAIT",
+  "gamma-delta T",
+  "NK",
+  "naive B",
+  "memory B",
+  "plasmablast",
+  "classical monocyte",
+  "non-classical monocyte",
+  "cDC1",
+  "cDC2",
+  "plasmacytoid DC",
+  "macrophage",
+  "neutrophil",
+  "basophil",
+  "mast cell",
+  "HSC",
+  "erythroid progenitor",
+  "megakaryocyte",
+  "endothelial",
+  "fibroblast",
+  "smooth muscle",
+  "keratinocyte",
+  "hepatocyte",
+  "alveolar type 2",
+  "enterocyte",
+];
+const LINEAGES = [
+  [0, 1, 2, 3, 4, 5, 6, 7],
+  [8, 9, 10],
+  [11, 12, 13, 14, 15, 16, 17, 18, 19],
+  [20, 21, 22],
+  [23, 24, 25],
+  [26, 27, 28, 29],
+];
+
+/**
+ * 200,000 open chromatin peaks over the 30 cell types, as an atlas of
+ * accessible regions gives them: 45% of the peaks open in some of the
+ * cell types of one lineage, the first lineages more often, and each cell
+ * type opens peaks of its own at a rate that falls from 9% for the first
+ * to under 1% for the last. Every intersection that holds a peak, the
+ * largest first: the set sizes are skewed and most of the intersections
+ * hold a handful of peaks.
+ */
+function peakSets(n = 200_000) {
+  const rand = seeded(5);
+  const nSets = CELL_TYPES.length;
+  const rate = Array.from(
+    { length: nSets },
+    (_, k) => 0.003 + 0.09 * 0.85 ** k,
+  );
+  const counts = new Map<number, number>();
+  for (let e = 0; e < n; e += 1) {
+    let key = 0;
+    if (rand() < 0.45) {
+      const lineage = LINEAGES[
+        Math.floor(rand() ** 1.6 * LINEAGES.length)
+      ] as number[];
+      for (const k of lineage) if (rand() < 0.55) key |= 1 << k;
+    }
+    for (let k = 0; k < nSets; k += 1) {
+      if (rand() < (rate[k] as number)) key |= 1 << k;
+    }
+    if (key) counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+  const rows = [...counts].sort((a, b) => b[1] - a[1] || a[0] - b[0]);
+  const setSizes = new Array<number>(nSets).fill(0);
+  const membership: number[] = [];
+  for (const [key, c] of rows) {
+    for (let k = 0; k < nSets; k += 1) {
+      const on = key & (1 << k) ? 1 : 0;
+      membership.push(on);
+      if (on) setSizes[k] = (setSizes[k] as number) + c;
+    }
+  }
+  return {
+    columns: { size: rows.map((r) => r[1]) },
+    meta: { sets: CELL_TYPES, setSizes, membership, total: n },
+  };
+}
+
+/** The middle of `values`. */
+function median(values: number[]): number {
+  const s = [...values].sort((a, b) => a - b);
+  return s[Math.floor(s.length / 2)] as number;
+}
+
+describe("UpSet colours at scale", () => {
+  const peaks = peakSets();
+  const nSets = CELL_TYPES.length;
+
+  it("builds 200,000 peaks into skewed sets and a long tail of intersections", () => {
+    const sizes = peaks.columns.size;
+    expect(sizes.length).toBeGreaterThan(10_000);
+    expect(sizes.filter((s) => s < 5).length / sizes.length).toBeGreaterThan(
+      0.5,
+    );
+    expect((sizes[0] as number) / (sizes[99] as number)).toBeGreaterThan(5);
+    const ss = peaks.meta.setSizes;
+    expect(Math.max(...ss) / Math.min(...ss)).toBeGreaterThan(4);
+  });
+
+  it("draws each colour mode about as fast as the plot in one colour", () => {
+    // colorBy "none" draws as the plot did before it had colours, so it is
+    // the reference. Each draw is a resize, which draws the whole plot:
+    // the first columns that fit of some 14,000 intersections. The median
+    // of 15 draws is compared, with room for a busy machine.
+    const time = (options: Record<string, unknown>) => {
+      const el = mount(1100, 620);
+      const plot = createUpset(el, {
+        data: peaks,
+        options: { theme: upsetTheme, ...options },
+      });
+      instances.push(plot);
+      const t: number[] = [];
+      for (let r = 0; r < 15; r += 1) {
+        const t0 = performance.now();
+        plot.resize(1100, 620);
+        t.push(performance.now() - t0);
+      }
+      return median(t);
+    };
+    time({ colorBy: "none" });
+    const none = time({ colorBy: "none" });
+    for (const options of [
+      { colorBy: "set" },
+      { colorBy: "degree" },
+      { highlight: [["naive CD4 T", "memory CD4 T"], ["HSC"]] },
+    ]) {
+      const ms = time(options);
+      expect(
+        ms,
+        `${JSON.stringify(options)}: ${ms} ms, none ${none} ms`,
+      ).toBeLessThan(2 * none + 4);
+    }
+  });
+
+  it("keeps every dot in its cell and the legend clear of every mark", () => {
+    // The 40 largest intersections, as upset_intersections() keeps them by
+    // default, in a 1100 x 620 widget.
+    const top = first(peaks, 40);
+    const colours = upsetSetColours(CELL_TYPES, resolveTheme({}).categorical);
+    for (const colorBy of ["set", "degree"] as const) {
+      const el = mount(1100, 620);
+      instances.push(
+        createUpset(el, {
+          data: top,
+          options: { theme: upsetTheme, colorBy },
+        }),
+      );
+      const name = (k: number) =>
+        svgTexts(el).find(
+          (t) =>
+            t.textContent === CELL_TYPES[k] &&
+            t.getAttribute("text-anchor") === "end",
+        ) as SVGTextElement;
+      const box = Number(el.querySelector("svg")?.getAttribute("width"));
+      const left = Number(name(0).getAttribute("x")) + 10;
+      const colW = (box - left - 2) / 40;
+      const rowH =
+        Number(name(1).getAttribute("y")) - Number(name(0).getAttribute("y"));
+      const cy = (k: number) =>
+        Number(name(k).getAttribute("y")) -
+        0.35 * Number(name(k).getAttribute("font-size"));
+      expect(rowH).toBeGreaterThan(8);
+      const plot = el.querySelector("canvas") as HTMLCanvasElement;
+      const bar = hex("#334455");
+      const grounds = dotGrounds(hex("#ffffff"), hex("#dddddd"));
+      const r = Math.min(5, colW / 2 - 1, rowH / 2 - 1);
+      // The set colours of the dots drawn: some read faintly on the rows,
+      // so every dot in a set colour takes the ring.
+      const drawn = new Set<number>();
+      for (let i = 0; i < 40; i += 1) {
+        for (let k = 0; k < nSets; k += 1) {
+          if (top.meta.membership[i * nSets + k]) drawn.add(k);
+        }
+      }
+      const fills = [...drawn].map((k) => hex(colours[k] as string));
+      expect(fills.some((c) => !dotNeedsRing(c, grounds))).toBe(true);
+      expect(anyFaint(fills, grounds)).toBe(true);
+      let checked = 0;
+      let ringed = 0;
+      for (let i = 0; i < 40; i += 1) {
+        const cx = left + (i + 0.5) * colW;
+        const rows: number[] = [];
+        for (let k = 0; k < nSets; k += 1) {
+          if (top.meta.membership[i * nSets + k]) rows.push(k);
+        }
+        for (const [j, k] of rows.entries()) {
+          const dot = colorBy === "set" ? hex(colours[k] as string) : bar;
+          expect(far(px(plot, cx, cy(k)), dot), `dot ${i} ${k}`).toBeLessThan(
+            3,
+          );
+          // A dot in a set colour has a ring in the bar colour inside it:
+          // some pixel along its radius lies nearer the bar colour than
+          // half the way from the fill, with the smoothing of an edge that
+          // falls between pixels. A fill near the bar colour hides it.
+          if (colorBy === "set" && far(dot, bar) > 60) {
+            let near = 255;
+            for (let d = 0; d <= r; d += 0.25) {
+              near = Math.min(near, far(px(plot, cx + d, cy(k)), bar));
+            }
+            expect(near, `ring of ${i} ${k}`).toBeLessThan(far(dot, bar) / 2);
+            ringed += 1;
+          }
+          // Just past the edges of the cell, the plot shows the white
+          // background, the grey band or a gridline, no ink of the dot:
+          // left and right always, over the first dot (but the first row,
+          // where the bar stands) and under the last, where no line runs.
+          const edges: [number, number][] = [
+            [left + i * colW - 0.5, cy(k)],
+            [left + (i + 1) * colW + 0.5, cy(k)],
+          ];
+          if (j === 0 && k > 0) edges.push([cx, cy(k) - rowH / 2 - 0.5]);
+          if (j === rows.length - 1) edges.push([cx, cy(k) + rowH / 2 + 0.5]);
+          for (const [x, y] of edges) {
+            const p = px(plot, x, y).slice(0, 3);
+            const grey =
+              Math.min(...p) >= 200 && Math.max(...p) - Math.min(...p) <= 3;
+            expect(grey, `edge of ${i} ${k} at ${x}, ${y}: ${p}`).toBe(true);
+            checked += 1;
+          }
+        }
+      }
+      expect(checked).toBeGreaterThan(100);
+      if (colorBy === "set") expect(ringed).toBeGreaterThan(0);
+
+      // Text never overlaps text: its letters reach 0.8 of its size above
+      // the baseline and 0.2 below. The legend, at the top in degree mode,
+      // lies on no mark. The rotated y title has a column of its own.
+      const words = svgTexts(el).filter(
+        (t) => t.textContent && !t.getAttribute("transform"),
+      );
+      const boxes = words.map((t) => {
+        const r = t.getBoundingClientRect();
+        const shift = /translate\(\S+ (\S+)\)/.exec(
+          t.closest("g")?.getAttribute("transform") ?? "",
+        );
+        const base = Number(t.getAttribute("y")) + Number(shift?.[1] ?? 0);
+        const size = Number(t.getAttribute("font-size"));
+        return {
+          left: r.left,
+          right: r.right,
+          top: base - 0.8 * size,
+          bottom: base + 0.2 * size,
+        };
+      });
+      for (let a = 0; a < boxes.length; a += 1) {
+        for (let b = a + 1; b < boxes.length; b += 1) {
+          const p = boxes[a] as (typeof boxes)[number];
+          const q = boxes[b] as (typeof boxes)[number];
+          const hit =
+            p.left < q.right - 0.5 &&
+            q.left < p.right - 0.5 &&
+            p.top < q.bottom - 0.5 &&
+            q.top < p.bottom - 0.5;
+          expect(
+            hit,
+            `${words[a]?.textContent} over ${words[b]?.textContent}`,
+          ).toBe(false);
+        }
+      }
+      const legend = el.querySelector("svg > g") as SVGGElement | null;
+      if (colorBy === "set") {
+        expect(legend).toBeNull();
+        continue;
+      }
+      expect(legend).not.toBeNull();
+      const svgBox = (
+        el.querySelector("svg") as SVGSVGElement
+      ).getBoundingClientRect();
+      const lb = (legend as SVGGElement).getBoundingClientRect();
+      const k = plot.width / plot.clientWidth;
+      const ctx = plot.getContext("2d") as CanvasRenderingContext2D;
+      const d = ctx.getImageData(
+        Math.floor((lb.left - svgBox.left) * k),
+        Math.floor((lb.top - svgBox.top) * k),
+        Math.ceil(lb.width * k),
+        Math.ceil(lb.height * k),
+      ).data;
+      let marks = 0;
+      for (let p = 0; p < d.length; p += 4) {
+        if (far([d[p], d[p + 1], d[p + 2]] as number[], [255, 255, 255]) > 3) {
+          marks += 1;
+        }
+      }
+      expect(marks).toBe(0);
+      // Its entries name the numbers of sets the 40 bars join.
+      const degrees = new Set<number>();
+      for (let i = 0; i < 40; i += 1) {
+        let n = 0;
+        for (let s = 0; s < nSets; s += 1) {
+          n += top.meta.membership[i * nSets + s] as number;
+        }
+        degrees.add(n);
+      }
+      const entries = Array.from(
+        (legend as SVGGElement).querySelectorAll("rect"),
+      ).map((r) => r.getAttribute("fill"));
+      expect(entries).toEqual([...degreeColours([...degrees]).values()]);
+    }
+  });
+
+  it("keeps the colours in the exports of every intersection", async () => {
+    const el = mount(1100, 620);
+    const plot = createUpset(el, {
+      data: peaks,
+      options: {
+        theme: upsetTheme,
+        highlight: [["naive CD4 T", "memory CD4 T"]],
+      },
+    });
+    instances.push(plot);
+    // The largest intersection holds one set; its bar takes the colour of
+    // that set, in the PNG as on screen.
+    const members = CELL_TYPES.map(
+      (_, k) => peaks.meta.membership[k] as number,
+    );
+    expect(members.reduce((a, b) => a + b, 0)).toBe(1);
+    const colour = upsetSetColours(CELL_TYPES, resolveTheme({}).categorical)[
+      members.indexOf(1)
+    ] as string;
+    // 4 px over the top of the first matrix row, in the middle of the
+    // first column.
+    const name = (k: number) =>
+      svgTexts(el).find(
+        (t) => t.textContent === CELL_TYPES[k],
+      ) as SVGTextElement;
+    const y0 = Number(name(0).getAttribute("y"));
+    const rowH = Number(name(1).getAttribute("y")) - y0;
+    const left = Number(name(0).getAttribute("x")) + 10;
+    const x = left + 1.5;
+    const y =
+      y0 - 0.35 * Number(name(0).getAttribute("font-size")) - rowH / 2 - 4;
+    const canvas = el.querySelector("canvas") as HTMLCanvasElement;
+    expect(far(px(canvas, x, y), hex(colour))).toBeLessThan(3);
+    const png = (await plot.exportPNG?.(1)) as Blob;
+    const bitmap = await createImageBitmap(png);
+    const c = document.createElement("canvas");
+    c.width = bitmap.width;
+    c.height = bitmap.height;
+    const ctx = c.getContext("2d") as CanvasRenderingContext2D;
+    ctx.drawImage(bitmap, 0, 0);
+    const d = ctx.getImageData(Math.floor(x), Math.floor(y), 1, 1).data;
+    expect(far([d[0], d[1], d[2]] as number[], hex(colour))).toBeLessThan(3);
+    expect(plot.exportSVG?.() ?? "").toContain("<image");
+  });
+});
+
+/**
+ * `n` genes in `nSets` gene sets named "gene set 1" on: each set holds a
+ * gene at a rate that falls from 6% for the first to under 1% for the
+ * last. Every intersection that holds a gene, the largest first.
+ */
+function manySets(nSets: number, n = 50_000) {
+  const rand = seeded(17);
+  const rate = Array.from(
+    { length: nSets },
+    (_, k) => 0.005 + 0.055 * 0.93 ** k,
+  );
+  const counts = new Map<string, number>();
+  for (let e = 0; e < n; e += 1) {
+    const on: number[] = [];
+    for (let k = 0; k < nSets; k += 1) {
+      if (rand() < (rate[k] as number)) on.push(k);
+    }
+    if (!on.length) continue;
+    const key = on.join(",");
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+  const rows = [...counts].sort(
+    (a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1),
+  );
+  const sets = Array.from({ length: nSets }, (_, k) => `gene set ${k + 1}`);
+  const setSizes = new Array<number>(nSets).fill(0);
+  const membership: number[] = [];
+  for (const [key, c] of rows) {
+    const row = new Array<number>(nSets).fill(0);
+    for (const k of key.split(",")) row[Number(k)] = 1;
+    for (let k = 0; k < nSets; k += 1) {
+      if (row[k]) setSizes[k] = (setSizes[k] as number) + c;
+    }
+    membership.push(...row);
+  }
+  return {
+    columns: { size: rows.map((r) => r[1]) },
+    meta: { sets, setSizes, membership, total: n },
+  };
+}
+
+describe("UpSet bar edges at scale", () => {
+  for (const nSets of [35, 60]) {
+    it(`edges every bar of ${nSets} set colours on a dark background`, () => {
+      const data = first(manySets(nSets), 40);
+      const page = hex(darkTheme.background);
+      const edge = hex(darkTheme.axis);
+      const colours = upsetSetColours(data.meta.sets, darkTheme.categorical);
+      // Some of the colours sink into the background.
+      const faint = colours.filter(
+        (c) => contrastRatio(hex(c), page) < DOT_CONTRAST,
+      );
+      expect(faint.length).toBeGreaterThan(0);
+      // Every edge is one rect of a path stroked in the edge colour.
+      const proto = CanvasRenderingContext2D.prototype;
+      const rect = proto.rect;
+      const styles: string[] = [];
+      proto.rect = function (
+        this: CanvasRenderingContext2D,
+        ...a: Parameters<typeof rect>
+      ) {
+        styles.push(String(this.strokeStyle));
+        rect.apply(this, a);
+      };
+      const el = mount(1100, 260 + 14 * nSets);
+      try {
+        instances.push(
+          createUpset(el, {
+            data,
+            options: { theme: { ...darkTheme, padding: 0 } },
+          }),
+        );
+      } finally {
+        proto.rect = rect;
+      }
+      // The set-size bars of all the sets and the bars of the sets alone
+      // among the 40 largest intersections, as upset_intersections() keeps
+      // them by default.
+      expect(styles.length).toBeGreaterThan(nSets);
+      expect(new Set(styles)).toEqual(new Set([darkTheme.axis]));
+      // Each set-size bar ends 3 px left of its size, with the edge in its
+      // last px: a pixel there lies at least half in the edge colour, as
+      // near it as the blend of the fill, the edge and the background
+      // allows when the bar ends between pixels.
+      const plot = el.querySelector("canvas") as HTMLCanvasElement;
+      const label = (k: number) =>
+        svgTexts(el).find(
+          (t) =>
+            t.textContent === data.meta.sets[k] &&
+            t.getAttribute("text-anchor") === "end",
+        ) as SVGTextElement;
+      const size = (k: number) =>
+        svgTexts(el).find(
+          (t) =>
+            t.getAttribute("text-anchor") === "start" &&
+            Math.abs(
+              Number(t.getAttribute("y")) - Number(label(k).getAttribute("y")),
+            ) < 0.5,
+        ) as SVGTextElement;
+      for (let k = 0; k < nSets; k += 1) {
+        const fill = hex(colours[k] as string);
+        const y =
+          Number(label(k).getAttribute("y")) -
+          0.35 * Number(label(k).getAttribute("font-size"));
+        const end = Number(size(k).getAttribute("x")) - 3;
+        let near = 255;
+        for (let d = -3; d <= 0.5; d += 0.25) {
+          near = Math.min(near, far(px(plot, end + d, y), edge));
+        }
+        const a = far(page, edge);
+        const b = far(fill, edge);
+        expect(near, `edge of ${colours[k]}`).toBeLessThanOrEqual(
+          (a * b) / (a + b) + 4,
+        );
+      }
+    });
+  }
 });
 
 // ---------------------------------------------------------------------------
