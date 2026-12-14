@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any, Mapping, Sequence
 
-from ._base import STATIC, PlotomicsWidget
+from ._base import STATIC, PlotomicsWidget, _titles
 
 
 class IGV(PlotomicsWidget):
@@ -20,6 +20,14 @@ class IGV(PlotomicsWidget):
     is ``None``. In both cases, a later change to ``options["locus"]`` or
     ``options["tracks"]`` applies to the live browser. ``export("svg")`` and
     ``export("png")`` save the view igv.js shows, with the padding around it.
+
+    The view shows the look of the default plotomics theme: track names
+    without boxes in the muted text colour and font, the ruler, the ideogram
+    and the data axes in quiet greys, features that have no colour of their
+    own in the first theme colour, and the theme background. A reference with
+    no cytoband file shows no ideogram, unless ``config`` sets
+    ``showIdeogram``. The exports show the same look. With no genome, the
+    widget shows "No genome loaded".
 
     Parameters
     ----------
@@ -45,6 +53,13 @@ class IGV(PlotomicsWidget):
         are not sent.
     height:
         Initial widget height in CSS pixels.
+    title, subtitle, caption:
+        Optional text around the plot, each a single string. The title goes
+        at the top left in semibold, and the subtitle under it in a muted
+        colour, on up to two lines. The caption goes at the bottom left in a
+        smaller muted font, such as for the source of the data. The plot
+        takes the height they leave, and the PNG and SVG exports keep them.
+        ``None``, the default, draws none.
 
     Examples
     --------
@@ -70,6 +85,9 @@ class IGV(PlotomicsWidget):
         tracks: Sequence[Mapping[str, Any]] | None = None,
         config: Mapping[str, Any] | None = None,
         height: int = 480,
+        title: str | None = None,
+        subtitle: str | None = None,
+        caption: str | None = None,
         **kwargs: Any,
     ) -> None:
         # The checks and their messages are the ones R's igv() has.
@@ -107,7 +125,7 @@ class IGV(PlotomicsWidget):
         # igv streams via config URLs, so there are no data columns.
         super().__init__(
             data={"columns": {}, "meta": {}},
-            options=options,
+            options=_titles(options, title, subtitle, caption),
             _height=height,
             **kwargs,
         )

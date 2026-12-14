@@ -10,6 +10,11 @@
 #' `A` and `B` bars is evidence of mutual exclusivity, not an artefact.
 #' [upset_intersections()] computes them from a logical matrix.
 #'
+#' Hovering a column keeps its bar, its dots, and the names and set sizes of
+#' its sets at full strength, fades the rest, and gives its sets and its size in
+#' a tooltip. Hovering a set name or its set-size bar keeps that set's row and
+#' the columns that hold the set.
+#'
 #' @param data A data frame with a numeric `size` column, one row per
 #'   intersection, in the order to draw them. Sizes count elements, so each
 #'   has to be 0 or more. Columns are at least 3 px wide: when more
@@ -32,7 +37,9 @@
 #'   are drawn only when every one of them fits the width of its column.
 #' @param dot_radius Matrix dot radius in pixels.
 #' @param bar_color,empty_dot_color Fills for the bars and filled dots, and for
-#'   dots not in the intersection. `NULL` uses the theme.
+#'   dots not in the intersection. `NULL` uses the theme: its axis colour, a
+#'   dark grey, for the bars, and a light grey between its grid and muted
+#'   colours for the empty dots.
 #' @param y_label Axis label for the intersection bars.
 #' @param theme Optional named list of theme overrides.
 #'   Its `padding` entry is the space in px between the edge of the widget and
@@ -46,6 +53,12 @@
 #'   resize the widget or render it again.
 #' @param width,height Widget dimensions (any valid CSS size).
 #' @param element_id Optional explicit DOM id.
+#' @param title,subtitle,caption Optional text around the plot, each a
+#'   single string. The title goes at the top left in semibold, and the
+#'   subtitle under it in a muted colour, on up to two lines. The caption goes
+#'   at the bottom left in a smaller muted font, such as for the source of the
+#'   data. The plot takes the height they leave, and the PNG and SVG exports
+#'   keep them. `NULL` or `NA`, the default, draws none.
 #' @return An `htmlwidget` object.
 #' @examples
 #' m <- matrix(c(TRUE, FALSE, FALSE, TRUE, TRUE, TRUE), nrow = 3, byrow = TRUE)
@@ -66,7 +79,10 @@ upset <- function(data,
                   width = NULL,
                   height = NULL,
                   element_id = NULL,
-                  show_counts = TRUE) {
+                  show_counts = TRUE,
+                  title = NULL,
+                  subtitle = NULL,
+                  caption = NULL) {
   if (!is.data.frame(data)) {
     stop("`data` must be a data frame.", call. = FALSE)
   }
@@ -128,6 +144,7 @@ upset <- function(data,
   }
   if (!is.null(theme)) options$theme <- theme
 
+  options <- bv_titles(options, title, subtitle, caption)
   plotomics_widget(
     "upset", list(size = size),
     meta = meta,
@@ -166,16 +183,20 @@ upset_intersections <- function(m, max_n = 40) {
   storage.mode(m) <- "logical"
   m[is.na(m)] <- FALSE
 
-  keys <- apply(m, 1L, function(r) paste0(as.integer(r), collapse = ""))
+  # One 0/1 key per element, pasted a column at a time: a vector call, where
+  # a call for each row is slow on the 20,000 genes of a genome.
+  keys <- do.call(paste0, lapply(seq_len(ncol(m)), function(j) {
+    as.integer(m[, j])
+  }))
   empty <- strrep("0", ncol(m))
-  keys <- keys[keys != empty]
-  if (length(keys) == 0L) {
+  hit <- keys[keys != empty]
+  if (length(hit) == 0L) {
     return(list(size = integer(0),
                 membership = matrix(FALSE, 0, ncol(m),
                                     dimnames = list(NULL, colnames(m))),
                 sets = colnames(m), set_sizes = colSums(m), total = nrow(m)))
   }
-  tab <- sort(table(keys), decreasing = TRUE)
+  tab <- sort(table(hit), decreasing = TRUE)
   if (!is.null(max_n) && length(tab) > max_n) {
     message(sprintf(paste0(
       "Kept the %d largest of %d intersections. Set `max_n` to a larger ",
@@ -184,9 +205,8 @@ upset_intersections <- function(m, max_n = 40) {
     tab <- utils::head(tab, max_n)
   }
 
-  memb <- t(vapply(names(tab), function(k) {
-    as.integer(strsplit(k, "", fixed = TRUE)[[1]]) == 1L
-  }, logical(ncol(m))))
+  # Each intersection's row: that of the first element with its key.
+  memb <- m[match(names(tab), keys), , drop = FALSE]
   dimnames(memb) <- list(NULL, colnames(m))
 
   list(size = as.integer(tab), membership = memb, sets = colnames(m),

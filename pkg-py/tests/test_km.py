@@ -376,3 +376,13 @@ def test_km_takes_a_legend_title_and_checks_it():
             "`legend_title` has to be one string, or None for no title."
         )):
             Km(make_data(), legend_title=bad)
+
+
+def test_legend_position_goes_to_the_browser():
+    df = {"time": [0, 5], "surv": [1, 0.5]}
+    assert Km(df).options["legendPosition"] == "top"
+    for p in ("bottom", "right", "none"):
+        assert Km(df, legend_position=p).options["legendPosition"] == p
+    for bad in ("left", ["top"], None, 1):
+        with pytest.raises(ValueError, match="`legend_position` has to be one of"):
+            Km(df, legend_position=bad)

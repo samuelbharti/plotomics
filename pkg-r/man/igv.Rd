@@ -11,7 +11,10 @@ igv(
   config = NULL,
   width = NULL,
   height = NULL,
-  element_id = NULL
+  element_id = NULL,
+  title = NULL,
+  subtitle = NULL,
+  caption = NULL
 )
 }
 \arguments{
@@ -38,6 +41,13 @@ When supplied it is passed through as it is, and \code{genome}, \code{locus} and
 \item{width, height}{Widget dimensions (any valid CSS size).}
 
 \item{element_id}{Optional explicit DOM id.}
+
+\item{title, subtitle, caption}{Optional text around the plot, each a
+single string. The title goes at the top left in semibold, and the
+subtitle under it in a muted colour, on up to two lines. The caption goes
+at the bottom left in a smaller muted font, such as for the source of the
+data. The plot takes the height they leave, and the PNG and SVG exports
+keep them. \code{NULL} or \code{NA}, the default, draws none.}
 }
 \value{
 An \code{htmlwidget} object.
@@ -62,7 +72,13 @@ every entry whose name ends in \code{Color} or \code{Colors}, such as \code{altC
 \code{nucleotideColors}, in \code{tracks} and in \code{config$tracks}.
 
 igv.js draws its own tracks, so the widget takes no plotomics \code{theme}. It
-keeps the default padding of 10 px around the browser.
+shows the look of the default theme: track names without boxes in the
+muted text colour and font, the ruler, the ideogram and the data axes in
+quiet greys, features that have no colour of their own in the first theme
+colour, and the theme background. A reference with no cytoband file shows
+no ideogram, unless \code{config} sets \code{showIdeogram}. The SVG and PNG exports
+show the same look. With no genome, the widget shows "No genome loaded".
+It keeps the default padding of 10 px around the browser.
 }
 \examples{
 # The hg38 genome at the MYC locus

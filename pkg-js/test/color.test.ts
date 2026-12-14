@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import {
   viridis,
   rdbu,
@@ -11,7 +11,17 @@ import {
   categoricalColors,
   colorDomain,
 } from "../src/core/color.js";
-import { OKABE_ITO, PALETTE_20 } from "../src/core/theme.js";
+import {
+  OKABE_ITO,
+  PALETTES,
+  PALETTE_20,
+  TABLEAU_10,
+  TOL_BRIGHT,
+  TOL_MUTED,
+  defaultTheme,
+  namedPalette,
+  resolveTheme,
+} from "../src/core/theme.js";
 import {
   RAMPS,
   type RampName,
@@ -94,23 +104,37 @@ describe("ramps still behave normally", () => {
 });
 
 describe("categoricalColors", () => {
-  it("keeps Okabe-Ito up to 8 categories", () => {
-    expect(categoricalColors(OKABE_ITO, 3)).toEqual(OKABE_ITO.slice(0, 3));
-    expect(categoricalColors(OKABE_ITO, 8)).toEqual(OKABE_ITO);
-    expect(categoricalColors(undefined, 2)).toEqual(OKABE_ITO.slice(0, 2));
-    expect(categoricalColors([], 2)).toEqual(OKABE_ITO.slice(0, 2));
+  it("keeps the default palette, Paul Tol's bright, up to 7 categories", () => {
+    expect(defaultTheme.categorical).toEqual(TOL_BRIGHT);
+    expect(categoricalColors(TOL_BRIGHT, 3)).toEqual(TOL_BRIGHT.slice(0, 3));
+    expect(categoricalColors(TOL_BRIGHT, 7)).toEqual(TOL_BRIGHT);
+    expect(categoricalColors(undefined, 2)).toEqual(TOL_BRIGHT.slice(0, 2));
+    expect(categoricalColors([], 2)).toEqual(TOL_BRIGHT.slice(0, 2));
   });
 
-  it("switches to the 20-colour palette past 8, so no colour repeats", () => {
-    const nine = categoricalColors(OKABE_ITO, 9);
-    expect(nine).toEqual(PALETTE_20.slice(0, 9));
-    expect(new Set(nine).size).toBe(9);
-    expect(new Set(categoricalColors(OKABE_ITO, 20)).size).toBe(20);
+  it("switches to the 20-colour palette past 7, so no colour repeats", () => {
+    const eight = categoricalColors(TOL_BRIGHT, 8);
+    expect(eight).toEqual(PALETTE_20.slice(0, 8));
+    expect(new Set(eight).size).toBe(8);
+    expect(categoricalColors(undefined, 8)).toEqual(PALETTE_20.slice(0, 8));
+    expect(new Set(categoricalColors(TOL_BRIGHT, 20)).size).toBe(20);
     // Past 20 the colours repeat.
-    expect(categoricalColors(OKABE_ITO, 21)[20]).toBe(PALETTE_20[0]);
+    expect(categoricalColors(TOL_BRIGHT, 21)[20]).toBe(PALETTE_20[0]);
     // The default palette sent from R or Python, in lower case, counts too.
+    const sent = TOL_BRIGHT.map((c) => c.toLowerCase());
+    expect(categoricalColors(sent, 8)).toEqual(PALETTE_20.slice(0, 8));
+  });
+
+  it("keeps Okabe-Ito, the default before 0.3.0, up to 8 and switches past it", () => {
+    expect(categoricalColors(OKABE_ITO, 8)).toEqual(OKABE_ITO);
+    expect(categoricalColors(OKABE_ITO, 9)).toEqual(PALETTE_20.slice(0, 9));
     const sent = OKABE_ITO.map((c) => c.toLowerCase());
     expect(categoricalColors(sent, 9)).toEqual(PALETTE_20.slice(0, 9));
+  });
+
+  it("repeats the other built-in palettes past their end, as any palette", () => {
+    expect(categoricalColors(TOL_MUTED, 10)[9]).toBe(TOL_MUTED[0]);
+    expect(categoricalColors(TABLEAU_10, 11)[10]).toBe(TABLEAU_10[0]);
   });
 
   it("uses a palette the caller set as given", () => {
@@ -190,5 +214,53 @@ describe("colorDomain", () => {
 
   it("widens a flat domain around its center", () => {
     expect(colorDomain([2, 2], { diverging: true, center: 2 })).toEqual([1, 3]);
+  });
+});
+
+describe("named palettes", () => {
+  it("names each built-in palette", () => {
+    expect(PALETTES["tol-bright"]).toEqual(TOL_BRIGHT);
+    expect(PALETTES["okabe-ito"]).toEqual(OKABE_ITO);
+    expect(PALETTES["tol-muted"]).toEqual(TOL_MUTED);
+    expect(PALETTES["tableau-10"]).toEqual(TABLEAU_10);
+    expect(PALETTES["palette-20"]).toEqual(PALETTE_20);
+  });
+
+  it("reads a name without case, with spaces or underscores, or in an array of one", () => {
+    expect(namedPalette("okabe-ito")).toEqual(OKABE_ITO);
+    expect(namedPalette("Okabe_Ito")).toEqual(OKABE_ITO);
+    expect(namedPalette(" Tol Bright ")).toEqual(TOL_BRIGHT);
+    // R sends a single string as an array of one.
+    expect(namedPalette(["tableau-10"])).toEqual(TABLEAU_10);
+    expect(namedPalette("viridis")).toBeNull();
+    expect(namedPalette(["#ff0000"])).toBeNull();
+    expect(namedPalette(OKABE_ITO)).toBeNull();
+    // A copy, so a plot that changes it leaves the palette as it is.
+    const copy = namedPalette("okabe-ito") as string[];
+    copy[0] = "#000000";
+    expect(OKABE_ITO[0]).toBe("#0072B2");
+  });
+
+  it("turns a palette name in a theme into its colours", () => {
+    expect(
+      resolveTheme({ categorical: "okabe-ito" as never }).categorical,
+    ).toEqual(OKABE_ITO);
+    expect(resolveTheme({ categorical: ["tol-muted"] }).categorical).toEqual(
+      TOL_MUTED,
+    );
+    // Colours stay as given.
+    expect(resolveTheme({ categorical: ["#ff0000"] }).categorical).toEqual([
+      "#ff0000",
+    ]);
+  });
+
+  it("gives the default palette, with a warning, for a name it does not know", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    expect(
+      resolveTheme({ categorical: "rainbow" as never }).categorical,
+    ).toEqual(TOL_BRIGHT);
+    expect(warn).toHaveBeenCalledOnce();
+    expect(String(warn.mock.calls[0]?.[0])).toContain("rainbow");
+    warn.mockRestore();
   });
 });

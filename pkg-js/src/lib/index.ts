@@ -14,11 +14,19 @@ export { registerComponent, type AnyFactory } from "./umd.js";
 export { decodeModelData } from "./decode-model.js";
 // Lets a plot made in plain JavaScript follow the size of its element.
 export { autoResize } from "../core/dom.js";
+// Links plots so a selection, hover or view in one shows in the others.
+export {
+  linkPlots,
+  type LinkChannel,
+  type LinkedPlots,
+} from "../core/link.js";
 
 export {
   createClustermap,
   defaultClustermapOptions,
+  type ClustermapAnnotation,
   type ClustermapOptions,
+  type ClustermapSplit,
   type Linkage,
   type Metric,
 } from "../components/clustermap.js";
@@ -74,6 +82,7 @@ export {
   defaultKmOptions,
   type KmOptions,
   type KmLayout,
+  type KmLegendPlace,
 } from "../components/km.js";
 
 export {
@@ -104,6 +113,7 @@ export {
   type SpatialOptions,
   type SpatialColorMode,
   type FitTransform,
+  type SpatialInstance,
 } from "../components/spatial.js";
 
 export {

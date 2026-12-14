@@ -26,6 +26,7 @@ from .upset import Upset, upset_intersections
 from .violin import Violin, violin_density
 from .volcano import Volcano
 from .embedding import Embedding
+from .link import LinkedPlots, link_plots
 
 __all__ = [
     "PlotomicsWidget",
@@ -48,6 +49,8 @@ __all__ = [
     "violin_density",
     "Volcano",
     "Embedding",
+    "LinkedPlots",
+    "link_plots",
 ]
 
 __version__ = "0.3.0"

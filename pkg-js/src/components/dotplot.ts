@@ -58,6 +58,7 @@ import {
   formatTicks,
   isFlatRange,
 } from "../core/index.js";
+import { type TitleOptions, withTitles } from "../core/titles.js";
 import { guardDestroy } from "../core/dom.js";
 import {
   canvasColour,
@@ -65,7 +66,7 @@ import {
   setCanvasColour,
 } from "../core/paint.js";
 
-export interface DotplotOptions {
+export interface DotplotOptions extends TitleOptions {
   /**
    * Ramp for the expression channel. A diverging ramp, "rdbu" or
    * "ltcdiv", puts its middle colour on 0.
@@ -292,10 +293,7 @@ export function uniqueInOrder(col: readonly string[]): string[] {
 // Factory
 // ---------------------------------------------------------------------------
 
-export const createDotplot: PlotomicsFactory<DotplotOptions> = (
-  el,
-  initial,
-) => {
+const createUntitled: PlotomicsFactory<DotplotOptions> = (el, initial) => {
   let opts: DotplotOptions = mergeOptions(
     defaultDotplotOptions,
     initial.options,
@@ -922,6 +920,10 @@ export const createDotplot: PlotomicsFactory<DotplotOptions> = (
 
   return guardDestroy(instance);
 };
+
+// The plot, with the title, the subtitle and the caption of
+// TitleOptions drawn around it.
+export const createDotplot = withTitles(createUntitled);
 
 // ---- small utilities ----
 function esc(s: string): string {

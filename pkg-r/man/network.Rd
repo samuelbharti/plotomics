@@ -20,7 +20,10 @@ network(
   theme = NULL,
   width = NULL,
   height = NULL,
-  element_id = NULL
+  element_id = NULL,
+  title = NULL,
+  subtitle = NULL,
+  caption = NULL
 )
 }
 \arguments{
@@ -94,6 +97,13 @@ resize the widget or render it again.}
 \item{width, height}{Widget dimensions (any valid CSS size).}
 
 \item{element_id}{Optional explicit DOM id.}
+
+\item{title, subtitle, caption}{Optional text around the plot, each a
+single string. The title goes at the top left in semibold, and the
+subtitle under it in a muted colour, on up to two lines. The caption goes
+at the bottom left in a smaller muted font, such as for the source of the
+data. The plot takes the height they leave, and the PNG and SVG exports
+keep them. \code{NULL} or \code{NA}, the default, draws none.}
 }
 \value{
 An \code{htmlwidget} object.
@@ -104,12 +114,12 @@ network on the GPU. WebGL (via sigma v3 over a graphology graph) renders the
 nodes and edges, so tens of thousands of elements stay interactive. When the
 nodes have no coordinates, a bounded ForceAtlas2 layout places them in the
 browser; otherwise the given \code{x} and \code{y} are used. Categorical node groups
-take the theme's palette: Okabe-Ito (colour-blind safe) for up to 8 groups,
-and a 20-colour palette past 8. Hovering over a node highlights it and its
-neighbors, and zoom and pan use sigma's camera. When the nodes have groups, a
-legend of the groups sits in a gutter on the right. In a Shiny app, clicking
-a node sets \verb{input$<id>_selected} to the clicked node id, and clicking the
-empty canvas clears it.
+take the theme's palette: Paul Tol's bright palette (colour-blind safe) for
+up to 7 groups, and a 20-colour palette past 7. Hovering over a node
+highlights it and its neighbors, and zoom and pan use sigma's camera. When
+the nodes have groups, a legend of the groups sits in a gutter on the
+right. In a Shiny app, clicking a node sets \verb{input$<id>_selected} to the
+clicked node id, and clicking the empty canvas clears it.
 }
 \examples{
 set.seed(1)

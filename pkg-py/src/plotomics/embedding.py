@@ -18,9 +18,11 @@ from ._base import (
     _numeric_values,
     _require_flag,
     _text_or_none,
+    _titles,
     _to_float32,
     pack_columns,
 )
+from .link import _link_scatter
 
 
 class Embedding(PlotomicsWidget):
@@ -30,7 +32,8 @@ class Embedding(PlotomicsWidget):
     millions of cells stay interactive. Lasso selection is on: a drag with
     Shift held draws a lasso, and so does a drag from the circle that a click
     on empty space shows. With ``mouse_mode="lasso"`` every drag draws one. A
-    click on a point selects it.
+    click on a point selects it. Selected points keep their colours and the
+    others fade, and ``widget.selected`` holds their 0-based rows.
 
     Parameters
     ----------
@@ -116,6 +119,21 @@ class Embedding(PlotomicsWidget):
         update them, resize the widget or display it again.
     height:
         Initial widget height in CSS pixels.
+    link_group:
+        Name of a link group: a selection or hover in this plot then shows in
+        the other plots of the group, as :func:`~plotomics.link_plots`
+        describes. ``None`` (the default) links the plot to none.
+    link_key:
+        Name of the data column whose values match marks across linked
+        plots, such as cell barcodes. ``None`` (the default) takes the ``label``
+        column, or the row number when the data has none.
+    title, subtitle, caption:
+        Optional text around the plot, each a single string. The title goes
+        at the top left in semibold, and the subtitle under it in a muted
+        colour, on up to two lines. The caption goes at the bottom left in a
+        smaller muted font, such as for the source of the data. The plot
+        takes the height they leave, and the PNG and SVG exports keep them.
+        ``None``, the default, draws none.
 
     Examples
     --------
@@ -155,6 +173,11 @@ class Embedding(PlotomicsWidget):
         bounded_view: bool = True,
         theme: dict | None = None,
         height: int = 480,
+        link_group: str | None = None,
+        link_key: str | None = None,
+        title: str | None = None,
+        subtitle: str | None = None,
+        caption: str | None = None,
         **kwargs: Any,
     ) -> None:
         x = _column(data, "x")
@@ -243,12 +266,13 @@ class Embedding(PlotomicsWidget):
             options["categories"] = categories
         if theme is not None:
             options["theme"] = theme
+        _link_scatter(options, json_columns, data, link_group, link_key, x_arr.size)
 
         super().__init__(
             buffer=buffer,
             schema=schema,
             data={"columns": json_columns, "meta": {}},
-            options=options,
+            options=_titles(options, title, subtitle, caption),
             _height=height,
             **kwargs,
         )

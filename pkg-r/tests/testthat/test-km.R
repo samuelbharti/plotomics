@@ -226,7 +226,10 @@ test_that("km() keeps risk_times as its fourth argument", {
   w <- km(df, NULL, NULL, c(0, 6, 12))
   expect_equal(as.numeric(w$x$data$meta$riskTimes), c(0, 6, 12))
   # Arguments added since come last, in the order they were added.
-  expect_equal(utils::tail(names(formals(km)), 2), c("censor", "legend_title"))
+  expect_equal(
+    utils::tail(names(formals(km)), 6),
+    c("censor", "legend_title", "legend_position", "title", "subtitle", "caption")
+  )
 })
 
 test_that("km() matches censor columns by their exact names", {
@@ -569,6 +572,20 @@ test_that("km() takes a legend title and checks it", {
     expect_error(
       km(data.frame(time = c(0, 1), surv = c(1, 0.5)), legend_title = bad),
       "`legend_title` has to be one string, or NULL for no title.",
+      fixed = TRUE
+    )
+  }
+})
+
+test_that("legend_position goes to the browser, and a bad one is an error", {
+  df <- data.frame(time = c(0, 5), surv = c(1, 0.5))
+  expect_equal(km(df)$x$options$legendPosition, "top")
+  for (p in c("bottom", "right", "none")) {
+    expect_equal(km(df, legend_position = p)$x$options$legendPosition, p)
+  }
+  for (bad in list("left", c("top", "right"), NA_character_, 1, NULL)) {
+    expect_error(km(df, legend_position = bad),
+      '`legend_position` has to be one of "top", "bottom", "right" or "none".',
       fixed = TRUE
     )
   }

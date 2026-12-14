@@ -1,22 +1,32 @@
 import { describe, it, expect } from "vitest";
 import {
   DOMAIN_PALETTE,
+  countAxis,
+  countFits,
   countTicks,
   domainOrder,
   domainTextColor,
   headRadius,
+  headWeight,
   layoutLollipop,
   placeLabels,
   ptmKeyText,
   ptmsAt,
   residueTicks,
+  rotatedLabelExtent,
   shortDomain,
+  spreadLabels,
   stackVariants,
   topLabelIndex,
   visibleSpans,
   wrapRows,
 } from "../src/components/lollipop.js";
-import { OKABE_ITO, PALETTE_20, textSizes } from "../src/core/theme.js";
+import {
+  OKABE_ITO,
+  PALETTE_20,
+  TOL_BRIGHT,
+  textSizes,
+} from "../src/core/theme.js";
 import { formatTick } from "../src/core/ticks.js";
 
 /** sRGB hex as linear RGB. */
@@ -486,13 +496,22 @@ describe("lollipop domain names", () => {
 
   it("has a palette that no default class colour uses", () => {
     const classColors = new Set(
-      [...OKABE_ITO, ...PALETTE_20].map((c) => c.toLowerCase()),
+      [...TOL_BRIGHT, ...OKABE_ITO, ...PALETTE_20].map((c) => c.toLowerCase()),
     );
     expect(DOMAIN_PALETTE.length).toBeGreaterThanOrEqual(8);
+    // WCAG contrast of the light domain name on each fill.
+    const lum = (hex: string) => {
+      const [r, g, b] = linearRGB(hex) as [number, number, number];
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
     for (const c of DOMAIN_PALETTE) {
       expect(classColors.has(c.toLowerCase())).toBe(false);
-      // Light enough for the dark domain name.
-      expect(domainTextColor(c)).toBe("#233038");
+      // A solid fill dark enough for the light domain name. The earlier
+      // pale fills took the dark name.
+      expect(domainTextColor(c)).toBe("#FBF7EF");
+      expect((lum("#FBF7EF") + 0.05) / (lum(c) + 0.05)).toBeGreaterThanOrEqual(
+        4.5,
+      );
     }
     expect(new Set(DOMAIN_PALETTE).size).toBe(DOMAIN_PALETTE.length);
   });
@@ -646,5 +665,153 @@ describe("lollipop modification sites", () => {
     expect(ptmsAt(ptms, 88, toX)).toEqual([ptms[1]]);
     expect(ptmsAt(ptms, 75, toX)).toEqual([]);
     expect(ptmsAt(ptms, 75, toX, 25)).toEqual([ptms[1]]);
+  });
+});
+
+describe("lollipop count axis scales", () => {
+  it("keeps the linear axis of countTicks", () => {
+    const a = countAxis("linear", 23, 300, 16);
+    const t = countTicks(23, 300, 16);
+    expect(a.ticks).toEqual(t.ticks);
+    expect(a.floor).toBe(0);
+    expect(a.top).toBe(t.top);
+    expect(a.at(t.top / 2)).toBeCloseTo(0.5);
+  });
+
+  it("puts a count at the square root of its share of the top", () => {
+    const a = countAxis("sqrt", 86, 400, 16);
+    expect(a.floor).toBe(0);
+    expect(a.ticks[0]).toBe(0);
+    expect(a.ticks.at(-1)).toBe(a.top);
+    expect(a.top).toBeGreaterThanOrEqual(86);
+    expect(a.at(a.top / 4)).toBeCloseTo(0.5);
+    expect(a.at(0)).toBe(0);
+    expect(a.labels[0]).toBe("0");
+  });
+
+  it("starts a log axis at 1, with 1, 2 and 5 times the powers of ten", () => {
+    const a = countAxis("log", 86, 400, 16);
+    expect(a.floor).toBe(1);
+    expect(a.ticks[0]).toBe(1);
+    expect(a.ticks).toContain(10);
+    expect(a.at(1)).toBe(0);
+    expect(a.at(a.top)).toBeCloseTo(1);
+    expect(a.at(10)).toBeCloseTo(1 / Math.log10(a.top));
+    // A count under the floor sits on it.
+    expect(a.at(0)).toBe(0);
+    for (const v of a.ticks.slice(1, -1)) {
+      const m = v / 10 ** Math.floor(Math.log10(v) + 1e-9);
+      expect([1, 2, 5]).toContain(Math.round(m));
+    }
+    expect(a.labels).toEqual(a.ticks.map((v) => String(v)));
+  });
+
+  it("starts a log axis of counts below 1 at the power of ten under the least", () => {
+    const a = countAxis("log", 0.8, 300, 16, {
+      integer: false,
+      minPositive: 0.03,
+    });
+    expect(a.floor).toBeCloseTo(0.01, 12);
+    expect(a.top).toBeGreaterThanOrEqual(0.8);
+    expect(a.ticks[0]).toBeCloseTo(0.01, 12);
+    expect(a.labels[0]).toBe("0.01");
+  });
+
+  it("gives a log axis of one count room above its floor", () => {
+    const a = countAxis("log", 1, 300, 16);
+    expect(a.floor).toBe(1);
+    expect(a.top).toBeGreaterThanOrEqual(2);
+  });
+
+  it("keeps every label minGapPx from the next on a short axis", () => {
+    for (const scale of ["sqrt", "log"] as const) {
+      for (const length of [40, 90, 200]) {
+        const a = countAxis(scale, 5000, length, 14);
+        const y = a.ticks.map((v) => a.at(v) * length);
+        for (let i = 1; i < y.length; i += 1) {
+          expect(
+            (y[i] as number) - (y[i - 1] as number),
+          ).toBeGreaterThanOrEqual(14 - 1e-9);
+        }
+        expect(a.ticks.at(-1)).toBe(a.top);
+      }
+    }
+  });
+});
+
+describe("lollipop labels above the plot", () => {
+  it("leaves labels with room where they are", () => {
+    expect(spreadLabels([10, 40, 90], 12, 0, 200)).toEqual([10, 40, 90]);
+  });
+
+  it("spreads crowded labels around their middle, in order, with a gap between", () => {
+    const p = spreadLabels([50, 50, 50], 10, 0, 200) as number[];
+    expect(p).toEqual([40, 50, 60]);
+    const q = spreadLabels([20, 21, 22, 80], 10, 0, 200) as number[];
+    for (let i = 1; i < q.length; i += 1) {
+      expect((q[i] as number) - (q[i - 1] as number)).toBeGreaterThanOrEqual(
+        10 - 1e-9,
+      );
+    }
+    expect(q[3]).toBe(80);
+  });
+
+  it("holds the labels inside their bounds", () => {
+    expect(spreadLabels([0, 1], 10, 5, 100)).toEqual([5, 15]);
+    // A bound for each label: the last stays at or left of 50.
+    expect(spreadLabels([45, 55], 10, 0, [100, 50])).toEqual([40, 50]);
+    // No room for three labels with gaps of 10 between 0 and 15.
+    expect(spreadLabels([5, 6, 7], 10, 0, 15)).toBeNull();
+    expect(spreadLabels([], 10, 0, 15)).toEqual([]);
+  });
+
+  it("measures the reach of a rotated label from its anchor", () => {
+    const flat = rotatedLabelExtent(40, 10, 0);
+    expect(flat.left).toBeCloseTo(0);
+    expect(flat.right).toBeCloseTo(40);
+    expect(flat.up).toBeGreaterThan(0);
+    expect(flat.down).toBeGreaterThan(0);
+    const up = rotatedLabelExtent(40, 10, 60);
+    expect(up.up).toBeGreaterThan(40 * Math.sin(Math.PI / 3));
+    expect(up.right).toBeLessThan(40);
+    // A longer label reaches higher and further right.
+    const longer = rotatedLabelExtent(60, 10, 60);
+    expect(longer.up).toBeGreaterThan(up.up);
+    expect(longer.right).toBeGreaterThan(up.right);
+    expect(longer.left).toBeCloseTo(up.left);
+  });
+
+  it("takes the room given above the stems", () => {
+    const opts = { showPtms: true, showLegend: true };
+    const room = layoutLollipop(900, 440, opts, 1, undefined, 0, 0, 120);
+    expect(room.top).toBe(120);
+    const plain = layoutLollipop(900, 440, opts);
+    expect(layoutLollipop(900, 440, opts, 1, undefined, 0, 0, -5).top).toBe(
+      plain.top,
+    );
+    expect(room.baseline).toBe(plain.baseline);
+  });
+});
+
+describe("lollipop head weight and counts", () => {
+  it("weighs a head from near 0 for the rarest to 1 for a hotspot", () => {
+    expect(headWeight(0, 86)).toBe(0);
+    expect(headWeight(-1, 86)).toBe(0);
+    expect(headWeight(5, 0)).toBe(0);
+    expect(headWeight(Number.NaN, 86)).toBe(0);
+    expect(headWeight(86, 86)).toBe(1);
+    expect(headWeight(1, 86)).toBeLessThan(0.3);
+    expect(headWeight(4, 86)).toBeGreaterThan(headWeight(1, 86));
+    // 16% of the largest count and more weigh in full.
+    expect(headWeight(0.16 * 86, 86)).toBeCloseTo(1);
+  });
+
+  it("fits a count in a head with a pixel to spare", () => {
+    // Two digits about 10 px wide at 9 px.
+    expect(countFits(10, 9, 5)).toBe(false);
+    expect(countFits(10, 9, 11)).toBe(true);
+    // The box (6 x 4.24) just fits a radius of 7.35.
+    expect(countFits(10, 9, 7.4)).toBe(true);
+    expect(countFits(10, 9, 7.3)).toBe(false);
   });
 });

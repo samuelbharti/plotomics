@@ -16,6 +16,7 @@ from ._base import (
     _reject_lazy,
     _require_flag,
     _text_or_none,
+    _titles,
     _to_float64,
     pack_columns,
 )
@@ -32,6 +33,11 @@ class Upset(PlotomicsWidget):
     union, with no element counted twice, and a small ``A + B`` bar next to
     large ``A`` and ``B`` bars is evidence of mutual exclusivity, not an
     artefact.
+
+    Hovering a column keeps its bar, its dots, and the names and set sizes of
+    its sets at full strength, fades the rest, and gives its sets and its size
+    in a tooltip. Hovering a set name or its set-size bar keeps that set's
+    row and the columns that hold the set.
 
     Parameters
     ----------
@@ -66,7 +72,9 @@ class Upset(PlotomicsWidget):
         Matrix dot radius in pixels.
     bar_color, empty_dot_color:
         Fills for the bars and filled dots, and for dots not in the
-        intersection. ``None`` uses the theme.
+        intersection. ``None`` uses the theme: its axis colour, a dark grey,
+        for the bars, and a light grey between its grid and muted colours for
+        the empty dots.
     y_label:
         Axis label for the intersection bars.
     theme:
@@ -82,6 +90,13 @@ class Upset(PlotomicsWidget):
         update them, resize the widget or display it again.
     height:
         Initial widget height in CSS pixels.
+    title, subtitle, caption:
+        Optional text around the plot, each a single string. The title goes
+        at the top left in semibold, and the subtitle under it in a muted
+        colour, on up to two lines. The caption goes at the bottom left in a
+        smaller muted font, such as for the source of the data. The plot
+        takes the height they leave, and the PNG and SVG exports keep them.
+        ``None``, the default, draws none.
 
     Examples
     --------
@@ -110,6 +125,9 @@ class Upset(PlotomicsWidget):
         y_label: str = "intersection size",
         theme: dict | None = None,
         height: int = 520,
+        title: str | None = None,
+        subtitle: str | None = None,
+        caption: str | None = None,
         **kwargs: Any,
     ) -> None:
         col = _column(data, "size")
@@ -167,7 +185,7 @@ class Upset(PlotomicsWidget):
             buffer=buffer,
             schema=schema,
             data={"columns": {}, "meta": meta},
-            options=options,
+            options=_titles(options, title, subtitle, caption),
             _height=height,
             **kwargs,
         )

@@ -13,7 +13,15 @@
  * artefact.
  *
  * Bars, dots and the gridlines under them are drawn on a canvas. Labels and
- * axes are an SVG overlay.
+ * axes are an SVG overlay. Bars and filled dots take the theme's axis
+ * colour, a dark grey, and every other set row lies on a light band.
+ *
+ * Hovering a column keeps its bar, its dots, and the names and set sizes
+ * of its sets at full strength and fades the rest, and the tooltip gives
+ * its sets and its size. Hovering a set name or its set-size bar keeps
+ * that set's row and the columns that hold the set. The fade is a second
+ * canvas over the plot, drawn when the hovered column or set changes, so a
+ * pointer move never redraws the plot.
  *
  * The component draws the columns in the order given. Which intersections to
  * show, and in what order, is an analysis decision. Columns are at least
@@ -57,14 +65,17 @@ import {
   textWidth as measureText,
   fitText,
 } from "../core/index.js";
+import { type TitleOptions, withTitles } from "../core/titles.js";
 import { guardDestroy } from "../core/dom.js";
 import {
+  bytesToColour,
   canvasColour,
+  colourBytes,
   hideUnreadableColours,
   setCanvasColour,
 } from "../core/paint.js";
 
-export interface UpsetOptions {
+export interface UpsetOptions extends TitleOptions {
   /**
    * Fraction of the height given to the intersection bars. Values below 0.2
    * or above 0.8 count as 0.2 or 0.8, so neither the bars nor the matrix
@@ -83,9 +94,17 @@ export interface UpsetOptions {
   showCounts: boolean;
   /** Radius of a matrix dot in pixels. */
   dotRadius: number;
-  /** Fill for the intersection bars and the filled dots. */
+  /**
+   * Fill for the intersection bars, the filled dots and the line that joins
+   * them, and for the set-size bars, which draw it lighter. Null takes the
+   * theme's axis colour, a dark grey in the default theme.
+   */
   barColor: string | null;
-  /** Fill for dots not in the intersection. */
+  /**
+   * Fill for dots not in the intersection. Null takes a light grey: the
+   * theme's grid colour a fifth of the way to its muted colour, so the dots
+   * show on the row bands.
+   */
   emptyDotColor: string | null;
   yLabel: string;
   theme: Partial<PlotomicsTheme>;
@@ -118,6 +137,19 @@ const ASCENT = 1.08;
 const MIN_COL_W = 3;
 /** Text sizes of the default theme, for a layout computed without a theme. */
 const DEFAULT_SIZES = textSizes(defaultTheme);
+/**
+ * How strongly a hover fades what it does not keep: the theme background
+ * at this opacity goes over the plot, so faded marks show at 30%.
+ */
+const FADE = 0.7;
+/** The opacity of faded text, to match the faded marks. */
+const FADED_TEXT = "0.3";
+/** The opacity of the grid colour in the band behind every other set row. */
+const BAND_ALPHA = 0.6;
+/** The opacity of the bar colour in the set-size bars. */
+const SET_BAR_ALPHA = 0.55;
+/** The share of the empty-dot grey taken from the muted colour. */
+const EMPTY_DOT_MIX = 0.2;
 
 /** How far below a line a text's baseline goes to centre the text on it. */
 function midline(size: number): number {
@@ -327,6 +359,61 @@ export function membershipRow(
   return out;
 }
 
+/** What the pointer is over: an intersection column or a set row. */
+export type UpsetHover =
+  | { kind: "column"; index: number }
+  | { kind: "set"; index: number };
+
+/** What a hover keeps at full strength, by column and by set. */
+export interface UpsetEmphasis {
+  columns: boolean[];
+  sets: boolean[];
+}
+
+/**
+ * What a hover keeps at full strength. Over column `index`: that column
+ * and the sets it belongs to. Over set `index`: that set and every drawn
+ * column that holds it. Everything else fades. A column past the `shown`
+ * ones, or a set past the last, keeps nothing.
+ */
+export function upsetEmphasis(
+  hover: UpsetHover,
+  membership: ArrayLike<unknown> | undefined,
+  nSets: number,
+  shown: number,
+): UpsetEmphasis {
+  const columns = new Array<boolean>(Math.max(0, shown)).fill(false);
+  let sets = new Array<boolean>(Math.max(0, nSets)).fill(false);
+  const i = hover.index;
+  if (hover.kind === "column") {
+    if (i >= 0 && i < shown) {
+      columns[i] = true;
+      sets = membershipRow(membership, i, nSets);
+    }
+  } else if (i >= 0 && i < nSets) {
+    sets[i] = true;
+    for (let c = 0; c < shown; c += 1) {
+      columns[c] = membershipRow(membership, c, nSets)[i] === true;
+    }
+  }
+  return { columns, sets };
+}
+
+/**
+ * The colour of the empty dots by default: `grid` moved a fifth of the way
+ * to `muted`, as RGB bytes.
+ */
+export function emptyDotBytes(
+  grid: readonly number[],
+  muted: readonly number[],
+): [number, number, number] {
+  const mix = (k: number) => {
+    const g = grid[k] ?? 0;
+    return Math.round(g + EMPTY_DOT_MIX * ((muted[k] ?? 0) - g));
+  };
+  return [mix(0), mix(1), mix(2)];
+}
+
 /**
  * The note in the top right corner: how many intersections are drawn when
  * not all of them fit, and the universe size when the data gives one. Null
@@ -354,7 +441,7 @@ export function cornerText(
 // Factory
 // ---------------------------------------------------------------------------
 
-export const createUpset: PlotomicsFactory<UpsetOptions> = (el, initial) => {
+const createUntitled: PlotomicsFactory<UpsetOptions> = (el, initial) => {
   let opts: UpsetOptions = mergeOptions(defaultUpsetOptions, initial.options);
   let theme = resolveTheme(opts.theme);
   let fontSizes = textSizes(theme);
@@ -367,6 +454,11 @@ export const createUpset: PlotomicsFactory<UpsetOptions> = (el, initial) => {
   el.style.position = el.style.position || "relative";
   const canvas = document.createElement("canvas");
   canvas.style.cssText = "position:absolute;inset:0;display:block;";
+  // The hover layer: the fade over the plot, with the hovered marks drawn
+  // again over it at full strength.
+  const hoverCanvas = document.createElement("canvas");
+  hoverCanvas.style.cssText =
+    "position:absolute;inset:0;display:block;pointer-events:none;";
   const svg = document.createElementNS(SVG_NS, "svg") as SVGSVGElement;
   svg.style.cssText =
     "position:absolute;inset:0;pointer-events:none;overflow:visible;";
@@ -381,7 +473,7 @@ export const createUpset: PlotomicsFactory<UpsetOptions> = (el, initial) => {
     outerH = h;
     ({ width, height } = plot.fit(w, h, theme));
   }
-  plot.box.append(canvas, svg);
+  plot.box.append(canvas, hoverCanvas, svg);
   const tooltip: Tooltip = createTooltip(el, theme);
 
   // ---- accessors ----
@@ -398,8 +490,44 @@ export const createUpset: PlotomicsFactory<UpsetOptions> = (el, initial) => {
   let barSpan = 1;
   // Whether the counts above the bars are drawn, set by each render.
   let countsShown = false;
-  const barFill = () => opts.barColor ?? theme.foreground;
-  const emptyFill = () => opts.emptyDotColor ?? theme.grid;
+  /** The colours and sizes the last draw drew the marks with. */
+  interface Marks {
+    /** The top of the intersection axis. */
+    max: number;
+    /** The width of an intersection bar. */
+    bw: number;
+    /** The radius of a dot. */
+    r: number;
+    bar: string | null;
+    empty: string | null;
+    band: string | null;
+    /** The axis end of the set-size bars; 0 when they are not drawn. */
+    setMax: number;
+  }
+  let marks: Marks | null = null;
+  // The theme background as an opaque colour, for the fade of a hover; null
+  // when it paints nothing or shows the page through, set by each render.
+  let veil: string | null = null;
+  // The text a hover fades, set by each render: the set names and set
+  // sizes by set, and the counts above the bars by column.
+  let nameTexts: SVGTextElement[] = [];
+  let sizeTexts: SVGTextElement[] = [];
+  let countTexts: (SVGTextElement | undefined)[] = [];
+  const barFill = () => opts.barColor ?? theme.axis;
+  const emptyFill = () => opts.emptyDotColor ?? defaultEmptyDot();
+
+  /**
+   * The empty dots by default: a light grey from the theme (see
+   * emptyDotBytes). The grid colour as it is when it or the muted colour is
+   * not an opaque colour the page reads, so a grid of "none" still leaves
+   * the empty dots out.
+   */
+  function defaultEmptyDot(): string {
+    const grid = colourBytes(theme.grid, el);
+    const muted = colourBytes(theme.muted, el);
+    if (!grid || !muted || grid[3] < 255 || muted[3] < 255) return theme.grid;
+    return bytesToColour(emptyDotBytes(grid, muted));
+  }
 
   function textWidth(s: string, size: number): number {
     return measureText(s, size, theme.fontFamily);
@@ -411,6 +539,9 @@ export const createUpset: PlotomicsFactory<UpsetOptions> = (el, initial) => {
 
   // ---- pointer ----
   const lastPointer = { x: 0, y: 0 };
+  // The column or set the pointer is over, kept at full strength while the
+  // rest of the plot fades.
+  let hover: UpsetHover | null = null;
   function onMove(e: MouseEvent) {
     lastPointer.x = e.clientX;
     lastPointer.y = e.clientY;
@@ -421,6 +552,7 @@ export const createUpset: PlotomicsFactory<UpsetOptions> = (el, initial) => {
     const names = sets();
     const k = Math.floor((my - layout.barBaseline) / layout.rowH);
     if (mx < layout.left && k >= 0 && k < names.length) {
+      setHover({ kind: "set", index: k });
       const ss = setSizes();
       const n = ss?.[k];
       const size =
@@ -437,9 +569,11 @@ export const createUpset: PlotomicsFactory<UpsetOptions> = (el, initial) => {
     }
     const i = Math.floor((mx - layout.left) / layout.colW);
     if (mx < layout.left || i < 0 || i >= Math.min(s.length, layout.shown)) {
+      setHover(null);
       tooltip.hide();
       return;
     }
+    setHover({ kind: "column", index: i });
     const inSet = membershipRow(membership(), i, names.length)
       .map((v, k) => (v ? (names[k] ?? "NA") : null))
       .filter((name): name is string => name !== null);
@@ -456,7 +590,115 @@ export const createUpset: PlotomicsFactory<UpsetOptions> = (el, initial) => {
     );
   }
   function onLeave() {
+    setHover(null);
     tooltip.hide();
+  }
+
+  /**
+   * Hover a new column or set, or none. A move over the one already
+   * hovered changes nothing, so the hover layer is drawn only when the
+   * target changes.
+   */
+  function setHover(next: UpsetHover | null) {
+    if (next?.kind === hover?.kind && next?.index === hover?.index) return;
+    hover = next;
+    drawHover();
+  }
+
+  /**
+   * Draw the hover layer: the theme background at the fade opacity over
+   * the whole plot, then the marks the hover keeps drawn again over it. A
+   * background that paints nothing, or shows the page through, has no
+   * colour to fade with: the plot canvas itself is faded then. The text of
+   * the sets and columns the hover does not keep fades to match.
+   */
+  function drawHover() {
+    const ctx = hoverCanvas.getContext("2d");
+    if (!ctx) return;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, hoverCanvas.width, hoverCanvas.height);
+    canvas.style.opacity = "";
+    const names = sets();
+    const m = marks;
+    const keep =
+      hover && m && width && height
+        ? upsetEmphasis(hover, membership(), names.length, layout.shown)
+        : null;
+    fadeText(keep);
+    if (!keep || !hover || !m) return;
+    if (veil) {
+      ctx.fillStyle = veil;
+      ctx.globalAlpha = FADE;
+      ctx.fillRect(0, 0, hoverCanvas.width, hoverCanvas.height);
+      ctx.globalAlpha = 1;
+    } else {
+      canvas.style.opacity = FADED_TEXT;
+    }
+    // The canvases share one size in device pixels.
+    const k = canvas.width / Math.max(1, width);
+    ctx.setTransform(k, 0, 0, k, 0, 0);
+    const mem = membership();
+    if (hover.kind === "set") {
+      // The hovered set's row: its band at full strength, as a ruler, and
+      // the empty dots of the columns that do not hold the set.
+      const r = hover.index;
+      drawBand(ctx, m, r, 1);
+      if (m.empty !== null) {
+        ctx.fillStyle = m.empty;
+        keep.columns.forEach((on, i) => {
+          if (!on) drawDot(ctx, m, i, r);
+        });
+      }
+    }
+    keep.columns.forEach((on, i) => {
+      if (!on) return;
+      drawBar(ctx, m, i);
+      drawColumn(ctx, m, i, mem);
+    });
+    // A set-size bar is translucent, so drawn again over the fade it would
+    // come out darker. The fade is cut away over it, so the plot shows
+    // through as drawn; with no fade colour it is drawn again.
+    keep.sets.forEach((on, r) => {
+      if (!on) return;
+      if (!veil) {
+        drawSetBar(ctx, m, r);
+        return;
+      }
+      const rect = setBarRect(m, r);
+      if (!rect) return;
+      const [x, y, w, h] = rect;
+      ctx.clearRect(
+        Math.floor(x),
+        Math.floor(y),
+        Math.ceil(w) + 1,
+        Math.ceil(h) + 1,
+      );
+    });
+  }
+
+  /** Fade the text of the sets and columns that `keep` does not keep. */
+  function fadeText(keep: UpsetEmphasis | null) {
+    const set = (t: SVGTextElement | undefined, on: boolean) => {
+      if (!t) return;
+      if (on) t.removeAttribute("opacity");
+      else t.setAttribute("opacity", FADED_TEXT);
+    };
+    for (let k = 0; k < nameTexts.length; k += 1) {
+      set(nameTexts[k], !keep || keep.sets[k] === true);
+      set(sizeTexts[k], !keep || keep.sets[k] === true);
+    }
+    for (let i = 0; i < countTexts.length; i += 1) {
+      set(countTexts[i], !keep || keep.columns[i] === true);
+    }
+  }
+
+  /** The overlay as an export shows it: with no text faded by a hover. */
+  function plainOverlay(): SVGSVGElement {
+    const out = svg.cloneNode(true) as SVGSVGElement;
+    for (const t of Array.from(out.querySelectorAll("[opacity]"))) {
+      t.removeAttribute("opacity");
+    }
+    return out;
   }
   el.addEventListener("mousemove", onMove);
   el.addEventListener("mouseleave", onLeave);
@@ -468,15 +710,34 @@ export const createUpset: PlotomicsFactory<UpsetOptions> = (el, initial) => {
     canvas.style.height = `${height}px`;
     canvas.width = Math.round(width * ratio);
     canvas.height = Math.round(height * ratio);
+    hoverCanvas.style.width = canvas.style.width;
+    hoverCanvas.style.height = canvas.style.height;
+    hoverCanvas.width = canvas.width;
+    hoverCanvas.height = canvas.height;
     svg.setAttribute("width", String(width));
     svg.setAttribute("height", String(height));
     const ctx = canvas.getContext("2d");
     if (ctx) ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
   }
 
+  /**
+   * Draw the plot, then the hover layer over it. A hover outlives the draw
+   * when its column or set is still drawn.
+   */
   function render() {
+    draw();
+    const drawn =
+      hover?.kind === "column"
+        ? Math.min(sizes().length, layout.shown)
+        : sets().length;
+    if (hover && hover.index >= drawn) hover = null;
+    drawHover();
+  }
+
+  function draw() {
     const ctx = canvas.getContext("2d");
     if (!ctx || !width || !height) return;
+    marks = null;
     const s = sizes();
     const names = sets();
     const ssAll = setSizes();
@@ -508,6 +769,8 @@ export const createUpset: PlotomicsFactory<UpsetOptions> = (el, initial) => {
     if (setCanvasColour(ctx, "fillStyle", theme.background, el)) {
       ctx.fillRect(0, 0, width, height);
     }
+    const bg = colourBytes(theme.background, el);
+    veil = bg && bg[3] === 255 ? bytesToColour(bg) : null;
     const empty = !s.length || !names.length;
     warnNegative(s, ssAll);
     // Whole-number ticks, as many as the bar axis holds without crowding,
@@ -566,110 +829,150 @@ export const createUpset: PlotomicsFactory<UpsetOptions> = (el, initial) => {
       return;
     }
 
-    const max = axis.top;
-    const n = layout.shown;
-    const bw = Math.max(1, layout.colW * 0.68);
-    const mem = membership();
-    // The bar colour as the canvas reads it, var() and currentColor
-    // included; null when it paints nothing, which leaves the bars, the
-    // filled dots, their spines and the set totals out.
-    const bar = canvasColour(barFill(), el);
-
-    // Intersection bars. A size below 0 draws no bar.
-    if (bar) {
-      ctx.fillStyle = bar;
-      for (let i = 0; i < n; i += 1) {
-        const v = s[i] as number;
-        if (!(v > 0)) continue;
-        const h = (v / max) * barSpan;
-        const x = layout.left + i * layout.colW + (layout.colW - bw) / 2;
-        ctx.fillRect(x, layout.barBaseline - h, bw, h);
-      }
-    }
-
-    // Membership matrix: alternating row bands, then the dots and the spine
-    // connecting the filled ones. A grid colour that paints nothing leaves
-    // the bands out.
-    if (setCanvasColour(ctx, "fillStyle", theme.grid, el)) {
-      ctx.globalAlpha = 0.25;
-      for (let r = 0; r < names.length; r += 2) {
-        ctx.fillRect(
-          layout.left,
-          layout.barBaseline + r * layout.rowH,
-          width - layout.left - RIGHT,
-          layout.rowH,
-        );
-      }
-      ctx.globalAlpha = 1;
-    }
-    const r = Math.min(
-      opts.dotRadius,
-      layout.colW / 2 - 1,
-      layout.rowH / 2 - 1,
-    );
-    // The colour of the empty dots, read once; null when it paints nothing,
-    // so an empty dot is left out and never takes the colour of a filled one.
-    const emptyColour = setCanvasColour(ctx, "fillStyle", emptyFill(), el)
-      ? ctx.fillStyle
-      : null;
-    const dot = (cx: number, k: number) => {
-      ctx.beginPath();
-      ctx.arc(
-        cx,
-        layout.barBaseline + (k + 0.5) * layout.rowH,
-        Math.max(1, r),
-        0,
-        Math.PI * 2,
-      );
-      ctx.fill();
-    };
-    // The empty dots first, then the line that joins the filled dots of a
-    // column over them, then the filled dots, as UpSet draws them.
-    for (let i = 0; i < n; i += 1) {
-      const cx = layout.left + (i + 0.5) * layout.colW;
-      const row = membershipRow(mem, i, names.length);
-      if (emptyColour !== null) {
-        ctx.fillStyle = emptyColour;
-        for (let k = 0; k < names.length; k += 1) if (!row[k]) dot(cx, k);
-      }
-      if (!bar) continue;
-      let first = -1;
-      let last = -1;
-      for (let k = 0; k < names.length; k += 1) {
-        if (!row[k]) continue;
-        if (first < 0) first = k;
-        last = k;
-      }
-      if (first >= 0 && last > first) {
-        ctx.strokeStyle = bar;
-        ctx.lineWidth = Math.max(1.5, r * 0.4);
-        ctx.beginPath();
-        ctx.moveTo(cx, layout.barBaseline + (first + 0.5) * layout.rowH);
-        ctx.lineTo(cx, layout.barBaseline + (last + 0.5) * layout.rowH);
-        ctx.stroke();
-      }
-      ctx.fillStyle = bar;
-      for (let k = 0; k < names.length; k += 1) if (row[k]) dot(cx, k);
-    }
-
-    // Set totals, drawn leftwards from the matrix so they read against it.
-    // A size below 0 draws no bar.
+    // The colours as the canvas reads them, var() and currentColor
+    // included. A bar colour that paints nothing leaves the bars, the
+    // filled dots, their spines and the set totals out. An empty-dot colour
+    // that paints nothing leaves the empty dots out, so an empty dot never
+    // takes the colour of a filled one. A grid colour that paints nothing
+    // leaves the bands out.
     const ss = setSizes();
-    if (bar && panelOpts.showSetSizes && ss) {
-      const smax = zeroTicks(finiteMax(ss), 4, { integer: true }).top;
-      ctx.fillStyle = bar;
-      ctx.globalAlpha = 0.55;
-      for (let k = 0; k < names.length; k += 1) {
-        const v = ss[k] as number;
-        if (!(v > 0)) continue;
-        const w = (v / smax) * (layout.setPanelW - 10);
-        const y = layout.barBaseline + k * layout.rowH + layout.rowH * 0.2;
-        ctx.fillRect(layout.setPanelW - w, y, w, layout.rowH * 0.6);
-      }
-      ctx.globalAlpha = 1;
-    }
+    const bar = canvasColour(barFill(), el);
+    const m: Marks = {
+      max: axis.top,
+      bw: Math.max(1, layout.colW * 0.68),
+      r: Math.min(opts.dotRadius, layout.colW / 2 - 1, layout.rowH / 2 - 1),
+      bar,
+      empty: canvasColour(emptyFill(), el),
+      band: canvasColour(theme.grid, el),
+      setMax:
+        bar && panelOpts.showSetSizes && ss
+          ? zeroTicks(finiteMax(ss), 4, { integer: true }).top
+          : 0,
+    };
+    marks = m;
+    const mem = membership();
+    for (let i = 0; i < layout.shown; i += 1) drawBar(ctx, m, i);
+    // Membership matrix: a light band behind every other row, in the grid
+    // colour at 60%, then the dots and the spine connecting the filled ones.
+    for (let k = 0; k < names.length; k += 2) drawBand(ctx, m, k, BAND_ALPHA);
+    for (let i = 0; i < layout.shown; i += 1) drawColumn(ctx, m, i, mem);
+    for (let k = 0; k < names.length; k += 1) drawSetBar(ctx, m, k);
 
     renderOverlay(axis);
+  }
+
+  /** The bar of intersection `i`. A size below 0 draws no bar. */
+  function drawBar(ctx: CanvasRenderingContext2D, m: Marks, i: number) {
+    const v = sizes()[i] as number;
+    if (!m.bar || !(v > 0)) return;
+    const h = (v / m.max) * barSpan;
+    ctx.fillStyle = m.bar;
+    ctx.fillRect(
+      layout.left + i * layout.colW + (layout.colW - m.bw) / 2,
+      layout.barBaseline - h,
+      m.bw,
+      h,
+    );
+  }
+
+  /** The band behind matrix row `k`, at opacity `alpha`. */
+  function drawBand(
+    ctx: CanvasRenderingContext2D,
+    m: Marks,
+    k: number,
+    alpha: number,
+  ) {
+    if (!m.band) return;
+    ctx.fillStyle = m.band;
+    ctx.globalAlpha = alpha;
+    ctx.fillRect(
+      layout.left,
+      layout.barBaseline + k * layout.rowH,
+      width - layout.left - RIGHT,
+      layout.rowH,
+    );
+    ctx.globalAlpha = 1;
+  }
+
+  /** The dot of column `i` in matrix row `k`, in the current fill. */
+  function drawDot(
+    ctx: CanvasRenderingContext2D,
+    m: Marks,
+    i: number,
+    k: number,
+  ) {
+    ctx.beginPath();
+    ctx.arc(
+      layout.left + (i + 0.5) * layout.colW,
+      layout.barBaseline + (k + 0.5) * layout.rowH,
+      Math.max(1, m.r),
+      0,
+      Math.PI * 2,
+    );
+    ctx.fill();
+  }
+
+  /**
+   * The dots of column `i`: the empty dots first, then the line that joins
+   * the filled dots over them, then the filled dots, as UpSet draws them.
+   */
+  function drawColumn(
+    ctx: CanvasRenderingContext2D,
+    m: Marks,
+    i: number,
+    mem: ArrayLike<unknown> | undefined,
+  ) {
+    const nSets = sets().length;
+    const row = membershipRow(mem, i, nSets);
+    if (m.empty !== null) {
+      ctx.fillStyle = m.empty;
+      for (let k = 0; k < nSets; k += 1) if (!row[k]) drawDot(ctx, m, i, k);
+    }
+    if (!m.bar) return;
+    let first = -1;
+    let last = -1;
+    for (let k = 0; k < nSets; k += 1) {
+      if (!row[k]) continue;
+      if (first < 0) first = k;
+      last = k;
+    }
+    if (first >= 0 && last > first) {
+      const cx = layout.left + (i + 0.5) * layout.colW;
+      ctx.strokeStyle = m.bar;
+      ctx.lineWidth = Math.max(1.5, m.r * 0.4);
+      ctx.beginPath();
+      ctx.moveTo(cx, layout.barBaseline + (first + 0.5) * layout.rowH);
+      ctx.lineTo(cx, layout.barBaseline + (last + 0.5) * layout.rowH);
+      ctx.stroke();
+    }
+    ctx.fillStyle = m.bar;
+    for (let k = 0; k < nSets; k += 1) if (row[k]) drawDot(ctx, m, i, k);
+  }
+
+  /**
+   * The rectangle of the set-size bar of set `k`, drawn leftwards from the
+   * matrix so it reads against it, or null when it draws no bar: with no
+   * set sizes, and for a size below 0.
+   */
+  function setBarRect(
+    m: Marks,
+    k: number,
+  ): [number, number, number, number] | null {
+    const v = setSizes()?.[k] as number;
+    if (!(m.setMax > 0) || !(v > 0)) return null;
+    const w = (v / m.setMax) * (layout.setPanelW - 10);
+    const y = layout.barBaseline + k * layout.rowH + layout.rowH * 0.2;
+    return [layout.setPanelW - w, y, w, layout.rowH * 0.6];
+  }
+
+  /** The set-size bar of set `k`, lighter than the intersection bars. */
+  function drawSetBar(ctx: CanvasRenderingContext2D, m: Marks, k: number) {
+    const rect = setBarRect(m, k);
+    if (!m.bar || !rect) return;
+    ctx.fillStyle = m.bar;
+    ctx.globalAlpha = SET_BAR_ALPHA;
+    ctx.fillRect(...rect);
+    ctx.globalAlpha = 1;
   }
 
   /** The universe size the data gives, if any. */
@@ -757,6 +1060,9 @@ export const createUpset: PlotomicsFactory<UpsetOptions> = (el, initial) => {
 
   function drawOverlay(axis: { ticks: number[]; top: number; step: number }) {
     while (svg.firstChild) svg.removeChild(svg.firstChild);
+    nameTexts = [];
+    sizeTexts = [];
+    countTexts = [];
     if (!width || !height) return;
     const names = sets();
 
@@ -815,7 +1121,7 @@ export const createUpset: PlotomicsFactory<UpsetOptions> = (el, initial) => {
     const nameRoom = Math.max(12, layout.nameW - 4);
     const rowMid = midline(layout.rowText);
     for (let k = 0; k < names.length; k += 1) {
-      svg.appendChild(
+      nameTexts[k] = svg.appendChild(
         text(
           layout.left - 10,
           layout.barBaseline + (k + 0.5) * layout.rowH + rowMid,
@@ -840,7 +1146,7 @@ export const createUpset: PlotomicsFactory<UpsetOptions> = (el, initial) => {
       );
       const sizeLabels = setSizeLabels(ss, axis);
       for (let k = 0; k < names.length; k += 1) {
-        svg.appendChild(
+        sizeTexts[k] = svg.appendChild(
           text(
             layout.setPanelW + 3,
             layout.barBaseline + (k + 0.5) * layout.rowH + rowMid,
@@ -861,7 +1167,7 @@ export const createUpset: PlotomicsFactory<UpsetOptions> = (el, initial) => {
         if (!label) continue;
         const v = s[i] as number;
         const y = tickY(Math.max(0, v), axis.top);
-        svg.appendChild(
+        countTexts[i] = svg.appendChild(
           text(
             layout.left + (i + 0.5) * layout.colW,
             y - 3,
@@ -946,7 +1252,8 @@ export const createUpset: PlotomicsFactory<UpsetOptions> = (el, initial) => {
       doResize(w, h);
     },
     exportSVG() {
-      const out = svg.cloneNode(true) as SVGSVGElement;
+      // The exports show the plot with no hover.
+      const out = plainOverlay();
       const img = document.createElementNS(SVG_NS, "image");
       img.setAttribute("x", "0");
       img.setAttribute("y", "0");
@@ -968,7 +1275,7 @@ export const createUpset: PlotomicsFactory<UpsetOptions> = (el, initial) => {
         background: theme.background,
         element: el,
         layers: [{ canvas, x: 0, y: 0, width, height }],
-        overlay: svg,
+        overlay: plainOverlay(),
       });
     },
     destroy() {
@@ -982,6 +1289,10 @@ export const createUpset: PlotomicsFactory<UpsetOptions> = (el, initial) => {
 
   return guardDestroy(instance);
 };
+
+// The plot, with the title, the subtitle and the caption of
+// TitleOptions drawn around it.
+export const createUpset = withTitles(createUntitled);
 
 // ---- small utilities ----
 /**

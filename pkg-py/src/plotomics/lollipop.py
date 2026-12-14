@@ -19,6 +19,7 @@ from ._base import (
     _na_text,
     _not_in,
     _text_or_none,
+    _titles,
     _to_float32,
     pack_columns,
 )
@@ -62,6 +63,15 @@ def _rows(table: Any, fields: tuple[str, ...], name: str) -> list[dict[str, Any]
     return [{f: values[f][i] for f in fields} for i in range(n)]
 
 
+def _choice(value: Any, name: str, choices: tuple[str, ...]) -> str:
+    """``value`` when it is one of ``choices``, else a ValueError that lists
+    them, in the words R uses."""
+    if not isinstance(value, str) or value not in choices:
+        listed = ", ".join(f'"{c}"' for c in choices)
+        raise ValueError(f"`{name}` has to be one of {listed}.")
+    return value
+
+
 class Lollipop(PlotomicsWidget):
     """Variants along a protein, drawn over its domain architecture.
 
@@ -74,6 +84,12 @@ class Lollipop(PlotomicsWidget):
 
     Stems and domains are drawn on a canvas, so a protein with thousands of
     variants stays responsive. Labels, axis and legend are a vector overlay.
+
+    A head large enough to hold its count shows it, in a colour that reads on
+    the head. The heads and stems of rare variants are smaller and lighter,
+    so a dense run of one-off variants reads as a quiet band along the
+    baseline. The variant labels sit above the plot by default (see
+    ``label_layout``).
 
     Parameters
     ----------
@@ -105,12 +121,12 @@ class Lollipop(PlotomicsWidget):
         class the colour under its name, whatever the order, and every class
         needs one; a list goes to the classes in order. ``None`` gives the
         classes the categorical palette of the theme. The domains never take
-        that palette: ``None`` gives them a
-        muted palette of their own that the default class colours do not
-        use, ``#9F95C3``, ``#B2C28C``, ``#84B2C0``, ``#AD9967``,
-        ``#B6BAD4``, ``#CE9B79``, ``#7EA3D4`` and ``#7DAB88``, repeated past
-        the eighth domain. Each domain name is dark or light, whichever reads
-        on its fill.
+        that palette: ``None`` gives them solid colours of their own that the
+        default class colours do not use, ``#6A5FA8``, ``#A8584F``,
+        ``#467684``, ``#8E6C1F``, ``#3F74A3``, ``#62722A``, ``#8C4F86`` and
+        ``#A85A22``, repeated past the eighth domain. Each domain name is dark
+        or light, whichever reads on its fill, and a name too long for its
+        domain is cut with an ellipsis.
     label_top_n:
         Label the n most recurrent variants. The stems to label are chosen here
         and sent to the browser, so a redraw, an export and any static
@@ -145,6 +161,28 @@ class Lollipop(PlotomicsWidget):
         update them, resize the widget or display it again.
     height:
         Initial widget height in CSS pixels.
+    label_layout:
+        Where the variant labels go. ``"above"``, the default, sets them
+        above the plot, rotated, each joined to its stem by a thin leader line
+        that fans out sideways where hotspots crowd, so no two labels touch.
+        A label too long for the room is cut with an ellipsis, and when the
+        labels do not all fit across the plot, the least recurrent are left
+        out. ``"beside"`` puts each label next to its head, which suits small
+        widgets. When no label fits above the plot, the labels go beside
+        their heads.
+    y_scale:
+        Scale of the count axis: ``"linear"`` (the default), ``"sqrt"`` or
+        ``"log"`` (log10). A square-root or log axis spreads out the low
+        counts when a few hotspots dwarf the rest. The log axis starts at 1,
+        so a variant seen once sits on the baseline; counts below 1, such as
+        frequencies, start it at the power of ten under the smallest count.
+    title, subtitle, caption:
+        Optional text around the plot, each a single string. The title goes
+        at the top left in semibold, and the subtitle under it in a muted
+        colour, on up to two lines. The caption goes at the bottom left in a
+        smaller muted font, such as for the source of the data. The plot
+        takes the height they leave, and the PNG and SVG exports keep them.
+        ``None``, the default, draws none.
 
     Examples
     --------
@@ -183,6 +221,11 @@ class Lollipop(PlotomicsWidget):
         stem_color: str = "#93a1b8",
         theme: dict | None = None,
         height: int = 440,
+        label_layout: str = "above",
+        y_scale: str = "linear",
+        title: str | None = None,
+        subtitle: str | None = None,
+        caption: str | None = None,
         **kwargs: Any,
     ) -> None:
         pos = _column(data, "position")
@@ -198,6 +241,8 @@ class Lollipop(PlotomicsWidget):
             or length < 1
         ):
             raise ValueError("`length` must be a positive protein length.")
+        _choice(label_layout, "label_layout", ("above", "beside"))
+        _choice(y_scale, "y_scale", ("linear", "sqrt", "log"))
 
         position = _to_float32(pos, "position")
         count = _to_float32(cnt, "count")
@@ -306,6 +351,8 @@ class Lollipop(PlotomicsWidget):
             "yLabel": y_label,
             "backboneColor": backbone_color,
             "stemColor": stem_color,
+            "labelLayout": label_layout,
+            "yScale": y_scale,
         }
         if theme is not None:
             options["theme"] = theme
@@ -314,7 +361,7 @@ class Lollipop(PlotomicsWidget):
             buffer=buffer,
             schema=schema,
             data={"columns": json_columns, "meta": meta},
-            options=options,
+            options=_titles(options, title, subtitle, caption),
             _height=height,
             **kwargs,
         )

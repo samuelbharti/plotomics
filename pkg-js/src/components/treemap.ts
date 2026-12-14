@@ -6,10 +6,15 @@
  * and d3.treemap lays it out. Tiles are rasterized onto a canvas, never one DOM
  * node per tile, so thousands of leaves stay smooth. An SVG overlay carries
  * only the vector layer, which has few elements: labels for the tiles above a
- * minimum side, group names, and a breadcrumb. Every group is framed, and
- * named in a header strip when it has room. A tooltip tracks the pointer and
- * gives a tile's value with its share of its parent and of the total. Click a
- * tile to zoom one level down, and click the breadcrumb to zoom back out.
+ * minimum side, group names, and a breadcrumb. Every group is set off by a
+ * gap, and named in a header strip when it has room. Colored by parent, a
+ * group right under the root has its header strip in its palette colour,
+ * and the groups and tiles inside take lighter tints of it, a step lighter
+ * each level down, with 1 px borders in the background colour. Every label
+ * is dark or white, whichever reads on its tile. A tooltip tracks the
+ * pointer and gives a tile's value with its share of its parent and of the
+ * total. Click a tile to zoom one level down, and click the breadcrumb to
+ * zoom back out.
  *
  * Rows with no parent are the top of the tree: one such row is the root, and
  * several become the top-level groups under a root named by `rootLabel`. A
@@ -40,13 +45,19 @@ import {
   categoricalScale,
   ramp,
   type RampName,
+  type RGB,
   categoricalColors,
+  defaultTheme,
   formatValue,
+  rgbToHex,
 } from "../core/index.js";
+import { type TitleOptions, withTitles } from "../core/titles.js";
 import { guardDestroy, uniqueId } from "../core/dom.js";
 import {
-  canvasColours,
+  bytesToColour,
+  colourBytes,
   hideUnreadableColours,
+  luminance,
   plainColour,
 } from "../core/paint.js";
 import {
@@ -58,12 +69,24 @@ import {
   type HierarchyRectangularNode,
 } from "d3-hierarchy";
 
-export interface TreemapOptions {
+export interface TreemapOptions extends TitleOptions {
   /** Tiling algorithm: squarified (golden-ratio rects) or balanced binary. */
   tile: "squarify" | "binary";
-  /** Padding between sibling tiles, in CSS pixels. */
+  /**
+   * Padding between sibling tiles, in CSS pixels. It shows the background,
+   * so the default of 1 draws a 1 px border between tiles. In a group whose
+   * tiles are so small that these borders would cover more than a third of
+   * it, the tiles are drawn edge to edge, so a group of thousands of tiles
+   * shows its colour, not the background.
+   */
   paddingInner: number;
-  /** Color leaves by their top-level ancestor (categorical) or by value (ramp). */
+  /**
+   * Color the tiles by their top-level group ("parent") or by value through
+   * a ramp ("value"). With "parent", the header strip of a group right under
+   * the root takes the group's palette colour, and the groups and tiles
+   * inside take tints of it, mixed toward the background a step further
+   * each level down, so the levels read as layers.
+   */
   colorBy: "parent" | "value";
   /** Sequential or diverging ramp used when `colorBy` is "value". */
   colormap: RampName;
@@ -94,6 +117,11 @@ export const defaultTreemapOptions: TreemapOptions = {
 const SVG_NS = "http://www.w3.org/2000/svg";
 /** The border around a group. */
 const GROUP_PAD = 2;
+/**
+ * The largest share of a group that the gaps between its tiles may cover.
+ * Past it the tiles are drawn edge to edge (see gapShare).
+ */
+const MAX_GAP_SHARE = 1 / 3;
 /** The id of the root added over several rows with no parent. */
 const IMPLICIT_ROOT = "\u0000root";
 
@@ -275,6 +303,78 @@ export function tileFitsLabel(
   return node.x1 - node.x0 >= min && node.y1 - node.y0 >= min;
 }
 
+/**
+ * How far a colour moves toward the background, from 0 (the full group
+ * colour) to 1 (the background), for a header strip or a leaf at `depth`
+ * levels below the root in view. The header strip of a group right under
+ * the root keeps the full colour, and each level down is 0.15 lighter, up
+ * to 0.45. A leaf is lighter than any group around it: 0.4 right under the
+ * root, then 0.1 more for each level, up to 0.7.
+ */
+export function tintAmount(depth: number, leaf: boolean): number {
+  const d = Math.max(1, Number.isFinite(depth) ? depth : 1);
+  return leaf ? Math.min(0.7, 0.3 + 0.1 * d) : Math.min(0.45, 0.15 * (d - 1));
+}
+
+/**
+ * The share of a group's area that gaps of `gap` px between its tiles
+ * cover. Each child takes a share of the `area` (px²) in proportion to
+ * its value, and a gap takes about `gap` px off the width and the height
+ * of a square tile of area a, so 2 · gap · √a of it. 0 when there is
+ * no area, no value or no gap; more than 1 when the gaps would take the
+ * whole group.
+ */
+export function gapShare(
+  values: ArrayLike<number>,
+  total: number,
+  area: number,
+  gap: number,
+): number {
+  if (!(area > 0) || !(total > 0) || !(gap > 0)) return 0;
+  let sides = 0;
+  for (let i = 0; i < values.length; i += 1) {
+    const v = values[i] as number;
+    if (v > 0) sides += Math.sqrt((v / total) * area);
+  }
+  return (2 * gap * sides) / area;
+}
+
+/** `colour` moved a share `t` of the way to `toward`, both as RGB bytes. */
+export function mixBytes(
+  colour: readonly number[],
+  toward: readonly number[],
+  t: number,
+): RGB {
+  const mix = (k: number) => {
+    const c = colour[k] ?? 0;
+    return Math.round(c + t * ((toward[k] ?? 0) - c));
+  };
+  return [mix(0), mix(1), mix(2)];
+}
+
+/** The contrast ratio of two colours given as RGB bytes (WCAG 2), 1 to 21. */
+export function contrastRatio(
+  a: readonly number[],
+  b: readonly number[],
+): number {
+  const la = luminance(a);
+  const lb = luminance(b);
+  return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
+}
+
+/**
+ * The text that reads on a tile of colour `fill`: "dark", in the colour
+ * `dark`, or "light", in white, whichever has more contrast with the tile.
+ */
+export function textOnTile(
+  fill: readonly number[],
+  dark: readonly number[],
+): "dark" | "light" {
+  return contrastRatio(fill, dark) >= contrastRatio(fill, [255, 255, 255])
+    ? "dark"
+    : "light";
+}
+
 /** min/max of the summed values across the leaves of a node (for the ramp). */
 export function valueExtent(
   leaves: HierarchyRectangularNode<TreeRow>[],
@@ -295,10 +395,7 @@ export function valueExtent(
 // Factory
 // ---------------------------------------------------------------------------
 
-export const createTreemap: PlotomicsFactory<TreemapOptions> = (
-  el,
-  initial,
-) => {
+const createUntitled: PlotomicsFactory<TreemapOptions> = (el, initial) => {
   let opts: TreemapOptions = mergeOptions(
     defaultTreemapOptions,
     initial.options,
@@ -330,6 +427,12 @@ export const createTreemap: PlotomicsFactory<TreemapOptions> = (
   // Groups given a header strip in the last layout. The decision is made on
   // the unrounded rect, so it is recorded then and read when labelling.
   let headerIds = new Set<string>();
+  // The colour the tints move toward, and the fills of the last draw by
+  // colour and tint. The tiles take a few fills between them, so each is
+  // read once a draw, and the labels read the fill of their tile from it
+  // to pick a text colour that reads.
+  let tintBase: RGB = [255, 255, 255];
+  let fills = new Map<string, Fill | null>();
 
   /**
    * Assign palette colors to the top-level groups in the order of their rows
@@ -467,17 +570,31 @@ export const createTreemap: PlotomicsFactory<TreemapOptions> = (
     const sub = focus.copy();
     const headers = new Set<string>();
     const isGroup = (d: HierarchyNode<TreeRow>) => d.depth >= 1 && !!d.children;
+    // The tiles of a group so crowded that the gaps would cover more than
+    // a third of it go edge to edge (see gapShare). The group's rect is
+    // laid out by then.
+    const gapFor = (d: HierarchyNode<TreeRow>) => {
+      if (inner === 0 || !d.children) return inner;
+      const r = d as HierarchyRectangularNode<TreeRow>;
+      const share = gapShare(
+        d.children.map((c) => c.value ?? 0),
+        d.value ?? 0,
+        (r.x1 - r.x0) * (r.y1 - r.y0),
+        inner,
+      );
+      return share > MAX_GAP_SHARE ? 0 : inner;
+    };
     treemap<TreeRow>()
       .tile(tileFn)
       .size([plotW(), plotH()])
-      .paddingInner(inner)
+      .paddingInner(gapFor)
       .paddingOuter((d) => (isGroup(d) ? GROUP_PAD : 0))
       .paddingTop((d) => {
         if (!isGroup(d)) return 0;
         if (!hasHeader(d as HierarchyRectangularNode<TreeRow>))
           return GROUP_PAD;
         headers.add(d.data.id);
-        return headerH();
+        return GROUP_PAD + headerH();
       })
       .round(true)(sub);
     headerIds = headers;
@@ -491,16 +608,15 @@ export const createTreemap: PlotomicsFactory<TreemapOptions> = (
     return paletteFor(topOf.get(id) ?? id);
   }
 
-  function fillFor(
+  /** The ramp colour of a leaf for colorBy "value", as hex. */
+  function valueColour(
     leaf: HierarchyRectangularNode<TreeRow>,
     ext: [number, number],
+    fn: (t: number) => string,
   ): string {
-    if (opts.colorBy === "value") {
-      const v = leaf.value ?? 0;
-      const t = ext[1] > ext[0] ? (v - ext[0]) / (ext[1] - ext[0]) : 0.5;
-      return ramp(opts.colormap)(t);
-    }
-    return groupColor(leaf.data.id);
+    const v = leaf.value ?? 0;
+    const t = ext[1] > ext[0] ? (v - ext[0]) / (ext[1] - ext[0]) : 0.5;
+    return fn(t);
   }
 
   /** The group in view that holds a leaf: the focus child above it. */
@@ -513,6 +629,67 @@ export const createTreemap: PlotomicsFactory<TreemapOptions> = (
       : null;
   }
 
+  /**
+   * The colour the tints move toward: the theme background, or, when it
+   * paints nothing or shows the page through, white under a dark
+   * foreground and black under a light one, as on a light or a dark page.
+   */
+  function readTintBase(): RGB {
+    const bg = colourBytes(theme.background, el);
+    if (bg && bg[3] === 255) return [bg[0], bg[1], bg[2]];
+    const fg = colourBytes(theme.foreground, el);
+    return fg && luminance(fg) >= 0.18 ? [0, 0, 0] : [255, 255, 255];
+  }
+
+  /**
+   * `colour` moved a share `t` of the way to the tint base, as RGB bytes
+   * and as the hex to paint it with, read once a draw: var() and
+   * currentColor read inside the element, and a translucent colour laid
+   * over the tint base. Null for a colour that paints nothing, whose tiles
+   * are left out.
+   */
+  function fillOf(colour: string, t = 0): Fill | null {
+    const key = `${t}|${colour}`;
+    let fill = fills.get(key);
+    if (fill === undefined) {
+      const b = colourBytes(colour, el);
+      if (b) {
+        const full = mixBytes(tintBase, b, b[3] / 255);
+        const rgb = t > 0 ? mixBytes(full, tintBase, t) : full;
+        fill = { rgb, css: rgbToHex(rgb) };
+      } else {
+        fill = null;
+      }
+      fills.set(key, fill);
+    }
+    return fill;
+  }
+
+  /**
+   * The fill of the header strip of group `g`. Colored by parent, the
+   * group colour, full right under the root and a tint further down;
+   * colored by value, the axis and the muted colours by turns, level by
+   * level.
+   */
+  function headerFill(g: HierarchyRectangularNode<TreeRow>): Fill | null {
+    if (opts.colorBy === "value") {
+      const odd = g.depth % 2 === 1;
+      return (
+        fillOf(odd ? theme.axis : theme.muted) ??
+        (odd ? null : fillOf(theme.axis))
+      );
+    }
+    return fillOf(groupColor(g.data.id), tintAmount(g.depth, false));
+  }
+
+  /**
+   * The fill of a tile colored by parent: a tint of its group colour, a
+   * step lighter than the group around it.
+   */
+  function leafFill(leaf: HierarchyRectangularNode<TreeRow>): Fill | null {
+    return fillOf(groupColor(leaf.data.id), tintAmount(leaf.depth, true));
+  }
+
   // ---- canvas rendering (the data layer) ----
   function drawTiles() {
     const ctx = canvas.getContext("2d");
@@ -520,6 +697,8 @@ export const createTreemap: PlotomicsFactory<TreemapOptions> = (
     const ratio = dpr();
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
     ctx.clearRect(0, 0, plotW(), plotH());
+    tintBase = readTintBase();
+    fills = new Map();
     // var() and currentColor read inside the element, as a canvas cannot.
     const background = plainColour(theme.background, el);
     if (background) {
@@ -527,61 +706,60 @@ export const createTreemap: PlotomicsFactory<TreemapOptions> = (
       ctx.fillRect(0, 0, plotW(), plotH());
     }
     if (layoutLeaves.length === 0) return;
-    // Each palette and theme colour as the canvas reads it, var() and
-    // currentColor included; null for one that paints nothing, whose tiles
-    // are left out. The ramp of colorBy "value" gives hex, read as it is.
-    const read = canvasColours(el);
-
-    // Group tiles first: their header strip and border show the group color.
-    // A group inside another is darker by a step for each level, so its
-    // frame stands out from the frame around it.
-    const shade = (g: HierarchyRectangularNode<TreeRow>) => {
-      const k = Math.min(3, g.depth - 1);
-      if (k <= 0) return;
-      ctx.fillStyle = "#000000";
-      ctx.globalAlpha = 0.15 * k;
-      ctx.fillRect(g.x0, g.y0, g.x1 - g.x0, g.y1 - g.y0);
-      ctx.globalAlpha = 1;
+    // The fill is set only when it changes, as runs of tiles share one.
+    let current = "";
+    const paint = (css: string, x: number, y: number, w: number, h: number) => {
+      if (w <= 0 || h <= 0) return;
+      if (css !== current) {
+        ctx.fillStyle = css;
+        current = css;
+      }
+      ctx.fillRect(x, y, w, h);
     };
-    if (opts.colorBy === "parent") {
-      for (const g of layoutGroups) {
-        const fill = read(groupColor(g.data.id));
-        if (!fill) continue;
-        ctx.fillStyle = fill;
-        ctx.globalAlpha = 0.85;
-        ctx.fillRect(g.x0, g.y0, g.x1 - g.x0, g.y1 - g.y0);
-        ctx.globalAlpha = 1;
-        shade(g);
-      }
-    } else {
-      // The axis and the muted colours by turns, level by level.
-      const axis = read(theme.axis);
-      const muted = read(theme.muted);
-      for (const g of layoutGroups) {
-        const fill = g.depth % 2 === 1 ? axis : (muted ?? axis);
-        if (!fill) continue;
-        ctx.fillStyle = fill;
-        ctx.fillRect(g.x0, g.y0, g.x1 - g.x0, g.y1 - g.y0);
-      }
+
+    // The header strips, as wide as the tiles of their group. The rest of
+    // a group shows the background, which draws the borders between its
+    // tiles.
+    for (const g of layoutGroups) {
+      if (!headerIds.has(g.data.id)) continue;
+      const fill = headerFill(g);
+      if (!fill) continue;
+      paint(
+        fill.css,
+        g.x0 + GROUP_PAD,
+        g.y0 + GROUP_PAD,
+        g.x1 - g.x0 - 2 * GROUP_PAD,
+        headerH() - 1,
+      );
     }
 
-    const ext = valueExtent(layoutLeaves);
-    ctx.lineWidth = 0.5;
-    ctx.strokeStyle = background ?? "rgba(0, 0, 0, 0)";
+    if (opts.colorBy === "value") {
+      const ext = valueExtent(layoutLeaves);
+      const fn = ramp(opts.colormap);
+      for (const leaf of layoutLeaves) {
+        paint(
+          valueColour(leaf, ext, fn),
+          leaf.x0,
+          leaf.y0,
+          leaf.x1 - leaf.x0,
+          leaf.y1 - leaf.y0,
+        );
+      }
+      return;
+    }
+    // Siblings share a group colour and a depth, so a fill, which is read
+    // once for each parent. Right under the root, each tile is a group of
+    // its own colour.
+    const top = root?.data;
+    let parent: HierarchyNode<TreeRow> | null | undefined;
+    let fill: Fill | null = null;
     for (const leaf of layoutLeaves) {
-      const x = leaf.x0;
-      const y = leaf.y0;
-      const w = leaf.x1 - leaf.x0;
-      const h = leaf.y1 - leaf.y0;
-      if (w <= 0 || h <= 0) continue;
-      const fill =
-        opts.colorBy === "value"
-          ? fillFor(leaf, ext)
-          : read(fillFor(leaf, ext));
+      if (leaf.parent !== parent || !leaf.parent || leaf.parent.data === top) {
+        parent = leaf.parent;
+        fill = leafFill(leaf);
+      }
       if (!fill) continue;
-      ctx.fillStyle = fill;
-      ctx.fillRect(x, y, w, h);
-      if (w > 2 && h > 2) ctx.strokeRect(x + 0.25, y + 0.25, w - 0.5, h - 0.5);
+      paint(fill.css, leaf.x0, leaf.y0, leaf.x1 - leaf.x0, leaf.y1 - leaf.y0);
     }
   }
 
@@ -795,20 +973,24 @@ export const createTreemap: PlotomicsFactory<TreemapOptions> = (
     }
   }
 
-  /** White text with a dark halo, cut to `maxWidth` px with an ellipsis. */
-  function haloText(
+  /**
+   * The label of a tile or a header strip, in dark text or white, whichever
+   * reads on the fill drawn under it (see textOnTile), cut to `maxWidth` px
+   * with an ellipsis.
+   */
+  function tileText(
     x: number,
     y: number,
+    fill: RGB | null,
     label: string,
     maxWidth: number,
     size: number,
+    ink: { dark: string; bytes: RGB },
     weight?: string,
   ) {
-    const t = text(x, y, "", "#ffffff", "start", size);
-    // Halo for legibility over any tile color.
-    t.setAttribute("paint-order", "stroke");
-    t.setAttribute("stroke", "rgba(0,0,0,0.55)");
-    t.setAttribute("stroke-width", "2");
+    const colour =
+      textOnTile(fill ?? tintBase, ink.bytes) === "dark" ? ink.dark : "#ffffff";
+    const t = text(x, y, "", colour, "start", size);
     if (weight) t.setAttribute("font-weight", weight);
     // Bold text sets about 10% wider than the regular weight that is measured.
     t.textContent = fitLabel(label, maxWidth, size, weight ? 1.1 : 1);
@@ -839,18 +1021,43 @@ export const createTreemap: PlotomicsFactory<TreemapOptions> = (
     return `${label.slice(0, lo)}…`;
   }
 
+  /**
+   * The dark text colour: the theme foreground when it is dark, else that
+   * of the default theme, as on a dark theme.
+   */
+  function darkInk(): { dark: string; bytes: RGB } {
+    const fg = colourBytes(theme.foreground, el);
+    if (fg && fg[3] === 255 && luminance(fg) < 0.18) {
+      return { dark: bytesToColour(fg), bytes: [fg[0], fg[1], fg[2]] };
+    }
+    const dark = defaultTheme.foreground;
+    return { dark, bytes: hexBytes(dark) ?? [26, 26, 26] };
+  }
+
   function renderLabels() {
     const yOff = plotTop();
-    // Group names in their header strips.
+    const ink = darkInk();
+    // The fill under a tile label, as drawTiles painted it.
+    const byValue = opts.colorBy === "value";
+    const ext = byValue ? valueExtent(layoutLeaves) : null;
+    const fn = byValue ? ramp(opts.colormap) : null;
+    const tileFill = (leaf: HierarchyRectangularNode<TreeRow>) =>
+      ext && fn
+        ? hexBytes(valueColour(leaf, ext, fn))
+        : (leafFill(leaf)?.rgb ?? null);
+    // Group names in their header strips, which start inside the gap
+    // around the group, level with its tiles.
     for (const g of layoutGroups) {
       if (!headerIds.has(g.data.id)) continue;
       const label = g.data.label || g.data.id;
-      haloText(
-        g.x0 + 4,
-        yOff + g.y0 + headerH() - 4,
+      tileText(
+        g.x0 + GROUP_PAD + 4,
+        yOff + g.y0 + GROUP_PAD + headerH() - 4,
+        headerFill(g)?.rgb ?? null,
         label,
-        g.x1 - g.x0 - 8,
+        g.x1 - g.x0 - 2 * GROUP_PAD - 8,
         sizes.label,
+        ink,
         "600",
       );
     }
@@ -859,12 +1066,14 @@ export const createTreemap: PlotomicsFactory<TreemapOptions> = (
     for (const leaf of layoutLeaves) {
       if (!tileFitsLabel(leaf, minSide)) continue;
       const label = leaf.data.label || leaf.data.id;
-      haloText(
+      tileText(
         leaf.x0 + 4,
         yOff + leaf.y0 + Math.round(sizes.label + 3),
+        tileFill(leaf),
         label,
         leaf.x1 - leaf.x0 - 8,
         sizes.label,
+        ink,
       );
     }
   }
@@ -1039,7 +1248,28 @@ export const createTreemap: PlotomicsFactory<TreemapOptions> = (
   return guardDestroy(instance);
 };
 
+// The plot, with the title, the subtitle and the caption of
+// TitleOptions drawn around it.
+export const createTreemap = withTitles(createUntitled);
+
 // ---- small utilities ----
+/** A fill of the canvas: its RGB bytes, and the hex to paint it with. */
+interface Fill {
+  rgb: RGB;
+  css: string;
+}
+
+/** A colour given as "#rrggbb" as RGB bytes, or null for any other text. */
+function hexBytes(hex: string): RGB | null {
+  const m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex.trim());
+  if (!m) return null;
+  return [
+    Number.parseInt(m[1] as string, 16),
+    Number.parseInt(m[2] as string, 16),
+    Number.parseInt(m[3] as string, 16),
+  ];
+}
+
 function findNode(
   root: HierarchyNode<TreeRow>,
   id: string,

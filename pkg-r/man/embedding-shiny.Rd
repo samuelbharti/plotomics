@@ -35,6 +35,10 @@ In a Shiny app, the lasso selection goes back to the server as
 \verb{input$<output_id>_selected}: a 0-based integer vector of the selected rows.
 For example, \code{embeddingOutput("umap")} fills \code{input$umap_selected}. The value
 updates after every completed selection and is \code{NULL} until the first one.
+A selection the plot takes from its link group (see \code{\link[=link_plots]{link_plots()}}) goes
+there too.
+A selection the plot takes from its link group (see \code{\link[=link_plots]{link_plots()}}) goes
+there too.
 }
 \examples{
 if (interactive() && requireNamespace("shiny", quietly = TRUE)) {

@@ -20,7 +20,10 @@ upset(
   width = NULL,
   height = NULL,
   element_id = NULL,
-  show_counts = TRUE
+  show_counts = TRUE,
+  title = NULL,
+  subtitle = NULL,
+  caption = NULL
 )
 }
 \arguments{
@@ -52,7 +55,9 @@ panel is left out either way.}
 \item{dot_radius}{Matrix dot radius in pixels.}
 
 \item{bar_color, empty_dot_color}{Fills for the bars and filled dots, and for
-dots not in the intersection. \code{NULL} uses the theme.}
+dots not in the intersection. \code{NULL} uses the theme: its axis colour, a
+dark grey, for the bars, and a light grey between its grid and muted
+colours for the empty dots.}
 
 \item{y_label}{Axis label for the intersection bars.}
 
@@ -73,6 +78,13 @@ resize the widget or render it again.}
 
 \item{show_counts}{Print each intersection size above its bar. The counts
 are drawn only when every one of them fits the width of its column.}
+
+\item{title, subtitle, caption}{Optional text around the plot, each a
+single string. The title goes at the top left in semibold, and the
+subtitle under it in a muted colour, on up to two lines. The caption goes
+at the bottom left in a smaller muted font, such as for the source of the
+data. The plot takes the height they leave, and the PNG and SVG exports
+keep them. \code{NULL} or \code{NA}, the default, draws none.}
 }
 \value{
 An \code{htmlwidget} object.
@@ -88,6 +100,11 @@ combination of sets and in no other set. The columns therefore sum to the
 union, with no element counted twice, and a small \code{A + B} bar next to large
 \code{A} and \code{B} bars is evidence of mutual exclusivity, not an artefact.
 \code{\link[=upset_intersections]{upset_intersections()}} computes them from a logical matrix.
+
+Hovering a column keeps its bar, its dots, and the names and set sizes of
+its sets at full strength, fades the rest, and gives its sets and its size in
+a tooltip. Hovering a set name or its set-size bar keeps that set's row and
+the columns that hold the set.
 }
 \examples{
 m <- matrix(c(TRUE, FALSE, FALSE, TRUE, TRUE, TRUE), nrow = 3, byrow = TRUE)

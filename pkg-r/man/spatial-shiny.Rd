@@ -30,6 +30,16 @@ renderSpatial(expr, env = parent.frame(), quoted = FALSE)
 Output and render functions that put a \code{\link[=spatial]{spatial()}} widget in a Shiny app or
 an interactive R Markdown or Quarto document.
 }
+\details{
+In a Shiny app, the selected spots go back to the server as
+\verb{input$<output_id>_selected}: a 0-based integer vector of their rows in
+\code{data}. A drag draws a lasso round spots, and a click selects the spot
+under the pointer. For example, \code{spatialOutput("tissue")} fills
+\code{input$tissue_selected}. The value updates after every selection and is
+\code{NULL} until the first one. A double-click clears the selection. A
+selection the plot takes from its link group (see \code{\link[=link_plots]{link_plots()}}) goes
+there too.
+}
 \examples{
 if (interactive() && requireNamespace("shiny", quietly = TRUE)) {
   # The image is a drawn stand-in, built as a data URI so the app needs

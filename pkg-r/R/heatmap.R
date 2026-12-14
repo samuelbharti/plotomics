@@ -16,6 +16,10 @@
 #' each row and column in it has a pixel of its own, it shows every row and
 #' column once it stops moving.
 #'
+#' A click on a row label selects that row, and a click with Shift, Ctrl or
+#' Cmd held adds it to the selection or takes it out. The rows not selected
+#' fade. With `link_key = "column"` the column labels select columns.
+#'
 #' The function is exported as `bioheatmap()`, with the alias
 #' `heatmap_plotomics()`, so that it does not mask [stats::heatmap()].
 #'
@@ -54,6 +58,18 @@
 #'   resize the widget or render it again.
 #' @param width,height Widget dimensions (any valid CSS size).
 #' @param element_id Optional explicit DOM id.
+#' @param link_group Name of a link group: a selection or hover in this plot
+#'   then shows in the other plots of the group, as [link_plots()] describes.
+#'   `NULL` (the default) links the plot to none.
+#' @param link_key What the heatmap matches with the marks of linked plots:
+#'   `"row"` (the default when `NULL`) its rows, by their row names, or
+#'   `"column"` its columns, by their column names.
+#' @param title,subtitle,caption Optional text around the plot, each a
+#'   single string. The title goes at the top left in semibold, and the
+#'   subtitle under it in a muted colour, on up to two lines. The caption goes
+#'   at the bottom left in a smaller muted font, such as for the source of the
+#'   data. The plot takes the height they leave, and the PNG and SVG exports
+#'   keep them. `NULL` or `NA`, the default, draws none.
 #' @return An `htmlwidget` object.
 #' @examples
 #' set.seed(1)
@@ -72,7 +88,12 @@ bioheatmap <- function(mat,
                        theme = NULL,
                        width = NULL,
                        height = NULL,
-                       element_id = NULL) {
+                       element_id = NULL,
+                       link_group = NULL,
+                       link_key = NULL,
+                       title = NULL,
+                       subtitle = NULL,
+                       caption = NULL) {
   if (is.data.frame(mat)) {
     text <- names(mat)[!vapply(mat, is.numeric, logical(1))]
     if (length(text) > 0L) {
@@ -123,7 +144,10 @@ bioheatmap <- function(mat,
   options$vmax <- vmax
   options$legendTitle <- legend_title
   if (!is.null(theme)) options$theme <- theme
+  options$linkKey <- bv_heatmap_link_key(link_key)
+  options$linkGroup <- bv_link_group(link_group)
 
+  options <- bv_titles(options, title, subtitle, caption)
   plotomics_widget(
     "heatmap", columns,
     meta = meta,
@@ -141,6 +165,13 @@ heatmap_plotomics <- bioheatmap
 #'
 #' Output and render functions that put a [bioheatmap()] widget in a Shiny app
 #' or an interactive R Markdown or Quarto document.
+#'
+#' In a Shiny app, the rows selected by a click on their labels go back to the
+#' server as `input$<output_id>_selected`: a 0-based integer vector of the
+#' rows (the columns with `link_key = "column"`). For example,
+#' `bioheatmapOutput("hm")` fills `input$hm_selected`. The value updates after
+#' every selection and is `NULL` until the first one. A selection the plot
+#' takes from its link group (see [link_plots()]) goes there too.
 #'
 #' @param output_id Output variable to read from.
 #' @param width,height Element size, passed to

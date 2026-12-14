@@ -14,6 +14,7 @@ from ._base import (
     _check_choice,
     _column,
     _text_or_none,
+    _titles,
     _to_float64,
     pack_columns,
 )
@@ -27,10 +28,12 @@ class Treemap(PlotomicsWidget):
     ``d3-hierarchy`` builds the hierarchy from a flat edge list (``stratify``
     and ``treemap``), and the tiles are drawn on a canvas, so thousands of
     leaves stay interactive. Tile labels and a drill-down breadcrumb are an SVG
-    overlay. Every group is framed, and named in a header strip when its tile
-    has room. The tooltip gives a tile's value and its share of its parent
-    and of the total. Click a tile to zoom one level down, and click the
-    breadcrumb to zoom back out.
+    overlay. Every group is set off by a gap, and named in a header strip
+    when its tile has room. Tiles have 1 px borders in the background colour,
+    and every label is dark or white, whichever reads on its tile. The
+    tooltip gives a tile's value and its share of its parent and of the
+    total. Click a tile to zoom one level down, and click the breadcrumb to
+    zoom back out.
 
     Parameters
     ----------
@@ -49,10 +52,17 @@ class Treemap(PlotomicsWidget):
         Tiling algorithm, ``"squarify"`` (golden-ratio rectangles) or
         ``"binary"`` (balanced binary partition).
     padding_inner:
-        Padding between sibling tiles, in pixels.
+        Padding between sibling tiles, in pixels. It shows the background, so
+        the default of 1 draws a 1 px border between tiles. In a group whose
+        tiles are so small that these borders would cover more than a third
+        of it, the tiles are drawn edge to edge, so a group of thousands of
+        tiles shows its colour, not the background.
     color_by:
-        Color leaves by ``"parent"`` (top-level ancestor, categorical) or by
-        ``"value"`` (a ramp).
+        Color the tiles by ``"parent"`` (their top-level group) or by
+        ``"value"`` (a ramp). With ``"parent"``, the header strip of a group
+        right under the root takes the group's palette colour, and the groups
+        and tiles inside take tints of it, mixed toward the background a step
+        further each level down, so the levels read as layers.
     colormap:
         Ramp used when ``color_by="value"``: ``"viridis"``, ``"rdbu"``,
         ``"ltc"`` (an earthy teal to sand to rust sequential ramp) or
@@ -83,6 +93,13 @@ class Treemap(PlotomicsWidget):
         its own name.
     height:
         Initial widget height in CSS pixels.
+    title, subtitle, caption:
+        Optional text around the plot, each a single string. The title goes
+        at the top left in semibold, and the subtitle under it in a muted
+        colour, on up to two lines. The caption goes at the bottom left in a
+        smaller muted font, such as for the source of the data. The plot
+        takes the height they leave, and the PNG and SVG exports keep them.
+        ``None``, the default, draws none.
 
     Examples
     --------
@@ -110,6 +127,9 @@ class Treemap(PlotomicsWidget):
         root_label: str = "All",
         theme: dict | None = None,
         height: int = 480,
+        title: str | None = None,
+        subtitle: str | None = None,
+        caption: str | None = None,
         **kwargs: Any,
     ) -> None:
         ids = _column(data, "id")
@@ -219,7 +239,7 @@ class Treemap(PlotomicsWidget):
             buffer=buffer,
             schema=schema,
             data={"columns": json_columns, "meta": meta},
-            options=options,
+            options=_titles(options, title, subtitle, caption),
             _height=height,
             **kwargs,
         )

@@ -374,10 +374,17 @@ class PlotomicsWidget(anywidget.AnyWidget):
     selected = traitlets.Any(default_value=[]).tag(sync=True)
     """The latest selection in the browser.
 
-    A list of point indices for a selection in an Embedding or a Volcano, or
-    the id of the clicked node (a string), or None, in a Network. Observe it with
+    A list of point indices for a selection in an Embedding or a Volcano, of
+    spot rows in a Spatial map or of rows (or columns) in a Heatmap, or the id
+    of the clicked node (a string), or None, in a Network. Observe it with
     ``widget.observe(fn, names="selected")``.
     """
+    # JS -> Python and Python -> JS: the link messages of a plot in a link
+    # group, which link_plots() passes from one widget to the others, and
+    # the pages (browser frames) the widget is shown in.
+    _link_out = traitlets.Any(None).tag(sync=True)
+    _link_in = traitlets.Any(None).tag(sync=True)
+    _link_pages = traitlets.List(traitlets.Unicode()).tag(sync=True)
     @traitlets.validate("options")
     def _validate_options(self, proposal: Any) -> dict[str, Any]:
         return _json_plain(_check_theme_padding(proposal["value"]))
@@ -623,3 +630,37 @@ def _positive_cap(value: Any, name: str) -> float | None:
     if not out > 0:
         raise ValueError(f"`{name}` has to be a single positive number.")
     return out if math.isfinite(out) else None
+
+
+def _check_title(value: Any, name: str) -> str | None:
+    """A title text: a single string, or None for none.
+
+    None, NaN and pandas NA give None, as NA does in R. Anything else
+    raises the ValueError R raises too.
+    """
+    if value is None or type(value).__name__ == "NAType":
+        return None
+    if isinstance(value, (float, np.floating)) and math.isnan(value):
+        return None
+    if not isinstance(value, str):
+        raise ValueError(f"`{name}` has to be a single string, or None.")
+    return str(value)
+
+
+def _titles(
+    options: dict[str, Any],
+    title: Any = None,
+    subtitle: Any = None,
+    caption: Any = None,
+) -> dict[str, Any]:
+    """``options`` with the title, the subtitle and the caption given.
+
+    Each is checked by :func:`_check_title` and sent as the option of the
+    same name, which every plot draws.
+    """
+    texts = {"title": title, "subtitle": subtitle, "caption": caption}
+    for name, value in texts.items():
+        text = _check_title(value, name)
+        if text is not None:
+            options[name] = text
+    return options

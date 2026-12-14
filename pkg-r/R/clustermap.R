@@ -71,6 +71,53 @@
 #'   leaves are `0..n-1`, and internal node `k` is `n + k`).
 #' @param width,height Widget dimensions (any valid CSS size).
 #' @param element_id Optional explicit DOM id.
+#' @param row_split,col_split Split the rows or the columns into groups,
+#'   with a gap of `split_gap` px between two groups. A single whole number
+#'   k cuts the dendrogram
+#'   into k groups, as [stats::cutree()] does: the dendrogram stays whole,
+#'   grey above the cut, and the branches of each group take a colour of the
+#'   theme's categorical palette. A cut needs a dendrogram on that axis: the
+#'   axis has to be clustered, with at most 1000 rows or columns, or have a
+#'   `row_linkage` or `col_linkage` with merges. Otherwise a vector with one
+#'   group label per row (or column), such as a column of
+#'   `row_annotations`: the rows are clustered inside each group, and each
+#'   group gets a dendrogram of its own, in its colour. The groups are
+#'   clustered smallest first, while together they take about as long as
+#'   1000 rows clustered at once: the time grows with the cube of a group's
+#'   size, so eight groups of 500 rows cost as much as one of 1000. A group
+#'   past that, or of more than 1000 rows, keeps its order, with a warning.
+#'   A named vector is matched to the row (or column) names of `mat`. The
+#'   groups follow the levels of a factor, else the sorted values; a missing
+#'   label makes the group `"NA"`, drawn last. With a `row_linkage`, the rows
+#'   of each group keep its order and no dendrogram is drawn. `NULL` (the
+#'   default) does not split.
+#' @param split_gap The gap between two groups of a split, in px: a single
+#'   number of 0 or more. The gaps take at most a quarter of the heatmap's
+#'   height or width.
+#' @param row_annotations,col_annotations Annotation variables of the rows
+#'   or the columns, as a data frame with one row per row (or column) of
+#'   `mat`, each column a variable. Row names, when the data frame has them
+#'   and `mat` has names on that axis, are matched to those names;
+#'   otherwise the rows are taken in order. Each variable is drawn as a
+#'   strip of coloured cells: row strips right of the heatmap, named under
+#'   it, and column strips above it, named on the right. Text, a factor or
+#'   true and false values take the theme's categorical palette, in the
+#'   order of the factor levels or of the sorted values; numbers take a
+#'   light to dark purple ramp. A missing value is grey. Each variable gets
+#'   an entry in the legend, under the colour bar, and the tooltip gives its
+#'   value.
+#' @param annotation_colors Colours of the annotation variables: a named
+#'   list with an entry per variable, by the variable's name. For
+#'   categories, a vector of colours named by level, every level needing
+#'   one, or unnamed colours in level order. For numbers, two or more
+#'   colours, from the low end of the ramp to the high end. R colour names
+#'   such as `"grey50"` are converted.
+#' @param title,subtitle,caption Optional text around the plot, each a
+#'   single string. The title goes at the top left in semibold, and the
+#'   subtitle under it in a muted colour, on up to two lines. The caption goes
+#'   at the bottom left in a smaller muted font, such as for the source of the
+#'   data. The plot takes the height they leave, and the PNG and SVG exports
+#'   keep them. `NULL` or `NA`, the default, draws none.
 #' @return An `htmlwidget` object.
 #' @examples
 #' set.seed(1)
@@ -82,6 +129,18 @@
 #' rownames(mat) <- paste0("gene", seq_len(nrow(mat)))
 #' colnames(mat) <- paste0("s", seq_len(ncol(mat)))
 #' clustermap(mat, colormap = "rdbu", z_score = TRUE)
+#'
+#' # Cut the rows into two groups, and draw two annotations of the samples.
+#' samples <- data.frame(
+#'   batch = rep(c("A", "B"), each = 5),
+#'   depth = seq(10, 28, by = 2),
+#'   row.names = colnames(mat)
+#' )
+#' clustermap(mat,
+#'   colormap = "rdbu", z_score = TRUE, row_split = 2,
+#'   col_annotations = samples,
+#'   annotation_colors = list(batch = c(A = "#4E79A7", B = "#F28E2B"))
+#' )
 #' @export
 clustermap <- function(mat,
                        metric = c("euclidean", "correlation"),
@@ -102,7 +161,16 @@ clustermap <- function(mat,
                        theme = NULL,
                        width = NULL,
                        height = NULL,
-                       element_id = NULL) {
+                       element_id = NULL,
+                       row_split = NULL,
+                       col_split = NULL,
+                       split_gap = 4,
+                       row_annotations = NULL,
+                       col_annotations = NULL,
+                       annotation_colors = NULL,
+                       title = NULL,
+                       subtitle = NULL,
+                       caption = NULL) {
   if (!is.matrix(mat)) {
     mat <- tryCatch(as.matrix(mat), error = function(e) {
       stop("`mat` must be a matrix (or coercible to one).", call. = FALSE)
@@ -153,19 +221,73 @@ clustermap <- function(mat,
   }
   if (!is.null(row_linkage)) bv_check_linkage(row_linkage, nr, "row_linkage")
   if (!is.null(col_linkage)) bv_check_linkage(col_linkage, nc, "col_linkage")
+  if (!is.numeric(split_gap) || length(split_gap) != 1L ||
+    !is.finite(split_gap) || split_gap < 0) {
+    stop("`split_gap` has to be a single number of 0 or more.", call. = FALSE)
+  }
+  row_split <- clustermap_split(
+    row_split, nr, rownames(mat), "row", "row_split", cluster_rows,
+    row_linkage
+  )
+  col_split <- clustermap_split(
+    col_split, nc, colnames(mat), "column", "col_split", cluster_cols,
+    col_linkage
+  )
   # Clustering runs in the browser, where it holds the page; past 1000 leaves
-  # an axis keeps its order.
+  # an axis keeps its order. A split by labels clusters each group alone,
+  # within about the time of 1000 leaves.
   for (axis in list(
-    list("rows", nr, cluster_rows, row_linkage, "row_linkage"),
-    list("columns", nc, cluster_cols, col_linkage, "col_linkage")
+    list("rows", nr, cluster_rows, row_linkage, "row_linkage", row_split),
+    list("columns", nc, cluster_cols, col_linkage, "col_linkage", col_split)
   )) {
-    if (isTRUE(axis[[3]]) && is.null(axis[[4]]) && axis[[2]] > 1000L) {
+    if (!isTRUE(axis[[3]]) || !is.null(axis[[4]])) next
+    if (is.list(axis[[6]])) {
+      left <- clustermap_unclustered(axis[[6]]$values)
+      if (left > 0) {
+        warning(sprintf(paste0(
+          "The split has %d %s in groups that keep their order: the ",
+          "browser clusters the groups smallest first, while together they ",
+          "take about as long as 1000 %s clustered at once, and none of ",
+          "more than 1000."
+        ), as.integer(left), axis[[1]], axis[[1]]), call. = FALSE)
+      }
+    } else if (axis[[2]] > 1000L) {
       warning(sprintf(paste0(
         "`mat` has %d %s, more than the 1000 that are clustered in the ",
         "browser, so the %s keep their order. To order them, pass ",
         "`stats::hclust()` of them as `%s`."
       ), axis[[2]], axis[[1]], axis[[1]], axis[[5]]), call. = FALSE)
     }
+  }
+  if (!is.null(annotation_colors) &&
+    (!is.list(annotation_colors) || is.data.frame(annotation_colors) ||
+      length(annotation_colors) > 0L && (is.null(names(annotation_colors)) ||
+        any(names(annotation_colors) == "")))) {
+    stop(
+      "`annotation_colors` has to be a list of colours named by annotation.",
+      call. = FALSE
+    )
+  }
+  row_annotations <- clustermap_annotations(
+    row_annotations, nr, rownames(mat), "row", "row_annotations",
+    annotation_colors
+  )
+  col_annotations <- clustermap_annotations(
+    col_annotations, nc, colnames(mat), "column", "col_annotations",
+    annotation_colors
+  )
+  unknown <- setdiff(
+    names(annotation_colors),
+    c(
+      vapply(row_annotations, `[[`, "", "name"),
+      vapply(col_annotations, `[[`, "", "name")
+    )
+  )
+  if (length(unknown) > 0L) {
+    stop(sprintf(
+      "`annotation_colors` names no annotation: %s",
+      paste(utils::head(unknown, 5), collapse = ", ")
+    ), call. = FALSE)
   }
 
   meta <- list(nrows = nr, ncols = nc)
@@ -190,11 +312,17 @@ clustermap <- function(mat,
   if (!is.null(vmin)) options$vmin <- as.numeric(vmin)
   if (!is.null(vmax)) options$vmax <- as.numeric(vmax)
   if (!is.null(center)) options$center <- as.numeric(center)
+  if (!is.null(row_split)) options$rowSplit <- row_split
+  if (!is.null(col_split)) options$colSplit <- col_split
+  options$splitGap <- as.numeric(split_gap)
+  if (length(row_annotations)) options$rowAnnotations <- row_annotations
+  if (length(col_annotations)) options$colAnnotations <- col_annotations
   # A NULL colormap drops the key, and the browser then draws "rdbu" for
   # z-scores and "viridis" otherwise.
   options$colormap <- colormap
   if (!is.null(theme)) options$theme <- theme
 
+  options <- bv_titles(options, title, subtitle, caption)
   plotomics_widget(
     "clustermap", list(values = values),
     meta = meta,
@@ -202,6 +330,178 @@ clustermap <- function(mat,
     width = width, height = height, element_id = element_id,
     array_meta = c("rowLabels", "colLabels")
   )
+}
+
+#' A split of one axis as the browser reads it
+#'
+#' A single whole number is a number of groups to cut the dendrogram into;
+#' any other vector gives a group label per row or column. Labels go to the
+#' browser with the group order.
+#'
+#' @param split The `row_split` or `col_split` argument.
+#' @param n The number of rows (or columns) of `mat`.
+#' @param names The row (or column) names of `mat`, or `NULL`.
+#' @param axis `"row"` or `"column"`, for the error.
+#' @param arg The argument name, for the error.
+#' @param cluster Whether the axis is clustered.
+#' @param linkage The precomputed linkage of the axis, or `NULL`.
+#' @return `NULL`, a whole number, or a list with `values` and `levels`.
+#' @noRd
+clustermap_split <- function(split, n, names, axis, arg, cluster, linkage) {
+  if (is.null(split)) return(NULL)
+  if (is.numeric(split) && length(split) == 1L && !is.factor(split)) {
+    if (!is.finite(split) || split != round(split) || split < 1) {
+      stop(sprintf(
+        "`%s` has to be a whole number of groups, 1 or more, or one label per %s.",
+        arg, axis
+      ), call. = FALSE)
+    }
+    if (split > n) {
+      stop(sprintf(
+        "`%s` asks for %d groups, but `mat` has %d %ss.",
+        arg, as.integer(split), n, axis
+      ), call. = FALSE)
+    }
+    tree <- if (is.null(linkage)) {
+      isTRUE(cluster) && n <= 1000L
+    } else {
+      is.list(linkage) && length(linkage$merges) > 0L
+    }
+    if (split > 1 && !tree) {
+      stop(sprintf(paste0(
+        "`%s` as a number cuts the %s dendrogram, and there is none: ",
+        "cluster the %ss (at most 1000), or pass a linkage with merges."
+      ), arg, axis, axis), call. = FALSE)
+    }
+    return(as.integer(split))
+  }
+  if (!is.atomic(split) || is.null(split) || !is.null(dim(split))) {
+    stop(sprintf(
+      "`%s` has to be a number of groups or a vector of one label per %s.",
+      arg, axis
+    ), call. = FALSE)
+  }
+  if (!is.null(names(split)) && !is.null(names)) {
+    missing <- setdiff(names, names(split))
+    if (length(missing) > 0L) {
+      stop(sprintf(
+        "`%s` has no label for %s(s): %s", arg, axis,
+        paste(utils::head(missing, 5), collapse = ", ")
+      ), call. = FALSE)
+    }
+    split <- split[match(names, names(split))]
+  }
+  if (length(split) != n) {
+    stop(sprintf(
+      "`%s` has %d labels; `mat` has %d %ss.", arg, length(split), n, axis
+    ), call. = FALSE)
+  }
+  levs <- if (is.factor(split)) {
+    levels(split)
+  } else if (is.numeric(split)) {
+    as.character(sort(unique(split[!is.na(split)])))
+  } else {
+    bv_sort_text(as.character(split[!is.na(split)]))
+  }
+  # I() keeps one label, or one level, from unboxing to a JSON scalar.
+  list(values = I(as.character(unname(split))), levels = I(levs))
+}
+
+#' Rows (or columns) of a split by labels that keep their order
+#'
+#' The browser clusters the groups of 2 to `max` members smallest first,
+#' while the sum of their sizes cubed stays within 1.25 times `max` cubed
+#' (`clusteredGroups()` in `clustermap-groups.ts`), so the groups hold the
+#' page about as long as one axis of `max` leaves at most. The other groups
+#' keep their order.
+#'
+#' @param values The label of each row (or column); `NA` is a group too.
+#' @param max The most leaves the browser clusters on an axis.
+#' @return How many rows (or columns) are in groups of two or more that
+#'   keep their order.
+#' @noRd
+clustermap_unclustered <- function(values, max = 1000) {
+  sizes <- as.vector(table(values, useNA = "ifany"))
+  sizes <- sizes[sizes >= 2L]
+  fits <- sort(sizes[sizes <= max])
+  # A prefix of the sorted sizes fits, as cumsum only grows.
+  n_fit <- sum(cumsum(as.numeric(fits)^3) <= 1.25 * max^3)
+  sum(sizes) - sum(fits[seq_len(n_fit)])
+}
+
+#' Annotation variables of one axis as the browser reads them
+#'
+#' @param ann The `row_annotations` or `col_annotations` argument.
+#' @param n The number of rows (or columns) of `mat`.
+#' @param names The row (or column) names of `mat`, or `NULL`.
+#' @param axis `"row"` or `"column"`, for the error.
+#' @param arg The argument name, for the error.
+#' @param colors The `annotation_colors` argument.
+#' @return A list with an entry per variable: `name`, `values`, and
+#'   `levels` for categories and `colors` when given.
+#' @noRd
+clustermap_annotations <- function(ann, n, names, axis, arg, colors) {
+  if (is.null(ann)) return(list())
+  if (!is.data.frame(ann)) {
+    stop(sprintf(
+      "`%s` has to be a data frame with one row per %s of `mat`.", arg, axis
+    ), call. = FALSE)
+  }
+  if (.row_names_info(ann) > 0L && !is.null(names)) {
+    missing <- setdiff(names, rownames(ann))
+    if (length(missing) > 0L) {
+      stop(sprintf(
+        "`%s` has no row for %s(s): %s", arg, axis,
+        paste(utils::head(missing, 5), collapse = ", ")
+      ), call. = FALSE)
+    }
+    ann <- ann[match(names, rownames(ann)), , drop = FALSE]
+  } else if (nrow(ann) != n) {
+    stop(sprintf(
+      "`%s` has %d rows; `mat` has %d %ss.", arg, nrow(ann), n, axis
+    ), call. = FALSE)
+  }
+  lapply(names(ann), function(nm) {
+    v <- ann[[nm]]
+    given <- colors[[nm]]
+    if (is.numeric(v) && !is.factor(v)) {
+      v <- as.numeric(v)
+      v[!is.finite(v)] <- NA
+      out <- list(name = nm, values = I(v))
+      if (!is.null(given)) {
+        if (length(given) < 2L) {
+          stop(sprintf(paste0(
+            "`annotation_colors` for '%s' has to give two or more colours, ",
+            "from low to high, as '%s' holds numbers."
+          ), nm, nm), call. = FALSE)
+        }
+        out$colors <- I(bv_colour(as.character(unlist(given))))
+      }
+      return(out)
+    }
+    if (!is.factor(v) && !is.character(v) && !is.logical(v)) {
+      stop(sprintf(
+        "`%s` column '%s' has to hold numbers, text, a factor or true and false values.",
+        arg, nm
+      ), call. = FALSE)
+    }
+    levs <- if (is.factor(v)) {
+      levels(v)
+    } else {
+      bv_sort_text(as.character(v[!is.na(v)]))
+    }
+    out <- list(
+      name = nm,
+      values = I(as.character(v)),
+      levels = I(levs)
+    )
+    if (!is.null(given)) {
+      out$colors <- I(bv_colour(bv_level_colors(
+        given, levs, sprintf("`annotation_colors` for '%s'", nm)
+      )))
+    }
+    out
+  })
 }
 
 #' A leaf order and dendrogram from an `hclust` object
