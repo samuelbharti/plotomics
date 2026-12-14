@@ -70,6 +70,159 @@ test_that("upset() sends show_counts and a missing set name", {
   )
 })
 
+upset_colour_args <- function() {
+  list(
+    data = data.frame(size = c(40, 25, 12)),
+    sets = c("A", "B"),
+    membership = matrix(c(1, 0, 0, 1, 1, 1), nrow = 3, byrow = TRUE)
+  )
+}
+
+test_that("upset() colours by set by default and sends color_by", {
+  a <- upset_colour_args()
+  o <- upset(a$data, a$sets, a$membership)$x$options
+  expect_equal(o$colorBy, "set")
+  expect_equal(o$legendPosition, "top")
+  expect_null(o$setColors)
+  expect_null(o$highlight)
+  for (mode in c("set", "degree", "none")) {
+    w <- upset(a$data, a$sets, a$membership, color_by = mode)
+    expect_equal(w$x$options$colorBy, mode)
+  }
+  for (bad in list("sets", NA_character_, c("set", "none"), 1, NULL)) {
+    expect_error(
+      upset(a$data, a$sets, a$membership, color_by = bad),
+      "`color_by` has to be one of \"set\", \"degree\" or \"none\".",
+      fixed = TRUE
+    )
+  }
+})
+
+test_that("upset() sends legend_position and checks it", {
+  a <- upset_colour_args()
+  for (p in c("top", "right", "bottom", "none")) {
+    w <- upset(a$data, a$sets, a$membership, legend_position = p)
+    expect_equal(w$x$options$legendPosition, p)
+  }
+  for (bad in list("left", NA_character_, c("top", "right"))) {
+    expect_error(
+      upset(a$data, a$sets, a$membership, legend_position = bad),
+      "`legend_position` has to be one of"
+    )
+  }
+})
+
+test_that("upset() sends set_colors by name and checks the names", {
+  a <- upset_colour_args()
+  w <- upset(a$data, a$sets, a$membership,
+    set_colors = c(B = "firebrick", A = "grey40")
+  )
+  # R colour names the browser does not know cross as hex.
+  expect_equal(w$x$options$setColors, list(B = "firebrick", A = "#666666"))
+  json <- htmlwidgets:::toJSON(w$x)
+  expect_match(json, '"setColors":{"B":"firebrick","A":"#666666"}',
+    fixed = TRUE
+  )
+  w <- upset(a$data, a$sets, a$membership, set_colors = list(A = "#123456"))
+  expect_equal(w$x$options$setColors, list(A = "#123456"))
+  expect_null(
+    upset(a$data, a$sets, a$membership, set_colors = character(0))$x$options$setColors
+  )
+  expect_error(
+    upset(a$data, a$sets, a$membership,
+      set_colors = c(A = "red", C = "blue", D = "green")
+    ),
+    "`set_colors` names no set: C, D",
+    fixed = TRUE
+  )
+  # A missing set name has no name to give a colour by.
+  expect_error(
+    upset(a$data, c("A", NA), a$membership, set_colors = c("NA" = "red")),
+    "`set_colors` names no set: NA",
+    fixed = TRUE
+  )
+  for (bad in list(
+    c("red", "blue"), c(A = 1), c(A = NA_character_), list(A = c("red", "blue")),
+    stats::setNames("red", "")
+  )) {
+    expect_error(
+      upset(a$data, a$sets, a$membership, set_colors = bad),
+      "`set_colors` has to be colours named by set.",
+      fixed = TRUE
+    )
+  }
+})
+
+test_that("upset() sends highlight entries and checks them", {
+  a <- upset_colour_args()
+  w <- upset(a$data, a$sets, a$membership,
+    highlight = list(c("B", "A"), list(sets = "A", color = "grey40"))
+  )
+  json <- htmlwidgets:::toJSON(w$x)
+  expect_match(
+    json,
+    '"highlight":[{"sets":["B","A"]},{"sets":["A"],"color":"#666666"}]',
+    fixed = TRUE
+  )
+  # A colour of NA or NULL takes the default, so it is left out.
+  for (none in list(NA, NULL)) {
+    w <- upset(a$data, a$sets, a$membership,
+      highlight = list(list(sets = c("A", "B"), color = none))
+    )
+    expect_match(htmlwidgets:::toJSON(w$x), '"highlight":[{"sets":["A","B"]}]',
+      fixed = TRUE
+    )
+  }
+  expect_null(
+    upset(a$data, a$sets, a$membership, highlight = list())$x$options$highlight
+  )
+  # A missing set name reads "NA", as the plot prints it.
+  expect_silent(upset(a$data, c("A", NA), a$membership, highlight = list("NA")))
+  expect_error(
+    upset(a$data, a$sets, a$membership, highlight = list(c("A", "C"), "D")),
+    "`highlight` names no set: C, D",
+    fixed = TRUE
+  )
+  shape <- paste0(
+    "`highlight` has to be a list whose entries are each set names, ",
+    "or a list with `sets` and an optional `color`."
+  )
+  for (bad in list(
+    c("A", "B"), list(1), list(character(0)), list(NA_character_),
+    list(list(color = "red")), list(list(sets = "A", colour = "red")),
+    list(list(sets = "A", color = c("red", "blue"))),
+    list(list(sets = "A", color = 2)), data.frame(sets = "A")
+  )) {
+    expect_error(
+      upset(a$data, a$sets, a$membership, highlight = bad),
+      shape,
+      fixed = TRUE
+    )
+  }
+})
+
+test_that("upset() warns on a highlight with no intersection in the data", {
+  d <- data.frame(size = c(40, 25))
+  m <- matrix(c(1, 0, 0, 1), nrow = 2, byrow = TRUE)
+  expect_warning(
+    w <- upset(d, c("A", "B"), m, highlight = list("A", c("B", "A"))),
+    "`highlight` names no intersection in the data: B + A",
+    fixed = TRUE
+  )
+  expect_length(w$x$options$highlight, 2L)
+  expect_silent(upset(d, c("A", "B"), m, highlight = list("B", "A")))
+})
+
+test_that("upset() takes the colour arguments before the titles", {
+  expect_equal(
+    utils::tail(names(formals(upset)), 7),
+    c(
+      "color_by", "set_colors", "highlight", "legend_position",
+      "title", "subtitle", "caption"
+    )
+  )
+})
+
 test_that("upset_intersections() counts exclusive combinations", {
   m <- cbind(
     A = c(TRUE, TRUE, TRUE, FALSE, FALSE),

@@ -82,6 +82,35 @@ describe("round axis ticks", () => {
     expect(formatTick(950000, 50000)).toBe("950k");
   });
 
+  it("never prints a unit with three decimals", () => {
+    // Before the fix ticks in steps of a thousand near a million read
+    // "1.000M, 1.001M, 1.002M", where the decimals read as a thousands
+    // separator in many languages.
+    expect(formatTicks([1e6, 1.001e6, 1.002e6], 1000)).toEqual([
+      "1000k",
+      "1001k",
+      "1002k",
+    ]);
+    expect(formatTicks([1.0e6, 1.005e6, 1.01e6], 5000)).toEqual([
+      "1000k",
+      "1005k",
+      "1010k",
+    ]);
+    expect(formatTicks([9.8e5, 1.0e6, 1.02e6], 2e4)).toEqual([
+      "0.98M",
+      "1.00M",
+      "1.02M",
+    ]);
+    for (const step of [100, 200, 500, 1e3, 2e3, 5e3, 1e4, 2e4, 5e4]) {
+      for (const start of [0, 9.9e5, 1e6, 3.3e7]) {
+        const ticks = [0, 1, 2, 3].map((j) => start + j * step);
+        for (const label of formatTicks(ticks, step)) {
+          expect(label, `${start} by ${step}`).not.toMatch(/\.\d{3}[kM]$/);
+        }
+      }
+    }
+  });
+
   it("puts whole-number ticks from 1 to the length", () => {
     expect(rangeTicks(10)).toEqual([1, 2, 4, 6, 8, 10]);
     expect(rangeTicks(3)).toEqual([1, 2, 3]);
