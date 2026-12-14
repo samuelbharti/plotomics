@@ -323,7 +323,7 @@ const DOMAIN_TEXT_DARK = "#233038";
  * light and muted, so a domain never reads as a head: each lies at a CIE76
  * distance of 25 or more from the default colour of every common MAF class
  * (see {@link defaultClassColors}), and a plot leaves out any of them that
- * is close to one of its own class colours (see {@link domainFills}). Each
+ * is close to one of its own class colours. Each
  * is light enough for the dark domain name, at a contrast of 4.5 to 1 or
  * more. Neighbours, the eighth and the first included, differ by a CIE76
  * distance of 20 or more in normal vision, and in deuteranopia and

@@ -130,8 +130,7 @@ export interface EmbeddingOptions extends TitleOptions {
    * Point diameter in pixels. Under the default `pointScaleMode` the
    * renderer scales it with the camera, and on a view zoomed far out it
    * stops at a single pixel, whatever the value set here. `null` (the
-   * default) sizes the points by how many there are (see
-   * {@link autoPointSize}): 6 px up to 5,000 points, down to 3 px at
+   * default) sizes the points by how many there are: 6 px up to 5,000 points, down to 3 px at
    * 500,000 and more.
    */
   pointSize: number | null;

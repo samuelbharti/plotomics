@@ -133,7 +133,7 @@ export interface KmOptions extends TitleOptions {
   /**
    * Where the text of `meta.pLabel` goes in the curve panel. "auto" (the
    * default) takes the corner that the curves, their bands and their
-   * censoring ticks cross least (see {@link quietCorner}): the top right
+   * censoring ticks cross least: the top right
    * when the curves fall to 0%, the bottom left when they stay high.
    * "top-left", "top-right", "bottom-left" or "bottom-right" fix it in
    * that corner. Any other value reads as "auto".
