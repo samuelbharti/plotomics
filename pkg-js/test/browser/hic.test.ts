@@ -262,9 +262,13 @@ describe("hic missing bins", () => {
         .map((c, i) => (near(c, white) ? fraction(i) : -1))
         .filter((f) => f >= 0);
       expect(blank.length, `zoom step ${zoom}`).toBeGreaterThan(0);
+      // The wheel sits on the frame centre, which can be a fraction of a
+      // pixel off bin 500 in the overview. Each zoom about that point scales
+      // the offset, so the slack grows with the zoom: half an overview pixel.
+      const slack = 2 * pixel + 0.5 * 1.15 ** zoom * pixel;
       for (const f of blank) {
-        expect(f, `zoom step ${zoom}`).toBeGreaterThan(from - 2 * pixel);
-        expect(f, `zoom step ${zoom}`).toBeLessThan(to + 2 * pixel);
+        expect(f, `zoom step ${zoom}`).toBeGreaterThan(from - slack);
+        expect(f, `zoom step ${zoom}`).toBeLessThan(to + slack);
       }
     }
   });
