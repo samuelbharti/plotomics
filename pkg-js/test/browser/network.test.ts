@@ -1,9 +1,12 @@
+import Graph from "graphology";
 import Sigma from "sigma";
 import { afterEach, describe, expect, it } from "vitest";
+import { page } from "vitest/browser";
 import { createNetwork, edgeColour } from "../../src/components/network.js";
 import {
   DEFAULT_PADDING,
-  TOL_BRIGHT,
+  FADED_OPACITY,
+  HALO_WIDTH,
   type PlotomicsInstance,
   darkTheme,
   defaultTheme,
@@ -81,6 +84,13 @@ function recordLabels() {
 
 const legendTexts = (el: HTMLElement) =>
   Array.from(el.querySelectorAll("svg text")) as SVGTextElement[];
+/** The colours of the legend swatches, in order. */
+const swatches = (el: HTMLElement) =>
+  Array.from(el.querySelectorAll("svg [data-legend-key] circle")).map((c) =>
+    c.getAttribute("fill")?.toLowerCase(),
+  );
+/** Group colours for the tests, in place of the theme's. */
+const GROUP_COLOURS = ["#cc0000", "#0000cc", "#00aa00"];
 /** Right edge of the graph: sigma's canvases end there. */
 const graphRight = (el: HTMLElement) =>
   (
@@ -187,19 +197,18 @@ describe("network labels and group legend", () => {
     }
   });
 
-  it("draws a legend of the node groups in a gutter right of the graph", () => {
+  it("draws a legend of the node groups right of the graph", () => {
     const el = container();
-    instances.push(createNetwork(el, { data: ring(ringGroups()) }));
+    instances.push(
+      createNetwork(el, {
+        data: ring(ringGroups()),
+        options: { theme: { categorical: GROUP_COLOURS } },
+      }),
+    );
     const texts = legendTexts(el);
     // Before the fix the network had no legend.
     expect(texts.map((t) => t.textContent)).toEqual([...PATHWAYS, "NA"]);
-    const fills = Array.from(el.querySelectorAll("svg rect")).map((r) =>
-      r.getAttribute("fill")?.toLowerCase(),
-    );
-    expect(fills).toEqual([
-      ...TOL_BRIGHT.slice(0, 3).map((c) => c.toLowerCase()),
-      "#7c8598",
-    ]);
+    expect(swatches(el)).toEqual([...GROUP_COLOURS, "#7c8598"]);
     const right = graphRight(el);
     const box = el.getBoundingClientRect();
     expect(right).toBeLessThan(box.right);
@@ -902,7 +911,7 @@ describe("network labels after a new render", () => {
       await settle();
       const first = shown();
       // The new renderer draws its first frame as it is created. The
-      // labels of the old one's last frame must not keep room on it.
+      // labels of the old one's last frame have to keep no room on it.
       net.setOptions({ theme: { fontSize: 16 } });
       await settle();
       expect(shown()).toEqual(first);
@@ -956,10 +965,7 @@ describe("network recolour on resize()", () => {
       },
     });
   }
-  const fills = (el: HTMLElement) =>
-    Array.from(el.querySelectorAll("svg rect")).map((r) =>
-      r.getAttribute("fill")?.toLowerCase(),
-    );
+  const fills = swatches;
 
   it("keeps the order and the colours of the group levels", () => {
     const el = container();
@@ -1111,6 +1117,7 @@ describe("network group levels", () => {
             nodeGroupLevels: ["p53 pathway", "DNA repair", "Cell cycle"],
           },
         },
+        options: { theme: { categorical: GROUP_COLOURS } },
       }),
     );
     // Before the fix the legend read "Cell cycle", "p53 pathway": the
@@ -1120,10 +1127,7 @@ describe("network group levels", () => {
       "DNA repair",
       "Cell cycle",
     ]);
-    const fills = Array.from(el.querySelectorAll("svg rect")).map((r) =>
-      r.getAttribute("fill")?.toLowerCase(),
-    );
-    expect(fills).toEqual(TOL_BRIGHT.slice(0, 3).map((c) => c.toLowerCase()));
+    expect(swatches(el)).toEqual(GROUP_COLOURS);
   });
 });
 
@@ -1376,6 +1380,269 @@ describe("network colours of the color column", () => {
       instances.push(other);
       // Before the fix sigma drew it black; now no edge is drawn.
       expect((await edgePixel(other)).far, given).toBeLessThan(30);
+    }
+  });
+});
+
+// ---- legend positions, group emphasis, hover, halos and padding ----
+
+/** The ring of {@link ring} in three groups, with large nodes. */
+function bigRing() {
+  const data = ring(ringGroups());
+  return {
+    ...data,
+    columns: { ...data.columns, size: GENES.map(() => 12) },
+  };
+}
+const groupOptions = {
+  theme: { categorical: GROUP_COLOURS, background: "#ffffff" },
+};
+
+/** The widget as the screen shows it: strong red and strong blue pixels. */
+async function strongPixels(el: HTMLElement) {
+  const shot = await page.screenshot({ element: el, save: false });
+  const bytes = Uint8Array.from(atob(shot), (c) => c.charCodeAt(0));
+  return countStrong(new Blob([bytes], { type: "image/png" }));
+}
+
+/** Strong red and strong blue pixels of a PNG. */
+async function countStrong(png: Blob) {
+  const bitmap = await createImageBitmap(png);
+  const c = document.createElement("canvas");
+  c.width = bitmap.width;
+  c.height = bitmap.height;
+  const ctx = c.getContext("2d") as CanvasRenderingContext2D;
+  ctx.fillStyle = "#ffffff";
+  ctx.fillRect(0, 0, c.width, c.height);
+  ctx.drawImage(bitmap, 0, 0);
+  bitmap.close();
+  const d = ctx.getImageData(0, 0, c.width, c.height).data;
+  let red = 0;
+  let blue = 0;
+  for (let i = 0; i < d.length; i += 4) {
+    const [r, g, b] = [d[i] as number, d[i + 1] as number, d[i + 2] as number];
+    if (r > 150 && g < 80 && b < 80) red += 1;
+    if (b > 150 && r < 80 && g < 80) blue += 1;
+  }
+  return { red, blue };
+}
+
+const nodesCanvas = (el: HTMLElement) =>
+  el.querySelector("canvas.sigma-nodes") as HTMLCanvasElement;
+const entry = (el: HTMLElement, key: string) =>
+  el.querySelector(`[data-legend-key="${key}"]`) as SVGGElement;
+
+describe("network legend position", () => {
+  it("puts the legend at the right by default, above, below, or nowhere", () => {
+    const el = container();
+    const net = createNetwork(el, { data: ring(ringGroups()) });
+    instances.push(net);
+    const graph = () => nodesCanvas(el).getBoundingClientRect();
+    const legend = () =>
+      (
+        entry(el, "p53 pathway").parentNode as SVGGElement
+      ).getBoundingClientRect();
+    expect(legend().left).toBeGreaterThanOrEqual(graph().right);
+    const full = el.getBoundingClientRect().height - 2 * DEFAULT_PADDING;
+
+    net.setOptions({ legendPosition: "top" });
+    expect(legend().bottom).toBeLessThanOrEqual(graph().top);
+    expect(graph().height).toBeLessThan(full);
+    expect(graph().right).toBeCloseTo(
+      el.getBoundingClientRect().right - DEFAULT_PADDING,
+      0,
+    );
+
+    net.setOptions({ legendPosition: "bottom" });
+    expect(legend().top).toBeGreaterThanOrEqual(graph().bottom);
+
+    net.setOptions({ legendPosition: "none" });
+    expect(legendTexts(el)).toEqual([]);
+    expect(graph().height).toBeCloseTo(full, 0);
+  });
+});
+
+describe("network group emphasis", () => {
+  it("fades the other groups from a legend hover, and pins a group on a click", async () => {
+    const el = container();
+    const net = createNetwork(el, { data: bigRing(), options: groupOptions });
+    instances.push(net);
+    await new Promise((r) => setTimeout(r, 300));
+    const both = await strongPixels(el);
+    expect(both.red).toBeGreaterThan(50);
+    expect(both.blue).toBeGreaterThan(50);
+
+    // Hovering "p53 pathway", the red group, fades the blue one.
+    entry(el, "p53 pathway").dispatchEvent(new MouseEvent("mouseenter"));
+    expect(nodesCanvas(el).style.opacity).toBe(String(FADED_OPACITY));
+    expect(entry(el, "Cell cycle").getAttribute("opacity")).toBe(
+      String(FADED_OPACITY),
+    );
+    let now = await strongPixels(el);
+    expect(now.red).toBeGreaterThan(50);
+    expect(now.blue).toBeLessThan(5);
+    entry(el, "p53 pathway").dispatchEvent(new MouseEvent("mouseleave"));
+    expect(nodesCanvas(el).style.opacity).toBe("");
+
+    // A click pins it after the pointer leaves, and so the PNG shows it.
+    const e = entry(el, "p53 pathway");
+    e.dispatchEvent(new MouseEvent("mouseenter"));
+    e.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    e.dispatchEvent(new MouseEvent("mouseleave"));
+    expect(nodesCanvas(el).style.opacity).toBe(String(FADED_OPACITY));
+    const png = (await net.exportPNG?.(1)) as Blob;
+    now = await countStrong(png);
+    expect(now.red).toBeGreaterThan(50);
+    expect(now.blue).toBeLessThan(5);
+
+    // A second click clears it; so does new data.
+    entry(el, "p53 pathway").dispatchEvent(
+      new MouseEvent("click", { bubbles: true }),
+    );
+    expect(nodesCanvas(el).style.opacity).toBe("");
+    entry(el, "Cell cycle").dispatchEvent(
+      new MouseEvent("click", { bubbles: true }),
+    );
+    expect(nodesCanvas(el).style.opacity).toBe(String(FADED_OPACITY));
+    net.setData(bigRing());
+    expect(nodesCanvas(el).style.opacity).toBe("");
+  });
+});
+
+describe("network hover cost", () => {
+  it("fades the graph on a hover without processing it again", async () => {
+    const el = container(640, 480);
+    const id = Array.from({ length: 96 }, (_, i) => `N${i}`);
+    const net = createNetwork(el, {
+      data: {
+        columns: {
+          id,
+          x: id.map((_, i) => i % 12),
+          y: id.map((_, i) => Math.floor(i / 12)),
+          size: id.map(() => 16),
+        },
+        meta: { edges: id.slice(1).map((s, i) => [s, id[i]]) },
+      },
+    });
+    instances.push(net);
+    await new Promise((r) => setTimeout(r, 300));
+    const proto = Sigma.prototype as unknown as {
+      refresh: (...a: unknown[]) => unknown;
+    };
+    const real = proto.refresh;
+    let refreshes = 0;
+    proto.refresh = function (this: unknown, ...a: unknown[]) {
+      refreshes += 1;
+      return real.apply(this, a);
+    };
+    try {
+      const mouse = el.querySelector("canvas.sigma-mouse") as HTMLCanvasElement;
+      const r = mouse.getBoundingClientRect();
+      let hovered = false;
+      for (let j = 0; j < 8 && !hovered; j += 1) {
+        for (let i = 0; i < 12 && !hovered; i += 1) {
+          const at = {
+            clientX: r.left + ((i + 0.5) / 12) * r.width,
+            clientY: r.top + ((j + 0.5) / 8) * r.height,
+            bubbles: true,
+          };
+          mouse.dispatchEvent(new MouseEvent("mousemove", at));
+          hovered = nodesCanvas(el).style.opacity === String(FADED_OPACITY);
+        }
+      }
+      expect(hovered).toBe(true);
+      // Before the fix each hover processed every node and edge again.
+      expect(refreshes).toBe(0);
+      const focus = el.querySelector(
+        "canvas.plotomics-focus",
+      ) as HTMLCanvasElement;
+      const png = await new Promise<Blob | null>((res) =>
+        focus.toBlob(res, "image/png"),
+      );
+      expect(await drawnPixels(png as Blob)).toBeGreaterThan(50);
+    } finally {
+      proto.refresh = real;
+    }
+  });
+});
+
+describe("network label halos", () => {
+  it("strokes each label in the background under its letters", async () => {
+    const strokes: { text: string; style: string; width: number }[] = [];
+    const fills: string[] = [];
+    const proto = CanvasRenderingContext2D.prototype;
+    const realStroke = proto.strokeText;
+    const realFill = proto.fillText;
+    proto.strokeText = function (
+      this: CanvasRenderingContext2D,
+      text: string,
+      x: number,
+      y: number,
+    ) {
+      if (this.canvas.className === "sigma-labels") {
+        strokes.push({
+          text,
+          style: String(this.strokeStyle),
+          width: this.lineWidth,
+        });
+      }
+      return realStroke.call(this, text, x, y);
+    };
+    proto.fillText = function (
+      this: CanvasRenderingContext2D,
+      text: string,
+      x: number,
+      y: number,
+    ) {
+      if (this.canvas.className === "sigma-labels") fills.push(text);
+      return realFill.call(this, text, x, y);
+    };
+    try {
+      instances.push(
+        createNetwork(container(), {
+          data: ring(),
+          options: { theme: { background: "#fdf6e3" } },
+        }),
+      );
+      await expect.poll(() => fills.length, poll).toBeGreaterThan(3);
+    } finally {
+      proto.strokeText = realStroke;
+      proto.fillText = realFill;
+    }
+    // Every label drawn has its halo first.
+    expect(strokes.map((s) => s.text)).toEqual(fills);
+    for (const s of strokes) {
+      expect(s.style).toBe("#fdf6e3");
+      expect(s.width).toBe(HALO_WIDTH);
+    }
+  });
+});
+
+describe("network padding change", () => {
+  it("moves the graph for new padding without building it again", () => {
+    const el = container();
+    const net = createNetwork(el, { data: ring(ringGroups()) });
+    instances.push(net);
+    const proto = Graph.prototype as unknown as {
+      addNode: (...a: unknown[]) => unknown;
+    };
+    const real = proto.addNode;
+    let added = 0;
+    proto.addNode = function (this: unknown, ...a: unknown[]) {
+      added += 1;
+      return real.apply(this, a);
+    };
+    try {
+      const top = nodesCanvas(el).getBoundingClientRect().top;
+      net.setOptions({ theme: { padding: 30 } });
+      expect(nodesCanvas(el).getBoundingClientRect().top).toBeCloseTo(
+        top + 30 - DEFAULT_PADDING,
+        0,
+      );
+      // Before the fix the graph was built again, node by node.
+      expect(added).toBe(0);
+    } finally {
+      proto.addNode = real;
     }
   });
 });

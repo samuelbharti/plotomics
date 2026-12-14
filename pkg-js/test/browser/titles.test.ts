@@ -292,14 +292,16 @@ describe.each(PLOTS)("$name with a title, a subtitle and a caption", (plot) => {
     expect(lines(el)).toEqual(own);
     expect(el.childElementCount).toBe(children);
     if (before) {
-      // The plot has its padding back, as before the titles.
+      // The plot has its padding back, as before the titles. On a busy CI
+      // machine one PNG export alone can take over 5 s, so the poll waits
+      // longer than that; a plot that does not come back still fails.
       await expect
         .poll(
           async () => {
             const now = await (await inst.exportPNG?.(1))?.arrayBuffer();
             return now ? sameBytes(now, before) : false;
           },
-          { timeout: 5_000, interval: 100 },
+          { timeout: 30_000, interval: 100 },
         )
         .toBe(true);
     }

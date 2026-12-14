@@ -3,7 +3,10 @@
 #' `volcano()` draws a volcano plot of differential-expression results on the
 #' GPU. WebGL (via regl-scatterplot) renders the points, so hundreds of
 #' thousands to millions of genes or features stay interactive. Axes, threshold
-#' guides and gene labels are drawn as vector overlays.
+#' guides and gene labels are drawn as vector overlays. Up to 100,000 genes,
+#' each point has a thin outline in the theme background colour, so points
+#' that overlap stay distinct. Past that the points have no outline, as it
+#' slows drawing.
 #'
 #' @param data A data frame with numeric columns `x` (log2 fold change) and `y`
 #'   (`-log10` p-value). An optional `label` column supplies gene names for
@@ -24,7 +27,12 @@
 #' @param label_top_n Number of top up- and down-regulated genes to label. `Inf`
 #'   labels every up- and down-regulated gene, as in [lollipop()], and `0`
 #'   labels none. The up and down genes take turns for room, most significant
-#'   first, so neither side loses all its labels.
+#'   first, so neither side loses all its labels. Each label goes next to its
+#'   point, or a little further out with a leader line, inside the plot and
+#'   clear of the other labels and the labelled points. When the labels do not
+#'   all fit, the most significant keep theirs: a label with no free place
+#'   near its point is left out. The labels are placed again after each pan
+#'   and zoom.
 #' @param select_labels Optional character vector of genes to label whatever
 #'   their p-value, fold change and `label_top_n`, matched against the `label`
 #'   column. Their labels are placed first, and one with no free place next to
@@ -55,6 +63,12 @@
 #' @param link_key Name of the column of `data` whose values match marks
 #'   across linked plots, such as gene names. `NULL` (the default) takes
 #'   the `label` column, or the row number when `data` has none.
+#' @param legend_position Where the legend of the up, down and not
+#'   significant classes goes: `"none"`, the default, draws none; `"right"`,
+#'   in a column right of the plot; `"top"`, in a row above it; or `"bottom"`,
+#'   in a row under it. Hovering a legend entry fades the genes of the other
+#'   classes and their labels. A click keeps one class picked out until a
+#'   second click on it or a click on empty space.
 #' @param title,subtitle,caption Optional text around the plot, each a
 #'   single string. The title goes at the top left in semibold, and the
 #'   subtitle under it in a muted colour, on up to two lines. The caption goes
@@ -89,6 +103,7 @@ volcano <- function(data,
                     element_id = NULL,
                     link_group = NULL,
                     link_key = NULL,
+                    legend_position = "none",
                     title = NULL,
                     subtitle = NULL,
                     caption = NULL) {
@@ -100,6 +115,15 @@ volcano <- function(data,
   }
   bv_require_nonempty(nrow(data), "data")
   bounded_view <- bv_require_flag(bounded_view, "bounded_view")
+  legend_positions <- c("top", "bottom", "right", "none")
+  if (!is.character(legend_position) || length(legend_position) != 1L ||
+    !(legend_position %in% legend_positions)) {
+    stop(
+      "`legend_position` has to be one of \"top\", \"bottom\", \"right\" ",
+      "or \"none\".",
+      call. = FALSE
+    )
+  }
 
   # [[ ]] reads a column by its exact name: `$` would take `x_umap` for a
   # missing `x`.
@@ -140,7 +164,8 @@ volcano <- function(data,
     yLabel = y_label,
     showThresholdLines = show_threshold_lines,
     labelTopN = label_top_n,
-    boundedView = bounded_view
+    boundedView = bounded_view,
+    legendPosition = legend_position
   )
   if (!is.null(select_labels)) options$selectLabels <- select_labels
   if (!is.null(colors)) options$colors <- bv_colour(colors)

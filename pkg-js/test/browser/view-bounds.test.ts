@@ -848,8 +848,11 @@ describe.each(SCATTERS)("$name with no data to draw", (c) => {
 });
 
 describe("scatter plot selection and the reset", () => {
-  /** The pixels of the canvas in the colour of a selected point. */
-  async function selectedPixels(el: HTMLElement): Promise<number> {
+  /**
+   * The ink of the points: the summed alpha of the canvas pixels, in whole
+   * pixels. A selection fades the points outside it, so it lowers the ink.
+   */
+  async function pointInk(el: HTMLElement): Promise<number> {
     const png = (await canvasPNG(el)) as Blob;
     const bitmap = await createImageBitmap(png);
     const c = document.createElement("canvas");
@@ -860,17 +863,8 @@ describe("scatter plot selection and the reset", () => {
     bitmap.close();
     const d = ctx.getImageData(0, 0, c.width, c.height).data;
     let n = 0;
-    // regl-scatterplot draws a selected point in [0, 140, 255].
-    for (let i = 0; i < d.length; i += 4) {
-      if (
-        (d[i] as number) < 40 &&
-        Math.abs((d[i + 1] as number) - 140) < 30 &&
-        (d[i + 2] as number) > 225
-      ) {
-        n += 1;
-      }
-    }
-    return n;
+    for (let i = 3; i < d.length; i += 4) n += d[i] as number;
+    return n / 255;
   }
 
   /** Lasso the middle of the canvas, holding shift when `shift` is set. */
@@ -946,11 +940,17 @@ describe("scatter plot selection and the reset", () => {
     await frames(2);
     const canvas = el.querySelector("canvas") as HTMLCanvasElement;
     const home = scatterView(el);
+    const homeInk = await pointInk(el);
     wheel(canvas, -120, 2);
     await settle();
     expect(buttonShown(el)).toBe(true);
+    const zoomedInk = await pointInk(el);
     await lasso(canvas, true);
-    await expect.poll(() => selectedPixels(el), poll).toBeGreaterThan(50);
+    await expect
+      .poll(() => plot.selectedIndices.length, poll)
+      .toBeGreaterThan(0);
+    // The points outside the lasso fade.
+    await expect.poll(() => pointInk(el), poll).toBeLessThan(zoomedInk * 0.8);
     const c = centre(canvas);
     canvas.dispatchEvent(
       new MouseEvent("dblclick", { bubbles: true, clientX: c.x, clientY: c.y }),
@@ -959,7 +959,11 @@ describe("scatter plot selection and the reset", () => {
       .poll(() => sameView(scatterView(el), home, home), poll)
       .toBe(true);
     await expect.poll(() => buttonShown(el), poll).toBe(false);
-    await expect.poll(() => selectedPixels(el), poll).toBe(0);
+    expect(plot.selectedIndices).toEqual([]);
+    // No point stays faded.
+    await expect
+      .poll(async () => Math.abs((await pointInk(el)) / homeInk - 1), poll)
+      .toBeLessThan(0.02);
   });
 });
 
@@ -1253,6 +1257,11 @@ interface Zoomable {
   view(el: HTMLElement): string;
   /** The plot area, which holds the reset button. */
   area(el: HTMLElement): DOMRect;
+  /**
+   * The marks the reset button stays clear of, when the plot draws more
+   * than SVG text and rects.
+   */
+  marks?: string;
 }
 
 const overlay = (el: HTMLElement) =>
@@ -1323,6 +1332,8 @@ const ZOOMABLE: Zoomable[] = [
       return [s.x, s.y, s.ratio, s.angle].map((v) => v.toFixed(6)).join();
     },
     area: (el) => mouseLayer(el).getBoundingClientRect(),
+    // The legend draws a circle for each group.
+    marks: "svg text, svg rect, svg circle",
   },
   {
     name: "heatmap",
@@ -1554,7 +1565,7 @@ describe.each(ZOOMABLE)("$name reset", (z) => {
         expect(b.top, what).toBeGreaterThanOrEqual(area.top - 0.5);
         expect(b.bottom, what).toBeLessThanOrEqual(area.bottom + 0.5);
         const marks = Array.from(
-          el.querySelectorAll("svg text, svg rect"),
+          el.querySelectorAll(z.marks ?? "svg text, svg rect"),
         ).filter(
           (n) =>
             !n.closest("button") &&
