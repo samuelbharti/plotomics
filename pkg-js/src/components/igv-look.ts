@@ -46,6 +46,11 @@ export interface IgvLook {
   fontFamily: string;
   /** Size in px of track names and ruler labels. */
   labelSize: number;
+  /**
+   * Least size in px of the text igv.js draws in a track, such as feature
+   * names and the values of a data axis. Larger text keeps its size.
+   */
+  smallSize: number;
 }
 
 type RGBA = [number, number, number, number];
@@ -120,6 +125,7 @@ export function igvLook(theme: PlotomicsTheme = defaultTheme): IgvLook {
     labelBackground: theme.background,
     fontFamily: theme.fontFamily,
     labelSize: textSizes(theme).label,
+    smallSize: textSizes(theme).small,
   };
 }
 
@@ -143,13 +149,20 @@ export function igvStyleSheet(look: IgvLook): string {
   ].join("\n");
 }
 
-/** A CSS font with its family set to `family`; size and weight stay. */
-export function themeFont(font: string, family: string): string {
+/**
+ * A CSS font with its family set to `family`; the weight stays, and so does
+ * the size, except a size in px under `minSize`, which becomes `minSize`.
+ */
+export function themeFont(font: string, family: string, minSize = 0): string {
   const m = /^(.*?)(\d*\.?\d+(?:px|pt|em|rem|%))(\s*\/\s*\S+)?\s+\S.*$/i.exec(
     font.trim(),
   );
   if (!m) return font;
-  return `${m[1]}${m[2]}${m[3] ?? ""} ${family}`;
+  let size = m[2] as string;
+  if (/px$/i.test(size) && Number.parseFloat(size) < minSize) {
+    size = `${minSize}px`;
+  }
+  return `${m[1]}${size}${m[3] ?? ""} ${family}`;
 }
 
 function isGrey([r, g, b]: RGBA): boolean {
@@ -365,7 +378,7 @@ export function dressTrack(track: unknown, look: IgvLook): void {
   const t = track as IgvTrackLike & { [DRESSED]?: boolean };
   if (t[DRESSED]) return;
   t[DRESSED] = true;
-  const font = (f: string) => themeFont(f, look.fontFamily);
+  const font = (f: string) => themeFont(f, look.fontFamily, look.smallSize);
   const chrome: Restyle = {
     fill: (v) => chromeColor(v, "fill", look),
     stroke: (v) => chromeColor(v, "stroke", look),

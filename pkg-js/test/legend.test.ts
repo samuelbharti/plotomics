@@ -6,6 +6,7 @@ import {
   layoutLegend,
   legendCandidates,
   legendLabelsFit,
+  textSizes,
 } from "../src/core/index.js";
 
 describe("legend rows that fit the height", () => {
@@ -129,8 +130,14 @@ describe("layoutLegend", () => {
     color: "#000",
   }));
   // The first baseline, and the room under the last one.
-  const ascent = Math.ceil(1.08 * 11);
-  const descent = Math.ceil(0.26 * 11);
+  // The label size of the default theme, 13 px.
+  const size = textSizes(defaultTheme).label;
+  const ascent = Math.ceil(1.08 * size);
+  const descent = Math.ceil(0.26 * size);
+  // A row of entries across the plot is 4 px taller than the text, and a
+  // row in a column 6 px taller.
+  const rowStep = Math.round(size + 4);
+  const columnStep = Math.round(size + 6);
 
   it("lays out nothing for no position, no entries or no room", () => {
     const empty = (b: ReturnType<typeof layoutLegend>) => [
@@ -197,9 +204,9 @@ describe("layoutLegend", () => {
       items: many,
       position: "top",
       maxWidth: 200,
-      maxHeight: ascent + 15 + descent,
+      maxHeight: ascent + rowStep + descent,
     });
-    expect(box.height).toBe(ascent + 15 + descent);
+    expect(box.height).toBe(ascent + rowStep + descent);
     const more = box.entries[box.entries.length - 1];
     expect(more?.kind).toBe("more");
     expect(more?.text).toBe(`+${box.more} more`);
@@ -252,13 +259,13 @@ describe("layoutLegend", () => {
     });
     expect(box.entries.map((e) => [e.kind, e.text, e.x, e.y])).toEqual([
       ["title", "Group", 0, ascent],
-      ["item", "A", 0, ascent + 17],
-      ["item", "B", 0, ascent + 34],
-      ["item", "C", 0, ascent + 51],
+      ["item", "A", 0, ascent + columnStep],
+      ["item", "B", 0, ascent + 2 * columnStep],
+      ["item", "C", 0, ascent + 3 * columnStep],
     ]);
-    expect(box.height).toBe(ascent + 51 + descent);
+    expect(box.height).toBe(ascent + 3 * columnStep + descent);
     // As wide as its widest entry: the title.
-    expect(box.width).toBe(Math.ceil(5 * 6.38));
+    expect(box.width).toBe(Math.ceil(5 * 0.58 * size));
   });
 
   it('fits a column as fitLegend does: "+N more", then the missing entry', () => {
@@ -269,7 +276,7 @@ describe("layoutLegend", () => {
       items: many,
       missing,
       position: "right",
-      maxHeight: ascent + 3 * 17 + descent,
+      maxHeight: ascent + 3 * columnStep + descent,
     });
     expect(box.entries.map((e) => e.kind)).toEqual([
       "item",

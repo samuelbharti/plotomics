@@ -943,8 +943,14 @@ describe("treemap at scale", () => {
         bubbles: true,
       };
     };
-    canvas.dispatchEvent(new MouseEvent("mousemove", at(0.4, 0.5)));
-    expect(tooltip(el)).toMatch(/^GENE\d+group: Pathway \d+value: /);
+    // The first point along the middle row that is on a gene, not in the
+    // gap between two gene sets.
+    let tip = "";
+    for (let fx = 0.4; fx < 0.5 && !tip; fx += 0.005) {
+      canvas.dispatchEvent(new MouseEvent("mousemove", at(fx, 0.5)));
+      tip = tooltip(el);
+    }
+    expect(tip).toMatch(/^GENE\d+group: Pathway \d+value: /);
 
     const crumbs = () =>
       svgTexts(el)
@@ -985,8 +991,9 @@ describe("treemap at scale", () => {
   it("colours 200 pathways as the theme's palette gives 200 colours", () => {
     // 60,000 genes in 600 gene sets under 200 pathways, in the default
     // palette: pathway i takes colour i of the palette the theme gives for
-    // 200 groups, past the first 20 too.
-    const el = mount(1200, 800);
+    // 200 groups, past the first 20 too. At 1600 x 1000 px most pathways
+    // have room for the name that finds them.
+    const el = mount(1600, 1000);
     instances.push(
       createTreemap(el, {
         data: geneTree(200, 3, 100),

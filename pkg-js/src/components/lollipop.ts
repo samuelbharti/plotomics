@@ -212,16 +212,19 @@ const BACKBONE_H = 22;
 /** Height of the PTM tick track under the backbone. */
 const PTM_H = 14;
 /**
- * Height of a variant label box, and the step between label rows, for the
- * label size of the default theme.
+ * Height of a variant label box, and the step between label rows, for
+ * 11 px labels. The plot passes the height for its own label size.
  */
 const LABEL_H = 12;
 /** Label rows a label may climb above its own head to find free space. */
 const LABEL_MAX_ROWS = 4;
 /** Angle of the labels above the plot, in degrees up from the horizontal. */
 const LABEL_ANGLE = 60;
-/** The largest share of the plot height the labels above it may take. */
-const LABEL_ROOM_SHARE = 0.3;
+/**
+ * The largest share of the plot height the labels above it may take. It
+ * holds about as many letters of 13 px labels as 0.3 held of 11 px ones.
+ */
+const LABEL_ROOM_SHARE = 0.35;
 /**
  * Opacity of a head, and of a stem, for the rarest variants and for the
  * most recurrent ones; see {@link headWeight}. A head is drawn opaque, in

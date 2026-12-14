@@ -131,6 +131,8 @@ const GROUP_PAD = 2;
 const MAX_GAP_SHARE = 1 / 3;
 /** The id of the root added over several rows with no parent. */
 const IMPLICIT_ROOT = "\u0000root";
+/** The label size of the default theme, which `labelMinSize` is set for. */
+const DEFAULT_LABEL = textSizes(defaultTheme).label;
 
 // ---------------------------------------------------------------------------
 // Pure helpers (unit-tested without a GPU; see test/treemap.test.ts)
@@ -456,10 +458,10 @@ const createUntitled: PlotomicsFactory<TreemapOptions> = (el, initial) => {
     for (const top of tops) paletteFor(top.data.id);
   }
 
-  /** Breadcrumb strip reserved at the top of the container: 24 px at the
+  /** Breadcrumb strip reserved at the top of the container: 26 px at the
    * default text size. */
   const breadcrumbH = () => Math.round(sizes.axisTitle + 11);
-  /** Header strip for a group's name: 16 px at the default text size. */
+  /** Header strip for a group's name: 18 px at the default text size. */
   const headerH = () => Math.round(sizes.label + 5);
 
   /** Whether a group tile has room for its name in a header strip. */
@@ -1071,8 +1073,9 @@ const createUntitled: PlotomicsFactory<TreemapOptions> = (el, initial) => {
         "600",
       );
     }
-    // labelMinSize is set for the default 11 px labels and scales with them.
-    const minSide = (opts.labelMinSize * sizes.label) / 11;
+    // labelMinSize is set for the labels of the default theme and scales
+    // with them.
+    const minSide = (opts.labelMinSize * sizes.label) / DEFAULT_LABEL;
     for (const leaf of layoutLeaves) {
       if (!tileFitsLabel(leaf, minSide)) continue;
       const label = leaf.data.label || leaf.data.id;

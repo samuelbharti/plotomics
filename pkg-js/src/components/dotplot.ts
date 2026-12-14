@@ -134,7 +134,7 @@ const BAND_EDGE = 8;
 const MAX_BAND_SHARE = 0.3;
 /** Bounds of the left gutter; the upper one is for the default text size. */
 const MIN_LEFT = 52;
-const MAX_LEFT = 150;
+const MAX_LEFT = 177;
 /** The largest share of the widget's width or height that a gutter takes. */
 const MAX_GUTTER_SHARE = 0.35;
 const DEFAULT_SIZES = textSizes(defaultTheme);

@@ -670,9 +670,9 @@ describe("oncoplot spare and non-coding class colours", () => {
 
 describe("oncoplot burden axis text", () => {
   it("leaves out the 0 where it would touch the first gene name", () => {
-    expect(burdenZeroFits(12)).toBe(true);
-    expect(burdenZeroFits(10)).toBe(true);
-    expect(burdenZeroFits(9)).toBe(false);
+    expect(burdenZeroFits(14)).toBe(true);
+    expect(burdenZeroFits(13)).toBe(true);
+    expect(burdenZeroFits(12)).toBe(false);
     expect(burdenZeroFits(3)).toBe(false);
     // Larger text needs taller rows.
     expect(burdenZeroFits(12, textSizes({ fontSize: 20 }))).toBe(false);
@@ -693,10 +693,10 @@ describe("oncoplot burden axis text", () => {
 describe("oncoplot sample names", () => {
   it("labels every k-th sample by the cell width, and none when too narrow", () => {
     expect(sampleLabelEvery(20)).toBe(1);
-    expect(sampleLabelEvery(13)).toBe(1);
-    expect(sampleLabelEvery(7)).toBe(2);
-    expect(sampleLabelEvery(3.25)).toBe(4);
-    expect(sampleLabelEvery(3)).toBe(0);
+    expect(sampleLabelEvery(15)).toBe(1);
+    expect(sampleLabelEvery(7.5)).toBe(2);
+    expect(sampleLabelEvery(3.75)).toBe(4);
+    expect(sampleLabelEvery(3.7)).toBe(0);
     expect(sampleLabelEvery(0)).toBe(0);
   });
 

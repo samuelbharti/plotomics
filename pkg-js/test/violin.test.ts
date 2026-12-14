@@ -156,7 +156,7 @@ describe("violin helpers", () => {
     const long = at(true, 192);
     const none = at(false, 192);
     expect(long.left).toBeGreaterThan(short.left);
-    expect(long.left).toBeLessThanOrEqual(150);
+    expect(long.left).toBeLessThanOrEqual(177);
     expect(none.left).toBeLessThan(short.left);
   });
 

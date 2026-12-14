@@ -411,7 +411,7 @@ describe("upset matrix with many sets", () => {
   it("keeps the bar share for a few sets", () => {
     const l = layoutUpset(1000, 520, 6, 40, opts);
     expect(l.barH / (l.barH + l.matrixH)).toBeCloseTo(0.55, 10);
-    expect(l.rowText).toBe(textSizes({ fontSize: 12 }).label);
+    expect(l.rowText).toBe(textSizes(defaultTheme).label);
   });
 
   it("gives the matrix the height for set names of 10 px or more at 30 sets", () => {
@@ -428,13 +428,13 @@ describe("upset matrix with many sets", () => {
   });
 
   it("takes only the height the names need at the label size", () => {
-    // 20 sets need 20 rows of 12.3 px; the bars keep the rest, more than
+    // 20 sets need 20 rows of 14.5 px; the bars keep the rest, more than
     // the floor and less than the bar fraction.
-    const s = textSizes({ fontSize: 12 });
+    const s = textSizes(defaultTheme);
     const l = layoutUpset(1000, 520, 20, 300, opts);
     const avail = l.barH + l.matrixH;
     expect(l.rowText).toBe(s.label);
-    expect(l.matrixH).toBeCloseTo(20 * 12.3, 6);
+    expect(l.matrixH).toBeCloseTo(20 * 14.5, 6);
     expect(l.barH).toBeGreaterThan(0.25 * avail);
     expect(l.barH).toBeLessThan(0.55 * avail);
   });

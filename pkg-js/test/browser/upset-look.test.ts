@@ -178,7 +178,11 @@ describe("upset bar axis", () => {
     // A gridline between two bars: the grid colour at 0.6 over white.
     const plot = el.querySelector("canvas") as HTMLCanvasElement;
     const top = labels
-      .map((t) => Number(t.getAttribute("y")) - 0.35 * 11)
+      .map(
+        (t) =>
+          Number(t.getAttribute("y")) -
+          0.35 * Number(t.getAttribute("font-size")),
+      )
       .sort((a, b) => a - b)[0] as number;
     const grid = [0, 1, 2].map((k) =>
       Math.round(255 + 0.6 * ((hex("#dddddd")[k] as number) - 255)),
