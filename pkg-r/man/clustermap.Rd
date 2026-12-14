@@ -31,6 +31,7 @@ clustermap(
   row_annotations = NULL,
   col_annotations = NULL,
   annotation_colors = NULL,
+  legend_position = "right",
   title = NULL,
   subtitle = NULL,
   caption = NULL
@@ -112,15 +113,16 @@ k cuts the dendrogram
 into k groups, as \code{\link[stats:cutree]{stats::cutree()}} does: the dendrogram stays whole,
 grey above the cut, and the branches of each group take a colour of the
 theme's categorical palette. A cut needs a dendrogram on that axis: the
-axis has to be clustered, with at most 1000 rows or columns, or have a
+axis has to be clustered, with at most 3000 rows or columns, or have a
 \code{row_linkage} or \code{col_linkage} with merges. Otherwise a vector with one
 group label per row (or column), such as a column of
 \code{row_annotations}: the rows are clustered inside each group, and each
 group gets a dendrogram of its own, in its colour. The groups are
 clustered smallest first, while together they take about as long as
-1000 rows clustered at once: the time grows with the cube of a group's
-size, so eight groups of 500 rows cost as much as one of 1000. A group
-past that, or of more than 1000 rows, keeps its order, with a warning.
+3000 rows clustered at once: the time grows with the square of a
+group's size, so four groups of 1500 rows cost as much as one of 3000.
+A group past that, or of more than 3000 rows, keeps its order, with a
+warning.
 A named vector is matched to the row (or column) names of \code{mat}. The
 groups follow the levels of a factor, else the sorted values; a missing
 label makes the group \code{"NA"}, drawn last. With a \code{row_linkage}, the rows
@@ -151,6 +153,14 @@ one, or unnamed colours in level order. For numbers, two or more
 colours, from the low end of the ramp to the high end. R colour names
 such as \code{"grey50"} are converted.}
 
+\item{legend_position}{Where the legend goes: the colour bar, the groups
+of each split and an entry per annotation. \code{"right"}, the default, in
+columns right of the heatmap, at most 45\% of the width; \code{"top"} or
+\code{"bottom"}, in rows above or below the plot, at most 30\% of the height,
+which gives the heatmap the full width; or \code{"none"}. A long list of
+levels ends with a "+N more" line, and when even that leaves no room,
+the groups go first.}
+
 \item{title, subtitle, caption}{Optional text around the plot, each a
 single string. The title goes at the top left in semibold, and the
 subtitle under it in a muted colour, on up to two lines. The caption goes
@@ -172,10 +182,11 @@ drawing: each pixel shows the mean of the cells under it, so a lone outlier
 row still shows, fainter the more rows share its pixel.
 }
 \details{
-Clustering builds a full distance matrix, so its cost is at least \code{O(n^2)} in
-the number of rows or columns, and it runs in the browser while the page
-waits. \code{clustermap()} therefore clusters a dimension automatically only when
-it has at most 1000 leaves, and a warning says when a larger one keeps its
+Clustering builds a full distance matrix, so its time and memory grow with
+the square of the number of rows or columns, and it runs in the browser
+while the page waits: 3000 rows of 200 values take about a second.
+\code{clustermap()} therefore clusters a dimension automatically only when it has
+at most 3000 leaves, and a warning says when a larger one keeps its
 order. For a larger matrix, cluster it in R, for example with
 \code{\link[stats:hclust]{stats::hclust()}}, and pass the result as \code{row_linkage} or \code{col_linkage}.
 The heatmap itself can draw much larger matrices.

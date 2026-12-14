@@ -223,12 +223,12 @@ const CASES: Case[] = [
       const all = texts(el);
       const rows = all.filter((t) => anchor(t) === "end" && turn(t) === 0);
       const cols = all.filter((t) => turn(t) === -45);
+      // The legend titles, "mean expression" and "% expressing", are
+      // semibold at the label size, like every legend title.
       const legend = all.filter((t) => anchor(t) === "start");
-      const isTitle = (t: SVGTextElement) =>
-        ["mean expression", "% expressing"].includes(t.textContent ?? "");
       return {
-        labels: [...rows, ...cols, ...legend.filter((t) => !isTitle(t))],
-        titles: legend.filter(isTitle),
+        labels: [...rows, ...cols, ...legend],
+        titles: [],
         spaced: { "row labels": rows, legend },
       };
     },
@@ -259,15 +259,16 @@ const CASES: Case[] = [
       const all = texts(el);
       const rows = all.filter((t) => anchor(t) === "end" && turn(t) === 0);
       const cols = all.filter((t) => turn(t) === -90);
-      const ticks = all.filter((t) => anchor(t) === "start");
-      const title = all.filter((t) => t.textContent === "value");
+      // The colour bar ticks, the missing value label and the bar's
+      // title, semibold at the label size.
+      const bar = all.filter((t) => anchor(t) === "start");
       return {
-        labels: [...rows, ...cols, ...ticks],
-        titles: title,
+        labels: [...rows, ...cols, ...bar],
+        titles: [],
         spaced: {
           "row labels": rows,
           "column labels": cols,
-          "colour bar": [...ticks, ...title],
+          "colour bar": bar,
         },
       };
     },
@@ -302,21 +303,21 @@ const CASES: Case[] = [
       createHic(el, { data: hicData(), options: { theme, label: "chr1" } }),
     roles(el) {
       const all = texts(el);
-      const isTitle = (t: SVGTextElement) =>
-        ["chr1", "contacts (log)"].includes(t.textContent ?? "");
+      const isTitle = (t: SVGTextElement) => t.textContent === "chr1";
       const x = all.filter(
         (t) => anchor(t) === "middle" && turn(t) === 0 && !isTitle(t),
       );
       const y = all.filter((t) => anchor(t) === "end");
-      const values = all.filter((t) => anchor(t) === "start");
-      const cbTitle = all.filter((t) => t.textContent === "contacts (log)");
+      // The colour bar ticks and its title, "contacts (log)", semibold at
+      // the label size.
+      const bar = all.filter((t) => anchor(t) === "start");
       return {
-        labels: [...x, ...y, ...values],
+        labels: [...x, ...y, ...bar],
         titles: all.filter(isTitle),
         spaced: {
           "x axis ticks": x,
           "y axis ticks": y,
-          "colour bar": [...values, ...cbTitle],
+          "colour bar": bar,
         },
       };
     },

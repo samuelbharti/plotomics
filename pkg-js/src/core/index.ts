@@ -215,3 +215,18 @@ export {
   tween,
   animate,
 } from "./transition.js";
+
+export {
+  type RampTick,
+  type RampTickRoom,
+  type RampTicks,
+  type RampLegendSpec,
+  type RampLegendText,
+  type RampLegendBox,
+  type RampDrawOptions,
+  RAMP_THICKNESS,
+  linearRampTicks,
+  layoutRampLegend,
+  drawRampLegend,
+  rampLegendWidth,
+} from "./legend-ramp.js";

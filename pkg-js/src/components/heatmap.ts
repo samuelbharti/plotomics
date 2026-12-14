@@ -9,8 +9,8 @@
  * the GPU, so a larger matrix does not slow pan and zoom down. No
  * cell ever gets a DOM node of its own.
  *
- * SVG holds only the overlay, which has few elements: the colorbar legend and
- * the row and column tick labels (every k-th one when the rows are too tight
+ * SVG holds only the overlay, which has few elements: the colour bar, at the
+ * right, above or below (see `legendPosition`), and the row and column labels (every k-th one when the rows are too tight
  * for all). The file follows the structure of the Volcano reference component:
  * exported pure helpers plus a `PlotomicsFactory` that returns a
  * `PlotomicsInstance`.
@@ -18,7 +18,7 @@
  * The view always stays inside the matrix: zooming out stops at the whole
  * matrix and zooming in at 1/10,000 of it. A double-click or the reset button
  * in the top right corner of the matrix goes back to the whole matrix (see
- * core/view.ts).
+ * core/view.ts), in a short animation, or at once under reduced motion.
  *
  * A missing cell (NaN from Python, null from R) is drawn in a neutral grey and
  * left out of the colour range and the z-score. A matrix with more rows or
@@ -61,8 +61,6 @@ import {
   serializeSVG,
   padSVG,
   compositePNG,
-  fitDomainTicks,
-  formatTicks,
   formatValue,
   colorDomain,
   MIN_VIEW_SHARE,
@@ -75,6 +73,13 @@ import {
   createLinkLayer,
   createLinkPort,
   linkKeys,
+  type LegendPosition,
+  type RampLegendBox,
+  layoutRampLegend,
+  drawRampLegend,
+  linearRampTicks,
+  type Transition,
+  animate,
 } from "../core/index.js";
 import { type TitleOptions, withTitles } from "../core/titles.js";
 import { releaseRegl } from "../core/gl.js";
@@ -99,10 +104,18 @@ export interface HeatmapOptions extends TitleOptions {
   vmin: number | null;
   /** Upper clamp of the color domain. `null` takes it from the data. */
   vmax: number | null;
-  /** Draw the colorbar legend on the SVG overlay. */
+  /** Draw the colour bar. */
   showColorbar: boolean;
   /** Colour bar title. `null` gives "value", or "z-score" with `zScore` on. */
   legendTitle: string | null;
+  /**
+   * Where the colour bar goes: "right" (the default) beside the matrix,
+   * upright; "top" or "bottom", flat in a band above the matrix or under
+   * its column labels, which gives the matrix the width; or "none". The bar
+   * at the right takes at most 35% of the width, and a band at most 30% of
+   * the height. `showColorbar: false` leaves it out as "none" does.
+   */
+  legendPosition: LegendPosition;
   /**
    * Called with the rows selected (the columns with `linkKey: "column"`),
    * as 0-based indices. A click on a row label selects that row, a click
@@ -161,6 +174,7 @@ export const defaultHeatmapOptions: HeatmapOptions = {
   vmax: null,
   showColorbar: true,
   legendTitle: null,
+  legendPosition: "right",
   onSelect: null,
   linkGroup: null,
   linkKey: "row",
@@ -170,7 +184,14 @@ export const defaultHeatmapOptions: HeatmapOptions = {
 };
 
 const SVG_NS = "http://www.w3.org/2000/svg";
-const COLORBAR_W = 14;
+/** Gap between the matrix and a colour bar at the right. */
+const COLORBAR_GAP = 20;
+/** Gap between a colour bar band and the matrix or its labels. */
+const BAND_GAP = 10;
+/** The largest share of the height that a colour bar band takes. */
+const MAX_BAND_SHARE = 0.3;
+/** Top margin with no band above the matrix. */
+const TOP_MARGIN = 16;
 const DEFAULT_SIZES = textSizes(defaultTheme);
 /**
  * Bounds for the label margins, which grow with the longest label. They are
@@ -518,7 +539,11 @@ const createUntitled: PlotomicsFactory<HeatmapOptions, HeatmapInstance> = (
   // Labels already cut to a width, so a pan or zoom does not measure again.
   const fitted = new Map<string, string>();
   // Margins, sized from the longest labels and the colour bar's text.
-  const margin = { top: 16, right: 84, bottom: 64, left: 96 };
+  const margin = { top: TOP_MARGIN, right: 84, bottom: 64, left: 96 };
+  // The colour bar as fitMargins laid it out, and the height of a band of
+  // it above or below the plot.
+  let legendBox: RampLegendBox | null = null;
+  const band = { top: 0, bottom: 0 };
   const gradId = uniqueId("plotomics-heatmap-cb");
 
   // View transform in UV space [0,1]: which sub-rectangle of the matrix is
@@ -676,54 +701,38 @@ const createUntitled: PlotomicsFactory<HeatmapOptions, HeatmapInstance> = (
   const colorbarTitle = () =>
     opts.legendTitle ?? (opts.zScore ? "z-score" : "value");
   /**
-   * From the top of the colour bar up to the baseline of its title: room
-   * for the top half of a label centred on the top of the bar.
+   * Where the colour bar goes: "none" with `showColorbar` off, and "right"
+   * for a position it does not know.
    */
-  const colorbarTitleGap = () => 0.9 * sizes.label + 4;
-  /**
-   * Top and height of the colour bar beside a plot that starts at `y0` and
-   * is `h` tall. They do not depend on the right margin, so that margin can
-   * be sized from the bar's labels. The title stands over the bar, so the
-   * bar starts low enough for it, and the bar is at least three labels tall.
-   */
-  function colorbarBox(
-    y0 = margin.top,
-    h = innerH(),
-  ): { cbY: number; cbH: number } {
-    const { label, axisTitle } = sizes;
-    const minY = Math.ceil(1.1 * axisTitle + colorbarTitleGap());
-    const cbH = Math.max(3 * label, Math.min(220, y0 + h - Math.max(y0, minY)));
-    const cbY = Math.max(minY, y0 + (h - cbH) / 2);
-    return { cbY, cbH };
+  function legendPosition(): LegendPosition {
+    if (!opts.showColorbar) return "none";
+    const p = opts.legendPosition;
+    return p === "top" || p === "bottom" || p === "none" ? p : "right";
+  }
+  /** The colour bar laid out at `position` in a room of `maxWidth` x `maxHeight`. */
+  function colorbar(
+    position: LegendPosition,
+    maxWidth: number,
+    maxHeight: number,
+  ): RampLegendBox {
+    return layoutRampLegend({
+      position,
+      color: ramp(rampName()),
+      ticks: linearRampTicks(domain[0], domain[1]),
+      title: colorbarTitle(),
+      missing: anyMissing ? { label: "NA", color: MISSING_COLOR } : null,
+      maxWidth,
+      maxHeight,
+      theme,
+    });
   }
   /**
-   * The colour bar's ticks: round values inside the colour domain, as many
-   * as the bar holds a line and a half of text from each other.
-   */
-  function colorbarTicks(): {
-    ticks: number[];
-    labels: string[];
-    flat: boolean;
-  } {
-    const { ticks, step } = fitDomainTicks(
-      domain[0],
-      domain[1],
-      colorbarBox().cbH,
-      { maxCount: 4, minGapPx: 1.6 * sizes.label, endGapPx: sizes.label + 2 },
-    );
-    return {
-      ticks,
-      labels: formatTicks(ticks, step),
-      // A flat domain has one tick and no step.
-      flat: !(step > 0),
-    };
-  }
-  /**
-   * Size the left and bottom margins from the longest labels, and the right
-   * margin from the colour bar: the 24 px gap, the bar, its tick labels 5 px
-   * right of it, and its title centred over it. Without the colour bar the
-   * right margin is as narrow as the top one. A margin takes at most a share
-   * of the widget, so the matrix keeps the rest; the labels are cut to fit.
+   * Size the left and bottom margins from the longest labels, and make room
+   * for the colour bar where `legendPosition` puts it: at the right, the
+   * gap and the bar's width; above or below, a band as tall as the flat bar.
+   * Without the colour bar the right margin is as narrow as the top one. A
+   * margin takes at most a share of the widget, so the matrix keeps the
+   * rest; the labels are cut to fit.
    */
   function fitMargins() {
     const k = sizes.label / DEFAULT_SIZES.label;
@@ -738,26 +747,33 @@ const createUntitled: PlotomicsFactory<HeatmapOptions, HeatmapInstance> = (
       longestLabel(shape.colLabels, shape.ncols) + 20,
       capH,
     );
-    if (!opts.showColorbar) {
-      margin.right = Math.min(capW, BARE_RIGHT_MARGIN);
+    margin.top = TOP_MARGIN;
+    margin.right = Math.min(capW, BARE_RIGHT_MARGIN);
+    band.top = 0;
+    band.bottom = 0;
+    legendBox = null;
+    const position = legendPosition();
+    if (position === "none") return;
+    if (position === "right") {
+      legendBox = colorbar(position, capW - COLORBAR_GAP - 4, innerH());
+      margin.right = Math.min(
+        capW,
+        Math.max(
+          MIN_RIGHT_MARGIN,
+          Math.ceil(COLORBAR_GAP + legendBox.width + 4),
+        ),
+      );
       return;
     }
-    margin.right = Math.min(capW, MIN_RIGHT_MARGIN);
-    let tickW = anyMissing ? labelWidth("NA") : 0;
-    for (const t of colorbarTicks().labels) {
-      tickW = Math.max(tickW, labelWidth(t));
-    }
-    const titleW = labelWidth(colorbarTitle(), sizes.axisTitle);
-    margin.right = Math.min(
-      capW,
-      Math.max(
-        MIN_RIGHT_MARGIN,
-        Math.ceil(24 + COLORBAR_W + 5 + tickW + 4),
-        Math.ceil(24 + COLORBAR_W / 2 + titleW / 2 + 4),
-        // A title wider than that starts 4 px right of the matrix.
-        Math.ceil(4 + titleW + 4),
-      ),
+    legendBox = colorbar(
+      position,
+      width - margin.left - margin.right,
+      Math.floor(height * MAX_BAND_SHARE) - BAND_GAP,
     );
+    if (!legendBox.height) return;
+    band[position] = legendBox.height + BAND_GAP;
+    if (position === "top") margin.top = Math.max(TOP_MARGIN, band.top);
+    else margin.bottom += band.bottom;
   }
   /**
    * A label cut with an ellipsis to fit `maxW` px at `size` px. The cut
@@ -1121,6 +1137,7 @@ const createUntitled: PlotomicsFactory<HeatmapOptions, HeatmapInstance> = (
   }
 
   function applyData() {
+    stopReset();
     const prevShape = shape;
     shape = readShape(
       data.meta,
@@ -1192,7 +1209,7 @@ const createUntitled: PlotomicsFactory<HeatmapOptions, HeatmapInstance> = (
       renderColTicks(x0, y0, w, h);
       renderRowTicks(x0, y0, h);
     }
-    if (opts.showColorbar && scaled.length) renderColorbar(x0, y0, h);
+    if (scaled.length) renderColorbar(x0, y0, w, h);
     // A label with no room at all is cut to nothing; drop its element.
     for (const t of Array.from(svg.querySelectorAll("text"))) {
       if (!t.textContent) t.remove();
@@ -1211,7 +1228,7 @@ const createUntitled: PlotomicsFactory<HeatmapOptions, HeatmapInstance> = (
     const firstCol = Math.max(0, Math.floor(viewX * ncols));
     const lastCol = Math.min(ncols - 1, Math.ceil((viewX + viewW) * ncols) - 1);
     const start = Math.ceil(firstCol / every) * every;
-    const maxW = margin.bottom - 18;
+    const maxW = margin.bottom - band.bottom - 18;
     for (let c = start; c <= lastCol; c += every) {
       const uv = (c + 0.5) / ncols;
       const px = x0 + ((uv - viewX) / viewW) * w;
@@ -1256,97 +1273,21 @@ const createUntitled: PlotomicsFactory<HeatmapOptions, HeatmapInstance> = (
     }
   }
 
-  function renderColorbar(x0: number, y0: number, h: number) {
-    const { label, axisTitle } = sizes;
-    const cbX = x0 + innerW() + 24;
-    const { cbY, cbH } = colorbarBox(y0, h);
-    const fn = ramp(rampName());
-    const defs = document.createElementNS(SVG_NS, "defs");
-    const grad = document.createElementNS(SVG_NS, "linearGradient");
-    grad.setAttribute("id", gradId);
-    grad.setAttribute("x1", "0");
-    grad.setAttribute("y1", "1");
-    grad.setAttribute("x2", "0");
-    grad.setAttribute("y2", "0"); // bottom = low, top = high
-    const STOPS = 16;
-    for (let i = 0; i <= STOPS; i += 1) {
-      const t = i / STOPS;
-      const stop = document.createElementNS(SVG_NS, "stop");
-      stop.setAttribute("offset", `${t * 100}%`);
-      stop.setAttribute("stop-color", fn(t));
-      grad.appendChild(stop);
-    }
-    defs.appendChild(grad);
-    svg.appendChild(defs);
-
-    svg.appendChild(
-      rect(cbX, cbY, COLORBAR_W, cbH, `url(#${gradId})`, theme.axis, 1),
-    );
-
-    // Round values inside the colour domain, each centred on its place
-    // along the bar, by a short tick. The labels and the title are cut to
-    // the widget.
-    const tx = cbX + COLORBAR_W + 5;
-    const [lo, hi] = domain;
-    const bar = colorbarTicks();
-    bar.ticks.forEach((v, i) => {
-      // The top of the bar is hi, also when a reversed domain puts it
-      // below lo. The one tick of a flat domain sits in the middle.
-      const y = cbY + (bar.flat ? 0.5 : (hi - v) / (hi - lo)) * cbH;
-      svg.appendChild(
-        rect(cbX + COLORBAR_W, y - 0.5, 3, 1, theme.axis, "none", 0),
-      );
-      svg.appendChild(
-        text(
-          tx,
-          y + 0.35 * label,
-          fitLabel(bar.labels[i] ?? "", width - 2 - tx),
-          theme.foreground,
-          "start",
-          label,
-        ),
-      );
-    });
-    // The title is centred over the bar. A longer one moves right, so it
-    // does not run over the matrix, and is cut to the widget.
-    const plotRight = x0 + innerW();
-    const title = fitLabel(colorbarTitle(), width - 6 - plotRight, axisTitle);
-    const half = labelWidth(title, axisTitle) / 2;
-    const titleX = Math.min(
-      Math.max(cbX + COLORBAR_W / 2, plotRight + 4 + half),
-      width - 2 - half,
-    );
-    svg.appendChild(
-      text(
-        titleX,
-        cbY - colorbarTitleGap(),
-        title,
-        theme.muted,
-        "middle",
-        axisTitle,
-      ),
-    );
-    // A grey swatch for missing cells, when the matrix has any, below a
-    // label centred on the bottom of the bar.
-    if (anyMissing) {
-      const sy = Math.min(
-        cbY + cbH + Math.round(0.6 * label) + 8,
-        height - Math.ceil(6 + 0.7 * label),
-      );
-      svg.appendChild(
-        rect(cbX, sy, COLORBAR_W, 10, MISSING_COLOR, theme.axis, 1),
-      );
-      svg.appendChild(
-        text(
-          tx,
-          sy + 5 + 0.36 * label,
-          fitLabel("NA", width - 2 - tx),
-          theme.foreground,
-          "start",
-          label,
-        ),
-      );
-    }
+  /**
+   * The colour bar fitMargins laid out: right of the matrix and centred on
+   * it, or in the band above or below, from the left edge of the matrix.
+   */
+  function renderColorbar(x0: number, y0: number, w: number, h: number) {
+    const box = legendBox;
+    if (!box || !box.width || !box.height) return;
+    const right = box.position === "right";
+    const x = right ? x0 + w + COLORBAR_GAP : x0;
+    const y = right
+      ? Math.max(0, y0 + (h - box.height) / 2)
+      : box.position === "top"
+        ? 0
+        : height - box.height;
+    drawRampLegend(svg, box, { x, y, id: gradId });
   }
 
   // --- selection and linked plots ------------------------------------------
@@ -1514,7 +1455,7 @@ const createUntitled: PlotomicsFactory<HeatmapOptions, HeatmapInstance> = (
     const inCols =
       byColumn() &&
       p.y > margin.top + h &&
-      p.y <= height &&
+      p.y <= height - band.bottom &&
       p.x >= margin.left &&
       p.x < margin.left + w;
     if (!inRows && !inCols) return -1;
@@ -1649,6 +1590,7 @@ const createUntitled: PlotomicsFactory<HeatmapOptions, HeatmapInstance> = (
   const onWheel = (e: WheelEvent) => {
     if (!shape.ncols || reglBroken) return;
     e.preventDefault();
+    stopReset();
     const at = pointerUV(e.clientX, e.clientY);
     if (!at) return;
     const factor = Math.exp(e.deltaY * 0.001); // >1 zoom out, <1 zoom in
@@ -1665,6 +1607,7 @@ const createUntitled: PlotomicsFactory<HeatmapOptions, HeatmapInstance> = (
 
   const onDown = (e: MouseEvent) => {
     if (!shape.ncols || reglBroken) return;
+    stopReset();
     dragging = true;
     dragStart.x = e.clientX;
     dragStart.y = e.clientY;
@@ -1732,13 +1675,32 @@ const createUntitled: PlotomicsFactory<HeatmapOptions, HeatmapInstance> = (
   const onDblClick = () => resetView();
 
   /** Show the whole matrix, the home view, unless it is shown. */
+  /** The animation of a reset of the view, while it runs. */
+  let resetMotion: Transition | null = null;
+  /** Stop a reset of the view where it is, as a wheel or a drag takes over. */
+  function stopReset() {
+    resetMotion?.cancel();
+    resetMotion = null;
+  }
+  /**
+   * Go back to the whole matrix over `TRANSITION_MS`, or at once under
+   * reduced motion.
+   */
   function resetView() {
+    stopReset();
     if (viewX === 0 && viewY === 0 && viewW === 1 && viewH === 1) return;
-    viewX = 0;
-    viewY = 0;
-    viewW = 1;
-    viewH = 1;
-    render();
+    resetMotion = animate(
+      [viewX, viewY, viewW, viewH],
+      [0, 0, 1, 1],
+      ([x, y, w, h], progress) => {
+        viewX = x as number;
+        viewY = y as number;
+        viewW = w as number;
+        viewH = h as number;
+        if (progress >= 1) resetMotion = null;
+        render(progress < 1);
+      },
+    );
   }
 
   function showTip(clientX: number, clientY: number) {
@@ -1880,6 +1842,7 @@ const createUntitled: PlotomicsFactory<HeatmapOptions, HeatmapInstance> = (
       });
     },
     destroy() {
+      stopReset();
       releaseContainer(el);
       canvas.removeEventListener("wheel", onWheel);
       canvas.removeEventListener("mousedown", onDown);

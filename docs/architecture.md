@@ -114,7 +114,7 @@ output. By component:
 | hic | WebGL plus a level-of-detail pyramid, no tile server | `regl` |
 | network | WebGL graph rendering | `sigma` v3, `graphology`, `graphology-layout-forceatlas2` |
 | igv | streams and tiles internally | `igv.js` |
-| clustermap | canvas 2-D `ImageData`, one pixel per cell, then scaled | `ml-hclust` for the linkage only |
+| clustermap | canvas 2-D `ImageData`, one pixel per cell, then scaled | none: its own nearest-neighbour chain clustering |
 | treemap | canvas 2-D | `d3-hierarchy` for the squarified layout |
 | oncoplot, lollipop, km, profile, upset, violin, dotplot, spatial | canvas 2-D | none |
 

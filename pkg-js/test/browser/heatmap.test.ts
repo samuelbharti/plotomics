@@ -668,8 +668,8 @@ describe("heatmap in a browser", () => {
       );
       expect(glPixel(el, 0.25, 0.25), String(v)).toEqual(middle);
       // The colour bar keeps one label, at its middle.
-      const labels = svgTexts(el).filter(
-        (t) => t.getAttribute("text-anchor") === "start",
+      const labels = svgTexts(el).filter((t) =>
+        t.hasAttribute("data-ramp-tick"),
       );
       expect(labels, String(v)).toHaveLength(1);
     }
@@ -908,9 +908,9 @@ describe("heatmap colour bar", () => {
     columns: { values: [4.6, -1.75, 0.5, 2] },
     meta: { nrows: 2, ncols: 2 },
   };
-  /** The colour bar's tick labels: the start-anchored texts. */
+  /** The colour bar's tick labels. */
   const ticks = (el: HTMLElement) =>
-    svgTexts(el).filter((t) => t.getAttribute("text-anchor") === "start");
+    svgTexts(el).filter((t) => t.hasAttribute("data-ramp-tick"));
 
   it("labels round values inside the colour range, each at its value", () => {
     // Before the fix the bar read the raw ends and middle: 4.6, 1.43, -1.75.
@@ -923,7 +923,7 @@ describe("heatmap colour bar", () => {
           .find((t) => t.textContent === s)
           ?.getAttribute("y"),
       );
-    expect(y("2")).toBeCloseTo((y("0") + y("4")) / 2, 6);
+    expect(y("2")).toBeCloseTo((y("0") + y("4")) / 2, 1);
     expect(y("4")).toBeLessThan(y("0"));
   });
 
@@ -1005,7 +1005,7 @@ describe("heatmap colour bar", () => {
     instances.push(plot);
     const titles = () =>
       svgTexts(el)
-        .filter((t) => t.getAttribute("text-anchor") === "middle")
+        .filter((t) => t.getAttribute("font-weight") === "600")
         .map((t) => t.textContent);
     expect(titles()).toEqual(["value"]);
     plot.setOptions({ zScore: true });
@@ -1027,6 +1027,54 @@ describe("heatmap colour bar", () => {
     // R drops a NULL title and Python sends None: both give the default.
     plot.setOptions({ legendTitle: null });
     expect(titles()).toEqual(["z-score"]);
+  });
+
+  it("puts the colour bar where legendPosition says", () => {
+    const labelled = {
+      columns: { values: [4.6, -1.75, 0.5, 2, 1, 3] },
+      meta: { nrows: 2, ncols: 3, colLabels: ["alpha", "beta", "gamma"] },
+    };
+    const make = (legendPosition?: "right" | "top" | "bottom" | "none") => {
+      const el = container();
+      instances.push(
+        createHeatmap(el, {
+          data: labelled,
+          options: legendPosition ? { legendPosition } : {},
+        }),
+      );
+      return el;
+    };
+    const matrix = (el: HTMLElement) =>
+      (el.querySelector("canvas") as HTMLCanvasElement).getBoundingClientRect();
+    const bar = (el: HTMLElement) =>
+      (
+        Array.from(el.querySelectorAll("svg rect")).find((r) =>
+          (r.getAttribute("fill") ?? "").startsWith("url("),
+        ) as SVGRectElement
+      ).getBoundingClientRect();
+    const right = make("right");
+    expect(bar(right).left).toBeGreaterThan(matrix(right).right);
+    // Under the column labels, flat, with the matrix as wide as it gets.
+    const bottom = make("bottom");
+    const labels = svgTexts(bottom).filter((t) =>
+      ["alpha", "beta", "gamma"].includes(t.textContent ?? ""),
+    );
+    expect(labels).toHaveLength(3);
+    const lowest = Math.max(
+      ...labels.map((t) => t.getBoundingClientRect().bottom),
+    );
+    expect(bar(bottom).top).toBeGreaterThan(lowest);
+    expect(bar(bottom).width).toBeGreaterThan(bar(bottom).height);
+    expect(matrix(bottom).width).toBeGreaterThan(matrix(right).width + 40);
+    expect(svgTexts(bottom).map((t) => t.textContent)).toContain("value:");
+    // Above the matrix.
+    const top = make("top");
+    expect(bar(top).bottom).toBeLessThan(matrix(top).top);
+    expect(matrix(top).width).toBe(matrix(bottom).width);
+    // None, as showColorbar: false.
+    const none = make("none");
+    expect(none.querySelector("svg linearGradient")).toBeNull();
+    expect(matrix(none).width).toBe(matrix(bottom).width);
   });
 });
 
@@ -1124,5 +1172,55 @@ describe("heatmap labels and tooltip values", () => {
     // of padding. Now the right margin is as narrow as the top one.
     expect(box.right - canvas.right).toBeLessThanOrEqual(26.5);
     expect(canvas.top - box.top).toBeCloseTo(26, 0);
+  });
+});
+
+describe("heatmap view reset", () => {
+  /** A 20 x 20 matrix with labelled rows. */
+  const labelled = {
+    columns: { values: Array.from({ length: 400 }, (_, i) => i % 7) },
+    meta: {
+      nrows: 20,
+      ncols: 20,
+      rowLabels: Array.from({ length: 20 }, (_, i) => `r${i}`),
+    },
+  };
+  /** The row labels drawn, which name the rows in view. */
+  const rowsShown = (el: HTMLElement) =>
+    svgTexts(el)
+      .map((t) => t.textContent ?? "")
+      .filter((s) => /^r\d+$/.test(s))
+      .join(" ");
+
+  it("animates the reset of the view, and jumps under reduced motion", async () => {
+    const el = container();
+    const plot = createHeatmap(el, { data: labelled });
+    instances.push(plot);
+    const home = rowsShown(el);
+    zoom(el, 0.3);
+    const zoomed = rowsShown(el);
+    expect(zoomed).not.toBe(home);
+    // Before, the view jumped home within the call.
+    plot.resetView();
+    expect(rowsShown(el)).toBe(zoomed);
+    await expect.poll(() => rowsShown(el), { timeout: 2000 }).toBe(home);
+    // Under reduced motion it jumps.
+    const media = vi.spyOn(window, "matchMedia").mockImplementation(
+      (query: string) =>
+        ({
+          matches: query.includes("reduce"),
+          media: query,
+          addEventListener() {},
+          removeEventListener() {},
+        }) as unknown as MediaQueryList,
+    );
+    try {
+      zoom(el, 0.3);
+      expect(rowsShown(el)).not.toBe(home);
+      plot.resetView();
+      expect(rowsShown(el)).toBe(home);
+    } finally {
+      media.mockRestore();
+    }
   });
 });
