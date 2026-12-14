@@ -27,6 +27,8 @@ lollipop(
   width = NULL,
   height = NULL,
   element_id = NULL,
+  label_layout = "above",
+  y_scale = "linear",
   title = NULL,
   subtitle = NULL,
   caption = NULL
@@ -58,11 +60,11 @@ equal counts by name in code point order, as in Python.}
 named by class go to the class of that name, whatever their order, and
 every class needs one; unnamed colours go to the classes in order. \code{NULL}
 gives the classes the categorical palette of the theme. The domains never
-take that palette: \code{NULL} gives them a muted palette of their own that
-the default class colours do not use, \verb{#9F95C3}, \verb{#B2C28C}, \verb{#84B2C0},
-\verb{#AD9967}, \verb{#B6BAD4}, \verb{#CE9B79}, \verb{#7EA3D4} and \verb{#7DAB88}, repeated past
+take that palette: \code{NULL} gives them solid colours of their own that the
+default class colours do not use, \verb{#6A5FA8}, \verb{#A8584F}, \verb{#467684},
+\verb{#8E6C1F}, \verb{#3F74A3}, \verb{#62722A}, \verb{#8C4F86} and \verb{#A85A22}, repeated past
 the eighth domain. Each domain name is dark or light, whichever reads on
-its fill.}
+its fill, and a name too long for its domain is cut with an ellipsis.}
 
 \item{label_top_n}{Label the \code{n} most recurrent variants. The stems to label
 are chosen here and sent to the browser, so a redraw, an export and any
@@ -100,6 +102,21 @@ resize the widget or render it again.}
 
 \item{element_id}{Optional explicit DOM id.}
 
+\item{label_layout}{Where the variant labels go. \code{"above"}, the default,
+sets them above the plot, rotated, each joined to its stem by a thin
+leader line that fans out sideways where hotspots crowd, so no two labels
+touch. A label too long for the room is cut with an ellipsis, and when
+the labels do not all fit across the plot, the least recurrent are left
+out. \code{"beside"} puts each label next to its head, which suits small
+widgets. When no label fits above the plot, the labels go beside their
+heads.}
+
+\item{y_scale}{Scale of the count axis: \code{"linear"} (the default), \code{"sqrt"}
+or \code{"log"} (log10). A square-root or log axis spreads out the low counts
+when a few hotspots dwarf the rest. The log axis starts at 1, so a
+variant seen once sits on the baseline; counts below 1, such as
+frequencies, start it at the power of ten under the smallest count.}
+
 \item{title, subtitle, caption}{Optional text around the plot, each a
 single string. The title goes at the top left in semibold, and the
 subtitle under it in a muted colour, on up to two lines. The caption goes
@@ -122,6 +139,11 @@ recurrent at the bottom, so the top of a stem is the residue's total.
 \details{
 Stems and domains are drawn on a canvas, so a protein with thousands of
 variants stays responsive. Labels, axis and legend are a vector overlay.
+
+A head large enough to hold its count shows it, in a colour that reads on
+the head. The heads and stems of rare variants are smaller and lighter, so
+a dense run of one-off variants reads as a quiet band along the baseline.
+The variant labels sit above the plot by default (see \code{label_layout}).
 }
 \examples{
 v <- data.frame(

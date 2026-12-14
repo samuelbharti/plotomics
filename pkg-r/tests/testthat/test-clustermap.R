@@ -211,3 +211,257 @@ test_that("clustermap() sends vmin, vmax and center when given", {
     fixed = TRUE
   )
 })
+
+cm_json <- function(w) {
+  as.character(htmlwidgets:::toJSON(w$preRenderHook(w)$x$options))
+}
+
+cm_mat <- function() {
+  set.seed(1)
+  matrix(rnorm(40), 8, 5,
+    dimnames = list(paste0("g", 1:8), paste0("s", 1:5))
+  )
+}
+
+test_that("clustermap() sends a split by a number of groups", {
+  m <- cm_mat()
+  w <- clustermap(m, row_split = 3, split_gap = 6)
+  expect_identical(w$x$options$rowSplit, 3L)
+  expect_identical(w$x$options$splitGap, 6)
+  expect_null(w$x$options$colSplit)
+  expect_identical(clustermap(m)$x$options$splitGap, 4)
+  # A precomputed dendrogram can be cut too.
+  h <- stats::hclust(stats::dist(t(m)))
+  expect_identical(clustermap(m, col_split = 2, col_linkage = h)$x$options$colSplit, 2L)
+})
+
+test_that("clustermap() sends a split by labels with the group order", {
+  m <- cm_mat()
+  f <- factor(c("lo", "hi", "lo", "hi", "lo"), levels = c("lo", "hi"))
+  w <- clustermap(m, col_split = f)
+  expect_identical(as.vector(w$x$options$colSplit$levels), c("lo", "hi"))
+  expect_identical(as.vector(w$x$options$colSplit$values), as.character(f))
+  # Numbers sort as numbers; a missing label stays missing.
+  w <- clustermap(m, row_split = c(2, 10, 2, 10, 1, 1, 2, NA))
+  expect_identical(as.vector(w$x$options$rowSplit$levels), c("1", "2", "10"))
+  expect_true(grepl('"values":["2","10","2","10","1","1","2",null]',
+    cm_json(w),
+    fixed = TRUE
+  ))
+  # A named vector is matched to the row names.
+  lab <- stats::setNames(rep(c("a", "b"), 4), rev(rownames(m)))
+  w <- clustermap(m, row_split = lab)
+  expect_identical(
+    as.vector(w$x$options$rowSplit$values),
+    unname(lab[rownames(m)])
+  )
+  # One label stays an array.
+  one <- clustermap(matrix(1:3, 1), row_split = "x", cluster_cols = FALSE)
+  expect_true(grepl('"rowSplit":{"values":["x"],"levels":["x"]}',
+    cm_json(one),
+    fixed = TRUE
+  ))
+})
+
+test_that("clustermap() checks the split arguments", {
+  m <- cm_mat()
+  expect_error(
+    clustermap(m, row_split = 9),
+    "`row_split` asks for 9 groups, but `mat` has 8 rows.",
+    fixed = TRUE
+  )
+  expect_error(
+    clustermap(m, col_split = 6),
+    "`col_split` asks for 6 groups, but `mat` has 5 columns.",
+    fixed = TRUE
+  )
+  for (bad in list(0, 1.5, -2, NA_real_, Inf)) {
+    expect_error(
+      clustermap(m, row_split = bad),
+      "`row_split` has to be a whole number of groups, 1 or more",
+      fixed = TRUE
+    )
+  }
+  expect_error(
+    clustermap(m, row_split = 2, cluster_rows = FALSE),
+    "`row_split` as a number cuts the row dendrogram, and there is none",
+    fixed = TRUE
+  )
+  expect_error(
+    clustermap(m, row_split = 2, row_linkage = 0:7),
+    "`row_split` as a number cuts the row dendrogram",
+    fixed = TRUE
+  )
+  expect_error(
+    clustermap(m, row_split = c("a", "b", "a")),
+    "`row_split` has 3 labels; `mat` has 8 rows.",
+    fixed = TRUE
+  )
+  expect_error(
+    clustermap(m, col_split = list("a")),
+    "`col_split` has to be a number of groups or a vector of one label per column.",
+    fixed = TRUE
+  )
+  expect_error(
+    clustermap(m, row_split = c(x = "a", y = "b")),
+    "`row_split` has no label for row(s): g1, g2, g3, g4, g5",
+    fixed = TRUE
+  )
+  for (bad in list(-1, NA, "4", c(1, 2), Inf)) {
+    expect_error(
+      clustermap(m, split_gap = bad),
+      "`split_gap` has to be a single number of 0 or more.",
+      fixed = TRUE
+    )
+  }
+  # One group is no split.
+  expect_identical(clustermap(m, row_split = 1, cluster_rows = FALSE)$x$options$rowSplit, 1L)
+})
+
+test_that("clustermap() warns about a group too large to cluster, not the matrix", {
+  m <- matrix(seq_len(1200 * 2), ncol = 2)
+  expect_no_warning(clustermap(m, row_split = rep(c("a", "b"), each = 600)))
+  expect_warning(
+    clustermap(m, row_split = rep(c("a", "b"), c(1100, 100))),
+    "The split has 1100 rows in groups that keep their order",
+    fixed = TRUE
+  )
+})
+
+test_that("clustermap() warns when the groups of a split together cost too much to cluster", {
+  # Two groups of 1000 rows would hold the page twice as long as 1000 rows:
+  # the browser clusters one of them.
+  m <- matrix(seq_len(2000 * 2), ncol = 2)
+  expect_warning(
+    clustermap(m, row_split = rep(c("a", "b"), each = 1000)),
+    "The split has 1000 rows in groups that keep their order",
+    fixed = TRUE
+  )
+  # A group of 1000 rows still clusters beside small ones, and many small
+  # groups cost little.
+  expect_no_warning(clustermap(
+    m,
+    row_split = c(rep("a", 1000), rep(sprintf("g%02d", 1:20), 50))
+  ))
+  expect_no_warning(clustermap(m, row_split = rep(sprintf("g%02d", 1:20), 100)))
+  expect_equal(
+    clustermap_unclustered(rep(c("a", "b", "c"), c(1000, 800, 1))),
+    1000
+  )
+  expect_equal(clustermap_unclustered(rep(c("a", "b", "c"), c(900, 700, 1))), 0)
+  expect_equal(clustermap_unclustered(c(rep("a", 3), NA, NA)), 0)
+})
+
+test_that("clustermap() sends annotation variables of the rows and columns", {
+  m <- cm_mat()
+  samples <- data.frame(
+    batch = factor(c("B", "A", "B", "A", "B"), levels = c("B", "A")),
+    depth = c(3, NA, 1, 2, Inf),
+    treated = c(TRUE, FALSE, TRUE, NA, FALSE),
+    row.names = colnames(m)
+  )
+  genes <- data.frame(kind = c("x", "y", "x", "y", "z", "z", NA, "x"))
+  w <- clustermap(m, col_annotations = samples, row_annotations = genes)
+  col <- w$x$options$colAnnotations
+  expect_identical(vapply(col, `[[`, "", "name"), c("batch", "depth", "treated"))
+  expect_identical(as.vector(col[[1]]$levels), c("B", "A"))
+  expect_identical(as.vector(col[[1]]$values), c("B", "A", "B", "A", "B"))
+  # Numbers go as numbers, with no levels; a value that is not finite is
+  # missing.
+  expect_identical(as.vector(col[[2]]$values), c(3, NA, 1, 2, NA))
+  expect_null(col[[2]]$levels)
+  expect_identical(as.vector(col[[3]]$levels), c("FALSE", "TRUE"))
+  row <- w$x$options$rowAnnotations
+  expect_identical(as.vector(row[[1]]$levels), c("x", "y", "z"))
+  json <- cm_json(w)
+  expect_true(grepl('"name":"depth","values":[3,null,1,2,null]', json, fixed = TRUE))
+  expect_true(grepl('"values":["x","y","x","y","z","z",null,"x"]', json, fixed = TRUE))
+  expect_null(clustermap(m)$x$options$rowAnnotations)
+})
+
+test_that("clustermap() matches annotation rows by name, else takes them in order", {
+  m <- cm_mat()
+  shuffled <- data.frame(
+    batch = c("e", "d", "c", "b", "a"),
+    row.names = rev(colnames(m))
+  )
+  w <- clustermap(m, col_annotations = shuffled)
+  expect_identical(
+    as.vector(w$x$options$colAnnotations[[1]]$values),
+    c("a", "b", "c", "d", "e")
+  )
+  # Without names on that axis of `mat`, the rows go in order.
+  unnamed <- unname(m)
+  w <- clustermap(unnamed, col_annotations = shuffled)
+  expect_identical(
+    as.vector(w$x$options$colAnnotations[[1]]$values),
+    c("e", "d", "c", "b", "a")
+  )
+  expect_error(
+    clustermap(m, col_annotations = data.frame(a = 1:5, row.names = paste0("x", 1:5))),
+    "`col_annotations` has no row for column(s): s1, s2, s3, s4, s5",
+    fixed = TRUE
+  )
+  expect_error(
+    clustermap(m, row_annotations = data.frame(a = 1:3)),
+    "`row_annotations` has 3 rows; `mat` has 8 rows.",
+    fixed = TRUE
+  )
+  expect_error(
+    clustermap(m, row_annotations = list(a = 1:8)),
+    "`row_annotations` has to be a data frame with one row per row of `mat`.",
+    fixed = TRUE
+  )
+  dates <- data.frame(when = as.Date("2026-01-01") + 0:4)
+  expect_error(
+    clustermap(m, col_annotations = dates),
+    "`col_annotations` column 'when' has to hold numbers, text, a factor or true and false values.",
+    fixed = TRUE
+  )
+})
+
+test_that("clustermap() takes annotation colours by name", {
+  m <- cm_mat()
+  samples <- data.frame(
+    batch = c("b", "a", "b", "a", "b"),
+    depth = 1:5,
+    row.names = colnames(m)
+  )
+  w <- clustermap(m,
+    col_annotations = samples,
+    annotation_colors = list(
+      batch = c(b = "grey50", a = "#123456"),
+      depth = c("white", "black")
+    )
+  )
+  ann <- w$x$options$colAnnotations
+  # In level order (a, b), with R colour names as hex.
+  expect_identical(as.vector(ann[[1]]$colors), c("#123456", "#7F7F7F"))
+  expect_identical(as.vector(ann[[2]]$colors), c("white", "black"))
+  expect_error(
+    clustermap(m, col_annotations = samples, annotation_colors = list(kind = "red")),
+    "`annotation_colors` names no annotation: kind",
+    fixed = TRUE
+  )
+  expect_error(
+    clustermap(m,
+      col_annotations = samples,
+      annotation_colors = list(batch = c(a = "red"))
+    ),
+    "`annotation_colors` for 'batch' has no colour for level(s): b",
+    fixed = TRUE
+  )
+  expect_error(
+    clustermap(m,
+      col_annotations = samples,
+      annotation_colors = list(depth = "red")
+    ),
+    "`annotation_colors` for 'depth' has to give two or more colours",
+    fixed = TRUE
+  )
+  expect_error(
+    clustermap(m, col_annotations = samples, annotation_colors = c(batch = "red")),
+    "`annotation_colors` has to be a list of colours named by annotation.",
+    fixed = TRUE
+  )
+})

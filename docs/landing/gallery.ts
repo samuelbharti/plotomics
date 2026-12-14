@@ -24,6 +24,7 @@ import { createVolcano } from "../../pkg-js/src/components/volcano.js";
 import type { PlotomicsInstance } from "../../pkg-js/src/core/index.js";
 import {
   clusterMatrix,
+  clusterSamples,
   cohort,
   contactMap,
   expressionMatrix,
@@ -58,7 +59,14 @@ const MAKERS: Record<string, (el: HTMLElement) => Plot> = {
   clustermap: (el) =>
     createClustermap(el, {
       data: clusterMatrix(40, 24, 4),
-      options: { colormap: "rdbu", zScore: true, linkage: "average" },
+      options: {
+        colormap: "rdbu",
+        zScore: true,
+        linkage: "average",
+        rowSplit: 4,
+        colSplit: 4,
+        colAnnotations: clusterSamples(40, 24, 4),
+      },
     }),
   dotplot: (el) => createDotplot(el, { data: markerPanel() }),
   violin: (el) => createViolin(el, { data: violinPanel() }),

@@ -1,11 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
   cornerText,
+  emptyDotBytes,
   groupThousands,
   isMember,
   layoutUpset,
   membershipRow,
   finiteMax,
+  upsetEmphasis,
 } from "../src/components/upset.js";
 import { textSizes } from "../src/core/theme.js";
 
@@ -262,5 +264,46 @@ describe("upset total beside the top tick", () => {
       expect(l.top).toBeGreaterThan(plain.top);
       expect(l.barBaseline).toBeCloseTo(l.top + l.barH, 10);
     }
+  });
+});
+
+describe("upset hover emphasis", () => {
+  // Three intersections over three sets: {A, C}, {B}, {A, B}.
+  const mem = [1, 0, 1, 0, 1, 0, 1, 1, 0];
+
+  it("keeps a hovered column and the sets it belongs to", () => {
+    const keep = upsetEmphasis({ kind: "column", index: 0 }, mem, 3, 3);
+    expect(keep.columns).toEqual([true, false, false]);
+    expect(keep.sets).toEqual([true, false, true]);
+  });
+
+  it("keeps a hovered set and every drawn column that holds it", () => {
+    expect(upsetEmphasis({ kind: "set", index: 0 }, mem, 3, 3)).toEqual({
+      columns: [true, false, true],
+      sets: [true, false, false],
+    });
+    // Only the first two columns are drawn.
+    expect(upsetEmphasis({ kind: "set", index: 1 }, mem, 3, 2).columns).toEqual(
+      [false, true],
+    );
+  });
+
+  it("keeps nothing for a column or set that is not drawn", () => {
+    for (const hover of [
+      { kind: "column", index: 2 },
+      { kind: "column", index: -1 },
+      { kind: "set", index: 3 },
+    ] as const) {
+      const keep = upsetEmphasis(hover, mem, 3, 2);
+      expect(keep.columns.some(Boolean), JSON.stringify(hover)).toBe(false);
+      expect(keep.sets.some(Boolean), JSON.stringify(hover)).toBe(false);
+    }
+  });
+
+  it("gives the empty dots a grey a fifth of the way from grid to muted", () => {
+    expect(emptyDotBytes([229, 231, 235], [107, 114, 128])).toEqual([
+      205, 208, 214,
+    ]);
+    expect(emptyDotBytes([0, 0, 0], [100, 50, 255])).toEqual([20, 10, 51]);
   });
 });

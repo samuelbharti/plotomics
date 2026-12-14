@@ -136,6 +136,31 @@ def test_lollipop_forwards_head_size_label_and_colour_options():
     assert w.options["stemColor"] == "#222222"
 
 
+def test_lollipop_sends_the_label_layout_and_the_count_scale():
+    d = Lollipop(make_data(), length=393)
+    assert d.options["labelLayout"] == "above"
+    assert d.options["yScale"] == "linear"
+    w = Lollipop(make_data(), length=393, label_layout="beside", y_scale="log")
+    assert w.options["labelLayout"] == "beside"
+    assert w.options["yScale"] == "log"
+    assert Lollipop(make_data(), length=393, y_scale="sqrt").options["yScale"] == "sqrt"
+
+
+@pytest.mark.parametrize(
+    ("kwargs", "message"),
+    [
+        ({"label_layout": "left"}, '`label_layout` has to be one of "above", "beside".'),
+        ({"label_layout": None}, '`label_layout` has to be one of "above", "beside".'),
+        ({"y_scale": "log2"}, '`y_scale` has to be one of "linear", "sqrt", "log".'),
+        ({"y_scale": ["log"]}, '`y_scale` has to be one of "linear", "sqrt", "log".'),
+    ],
+)
+def test_lollipop_says_what_label_layout_and_count_scale_to_pass(kwargs, message):
+    with pytest.raises(ValueError) as err:
+        Lollipop(make_data(), length=393, **kwargs)
+    assert str(err.value) == message
+
+
 def test_lollipop_takes_a_numpy_length():
     # A pandas lookup returns np.int64, which is not a Python int.
     w = Lollipop(make_data(), length=np.int64(393))

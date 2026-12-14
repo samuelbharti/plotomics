@@ -184,6 +184,43 @@ test_that("lollipop() forwards the head-size, label and colour options", {
   expect_equal(w$x$options$stemColor, "#222222")
 })
 
+test_that("lollipop() sends the label layout and the count scale", {
+  v <- variants_fixture()
+  d <- lollipop(v, length = 393)
+  expect_equal(d$x$options$labelLayout, "above")
+  expect_equal(d$x$options$yScale, "linear")
+
+  w <- lollipop(v, length = 393, label_layout = "beside", y_scale = "log")
+  expect_equal(w$x$options$labelLayout, "beside")
+  expect_equal(w$x$options$yScale, "log")
+  expect_equal(lollipop(v, length = 393, y_scale = "sqrt")$x$options$yScale,
+               "sqrt")
+})
+
+test_that("an unknown label layout or count scale says what to pass", {
+  v <- variants_fixture()
+  expect_error(
+    lollipop(v, length = 393, label_layout = "left"),
+    "`label_layout` has to be one of \"above\", \"beside\".",
+    fixed = TRUE
+  )
+  expect_error(
+    lollipop(v, length = 393, y_scale = "log2"),
+    "`y_scale` has to be one of \"linear\", \"sqrt\", \"log\".",
+    fixed = TRUE
+  )
+  expect_error(
+    lollipop(v, length = 393, y_scale = c("linear", "log")),
+    "`y_scale` has to be one of",
+    fixed = TRUE
+  )
+  expect_error(
+    lollipop(v, length = 393, label_layout = NA_character_),
+    "`label_layout` has to be one of",
+    fixed = TRUE
+  )
+})
+
 test_that("a variant with a missing position is labelled last", {
   v <- data.frame(
     position = c(NA, 50, 120), count = c(9, 4, 3),

@@ -120,7 +120,10 @@ const LOLLIPOP: Case = {
           labelIndex: [0, 1, 2, 3, 4, 5, 6, 7],
         },
       },
-      options: { theme },
+      // Labels beside their heads: letterBox reads upright text and text
+      // turned a quarter turn. The labels above the plot, turned 60
+      // degrees, are checked in lollipop.test.ts.
+      options: { theme, labelLayout: "beside" },
     }),
   labels: ["1", "393", "0", "Missense", "Truncating"],
   titles: ["TP53 (P04637) - amino-acid position", "samples"],

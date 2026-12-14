@@ -273,3 +273,290 @@ def test_clustermap_options_with_numpy_values_pack_as_json():
     assert w.options["zScore"] is True
     assert w.options["showLabels"] is False
     json.dumps(w.options)
+
+
+def _cm_mat():
+    rng = np.random.default_rng(1)
+    return rng.normal(size=(8, 5))
+
+
+def test_clustermap_sends_a_split_by_a_number_of_groups():
+    mat = _cm_mat()
+    w = Clustermap(mat, row_split=np.int64(3), split_gap=6)
+    assert w.options["rowSplit"] == 3
+    assert w.options["splitGap"] == 6.0
+    assert "colSplit" not in w.options
+    assert Clustermap(mat).options["splitGap"] == 4.0
+    # A dendrogram given as a linkage can be cut too.
+    z = [[0, 1, 1.0, 2], [2, 3, 2.0, 2], [5, 6, 3.0, 4], [4, 7, 4.0, 5]]
+    w = Clustermap(mat, col_split=2.0, col_linkage=np.array(z))
+    assert w.options["colSplit"] == 2
+    json.dumps(w.options)
+
+
+def test_clustermap_sends_a_split_by_labels_with_the_group_order():
+    mat = _cm_mat()
+    w = Clustermap(mat, col_split=["lo", "hi", "lo", "hi", "lo"])
+    assert w.options["colSplit"] == {
+        "values": ["lo", "hi", "lo", "hi", "lo"],
+        "levels": ["hi", "lo"],
+    }
+    # Numbers sort as numbers and read as R writes them; a missing label
+    # stays missing.
+    w = Clustermap(mat, row_split=[2, 10, 2, 10, 1, 1, 2.0, None])
+    assert w.options["rowSplit"] == {
+        "values": ["2", "10", "2", "10", "1", "1", "2", None],
+        "levels": ["1", "2", "10"],
+    }
+    # One label is a list of one, and a text is one label.
+    one = Clustermap(np.ones((1, 3)), row_split="x", cluster_cols=False)
+    assert one.options["rowSplit"] == {"values": ["x"], "levels": ["x"]}
+    json.dumps(w.options)
+
+
+def test_clustermap_matches_split_labels_to_row_names():
+    mat = _cm_mat()
+    rows = [f"g{i}" for i in range(1, 9)]
+    lab = {r: ("a" if i % 2 else "b") for i, r in enumerate(reversed(rows))}
+    w = Clustermap(mat, row_labels=rows, row_split=lab)
+    assert w.options["rowSplit"]["values"] == [lab[r] for r in rows]
+    # Without names on that axis, a dict goes in order.
+    w = Clustermap(mat, row_split=lab)
+    assert w.options["rowSplit"]["values"] == list(lab.values())
+    with pytest.raises(ValueError) as e:
+        Clustermap(mat, row_labels=rows, row_split={"x": "a", "y": "b"})
+    assert str(e.value) == "`row_split` has no label for row(s): g1, g2, g3, g4, g5"
+
+
+def test_clustermap_split_reads_pandas_categories_and_index():
+    pd = pytest.importorskip("pandas")
+    mat = _cm_mat()
+    f = pd.Categorical(["lo", "hi", "lo", "hi", "lo"], categories=["lo", "hi", "mid"])
+    w = Clustermap(mat, col_split=f)
+    assert w.options["colSplit"]["levels"] == ["lo", "hi", "mid"]
+    assert w.options["colSplit"]["values"] == ["lo", "hi", "lo", "hi", "lo"]
+    frame = pd.DataFrame(mat, index=[f"g{i}" for i in range(8)])
+    lab = pd.Series(list("aabbccdd"), index=[f"g{i}" for i in reversed(range(8))])
+    w = Clustermap(frame, row_split=lab)
+    assert w.options["rowSplit"]["values"] == list("ddccbbaa")
+    # A row-number index, as left by filtering, is read in order.
+    filtered = pd.Series(list("aabbccdd"), index=range(10, 18))
+    w = Clustermap(frame, row_split=filtered)
+    assert w.options["rowSplit"]["values"] == list("aabbccdd")
+
+
+def test_clustermap_checks_the_split_arguments():
+    mat = _cm_mat()
+    cases = [
+        ({"row_split": 9}, "`row_split` asks for 9 groups, but `matrix` has 8 rows."),
+        (
+            {"col_split": 6},
+            "`col_split` asks for 6 groups, but `matrix` has 5 columns.",
+        ),
+        (
+            {"row_split": 2, "cluster_rows": False},
+            "`row_split` as a number cuts the row dendrogram, and there is none: "
+            "cluster the rows (at most 1000), or pass a linkage with merges.",
+        ),
+        (
+            {"row_split": 2, "row_linkage": list(range(8))},
+            "`row_split` as a number cuts the row dendrogram, and there is none: "
+            "cluster the rows (at most 1000), or pass a linkage with merges.",
+        ),
+        ({"row_split": ["a", "b", "a"]}, "`row_split` has 3 labels; `matrix` has 8 rows."),
+        (
+            {"col_split": True},
+            "`col_split` has to be a number of groups or a sequence of one label "
+            "per column.",
+        ),
+    ]
+    for bad in (0, 1.5, -2, float("nan"), float("inf")):
+        cases.append(
+            (
+                {"row_split": bad},
+                "`row_split` has to be a whole number of groups, 1 or more, or "
+                "one label per row.",
+            )
+        )
+    for bad in (-1, None, "4", [1, 2], float("inf"), True):
+        cases.append(
+            ({"split_gap": bad}, "`split_gap` has to be a single number of 0 or more.")
+        )
+    for kwargs, message in cases:
+        with pytest.raises(ValueError) as e:
+            Clustermap(mat, **kwargs)
+        assert str(e.value) == message, kwargs
+    # One group is no split, and needs no dendrogram.
+    assert Clustermap(mat, row_split=1, cluster_rows=False).options["rowSplit"] == 1
+
+
+def test_clustermap_warns_about_a_group_too_large_to_cluster():
+    mat = np.arange(1200 * 2, dtype=float).reshape(1200, 2)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        Clustermap(mat, row_split=["a"] * 600 + ["b"] * 600)
+    with pytest.warns(
+        UserWarning, match="The split has 1100 rows in groups that keep their order"
+    ):
+        Clustermap(mat, row_split=["a"] * 1100 + ["b"] * 100)
+
+
+def test_clustermap_warns_when_the_groups_of_a_split_cost_too_much_to_cluster():
+    # Two groups of 1000 rows would hold the page twice as long as 1000 rows:
+    # the browser clusters one of them.
+    mat = np.arange(2000 * 2, dtype=float).reshape(2000, 2)
+    with pytest.warns(
+        UserWarning, match="The split has 1000 rows in groups that keep their order"
+    ):
+        Clustermap(mat, row_split=["a"] * 1000 + ["b"] * 1000)
+    # A group of 1000 rows still clusters beside small ones, and many small
+    # groups cost little.
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        Clustermap(mat, row_split=["a"] * 1000 + [f"g{i % 20}" for i in range(1000)])
+        Clustermap(mat, row_split=[f"g{i % 20}" for i in range(2000)])
+
+
+def test_clustermap_sends_annotation_variables_of_the_rows_and_columns():
+    mat = _cm_mat()
+    samples = {
+        "batch": ["b", "a", "b", "a", "b"],
+        "depth": np.array([3, np.nan, 1, 2, np.inf]),
+        "treated": [True, False, True, None, False],
+    }
+    genes = {"kind": ["x", "y", "x", "y", "z", "z", None, "x"]}
+    w = Clustermap(mat, col_annotations=samples, row_annotations=genes)
+    col = w.options["colAnnotations"]
+    assert [t["name"] for t in col] == ["batch", "depth", "treated"]
+    assert col[0] == {
+        "name": "batch",
+        "values": ["b", "a", "b", "a", "b"],
+        "levels": ["a", "b"],
+    }
+    # Numbers go as numbers, with no levels; a value that is not finite is
+    # missing.
+    assert col[1] == {"name": "depth", "values": [3.0, None, 1.0, 2.0, None]}
+    assert col[2]["levels"] == ["False", "True"]
+    assert col[2]["values"] == ["True", "False", "True", None, "False"]
+    row = w.options["rowAnnotations"]
+    assert row[0]["levels"] == ["x", "y", "z"]
+    assert row[0]["values"][6] is None
+    json.dumps(w.options)
+    assert "rowAnnotations" not in Clustermap(mat).options
+
+
+def test_clustermap_reads_numeric_frame_columns_as_values_given_one_by_one():
+    pd = pytest.importorskip("pandas")
+    mat = pd.DataFrame(_cm_mat(), columns=[f"s{i}" for i in range(1, 6)])
+    names = [f"s{i}" for i in range(5, 0, -1)]
+    frame = pd.DataFrame(
+        {
+            "depth": [np.inf, 2.0, 1.0, np.nan, 3.0],
+            "count": np.array([5, 4, 3, 2, 1], dtype=np.int32),
+            "empty": [np.nan] * 5,
+        },
+        index=names,
+    )
+    by_frame = Clustermap(mat, col_annotations=frame).options["colAnnotations"]
+    by_dict = Clustermap(
+        mat, col_annotations={k: frame[k].tolist()[::-1] for k in frame.columns}
+    ).options["colAnnotations"]
+    assert by_frame == by_dict
+    assert by_frame[0] == {"name": "depth", "values": [3.0, None, 1.0, 2.0, None]}
+    assert by_frame[1]["values"] == [1.0, 2.0, 3.0, 4.0, 5.0]
+    assert all(isinstance(v, float) for v in by_frame[1]["values"])
+    # A column with no value at all goes as text, as a list of them does.
+    assert by_frame[2] == {"name": "empty", "values": [None] * 5, "levels": []}
+    json.dumps(by_frame)
+
+
+def test_clustermap_matches_annotation_rows_by_name_else_in_order():
+    pd = pytest.importorskip("pandas")
+    mat = pd.DataFrame(_cm_mat(), columns=[f"s{i}" for i in range(1, 6)])
+    shuffled = pd.DataFrame(
+        {"batch": list("edcba")}, index=[f"s{i}" for i in range(5, 0, -1)]
+    )
+    w = Clustermap(mat, col_annotations=shuffled)
+    assert w.options["colAnnotations"][0]["values"] == list("abcde")
+    # Without names on that axis of the matrix, the rows go in order.
+    w = Clustermap(mat.to_numpy(), col_annotations=shuffled)
+    assert w.options["colAnnotations"][0]["values"] == list("edcba")
+    cat = pd.DataFrame(
+        {"grade": pd.Categorical(["hi", "lo"] * 4, categories=["lo", "hi"])}
+    )
+    w = Clustermap(mat, row_annotations=cat)
+    assert w.options["rowAnnotations"][0]["levels"] == ["lo", "hi"]
+    cases = [
+        (
+            {"col_annotations": pd.DataFrame({"a": range(5)}, index=list("vwxyz"))},
+            "`col_annotations` has no row for column(s): s1, s2, s3, s4, s5",
+        ),
+        (
+            {"row_annotations": pd.DataFrame({"a": range(3)})},
+            "`row_annotations` has 3 rows; `matrix` has 8 rows.",
+        ),
+        (
+            {"row_annotations": [1, 2, 3]},
+            "`row_annotations` has to be a DataFrame with one row per row of "
+            "`matrix`, or a dict of sequences keyed by variable name.",
+        ),
+        (
+            {"row_annotations": {"a": [1, 2]}},
+            "`row_annotations` entry 'a' has 2 values; `matrix` has 8 rows.",
+        ),
+        (
+            {"row_annotations": {"a": 1}},
+            "`row_annotations` entry 'a' has to be a sequence of one value per row.",
+        ),
+        (
+            {
+                "col_annotations": pd.DataFrame(
+                    {"when": pd.date_range("2026-01-01", periods=5)}
+                )
+            },
+            "`col_annotations` column 'when' has to hold numbers, text, a "
+            "category or true and false values.",
+        ),
+    ]
+    for kwargs, message in cases:
+        with pytest.raises(ValueError) as e:
+            Clustermap(mat, **kwargs)
+        assert str(e.value) == message, kwargs
+
+
+def test_clustermap_takes_annotation_colours_by_name():
+    mat = _cm_mat()
+    samples = {"batch": ["b", "a", "b", "a", "b"], "depth": [1, 2, 3, 4, 5]}
+    w = Clustermap(
+        mat,
+        col_annotations=samples,
+        annotation_colors={
+            "batch": {"b": "grey", "a": "#123456"},
+            "depth": ["white", "black"],
+        },
+    )
+    ann = w.options["colAnnotations"]
+    # In level order (a, b).
+    assert ann[0]["colors"] == ["#123456", "grey"]
+    assert ann[1]["colors"] == ["white", "black"]
+    cases = [
+        ({"kind": "red"}, "`annotation_colors` names no annotation: kind"),
+        (
+            {"batch": {"a": "red"}},
+            "`annotation_colors` for 'batch' has no colour for level(s): b",
+        ),
+        (
+            {"depth": "red"},
+            "`annotation_colors` for 'depth' has to give two or more colours, "
+            "from low to high, as 'depth' holds numbers.",
+        ),
+        (
+            ["red"],
+            "`annotation_colors` has to be a dict of colours keyed by "
+            "annotation name.",
+        ),
+    ]
+    for colors, message in cases:
+        with pytest.raises(ValueError) as e:
+            Clustermap(mat, col_annotations=samples, annotation_colors=colors)
+        assert str(e.value) == message, colors

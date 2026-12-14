@@ -1,11 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { type IgvOptions, createIgv } from "../../src/components/igv.js";
-import type { PlotomicsInstance } from "../../src/core/index.js";
+import { type PlotomicsInstance, defaultTheme } from "../../src/core/index.js";
 import { mountPoint, trackRequests } from "./helpers.js";
 
 // A 1,200 base synthetic sequence, served by the test server.
 const fastaURL = new URL("./fixtures/tiny.fa", import.meta.url).href;
 const bedURL = new URL("./fixtures/tiny.bed", import.meta.url).href;
+const cytobandURL = new URL("./fixtures/tiny-cytobands.txt", import.meta.url)
+  .href;
 
 /** How often a word appears in the browser's SVG export (0 before it is live). */
 function countInSvg(instance: PlotomicsInstance<IgvOptions>, word: string) {
@@ -247,5 +249,213 @@ describe("igv component export and failure", () => {
       })
       .toContain("IGV could not start");
     expect(live.exportSVG?.()).toBeNull();
+    // Before the fix the message sat inside the element igv.js draws in,
+    // which shows none of its own children, so it never showed.
+    const note = el.querySelector('[role="alert"]') as HTMLElement;
+    expect(note.getBoundingClientRect().height).toBeGreaterThan(0);
+  });
+
+  it("shows a note and hides the browser when no genome is loaded", async () => {
+    const requests = trackRequests();
+    try {
+      const el = mountPoint();
+      instance = createIgv(el, {
+        options: { genome: null, config: { loadDefaultGenomes: false } },
+      });
+      const live = instance;
+      // Before the fix igv's navigation bar showed over an empty view, with
+      // its spinner turning.
+      await expect
+        .poll(() => el.querySelector('[role="status"]')?.textContent ?? "", {
+          timeout: 30_000,
+          interval: 250,
+        })
+        .toBe("No genome loaded");
+      const note = el.querySelector('[role="status"]') as HTMLElement;
+      expect(note.getBoundingClientRect().height).toBeGreaterThan(0);
+      const host = el.firstElementChild as HTMLElement;
+      expect(getComputedStyle(host).display).toBe("none");
+      expect(live.exportSVG?.()).toBeNull();
+      expect(await live.exportPNG?.(1)).toBeNull();
+      expect(requests.external()).toEqual([]);
+    } finally {
+      requests.restore();
+    }
+  });
+});
+
+/** A CSS colour as the browser writes it, to compare colours. */
+function cssColor(value: string): string {
+  const probe = document.createElement("div");
+  probe.style.color = value;
+  document.body.appendChild(probe);
+  const out = getComputedStyle(probe).color;
+  probe.remove();
+  return out;
+}
+
+/** The SVG export of a live browser, parsed. */
+function exported(instance: PlotomicsInstance<IgvOptions>): Document {
+  return new DOMParser().parseFromString(
+    instance.exportSVG?.() ?? "",
+    "image/svg+xml",
+  );
+}
+
+describe("igv component look", () => {
+  let instance: PlotomicsInstance<IgvOptions> | undefined;
+
+  afterEach(() => {
+    instance?.destroy();
+    document.body.replaceChildren();
+  });
+
+  it("shows track names without boxes, in the muted theme colour", async () => {
+    const el = mountPoint();
+    instance = createIgv(el, {
+      options: {
+        config: {
+          ...config,
+          tracks: [{ name: "beds", url: bedURL, format: "bed" }],
+        },
+      },
+    });
+    await expect
+      .poll(() => labelled(el, "beds"), { timeout: 30_000, interval: 250 })
+      .toBeGreaterThan(0);
+    const label = find(el, ".igv-track-label").find(
+      (n) => n.textContent?.trim() === "beds",
+    ) as HTMLElement;
+    const style = getComputedStyle(label);
+    // Before the fix igv.js drew a dark box around each name.
+    expect(style.borderTopStyle).toBe("none");
+    expect(style.color).toBe(cssColor(defaultTheme.muted));
+    expect(style.fontFamily).toBe(
+      (() => {
+        const probe = document.createElement("div");
+        probe.style.fontFamily = defaultTheme.fontFamily;
+        return probe.style.fontFamily;
+      })(),
+    );
+  });
+
+  it("exports names, ruler and features in the theme colours", async () => {
+    const el = mountPoint();
+    instance = createIgv(el, {
+      options: {
+        config: {
+          ...config,
+          tracks: [{ name: "beds", url: bedURL, format: "bed" }],
+        },
+      },
+    });
+    const live = instance;
+    await expect
+      .poll(() => countInSvg(live, "beds"), { timeout: 30_000, interval: 250 })
+      .toBeGreaterThan(0);
+    // A track added once the browser is live takes the look too.
+    live.setOptions({
+      tracks: [{ name: "later", url: bedURL, format: "bed" }],
+    });
+    await expect
+      .poll(() => countInSvg(live, "later"), { timeout: 30_000, interval: 250 })
+      .toBeGreaterThan(0);
+    await wait(500);
+    const doc = exported(live);
+    const muted = cssColor(defaultTheme.muted);
+    const texts = Array.from(doc.querySelectorAll("text"));
+    const fill = (n: Element) => cssColor(n.getAttribute("fill") ?? "black");
+    // Track names: muted text with no box around it. Before the fix they
+    // were dark grey in a dark outline.
+    for (const name of ["beds", "later"]) {
+      const text = texts.find((t) => t.textContent === name) as Element;
+      expect(fill(text)).toBe(muted);
+      expect(text.getAttribute("font-family")).toContain(
+        (defaultTheme.fontFamily.split(",")[0] as string).trim(),
+      );
+    }
+    expect(doc.querySelector('rect[stroke="rgb(68, 68, 68)"]')).toBeNull();
+    // Ruler labels: muted, where igv.js draws them black.
+    const ruler = texts.filter((t) => /\bbp\b/.test(t.textContent ?? ""));
+    expect(ruler.length).toBeGreaterThan(0);
+    for (const t of ruler) expect(fill(t)).toBe(muted);
+    // No text is black or igv's dark grey.
+    for (const t of texts) {
+      expect([cssColor("black"), cssColor("rgb(68,68,68)")]).not.toContain(
+        fill(t),
+      );
+    }
+    // Features with no colour of their own: the first theme colour, where
+    // igv.js uses its navy.
+    const svg = live.exportSVG?.() ?? "";
+    expect(svg).not.toMatch(/rgb\(0,\s*0,\s*150\)/);
+    const theme = cssColor(defaultTheme.categorical[0] as string);
+    const marks = Array.from(doc.querySelectorAll("rect, path")).filter(
+      (n) =>
+        cssColor(n.getAttribute("fill") ?? "none") === theme ||
+        cssColor(n.getAttribute("stroke") ?? "none") === theme,
+    );
+    expect(marks.length).toBeGreaterThan(0);
+  });
+
+  it("shows no ideogram for a reference with no cytobands", async () => {
+    const el = mountPoint();
+    instance = createIgv(el, { options: { config } });
+    const live = instance;
+    await expect
+      .poll(() => live.exportSVG?.() ?? null, {
+        timeout: 30_000,
+        interval: 250,
+      })
+      .toContain("<svg");
+    // Before the fix igv.js drew an empty rounded outline there.
+    expect(find(el, ".igv-ideogram-canvas")).toEqual([]);
+  });
+
+  it("draws an ideogram with cytobands in greys", async () => {
+    const el = mountPoint();
+    instance = createIgv(el, {
+      options: {
+        config: {
+          ...config,
+          reference: { ...config.reference, cytobandURL },
+          locus: "chrT:200-700",
+        },
+      },
+    });
+    const live = instance;
+    await expect
+      .poll(() => find(el, ".igv-ideogram-canvas").length, {
+        timeout: 30_000,
+        interval: 250,
+      })
+      .toBe(1);
+    await expect
+      .poll(() => live.exportSVG?.() ?? null, {
+        timeout: 30_000,
+        interval: 250,
+      })
+      .toContain("<svg");
+    await wait(500);
+    const canvas = find(el, ".igv-ideogram-canvas")[0] as HTMLCanvasElement;
+    const ctx = canvas.getContext("2d") as CanvasRenderingContext2D;
+    const px = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+    let inked = 0;
+    let red = 0;
+    let black = 0;
+    for (let i = 0; i < px.length; i += 4) {
+      const [r, g, b, a] = [px[i], px[i + 1], px[i + 2], px[i + 3]] as number[];
+      if (a < 200) continue;
+      if (r < 250) inked += 1;
+      // igv.js draws the centromere dark red and the region in view red.
+      if (r - Math.max(g, b) > 40) red += 1;
+      if (r + g + b < 60) black += 1;
+    }
+    expect(inked).toBeGreaterThan(100);
+    expect(red).toBe(0);
+    expect(black).toBe(0);
+    // The export has no red either.
+    const svg = live.exportSVG?.() ?? "";
+    expect(svg).not.toMatch(/rgb\(150,\s*(0|10),\s*(0|10)\)|"red"/);
   });
 });

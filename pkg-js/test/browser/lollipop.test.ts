@@ -212,7 +212,12 @@ describe("lollipop labels without meta.labelIndex", () => {
 describe("lollipop in a browser", () => {
   it("draws every label clear of the others and of every head", () => {
     const el = container();
-    instances.push(createLollipop(el, { data: HOTSPOTS }));
+    instances.push(
+      createLollipop(el, {
+        data: HOTSPOTS,
+        options: { labelLayout: "beside" },
+      }),
+    );
     const names = HOTSPOTS.columns.label;
     const labels = svgTexts(el).filter((t) =>
       names.includes(t.textContent ?? ""),
@@ -298,6 +303,7 @@ describe("lollipop in a browser", () => {
             labelIndex: [0, 1],
           },
         },
+        options: { labelLayout: "beside" },
       }),
     );
     const texts = svgTexts(el);
@@ -580,9 +586,10 @@ describe("lollipop in a browser", () => {
         }
         expect(nearest).toBeLessThan(12);
       }
-      // The head at count 10 sits on the line through 10 and covers it.
+      // The head at count 10 sits on the line through 10 and covers it,
+      // left of the count written in its middle.
       for (let dy = -2; dy <= 2; dy += 1) {
-        const p = await pngPixel(png, w, x(100) + o, lineY("10") + dy + o);
+        const p = await pngPixel(png, w, x(100) - 7 + o, lineY("10") + dy + o);
         expect(isRed(p)).toBe(true);
       }
       // The stem at residue 300 crosses the line through 5 and covers it.
@@ -716,13 +723,16 @@ describe("lollipop in a browser", () => {
     );
     const texts = svgTexts(el);
     // x of a residue, from the first and last residue labels, which are
-    // centred on their ticks (the y tick labels end at theirs).
+    // centred on their ticks (the y tick labels end at theirs). The count
+    // in a head is centred too, in bold.
     const at = (s: string) =>
       Number(
         texts
           .find(
             (t) =>
-              t.textContent === s && t.getAttribute("text-anchor") === "middle",
+              t.textContent === s &&
+              t.getAttribute("text-anchor") === "middle" &&
+              !t.hasAttribute("font-weight"),
           )
           ?.getAttribute("x"),
       );
@@ -1235,7 +1245,12 @@ describe("lollipop labels at small sizes", () => {
   };
 
   it("keeps every variant label clear of the domain blocks", () => {
-    for (const data of [tp53, everyLabel]) {
+    for (const [data, labelLayout] of [
+      [tp53, "above"],
+      [everyLabel, "above"],
+      [tp53, "beside"],
+      [everyLabel, "beside"],
+    ] as const) {
       for (const [w, h, fontSize] of [
         [300, 200, 16],
         [300, 200, 12],
@@ -1250,7 +1265,7 @@ describe("lollipop labels at small sizes", () => {
         const el = container(w, h);
         const plot = createLollipop(el, {
           data,
-          options: { theme: { fontSize } },
+          options: { theme: { fontSize }, labelLayout },
         });
         const canvas = el.querySelector("canvas") as HTMLCanvasElement;
         const ctx = canvas.getContext("2d") as CanvasRenderingContext2D;
@@ -1264,7 +1279,7 @@ describe("lollipop labels at small sizes", () => {
         const shown = svgTexts(el).filter((t) =>
           labels.includes(t.textContent ?? ""),
         );
-        const where = `${w} x ${h}, font ${fontSize}`;
+        const where = `${w} x ${h}, font ${fontSize}, ${labelLayout}`;
         expect(shown.length, where).toBeGreaterThan(0);
         for (const t of shown) {
           // The box of the label, trimmed to one em across its line, as the
@@ -1308,7 +1323,7 @@ describe("lollipop labels at small sizes", () => {
       const el = container(w, h);
       const plot = createLollipop(el, {
         data: everyLabel,
-        options: { theme: { fontSize } },
+        options: { theme: { fontSize }, labelLayout: "beside" },
       });
       const shown = svgTexts(el).map((t) => t.textContent);
       expect(shown, `${w} x ${h}, font ${fontSize}`).toContain(name);
@@ -1519,6 +1534,443 @@ describe("lollipop modification sites", () => {
     lp.setOptions({ showPtms: false });
     expect(svgTexts(el).some((t) => t.textContent?.startsWith("PTM"))).toBe(
       false,
+    );
+  });
+});
+
+/** The corners of a text's font box, trimmed as the text size tests trim it,
+ * in the coordinates of its SVG, rotation included. */
+function textQuad(t: SVGTextElement): DOMPoint[] {
+  const b = t.getBBox();
+  const trim = 0.18 * Number(t.getAttribute("font-size"));
+  const m = t.getCTM() as DOMMatrix;
+  return [
+    [b.x, b.y + trim],
+    [b.x + b.width, b.y + trim],
+    [b.x + b.width, b.y + b.height - trim],
+    [b.x, b.y + b.height - trim],
+  ].map(([x, y]) => new DOMPoint(x, y).matrixTransform(m));
+}
+
+/** Whether two convex quads overlap, by the separating axis test. */
+function quadsOverlap(a: DOMPoint[], b: DOMPoint[]): boolean {
+  for (const q of [a, b]) {
+    for (let i = 0; i < q.length; i += 1) {
+      const p0 = q[i] as DOMPoint;
+      const p1 = q[(i + 1) % q.length] as DOMPoint;
+      const nx = p1.y - p0.y;
+      const ny = p0.x - p1.x;
+      const span = (r: DOMPoint[]) => {
+        const v = r.map((p) => p.x * nx + p.y * ny);
+        return [Math.min(...v), Math.max(...v)] as const;
+      };
+      const [amin, amax] = span(a);
+      const [bmin, bmax] = span(b);
+      if (amax <= bmin || bmax <= amin) return false;
+    }
+  }
+  return true;
+}
+
+/** The anchor of a rotated label, from its rotate() transform. */
+function anchorOf(t: SVGTextElement): { angle: number; x: number; y: number } {
+  const m = /rotate\(\s*(-?[\d.]+)[\s,]+(-?[\d.]+)[\s,]+(-?[\d.]+)\s*\)/.exec(
+    t.getAttribute("transform") ?? "",
+  );
+  return m
+    ? { angle: Number(m[1]), x: Number(m[2]), y: Number(m[3]) }
+    : { angle: 0, x: Number.NaN, y: Number.NaN };
+}
+
+/** The counts written in the heads: centred and bold. */
+function headCounts(el: HTMLElement): SVGTextElement[] {
+  return svgTexts(el).filter(
+    (t) =>
+      t.getAttribute("text-anchor") === "middle" &&
+      t.hasAttribute("font-weight"),
+  );
+}
+
+describe("lollipop labels above the plot", () => {
+  // The TP53 hotspots of the small-size tests, at a common size.
+  const names = [
+    "R175H",
+    "R248Q",
+    "R248W",
+    "R273H",
+    "R273C",
+    "G245S",
+    "R282W",
+    "Y220C",
+    "H179R",
+    "R158H",
+    "R213*",
+    "R196*",
+  ];
+  const data = {
+    columns: {
+      position: [175, 248, 248, 273, 273, 245, 282, 220, 179, 158, 213, 196],
+      count: [86, 62, 55, 50, 44, 30, 28, 25, 20, 18, 16, 14],
+      class: new Array<string>(12).fill("Missense"),
+      label: names,
+    },
+    meta: {
+      length: 393,
+      classes: ["Missense"],
+      classColors: ["#ff0000"],
+      labelIndex: names.map((_, i) => i),
+    },
+  };
+
+  it("sets every label above the heads, rotated, clear of the others and in view", () => {
+    // Before the fix the labels sat beside their heads, upright.
+    const el = container(900, 440);
+    instances.push(createLollipop(el, { data }));
+    const labels = svgTexts(el).filter((t) =>
+      names.includes(t.textContent ?? ""),
+    );
+    expect(labels.map((t) => t.textContent).sort()).toEqual([...names].sort());
+    const quads = labels.map(textQuad);
+    // The top of the highest head, from the canvas.
+    const canvas = el.querySelector("canvas") as HTMLCanvasElement;
+    const ratio = canvas.width / canvas.clientWidth;
+    const img = (
+      canvas.getContext("2d") as CanvasRenderingContext2D
+    ).getImageData(0, 0, canvas.width, canvas.height).data;
+    let headTop = Infinity;
+    for (let y = 0; y < canvas.height && headTop === Infinity; y += 1) {
+      for (let x = 0; x < canvas.width; x += 1) {
+        const k = (y * canvas.width + x) * 4;
+        if (isRed([img[k], img[k + 1], img[k + 2]] as number[])) {
+          headTop = y / ratio;
+          break;
+        }
+      }
+    }
+    const svg = (
+      el.querySelector("svg") as SVGSVGElement
+    ).getBoundingClientRect();
+    for (let i = 0; i < labels.length; i += 1) {
+      const t = labels[i] as SVGTextElement;
+      const a = anchorOf(t);
+      expect(a.angle).toBeLessThanOrEqual(-45);
+      expect(a.angle).toBeGreaterThanOrEqual(-60);
+      const q = quads[i] as DOMPoint[];
+      for (const p of q) {
+        expect(p.x).toBeGreaterThanOrEqual(-0.5);
+        expect(p.x).toBeLessThanOrEqual(svg.width + 0.5);
+        expect(p.y).toBeGreaterThanOrEqual(-0.5);
+        expect(p.y).toBeLessThan(headTop);
+      }
+      for (let j = i + 1; j < labels.length; j += 1) {
+        expect(
+          quadsOverlap(q, quads[j] as DOMPoint[]),
+          `${t.textContent} and ${labels[j]?.textContent}`,
+        ).toBe(false);
+      }
+      // A leader line starts just under the anchor.
+      let ink = 0;
+      for (let dx = -1; dx <= 1; dx += 1) {
+        const c = pixel(el, a.x + dx, a.y + 4);
+        ink = Math.max(ink, 255 - Math.min(...c));
+      }
+      expect(ink, `${t.textContent}`).toBeGreaterThan(20);
+    }
+  });
+
+  it("keeps every text clear of the others and in view at each text size", () => {
+    // The cases of the text size tests, which read the labels beside the
+    // heads, with the labels above the plot.
+    const full = {
+      columns: data.columns,
+      meta: {
+        ...data.meta,
+        gene: "TP53",
+        uniprot: "P04637",
+        domains: [
+          { name: "P53 transactivation motif", start: 6, end: 29 },
+          { name: "P53 DNA-binding domain", start: 95, end: 288 },
+          { name: "P53 tetramerisation motif", start: 318, end: 358 },
+        ],
+        ptms: [
+          { position: 15, type: "Phospho" },
+          { position: 382, type: "Acetyl" },
+        ],
+      },
+    };
+    for (const [w, h, fontSize] of [
+      [900, 440, 12],
+      [900, 440, 16],
+      [400, 440, 12],
+      [400, 440, 16],
+      [300, 440, 16],
+    ] as const) {
+      const el = container(w, h);
+      instances.push(
+        createLollipop(el, { data: full, options: { theme: { fontSize } } }),
+      );
+      const where = `${w} x ${h}, font ${fontSize}`;
+      const all = svgTexts(el).filter((t) => (t.textContent ?? "") !== "");
+      expect(
+        all.filter((t) => anchorOf(t).angle === -60).length,
+        where,
+      ).toBeGreaterThan(0);
+      const quads = all.map(textQuad);
+      const svg = (
+        el.querySelector("svg") as SVGSVGElement
+      ).getBoundingClientRect();
+      for (let i = 0; i < all.length; i += 1) {
+        const q = quads[i] as DOMPoint[];
+        const name = `${where}: ${all[i]?.textContent}`;
+        for (const p of q) {
+          expect(p.x, name).toBeGreaterThanOrEqual(-0.5);
+          expect(p.x, name).toBeLessThanOrEqual(svg.width + 0.5);
+          expect(p.y, name).toBeGreaterThanOrEqual(-0.5);
+          expect(p.y, name).toBeLessThanOrEqual(svg.height + 0.5);
+        }
+        for (let j = i + 1; j < all.length; j += 1) {
+          expect(
+            quadsOverlap(q, quads[j] as DOMPoint[]),
+            `${name} and ${all[j]?.textContent}`,
+          ).toBe(false);
+        }
+      }
+    }
+  });
+
+  it("keeps the most recurrent labels when they do not all fit across", () => {
+    const n = 40;
+    const crowd = {
+      columns: {
+        position: Array.from({ length: n }, (_, i) => 100 + i),
+        count: Array.from({ length: n }, (_, i) => n - i),
+        class: new Array<string>(n).fill("Missense"),
+        label: Array.from({ length: n }, (_, i) => `V${100 + i}A`),
+      },
+      meta: {
+        length: 393,
+        classes: ["Missense"],
+        classColors: ["#ff0000"],
+        labelIndex: Array.from({ length: n }, (_, i) => i),
+      },
+    };
+    const el = container(500, 440);
+    instances.push(createLollipop(el, { data: crowd }));
+    const shown = svgTexts(el)
+      .map((t) => t.textContent ?? "")
+      .filter((s) => /^V\d+A$/.test(s));
+    expect(shown.length).toBeGreaterThan(3);
+    expect(shown.length).toBeLessThan(n);
+    // The count falls along the list, so the labels kept are the first ones.
+    const kept = shown
+      .map((s) => Number(s.slice(1, -1)) - 100)
+      .sort((a, b) => a - b);
+    expect(kept).toEqual(Array.from({ length: shown.length }, (_, i) => i));
+    const quads = svgTexts(el)
+      .filter((t) => /^V\d+A$/.test(t.textContent ?? ""))
+      .map(textQuad);
+    for (let i = 0; i < quads.length; i += 1) {
+      for (let j = i + 1; j < quads.length; j += 1) {
+        expect(
+          quadsOverlap(quads[i] as DOMPoint[], quads[j] as DOMPoint[]),
+        ).toBe(false);
+      }
+    }
+  });
+
+  it("puts the labels beside the heads when asked, or with no room above", () => {
+    for (const [w, h, fontSize, labelLayout] of [
+      [900, 440, 12, "beside"],
+      [300, 200, 16, "above"],
+    ] as const) {
+      const el = container(w, h);
+      const plot = createLollipop(el, {
+        data,
+        options: { labelLayout, theme: { fontSize } },
+      });
+      const labels = svgTexts(el).filter((t) =>
+        names.includes(t.textContent ?? ""),
+      );
+      expect(labels.length, `${w} x ${h}`).toBeGreaterThan(0);
+      for (const t of labels) expect(t.hasAttribute("transform")).toBe(false);
+      plot.destroy();
+      el.remove();
+    }
+  });
+});
+
+describe("lollipop counts in the heads", () => {
+  it("writes the count in a head that holds it, in a colour that reads", () => {
+    // Before the fix no head showed its count.
+    const el = container(900, 440);
+    instances.push(
+      createLollipop(el, {
+        data: {
+          columns: {
+            position: [100, 200, 300],
+            count: [60, 30, 1],
+            class: ["Missense", "Nonsense", "Missense"],
+          },
+          meta: {
+            length: 393,
+            classes: ["Missense", "Nonsense"],
+            classColors: ["#1a237e", "#ffeb3b"],
+          },
+        },
+      }),
+    );
+    const counts = headCounts(el);
+    // The head seen once is too small for its count.
+    expect(counts.map((t) => t.textContent).sort()).toEqual(["30", "60"]);
+    for (const t of counts) {
+      const x = Number(t.getAttribute("x"));
+      const y = Number(t.getAttribute("y"));
+      const r = t.getBBox();
+      // The head colour beside the digits, and the ink of the digits.
+      const head = pixel(
+        el,
+        r.x - 2,
+        y - 0.35 * Number(t.getAttribute("font-size")),
+      );
+      const ink = hexRGB(t.getAttribute("fill") ?? "");
+      expect(
+        contrast(head, ink),
+        `${t.textContent} at ${x}`,
+      ).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  it("writes no count on a head another head covers", () => {
+    const el = container(900, 440);
+    instances.push(
+      createLollipop(el, {
+        data: {
+          columns: {
+            position: [175, 248, 248],
+            count: [100, 20, 1],
+            class: ["Missense", "Missense", "Nonsense"],
+          },
+          meta: {
+            length: 393,
+            classes: ["Missense", "Nonsense"],
+            classColors: ["#ff0000", "#0000ff"],
+          },
+        },
+      }),
+    );
+    expect(headCounts(el).map((t) => t.textContent)).toEqual(["100"]);
+  });
+});
+
+describe("lollipop rare variants", () => {
+  const x = (residue: number) =>
+    52 + ((residue - 1) / (393 - 1)) * (BOX_W - 52 - 16);
+  const lineY = (t: SVGTextElement) => Number(t.getAttribute("y")) - 0.35 * 11;
+  const pair = (counts: number[]) => ({
+    columns: {
+      position: [100, 300],
+      count: counts,
+      class: ["Missense", "Missense"],
+    },
+    meta: { length: 393, classes: ["Missense"], classColors: ["#ff0000"] },
+  });
+
+  it("draws a rare head lighter than a hotspot's, in the same hue", () => {
+    // Before the fix every head had one weight, so a dense run of one-off
+    // variants read as a dark band.
+    const el = container(900, 440);
+    instances.push(createLollipop(el, { data: pair([60, 1]) }));
+    const ticks = yTicks(el);
+    const y0 = lineY(ticks[0] as SVGTextElement);
+    const yTop = lineY(ticks.at(-1) as SVGTextElement);
+    const top = Number((ticks.at(-1) as SVGTextElement).textContent);
+    const yOf = (v: number) => y0 - (v / top) * (y0 - yTop);
+    const rare = pixel(el, x(300), yOf(1));
+    // The hotspot's head left of the count in its middle.
+    const hot = pixel(el, x(100) - 8, yOf(60));
+    expect(isRed(hot)).toBe(true);
+    expect(rare[0]).toBeGreaterThan(200);
+    expect(rare[1] as number).toBeGreaterThan((hot[1] as number) + 40);
+    expect(Math.abs((rare[1] as number) - (rare[2] as number))).toBeLessThan(8);
+  });
+
+  it("draws the stem of a rare variant lighter than a hotspot's", () => {
+    // A square-root axis gives the rare stem room to show under its head.
+    const el = container(900, 440);
+    instances.push(
+      createLollipop(el, { data: pair([250, 1]), options: { yScale: "sqrt" } }),
+    );
+    const y0 = lineY(yTicks(el)[0] as SVGTextElement);
+    /** The darkest pixel across a stem, 5 px over the baseline. */
+    const stemInk = (residue: number) => {
+      let ink = 0;
+      for (let dx = -1; dx <= 1; dx += 1) {
+        const c = pixel(el, x(residue) + dx, y0 - 5);
+        ink = Math.max(ink, 765 - c.reduce((a, v) => a + v, 0));
+      }
+      return ink;
+    };
+    expect(stemInk(100)).toBeGreaterThan(60);
+    expect(stemInk(300)).toBeGreaterThan(0);
+    expect(stemInk(300)).toBeLessThan(0.6 * stemInk(100));
+  });
+});
+
+describe("lollipop count axis scales", () => {
+  const data = {
+    columns: {
+      position: [50, 100, 150, 200, 250, 300],
+      count: [1, 2, 5, 12, 40, 160],
+      class: new Array<string>(6).fill("Missense"),
+    },
+    meta: { length: 393, classes: ["Missense"], classColors: ["#ff0000"] },
+  };
+  const x = (residue: number) =>
+    52 + ((residue - 1) / (393 - 1)) * (BOX_W - 52 - 16);
+  const lineY = (t: SVGTextElement) => Number(t.getAttribute("y")) - 0.35 * 11;
+
+  for (const [scale, first, place] of [
+    ["sqrt", 0, (v: number, top: number) => Math.sqrt(v / top)],
+    ["log", 1, (v: number, top: number) => Math.log10(v) / Math.log10(top)],
+  ] as const) {
+    it(`spaces the ticks and the heads on a ${scale} axis`, () => {
+      // Before the fix the axis was linear only.
+      const el = container(900, 440);
+      instances.push(createLollipop(el, { data, options: { yScale: scale } }));
+      const ticks = yTicks(el);
+      const values = ticks.map((t) => Number(t.textContent));
+      expect(values[0]).toBe(first);
+      const top = values.at(-1) as number;
+      expect(top).toBeGreaterThanOrEqual(160);
+      // Between the ends, 1, 2 and 5 times a power of ten.
+      for (const v of values.slice(1, -1)) {
+        const m = v / 10 ** Math.floor(Math.log10(v) + 1e-9);
+        expect([1, 2, 5]).toContain(Math.round(m * 1e6) / 1e6);
+      }
+      const y0 = lineY(ticks[0] as SVGTextElement);
+      const yTop = lineY(ticks.at(-1) as SVGTextElement);
+      for (const t of ticks.slice(1, -1)) {
+        const share = (y0 - lineY(t)) / (y0 - yTop);
+        expect(share).toBeCloseTo(place(Number(t.textContent), top), 2);
+      }
+      // The head of count 12 sits where the axis puts 12.
+      const y12 = y0 - place(12, top) * (y0 - yTop);
+      expect(isRed(pixel(el, x(200), y12))).toBe(true);
+    });
+  }
+
+  it("reads an unknown scale as linear", () => {
+    const linear = container(900, 440);
+    const other = container(900, 440);
+    instances.push(createLollipop(linear, { data }));
+    instances.push(
+      createLollipop(other, {
+        data,
+        options: { yScale: "cubic" as unknown as "linear" },
+      }),
+    );
+    expect(yTicks(other).map((t) => t.textContent)).toEqual(
+      yTicks(linear).map((t) => t.textContent),
     );
   });
 });

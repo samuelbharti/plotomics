@@ -55,7 +55,9 @@ panel is left out either way.}
 \item{dot_radius}{Matrix dot radius in pixels.}
 
 \item{bar_color, empty_dot_color}{Fills for the bars and filled dots, and for
-dots not in the intersection. \code{NULL} uses the theme.}
+dots not in the intersection. \code{NULL} uses the theme: its axis colour, a
+dark grey, for the bars, and a light grey between its grid and muted
+colours for the empty dots.}
 
 \item{y_label}{Axis label for the intersection bars.}
 
@@ -98,6 +100,11 @@ combination of sets and in no other set. The columns therefore sum to the
 union, with no element counted twice, and a small \code{A + B} bar next to large
 \code{A} and \code{B} bars is evidence of mutual exclusivity, not an artefact.
 \code{\link[=upset_intersections]{upset_intersections()}} computes them from a logical matrix.
+
+Hovering a column keeps its bar, its dots, and the names and set sizes of
+its sets at full strength, fades the rest, and gives its sets and its size in
+a tooltip. Hovering a set name or its set-size bar keeps that set's row and
+the columns that hold the set.
 }
 \examples{
 m <- matrix(c(TRUE, FALSE, FALSE, TRUE, TRUE, TRUE), nrow = 3, byrow = TRUE)
