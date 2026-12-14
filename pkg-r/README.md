@@ -33,6 +33,32 @@ install.packages("plotomics", repos = "https://samuelbharti.r-universe.dev")
 pak::pak("samuelbharti/plotomics/pkg-r")
 ```
 
+## Motivation
+
+I kept running into the same problem: omics data outgrew the plotting stack
+I used to draw it. A 500,000-cell embedding or a 20,000-gene volcano plot is
+common work today, but most plotting tools were built for a few thousand
+marks. Past that count, rendering slows down, and the figure stops being
+readable before the data stops being interesting.
+
+A second problem had nothing to do with size. My work runs on both R and
+Python, so the same figure gets built twice, once in each language, and the
+two copies drift. I draw a heatmap in R and a different one in a Python
+notebook, and I cannot say which one is correct without reading both.
+
+So I wrote each component once, in TypeScript, and wrapped it thinly for both
+languages. Every component renders on the GPU or a canvas, and R and Python
+send large data as binary. It exports real SVG and PNG, not a screenshot. And
+the same widget works in the RStudio Viewer, R Markdown, Quarto, Shiny or a
+plain web page.
+
+plotomics is deliberately not a general plotting library, and for a small,
+static figure, better tools already exist. The
+[motivation page](https://github.com/samuelbharti/plotomics/blob/main/docs/motivation.md)
+lists the goals and non-goals, compares plotomics with ComplexHeatmap,
+maftools, survminer, Seurat and scanpy, and says when to use one of those
+instead.
+
 ## Quick start
 
 ``` r

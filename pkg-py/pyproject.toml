@@ -41,8 +41,24 @@ dev = [
     "pandas>=1.5",
     # The wrappers also read polars DataFrames; their tests importorskip too.
     "polars>=0.20",
-    # tests/test_docs.py renders the API reference and checks its links.
-    "pdoc>=14",
+    # tests/test_docs.py builds the reference pages and checks their links.
+    # quartodoc 0.11 fails with griffe 2.
+    "quartodoc>=0.9",
+    "griffe<2",
+]
+# The docs site in docs/: Quarto runs the pages in a Jupyter kernel, and
+# quartodoc writes the reference pages from the docstrings.
+docs = [
+    "quartodoc>=0.9",
+    "griffe<2",
+    "ipykernel>=6",
+    "nbclient>=0.10",
+    "nbformat>=5.9",
+    "ipywidgets>=8",
+    "pyyaml>=6",
+    "pandas>=1.5",
+    "scanpy>=1.10",
+    "lifelines>=0.27",
 ]
 
 [project.urls]
@@ -58,6 +74,10 @@ DOI = "https://doi.org/10.5281/zenodo.21926306"
 # double-insert the files and fail the build).
 [tool.hatch.build.targets.wheel]
 packages = ["src/plotomics"]
+
+# The docs site builds on its own, so the sdist leaves it out.
+[tool.hatch.build.targets.sdist]
+exclude = ["/docs"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

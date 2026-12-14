@@ -84,17 +84,16 @@
 #'   data. The plot takes the height they leave, and the PNG and SVG exports
 #'   keep them. `NULL` or `NA`, the default, draws none.
 #' @return An `htmlwidget` object.
+#' @example man-roxygen/ex-network.R
 #' @examples
+#'
 #' set.seed(1)
-#' nodes <- data.frame(
-#'   id = paste0("N", 1:60),
-#'   group = sample(c("A", "B", "C"), 60, replace = TRUE)
+#' net <- generate_network(150)
+#' # The size of each node grows with its number of links.
+#' network(net$nodes, net$edges,
+#'   title = "Gene modules and their hubs",
+#'   subtitle = "generated data, 150 genes in 6 modules"
 #' )
-#' edges <- data.frame(
-#'   source = paste0("N", sample(1:60, 120, replace = TRUE)),
-#'   target = paste0("N", sample(1:60, 120, replace = TRUE))
-#' )
-#' network(nodes, edges)
 #' @export
 network <- function(nodes,
                     edges,

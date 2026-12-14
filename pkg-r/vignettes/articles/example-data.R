@@ -1,0 +1,104 @@
+# Real data for the articles of the plotomics website.
+#
+# Every article loads its data through these functions, so a renamed file
+# changes one line here. The files sit in docs/data/ at the root of the
+# repository, and docs/data/README.md gives their sources, terms and
+# rebuild scripts. Set the environment variable PLOTOMICS_DOCS_DATA to read
+# the same files from another folder.
+#
+# - airway: Himes et al. 2014, via Bioconductor, tested with DESeq2.
+# - TCGA LAML: the protein domains, as shipped in maftools.
+# - PBMC 3k: 10x Genomics, CC BY 4.0, as processed in the scanpy tutorial.
+
+docs_data <- function(file) {
+  dir <- Sys.getenv("PLOTOMICS_DOCS_DATA")
+  if (!nzchar(dir)) {
+    # Walk up from the folder of the article to the root of the repository.
+    dir <- normalizePath(getwd(), winslash = "/")
+    while (!file.exists(file.path(dir, "docs", "data", "README.md"))) {
+      parent <- dirname(dir)
+      if (parent == dir) stop("docs/data not found; set PLOTOMICS_DOCS_DATA")
+      dir <- parent
+    }
+    dir <- file.path(dir, "docs", "data")
+  }
+  file.path(dir, file)
+}
+
+read_docs_json <- function(name) {
+  jsonlite::fromJSON(docs_data(name), simplifyVector = TRUE)
+}
+
+# DESeq2 results of the airway study, dexamethasone against untreated: one
+# row per gene that DESeq2 gave an adjusted p-value, with the columns of a
+# DESeq2 results table.
+airway_results <- function() {
+  v <- read_docs_json("airway.json")$volcano
+  data.frame(
+    gene = v$gene,
+    baseMean = v$baseMean,
+    log2FoldChange = v$lfc,
+    padj = 10^-v$nlp,
+    chrom = v$chrom
+  )
+}
+
+# The variance-stabilised expression of the 40 airway genes with the
+# smallest adjusted p-value, z-scored by gene, as a genes x samples matrix,
+# with the sample table in the attribute "samples".
+airway_top_genes <- function() {
+  h <- read_docs_json("airway.json")$heat
+  expr <- matrix(
+    h$values,
+    nrow = length(h$genes),
+    byrow = TRUE,
+    dimnames = list(h$genes, h$samples)
+  )
+  attr(expr, "samples") <- data.frame(
+    sample = h$samples,
+    cell = h$cell,
+    dex = h$dex
+  )
+  expr
+}
+
+# Length and Pfam domains of the longest RefSeq protein of a gene, from the
+# domain table of maftools. Kept for DNMT3A, FLT3, NPM1, IDH2, TP53 and
+# RUNX1.
+laml_protein <- function(gene) {
+  lollipops <- read_docs_json("laml.json")$lollipops
+  k <- match(gene, lollipops$gene)
+  if (is.na(k)) stop("no protein domains kept for ", gene)
+  # jsonlite reads the domains of all genes as one data frame of lists.
+  domains <- as.data.frame(lapply(lollipops$domains, `[[`, k))
+  list(length = lollipops$length[k], domains = domains)
+}
+
+# The 2,638 cells of PBMC 3k, one row per cell: the barcode, the UMAP
+# coordinates, the louvain cell type of the scanpy tutorial, the lineage,
+# the UMI count and the log-normalised expression of seven marker genes.
+pbmc_cells <- function() {
+  p <- read_docs_json("pbmc.json")
+  umap <- matrix(p$umap, ncol = 2, byrow = TRUE)
+  cells <- data.frame(
+    barcode = p$barcodes,
+    umap_1 = umap[, 1],
+    umap_2 = umap[, 2],
+    cell_type = factor(p$types[p$type + 1], levels = p$types),
+    lineage = factor(p$lineages[p$lineage + 1], levels = p$lineages),
+    n_counts = p$nCounts
+  )
+  for (gene in names(p$markerValues)) cells[[gene]] <- p$markerValues[[gene]]
+  cells
+}
+
+# The log-normalised expression of 49 marker genes in every cell of
+# PBMC 3k, as a cells x genes matrix with the barcodes as row names.
+pbmc_panel <- function() {
+  p <- read_docs_json("pbmc.json")
+  file <- docs_data("pbmc-panel.f32")
+  values <- readBin(file, "numeric", n = file.size(file) / 4, size = 4,
+                    endian = "little")
+  matrix(values, ncol = length(p$panel), byrow = TRUE,
+         dimnames = list(p$barcodes, p$panel))
+}

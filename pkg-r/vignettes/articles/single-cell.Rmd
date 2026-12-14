@@ -1,0 +1,228 @@
+---
+title: "Single-cell data"
+---
+
+```{r setup, include = FALSE}
+knitr::opts_chunk$set(collapse = TRUE, comment = "#>")
+```
+
+This article draws the plots a single-cell analysis comes back to: the
+cells on the UMAP, marker genes as a dot plot and as violins, a heatmap of
+cell type means, and two views of the same cells linked together.
+
+The cells are PBMC 3k: 2,638 blood cells from 10x Genomics, processed as in
+the scanpy clustering tutorial, with UMAP coordinates and the louvain cell
+types.
+
+## From a Seurat or SingleCellExperiment object
+
+plotomics reads plain columns. From a Seurat object, the coordinates come
+from `Embeddings()`, the cell types from `Idents()` and the expression from
+`FetchData()`. From a SingleCellExperiment, they come from `reducedDim()`,
+`colData()` and `logcounts()`. This code is not run here, since it needs an
+object of your own:
+
+```{r objects, eval = FALSE}
+# Seurat
+umap <- Embeddings(obj, reduction = "umap")
+cells <- data.frame(
+  x = umap[, 1],
+  y = umap[, 2],
+  color = Idents(obj),
+  label = colnames(obj)
+)
+expr <- FetchData(obj, vars = c("CD14", "NKG7"))
+
+# SingleCellExperiment
+umap <- reducedDim(sce, "UMAP")
+cells <- data.frame(
+  x = umap[, 1],
+  y = umap[, 2],
+  color = sce$cell_type,
+  label = colnames(sce)
+)
+expr <- t(as.matrix(logcounts(sce)[c("CD14", "NKG7"), ]))
+```
+
+Here the same columns come from a small copy of PBMC 3k in the plotomics
+repository, which
+[`example-data.R`](https://github.com/samuelbharti/plotomics/blob/main/pkg-r/vignettes/articles/example-data.R)
+reads: one row per cell, and the log-normalised expression of 49 marker
+genes in every cell.
+
+```{r data}
+library(plotomics)
+source("example-data.R")
+
+cells <- pbmc_cells()
+panel <- pbmc_panel()
+head(cells[, c("barcode", "umap_1", "umap_2", "cell_type")])
+```
+
+## Cells on the UMAP
+
+`embedding()` takes `x`, `y`, a `color` and a `label` for the tooltip.
+
+```{r umap}
+umap <- data.frame(
+  x = cells$umap_1,
+  y = cells$umap_2,
+  color = cells$cell_type,
+  label = cells$barcode
+)
+embedding(
+  umap,
+  legend_position = "data",
+  title = "Peripheral blood cell types",
+  subtitle = "PBMC 3k, 2,638 cells, UMAP"
+)
+```
+
+`cell_type` is a factor, so the legend and the colours follow the order of
+its levels. With `legend_position = "data"`, each cell type is named at the
+centre of its cells. Hover a name or a cell to fade the other cell types,
+and click a name to keep them faded.
+
+## Cell types by lineage
+
+A coarser level of the same labels is one lookup away. Map each cell type
+to its lineage, and fix the order of the lineages with the levels of a
+factor.
+
+```{r lineage}
+lineage <- c(
+  "CD4 T cells" = "T and NK",
+  "CD8 T cells" = "T and NK",
+  "NK cells" = "T and NK",
+  "B cells" = "B",
+  "CD14+ Monocytes" = "Myeloid",
+  "FCGR3A+ Monocytes" = "Myeloid",
+  "Dendritic cells" = "Myeloid",
+  "Megakaryocytes" = "Megakaryocyte"
+)
+umap$color <- factor(
+  lineage[as.character(cells$cell_type)],
+  levels = c("T and NK", "B", "Myeloid", "Megakaryocyte")
+)
+embedding(
+  umap,
+  legend_position = "data",
+  title = "Peripheral blood cells by lineage",
+  subtitle = "PBMC 3k, 2,638 cells, UMAP"
+)
+```
+
+## Expression of one gene
+
+A numeric `color` is drawn on a continuous colour scale. CD14 marks the
+classical monocytes.
+
+```{r cd14}
+umap$color <- panel[, "CD14"]
+embedding(
+  umap,
+  title = "CD14 expression in blood cells",
+  subtitle = "PBMC 3k, 2,638 cells, UMAP, log-normalised expression"
+)
+```
+
+`high_on_top = TRUE`, the default, draws the cells with the highest values
+last, so the cells that express CD14 stay in view over those that do not.
+
+## Marker genes as a dot plot
+
+`dotplot()` takes one row per gene and cell type, with the mean expression
+in `value` and the percent of cells that express the gene in `pct`. The
+genes are the markers of the scanpy tutorial that the panel holds.
+
+```{r dotplot}
+markers <- c("IL7R", "CD79A", "MS4A1", "LYZ", "CD14", "S100A8", "GNLY",
+             "NKG7", "FCGR3A", "CST3", "PPBP")
+dots <- expand.grid(
+  gene = factor(markers, levels = markers),
+  cluster = levels(cells$cell_type)
+)
+dots$cluster <- factor(dots$cluster, levels = levels(cells$cell_type))
+in_type <- split(seq_len(nrow(panel)), cells$cell_type)
+dots$value <- mapply(
+  function(g, t) mean(panel[in_type[[t]], g]),
+  as.character(dots$gene), as.character(dots$cluster)
+)
+dots$pct <- mapply(
+  function(g, t) 100 * mean(panel[in_type[[t]], g] > 0),
+  as.character(dots$gene), as.character(dots$cluster)
+)
+dotplot(
+  dots,
+  title = "Marker genes by cell type",
+  subtitle = "PBMC 3k, 2,638 cells. Dot size is the share of cells that express the gene."
+)
+```
+
+The order of the rows and columns follows the levels of `gene` and
+`cluster`.
+
+## Marker genes as violins
+
+A violin shows the whole distribution of a gene in a cell type.
+`violin_density()` estimates the densities in R, one per gene and cell type,
+and `violin()` draws them. `per_feature_grid = TRUE` gives each gene its own
+range, so a highly expressed gene does not flatten the others.
+
+```{r violin}
+genes <- c("IL7R", "MS4A1", "CD14", "NKG7", "FCGR3A", "PPBP")
+values <- list()
+for (g in genes) {
+  for (t in levels(cells$cell_type)) {
+    values[[paste(g, t, sep = "|")]] <- panel[cells$cell_type == t, g]
+  }
+}
+d <- violin_density(values, per_feature_grid = TRUE)
+violin(d$data, grid = d$grid, grids = d$grids, density = d$density,
+       median = d$median, title = "Marker gene expression by cell type",
+       subtitle = "PBMC 3k, 2,638 cells, log-normalised expression")
+```
+
+## Cell type means as a heatmap
+
+The mean of each panel gene in each cell type makes a genes x cell types
+matrix. `z_score = TRUE` scales each gene across the cell types, so each
+row shows where its gene is highest.
+
+```{r heatmap}
+means <- sapply(in_type, function(rows) colMeans(panel[rows, ]))
+bioheatmap(means, z_score = TRUE, colormap = "rdbu", legend_title = "z-score",
+           title = "Panel genes by cell type",
+           subtitle = "PBMC 3k, 49 marker genes, z-score of the cell type means",
+           height = 900)
+```
+
+The panel holds six genes per cell type, in the order of the cell types,
+and CD14 last, so the high values run down the diagonal.
+
+## Two views linked
+
+`link_plots()` links plots that share their cells. Here one UMAP shows the
+cell types and the other the expression of NKG7, which marks NK cells and
+cytotoxic T cells. A lasso (drag with Shift held) in one selects the same
+cells in the other, hover outlines the cell in both, and with `"view"`, a
+zoom or pan in one moves the other.
+
+```{r linked}
+by_type <- embedding(
+  data.frame(x = cells$umap_1, y = cells$umap_2, color = cells$cell_type,
+             label = cells$barcode),
+  title = "Cell types",
+  subtitle = "PBMC 3k, 2,638 cells, UMAP"
+)
+by_nkg7 <- embedding(
+  data.frame(x = cells$umap_1, y = cells$umap_2, color = panel[, "NKG7"],
+             label = cells$barcode),
+  title = "NKG7 expression",
+  subtitle = "PBMC 3k, 2,638 cells, log-normalised expression"
+)
+link_plots(by_type, by_nkg7, channels = c("select", "hover", "view"))
+```
+
+Data: PBMC 3k from 10x Genomics (CC BY 4.0), as processed in the scanpy
+tutorial.

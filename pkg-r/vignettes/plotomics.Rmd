@@ -12,119 +12,170 @@ knitr::opts_chunk$set(
   collapse = TRUE,
   comment = "#>"
 )
+has_survival <- requireNamespace("survival", quietly = TRUE)
 ```
 
-plotomics has GPU-accelerated visualization widgets for bioinformatics data.
-Every widget is an htmlwidget and works in the RStudio Viewer, R Markdown,
-Quarto documents and Shiny apps with no extra setup.
+plotomics draws interactive plots of omics data. Each function takes a data
+frame or a matrix and returns an htmlwidget, so the plot shows in the
+RStudio Viewer, in R Markdown and Quarto documents, and in Shiny apps. The
+browser draws the points on the GPU, so a plot of a few hundred thousand
+points still pans, zooms and takes a lasso selection.
 
-This vignette walks through four common plot types on synthetic data, and
-every example runs without any external files.
+This vignette goes through the steps every plot shares, with a volcano
+plot, a heatmap and survival curves.
+
+## A results table
+
+A differential expression table from DESeq2, edgeR or limma has one row per
+gene, with a fold change and an adjusted p-value. The table here is
+generated, so that the vignette needs no download: 12,000 genes, about 6
+percent of them changed, with standard errors that grow as expression
+falls, as in a DESeq2 test of four samples against four.
+
+```{r de}
+set.seed(1)
+n <- 12000
+base_mean <- 10^rnorm(n, mean = 2.4, sd = 0.8)
+dispersion <- 10^rnorm(n, mean = -1.3, sd = 0.3)
+se <- sqrt((1 / base_mean + dispersion) / 2) / log(2)
+effect <- ifelse(
+  runif(n) < 0.06,
+  sample(c(-1, 1), n, replace = TRUE) * rgamma(n, shape = 2, rate = 1.8),
+  0
+)
+de <- data.frame(
+  gene = sprintf("gene%05d", seq_len(n)),
+  baseMean = base_mean,
+  log2FoldChange = rnorm(n, effect, se)
+)
+de$pvalue <- 2 * pnorm(-abs(de$log2FoldChange / se))
+de$padj <- p.adjust(de$pvalue, method = "BH")
+head(de[order(de$padj), ])
+```
 
 ## Volcano plot
 
-A volcano plot shows differential-expression results: log2 fold change on the
-x-axis, statistical significance on the y-axis.
+`volcano()` reads three columns: `x`, the log2 fold change, `y`, the
+significance on the -log10 scale, and `label`, the gene name for the
+tooltip and the labels.
 
-```{r volcano, eval = FALSE}
+```{r volcano}
 library(plotomics)
 
-set.seed(42)
-de <- data.frame(
-  x     = rnorm(5000),
-  y     = abs(rnorm(5000)) * 3,
-  label = paste0("GENE", seq_len(5000))
+volcano(
+  data.frame(
+    x = de$log2FoldChange,
+    y = -log10(de$padj),
+    label = de$gene
+  ),
+  fc_threshold = 1,
+  p_threshold = 0.05,
+  label_top_n = 5,
+  y_label = "-log10 adjusted p-value",
+  title = "Treated against untreated",
+  subtitle = "generated data, 12,000 genes, four samples against four"
 )
-volcano(de, fc_threshold = 1, label_top_n = 5)
 ```
 
-The widget renders all 5 000 points on the GPU, so the plot stays interactive
-even with hundreds of thousands of points. Threshold lines and gene labels are
-vector overlays drawn on top.
+Genes past both thresholds are coloured as up or down. `label_top_n = 5`
+labels the five most significant genes on each side, where there is room.
+Scroll to zoom, drag to pan, and double-click to reset the view. Drag with
+Shift held to draw a lasso around a group of genes.
 
-## Expression heatmap
+## Heatmap of the top genes
 
-`bioheatmap()` displays a numeric matrix as a colormap texture. Row and column
-labels come from `dimnames`.
+`bioheatmap()` takes a numeric matrix, with the genes as row names and the
+samples as column names. The expression of the 30 most significant genes is
+generated from the same table: four donors, each untreated and treated.
 
-```{r heatmap, eval = FALSE}
-set.seed(1)
-mat <- matrix(rnorm(200 * 50), nrow = 200, ncol = 50)
-rownames(mat) <- paste0("gene", seq_len(200))
-colnames(mat) <- paste0("sample", seq_len(50))
+```{r heatmap}
+top <- order(de$padj)[1:30]
+samples <- paste(rep(c("untreated", "treated"), each = 4), rep(1:4, 2))
+donor <- matrix(rnorm(30 * 4, sd = 0.3), 30, 4)
+expr <- log2(de$baseMean[top]) +
+  outer(de$log2FoldChange[top], rep(c(-0.5, 0.5), each = 4)) +
+  donor[, rep(1:4, 2)] +
+  matrix(rnorm(30 * 8, sd = rep(se[top] * sqrt(2), 8)), 30, 8)
+dimnames(expr) <- list(de$gene[top], samples)
 
-bioheatmap(mat, z_score = TRUE, colormap = "rdbu")
-```
-
-`z_score = TRUE` normalizes each row before coloring, which helps when you
-compare expression levels across genes with different baselines. The `"rdbu"`
-colormap is a red-white-blue diverging scale centered at zero.
-
-## Dot plot
-
-A dot plot encodes two values per cell: dot size for the fraction of cells
-expressing a gene, and dot colour for the expression level.
-
-```{r dotplot, eval = FALSE}
-genes    <- c("CD3D", "CD3E", "CD8A", "MS4A1", "CD79A", "LYZ", "CD14")
-clusters <- c("CD8 T", "CD4 T", "B", "Mono")
-
-df <- expand.grid(
-  gene    = factor(genes, levels = genes),
-  cluster = factor(clusters, levels = clusters),
-  stringsAsFactors = FALSE
+bioheatmap(
+  expr,
+  z_score = TRUE,
+  colormap = "rdbu",
+  legend_title = "z-score",
+  title = "Top 30 genes by sample",
+  subtitle = "generated data, four donors untreated and treated, z-score of each gene"
 )
-set.seed(7)
-df$pct   <- sample(5:95, nrow(df), replace = TRUE)
-df$value <- round(runif(nrow(df), 0, 3), 1)
-
-dotplot(df, colormap = "viridis")
 ```
 
-Row and column order follows the factor levels of `gene` and `cluster`, so you
-control the layout without sorting the data frame itself.
+`z_score = TRUE` scales each gene to mean 0 and standard deviation 1, so
+genes of high and low expression share one colour scale. `"rdbu"` is a
+diverging scale with white at zero.
 
-## UMAP / t-SNE embedding
+## Survival curves
 
-`embedding()` renders a 2-D scatter of reduced-dimension coordinates. Because
-WebGL draws the points, several hundred thousand cells stay smooth.
+`km()` takes a fit from the survival package and draws its curves, with the
+confidence bands, the censored patients and the table of patients at risk.
+`lung` is a real cohort that ships with survival: 228 patients with
+advanced lung cancer of the North Central Cancer Treatment Group.
 
-```{r embedding, eval = FALSE}
-set.seed(3)
-n <- 2000
-emb <- data.frame(
-  x     = c(rnorm(n/2, -3), rnorm(n/2, 3)),
-  y     = c(rnorm(n/2, 0), rnorm(n/2, 2)),
-  color = factor(rep(c("Cluster A", "Cluster B"), each = n/2))
+```{r km, eval = has_survival}
+library(survival)
+
+lung$sex <- factor(lung$sex, levels = 1:2, labels = c("male", "female"))
+lung$months <- lung$time / 30.44
+fit <- survfit(Surv(months, status) ~ sex, data = lung)
+test <- survdiff(Surv(months, status) ~ sex, data = lung)
+p <- pchisq(test$chisq, df = 1, lower.tail = FALSE)
+
+km(
+  fit,
+  risk_times = seq(0, 30, by = 6),
+  p_label = sprintf("log-rank p = %.2g", p),
+  x_label = "months",
+  legend_title = "sex",
+  title = "Survival in advanced lung cancer by sex",
+  subtitle = "lung data of the survival package, 228 patients"
 )
-embedding(emb, point_size = 4)
 ```
 
-When `color` is a factor, the legend order and colour assignment follow the
-factor levels. This matches the `drop = FALSE` convention in ggplot2: unused
-levels are kept and the palette stays stable across subsets.
+Hover a curve to read the estimate, its band and the number at risk at that
+time.
+
+## Large data
 
 Large data reaches the browser as binary: each numeric column of 1,000
-values or more goes as bytes, and the cluster names as numbered levels. An
-embedding of 500,000 points is 6.0 MB that way, against 24.5 MB as JSON
-numbers. `?plotomics` has the details.
+values or more goes as bytes, and the names of the groups as numbered
+levels. An embedding of 500,000 points is 6.0 MB that way, against 24.5 MB
+as JSON numbers. `?plotomics` has the details.
 
-## Shiny usage
+## Shiny
 
-Every widget has a `*Output()` / `render*()` pair for Shiny. A minimal
-app:
+Each plot has an output and a render function for Shiny, such as
+`volcanoOutput()` and `renderVolcano()`. A lasso selection comes back to
+the server as `input$<output_id>_selected`, the 0-based rows of the
+selected genes.
+
 ```{r shiny, eval = FALSE}
 library(shiny)
 library(plotomics)
 
 ui <- fluidPage(
-  volcanoOutput("vol", height = "500px")
+  volcanoOutput("vol", height = "500px"),
+  tableOutput("picked")
 )
 
 server <- function(input, output) {
   output$vol <- renderVolcano({
-    df <- data.frame(x = rnorm(1000), y = abs(rnorm(1000)) * 3)
-    volcano(df)
+    volcano(data.frame(
+      x = de$log2FoldChange,
+      y = -log10(de$padj),
+      label = de$gene
+    ))
+  })
+  output$picked <- renderTable({
+    rows <- input$vol_selected
+    if (length(rows) > 0) de[rows + 1, ]
   })
 }
 
@@ -133,7 +184,12 @@ shinyApp(ui, server)
 
 ## Next steps
 
-All 16 widgets work the same way: pass a data frame or a matrix (for
-`igv()`, a genome and the URLs of its tracks), set options and get back an
-htmlwidget. The function reference lists every widget and its
-parameters.
+All 17 plots work the same way: pass a data frame or a matrix (for `igv()`,
+a genome and the URLs of its tracks), set the options, and get back an
+htmlwidget. The function reference lists each plot and its arguments. The
+articles on the website, <https://www.samuelbharti.com/plotomics/r/>, use
+real data sets: single-cell data, the DESeq2 results of the airway study,
+and the mutations of a cancer cohort.
+
+Data: `lung` from the survival package (Loprinzi et al. 1994, J Clin Oncol
+12(3): 601-607).

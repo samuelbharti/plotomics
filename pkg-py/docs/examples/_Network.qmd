@@ -1,0 +1,23 @@
+The nearest-neighbour graph that scanpy builds for clustering: 2,638
+cells and 21,203 edges, laid out in the browser by ForceAtlas2 and
+coloured by cell type.
+
+```{python}
+import pandas as pd
+from plotomics import Network
+from example_data import pbmc_cells, pbmc_neighbors
+
+cells = pbmc_cells()
+nodes = pd.DataFrame({"id": cells["barcode"], "group": cells["cell_type"]})
+Network(
+    nodes,
+    pbmc_neighbors(),
+    default_node_size=3,
+    title="Neighbour graph of the cells",
+    subtitle="PBMC 3k, 2,638 cells, 21,203 edges, coloured by cell type",
+    height=560,
+)
+```
+
+Data: PBMC 3k from 10x Genomics (CC BY 4.0), as processed in the scanpy
+tutorial.

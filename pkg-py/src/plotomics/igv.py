@@ -66,10 +66,11 @@ class IGV(PlotomicsWidget):
     >>> IGV(genome="hg38")  # doctest: +SKIP
     >>> IGV(  # doctest: +SKIP
     ...     genome="hg38",
-    ...     locus="chr8:127,736,588-127,739,371",
+    ...     locus="chr8:127,690,000-127,790,000",
     ...     tracks=[{
-    ...         "name": "CTCF",
-    ...         "url": "https://www.encodeproject.org/files/ENCFF356YES/@@download/ENCFF356YES.bigWig",
+    ...         "name": "CTCF, GM12878 (ENCODE ENCFF734CUT)",
+    ...         "url": "https://encode-public.s3.amazonaws.com/2020/10/01/"
+    ...                "a42c46dc-c33f-4906-8469-ba93e2cf30d3/ENCFF734CUT.bigWig",
     ...         "format": "bigWig",
     ...     }],
     ... )

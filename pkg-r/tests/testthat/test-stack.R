@@ -45,6 +45,43 @@ test_that("stack_plots() loads the script of each plot it holds", {
   expect_length(inner$data$meta$plots, 2L)
 })
 
+test_that("a plot of 1,000 values or more keeps its data in a stack", {
+  big <- matrix(seq_len(1200) / 7, 40, 30,
+    dimnames = list(paste0("g", 1:40), paste0("s", 1:30))
+  )
+  hm <- bioheatmap(big)
+  # On its own, the heatmap sends its values as binary.
+  expect_type(hm$preRenderHook(hm)$x$buffer, "character")
+  s <- stack_plots(track(colSums(big)), hm)
+  x <- s$preRenderHook(s)$x
+  child <- x$data$meta$plots[[2]]
+  # In the stack it sends them as JSON, every column at full length.
+  expect_null(child$buffer)
+  expect_identical(names(child$data$columns), names(hm$x$data$columns))
+  expect_identical(
+    lengths(child$data$columns), lengths(hm$x$data$columns)
+  )
+  # The option is back as it was.
+  expect_null(getOption("plotomics.binary"))
+})
+
+test_that("a saved plot copies the bundles it draws with and no others", {
+  copied <- function(w) {
+    deps <- htmltools::renderTags(w)$dependencies
+    ours <- Filter(function(d) startsWith(d$name, "plotomics-"), deps)
+    dir <- tempfile("deps")
+    on.exit(unlink(dir, recursive = TRUE))
+    dir.create(dir)
+    for (d in ours) htmltools::copyDependencyToDir(d, dir)
+    sort(basename(list.files(dir, recursive = TRUE)))
+  }
+  expect_identical(copied(bioheatmap(m)), "heatmap.js")
+  expect_identical(
+    copied(stack_plots(track(1:4), bioheatmap(m))),
+    c("heatmap.js", "stack.js", "track.js")
+  )
+})
+
 test_that("stack_plots() takes its height and sizes from the plots", {
   s <- stack_plots(track(1:4), bioheatmap(m))
   # 240 for the track, 480 for the heatmap, and the gap.

@@ -1,0 +1,35 @@
+A volcano plot and a heatmap of the same genes, linked by gene symbol. A
+lasso around points in the volcano (drag with Shift held) picks out their
+rows in the heatmap, and hovering a gene in one outlines it in the other.
+
+```{python}
+import numpy as np
+import pandas as pd
+from plotomics import Heatmap, Volcano, link_plots
+from example_data import airway_results, airway_top_genes
+
+de = airway_results()
+expr, samples = airway_top_genes()
+volcano = Volcano(
+    pd.DataFrame({
+        "x": de["log2FoldChange"],
+        "y": -np.log10(de["padj"]),
+        "label": de["gene"],
+    }),
+    label_top_n=8,
+    title="Dexamethasone in airway smooth muscle cells",
+    subtitle="airway, DESeq2, 16,596 genes",
+    height=420,
+)
+heatmap = Heatmap(
+    expr,
+    colormap="rdbu",
+    legend_title="z-score",
+    title="Top dexamethasone genes by sample",
+    subtitle="airway, 40 genes by 8 samples, z-score of each gene",
+    height=640,
+)
+link_plots(volcano, heatmap)
+```
+
+Data: airway (Himes et al. 2014), via Bioconductor, tested with DESeq2.

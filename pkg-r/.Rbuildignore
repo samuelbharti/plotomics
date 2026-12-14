@@ -2,3 +2,5 @@
 ^docs$
 ^pkgdown$
 ^cran-comments\.md$
+^vignettes/articles$
+^man-roxygen$

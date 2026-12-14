@@ -1,0 +1,24 @@
+[`stack_plots()`](stack_plots.qmd) returns a `Stack`. Here the bars over
+the heatmap give the median UMI count of the cells of each type, so the
+mean expression below reads against the depth of each cell type.
+
+```{python}
+from plotomics import Heatmap, Track, stack_plots
+from example_data import pbmc_cells, pbmc_marker_summary
+
+cells = pbmc_cells()
+means = pbmc_marker_summary().pivot(index="gene", columns="cell_type", values="mean")
+depth = cells.groupby("cell_type", observed=True)["n_counts"].median()
+stack = stack_plots(
+    Track(depth.reindex(means.columns), y_label="median UMIs"),
+    Heatmap(means, legend_title="mean expression"),
+    sizes=[1, 4],
+    title="Marker expression and sequencing depth by cell type",
+    subtitle="PBMC 3k, 2,638 cells, 49 marker genes, mean log-normalised expression",
+    height=760,
+)
+stack
+```
+
+Data: PBMC 3k from 10x Genomics (CC BY 4.0), as processed in the scanpy
+tutorial.

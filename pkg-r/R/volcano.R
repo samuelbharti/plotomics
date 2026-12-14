@@ -76,14 +76,21 @@
 #'   data. The plot takes the height they leave, and the PNG and SVG exports
 #'   keep them. `NULL` or `NA`, the default, draws none.
 #' @return An `htmlwidget` object.
+#' @example man-roxygen/ex-de.R
 #' @examples
+#'
 #' set.seed(1)
+#' de <- generate_de(12000)
 #' df <- data.frame(
-#'   x = rnorm(2000),
-#'   y = abs(rnorm(2000)) * 3,
-#'   label = paste0("GENE", seq_len(2000))
+#'   x = de$log2FoldChange,
+#'   y = -log10(de$padj),
+#'   label = de$gene
 #' )
-#' volcano(df)
+#' volcano(df,
+#'   y_label = "-log10 adjusted p-value",
+#'   title = "Genes changed by a treatment",
+#'   subtitle = "generated data, 12,000 genes, 4 samples against 4"
+#' )
 #' @export
 volcano <- function(data,
                     fc_threshold = 1,

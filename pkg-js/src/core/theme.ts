@@ -424,6 +424,8 @@ export function themePadding(
 
 /**
  * Merge a partial theme onto a base (defaults to {@link defaultTheme}). A
+ * key given as `undefined` or `null` keeps the base value, so
+ * `{ fontFamily: font }` with no font set changes nothing. A
  * `categorical` that names a built-in palette (see {@link namedPalette})
  * becomes its colours. Any other single string there names no palette and
  * gives the base palette, with a console warning.
@@ -433,8 +435,11 @@ export function resolveTheme(
   base: PlotomicsTheme = defaultTheme,
 ): PlotomicsTheme {
   if (!partial) return { ...base };
-  const out = { ...base, ...partial };
-  const given: unknown = partial.categorical;
+  const set = Object.fromEntries(
+    Object.entries(partial).filter(([, v]) => v !== undefined && v !== null),
+  ) as Partial<PlotomicsTheme>;
+  const out = { ...base, ...set };
+  const given: unknown = set.categorical;
   const named = namedPalette(given);
   if (named) {
     out.categorical = named;

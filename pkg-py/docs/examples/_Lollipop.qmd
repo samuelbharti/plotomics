@@ -1,0 +1,35 @@
+Each protein change of DNMT3A in the MAF becomes a lollipop at its
+residue, with the number of patients as its height. The protein length
+and the Pfam domains come from the domain table of maftools.
+
+```{python}
+from plotomics import Lollipop
+from example_data import laml_maf, laml_protein
+
+maf = laml_maf()
+hits = maf[(maf["Hugo_Symbol"] == "DNMT3A")
+           & (maf["Variant_Classification"] != "Silent")
+           & maf["Protein_Change"].notna()]
+variants = (
+    hits.assign(
+        position=hits["Protein_Change"].str.extract(r"(\d+)", expand=False).astype(int),
+        label=hits["Protein_Change"].str.removeprefix("p."),
+    )
+    .groupby(["position", "label", "Variant_Classification"])
+    .size()
+    .reset_index(name="count")
+    .rename(columns={"Variant_Classification": "class"})
+)
+length, domains = laml_protein("DNMT3A")
+Lollipop(
+    variants,
+    length=length,
+    gene="DNMT3A",
+    domains=domains,
+    label_top_n=5,
+    title="DNMT3A mutations along the protein",
+    subtitle="TCGA LAML, 51 coding mutations in 47 patients, 912 amino acids",
+)
+```
+
+Data: TCGA LAML and the protein domains, as shipped in maftools.

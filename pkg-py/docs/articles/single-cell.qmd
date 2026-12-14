@@ -1,0 +1,219 @@
+---
+title: Single-cell data with scanpy
+---
+
+This article starts from an AnnData object as scanpy leaves it after
+clustering, and draws the plots a single-cell analysis comes back to: the
+cells on the UMAP, marker genes as a dot plot and as violins, a heatmap of
+cell type means, and two views of the same cells linked together.
+
+The object is PBMC 3k: 2,638 blood cells from 10x Genomics, processed as in
+the scanpy clustering tutorial, with UMAP and t-SNE coordinates and the
+louvain cell types. `scanpy.datasets.pbmc3k_processed()` downloads it once
+(24 MB) and reads it from disk after that.
+
+```bash
+pip install plotomics scanpy
+```
+
+```{python}
+#| include: false
+import scanpy as sc
+from example_data import SCANPY_DIR
+
+sc.settings.datasetdir = SCANPY_DIR
+```
+
+```{python}
+import scanpy as sc
+
+adata = sc.datasets.pbmc3k_processed()
+adata
+```
+
+## Cells on the UMAP
+
+plotomics reads plain columns, so the first step takes them out of the
+AnnData object: the coordinates from `adata.obsm` and the cell types from
+`adata.obs`. The cell barcodes go in as labels, for the tooltip.
+
+```{python}
+import pandas as pd
+from plotomics import Embedding
+
+umap = adata.obsm["X_umap"]
+cells = pd.DataFrame({
+    "x": umap[:, 0],
+    "y": umap[:, 1],
+    "color": adata.obs["louvain"],
+    "label": adata.obs_names,
+})
+Embedding(
+    cells,
+    legend_position="data",
+    title="Peripheral blood cell types",
+    subtitle="PBMC 3k, 2,638 cells, UMAP",
+)
+```
+
+`louvain` is a pandas Categorical, so the legend and the colours follow the
+order of its categories. With `legend_position="data"`, each cell type is
+named at the centre of its cells. Hover a name or a cell to fade the other
+cell types, and click a name to keep them faded.
+
+## Cell types by lineage
+
+A coarser level of the same labels is one mapping away. Map each cell type
+to its lineage, and fix the order of the lineages with a Categorical.
+
+```{python}
+lineage = {
+    "CD4 T cells": "T and NK",
+    "CD8 T cells": "T and NK",
+    "NK cells": "T and NK",
+    "B cells": "B",
+    "CD14+ Monocytes": "Myeloid",
+    "FCGR3A+ Monocytes": "Myeloid",
+    "Dendritic cells": "Myeloid",
+    "Megakaryocytes": "Megakaryocyte",
+}
+cells["color"] = pd.Categorical(
+    adata.obs["louvain"].astype(str).map(lineage),
+    categories=["T and NK", "B", "Myeloid", "Megakaryocyte"],
+)
+Embedding(
+    cells,
+    legend_position="data",
+    title="Peripheral blood cells by lineage",
+    subtitle="PBMC 3k, 2,638 cells, UMAP",
+)
+```
+
+## Expression of one gene
+
+A numeric `color` column draws a colour ramp. `sc.get.obs_df` reads the
+log-normalised expression of a gene from `adata.raw`, which keeps every
+gene; `adata.X` holds only the highly variable genes, scaled.
+
+```{python}
+cells["color"] = sc.get.obs_df(adata, keys=["CD14"], use_raw=True)["CD14"].to_numpy()
+Embedding(
+    cells,
+    title="CD14 expression in blood cells",
+    subtitle="PBMC 3k, 2,638 cells, UMAP, log-normalised expression",
+)
+```
+
+With a continuous colour the cells with the highest values are drawn on
+top, so the cells that express CD14 stay in view over those that do not.
+
+## Marker genes as a dot plot
+
+`Dotplot` takes one row per gene and cell type, with the mean expression as
+`value` and the percent of cells that express the gene as `pct`. pandas
+computes both from the expression of the markers of the scanpy tutorial.
+
+```{python}
+from plotomics import Dotplot
+
+markers = ["IL7R", "CD79A", "MS4A1", "CD8A", "CD8B", "LYZ", "CD14", "LGALS3",
+           "S100A8", "GNLY", "NKG7", "KLRB1", "FCGR3A", "MS4A7", "FCER1A",
+           "CST3", "PPBP"]
+expr = sc.get.obs_df(adata, keys=markers, use_raw=True)
+expr["cell_type"] = adata.obs["louvain"]
+
+long = expr.melt(id_vars="cell_type", var_name="gene", value_name="expression")
+summary = (
+    long.groupby(["gene", "cell_type"], observed=True)["expression"]
+    .agg(value="mean", pct=lambda v: (v > 0).mean() * 100)
+    .reset_index()
+)
+Dotplot(
+    summary.rename(columns={"cell_type": "cluster"}),
+    genes=markers,
+    title="Marker genes by cell type",
+    subtitle="PBMC 3k, 2,638 cells. Dot size is the share of cells that express the gene.",
+    height=620,
+)
+```
+
+## Marker genes as violins
+
+A dot plot gives one mean per cell type. A violin shows the whole
+distribution, which in single-cell data is often two groups of cells: one
+that expresses the gene and one with no counts.
+[`violin_density()`](../reference/violin_density.qmd) computes one density
+per gene and cell type from the same table.
+
+```{python}
+from plotomics import Violin, violin_density
+
+shown = ["IL7R", "MS4A1", "CD14", "NKG7", "FCGR3A", "PPBP"]
+values = {
+    f"{gene}|{cell_type}": expr.loc[expr["cell_type"] == cell_type, gene]
+    for gene in shown
+    for cell_type in adata.obs["louvain"].cat.categories
+}
+d = violin_density(values, per_feature_grid=True)
+Violin(d["data"], grid=d["grid"], grids=d["grids"], density=d["density"],
+       median=d["median"], title="Marker gene expression by cell type",
+       subtitle="PBMC 3k, 2,638 cells, log-normalised expression", height=620)
+```
+
+## Heatmap of cell type means
+
+`sc.tl.rank_genes_groups` ranks the genes that separate each cell type from
+the rest. The five best of each cell type, averaged within each cell type,
+make a matrix of genes by cell types. `z_score=True` scales each row, so a
+gene reads by where it is highest.
+
+```{python}
+from plotomics import Heatmap
+
+sc.tl.rank_genes_groups(adata, "louvain", method="wilcoxon")
+ranked = sc.get.rank_genes_groups_df(adata, group=None)
+top = ranked.groupby("group", observed=True).head(5)["names"].drop_duplicates().tolist()
+
+top_expr = sc.get.obs_df(adata, keys=top, use_raw=True)
+means = top_expr.groupby(adata.obs["louvain"], observed=True).mean().T
+Heatmap(
+    means,
+    z_score=True,
+    colormap="rdbu",
+    legend_title="z-score",
+    title="Top marker genes of each cell type",
+    subtitle="PBMC 3k, five genes per cell type, z-score of the cell type means",
+    height=720,
+)
+```
+
+## Two linked views of the same cells
+
+[`link_plots()`](../reference/link_plots.qmd) links plots that share their
+marks. Here the UMAP and the t-SNE of the same cells are linked by barcode:
+a lasso in one (drag with Shift held) selects the same cells in the other,
+and the cell under the pointer is outlined in both.
+
+```{python}
+from plotomics import link_plots
+
+def embedding(key, name):
+    xy = adata.obsm[key]
+    return Embedding(
+        pd.DataFrame({"x": xy[:, 0], "y": xy[:, 1],
+                      "color": adata.obs["louvain"], "label": adata.obs_names}),
+        x_label=f"{name} 1",
+        y_label=f"{name} 2",
+        title=f"Cell types on the {name}",
+        subtitle="PBMC 3k, 2,638 cells",
+        height=420,
+    )
+
+link_plots(embedding("X_umap", "UMAP"), embedding("X_tsne", "t-SNE"))
+```
+
+In a notebook, `selected` of either plot holds the rows of the selected
+cells, so `adata[plot.selected]` is the AnnData of the cells you picked.
+
+Data: PBMC 3k from 10x Genomics (CC BY 4.0), as processed in the scanpy
+tutorial.

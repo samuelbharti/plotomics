@@ -75,12 +75,17 @@
 #'   data. The plot takes the height they leave, and the PNG and SVG exports
 #'   keep them. `NULL` or `NA`, the default, draws none.
 #' @return An `htmlwidget` object.
+#' @example man-roxygen/ex-bulk.R
 #' @examples
+#'
 #' set.seed(1)
-#' m <- matrix(rnorm(50 * 30), nrow = 50, ncol = 30)
-#' rownames(m) <- paste0("gene", seq_len(50))
-#' colnames(m) <- paste0("sample", seq_len(30))
-#' bioheatmap(m, z_score = TRUE)
+#' bulk <- generate_bulk()
+#' # The genes are in module order and the samples in time order.
+#' bioheatmap(bulk$expr,
+#'   z_score = TRUE,
+#'   title = "Gene modules over 24 hours of a treatment",
+#'   subtitle = "generated data, 200 genes in 16 samples (4 donors, 4 times)"
+#' )
 #' @export
 bioheatmap <- function(mat,
                        colormap = NULL,

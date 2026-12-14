@@ -63,7 +63,8 @@ per-datum SVG/DOM for the data layer:
    - `pkg-r/inst/htmlwidgets/<name>.js`:
      `HTMLWidgets.widget(window.plotomics.htmlwidget("<name>"));`
    - `pkg-r/inst/htmlwidgets/<name>.yaml`: dependency on
-     `htmlwidgets/lib/plotomics/<name>.js`.
+     `htmlwidgets/lib/plotomics/<name>.js`, with `all_files: false`. Without
+     it, a saved widget or a pkgdown page copies all bundles of the folder.
    - `pkg-r/tests/testthat/test-<name>.R`.
 
 7. **Python wrapper**

@@ -1,0 +1,23 @@
+Balanced Micro-C contacts in a 5 Mb window of chromosome 17, in bins of
+10 kb. `start` and `bin_size` put the axes and the tooltip in genome
+coordinates.
+
+```{python}
+from plotomics import HiC
+from example_data import hic_region
+
+region = hic_region()
+HiC(
+    region["matrix"],
+    chrom=region["chrom"],
+    start=region["start"],
+    bin_size=region["bin_size"],
+    legend_title="balanced contacts",
+    title="Micro-C contacts on chromosome 17",
+    subtitle="human foreskin fibroblasts, chr17:65.28-70.40 Mb in 10 kb bins",
+    height=600,
+)
+```
+
+Data: Micro-C of human foreskin fibroblasts (Krietenstein et al. 2020), from
+the cooltools test data.

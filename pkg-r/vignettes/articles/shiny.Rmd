@@ -1,0 +1,131 @@
+---
+title: "Plots in Shiny apps"
+---
+
+```{r setup, include = FALSE}
+knitr::opts_chunk$set(collapse = TRUE, comment = "#>")
+```
+
+Each plot of plotomics has an output and a render function for Shiny, such
+as `embeddingOutput()` and `renderEmbedding()`. A selection in the browser
+comes back to the server as an input, and plots in separate outputs link
+when they share a `link_group`. This article builds two small apps: one
+that lists the cells of a lasso selection, and one that links a volcano
+plot to a heatmap.
+
+In R Markdown and Quarto, nothing more is needed: a plot is printed where
+its chunk runs, as on this page.
+
+## The selection as an input
+
+The first app shows the UMAP of PBMC 3k, the cells as in the
+[single-cell article](single-cell.html), read with
+[`example-data.R`](https://github.com/samuelbharti/plotomics/blob/main/pkg-r/vignettes/articles/example-data.R):
+
+```{r umap}
+library(plotomics)
+source("example-data.R")
+
+cells <- pbmc_cells()
+umap <- data.frame(
+  x = cells$umap_1,
+  y = cells$umap_2,
+  color = cells$cell_type,
+  label = cells$barcode
+)
+embedding(
+  umap,
+  legend_position = "data",
+  title = "Peripheral blood cell types",
+  subtitle = "PBMC 3k, 2,638 cells, UMAP"
+)
+```
+
+A lasso selection (drag with Shift held) fills `input$<output_id>_selected`
+with the rows of the selected cells, counted from 0. Here the output is
+`umap`, so the input is `input$umap_selected`, and the table counts the
+selected cells by cell type.
+
+```{r app-selection, eval = FALSE}
+library(shiny)
+
+ui <- fluidPage(
+  embeddingOutput("umap", height = "560px"),
+  tableOutput("picked")
+)
+
+server <- function(input, output, session) {
+  output$umap <- renderEmbedding({
+    embedding(umap, legend_position = "data",
+              title = "Peripheral blood cell types",
+              subtitle = "PBMC 3k, 2,638 cells, UMAP")
+  })
+  output$picked <- renderTable({
+    rows <- input$umap_selected
+    req(length(rows) > 0)
+    as.data.frame(table(cell_type = umap$color[rows + 1]))
+  })
+}
+
+shinyApp(ui, server)
+```
+
+## Linked plots in two outputs
+
+The second app puts the airway volcano and the heatmap of its top genes in
+two outputs, as in the
+[differential expression article](differential-expression.html). Both plots
+get `link_group = "airway"`, so a lasso in the volcano fades the other rows
+of the heatmap, and hovering a gene in one outlines it in the other. The
+selection still reaches the server as `input$vol_selected`, here to list the
+selected genes.
+
+```{r airway}
+de <- airway_results()
+points <- data.frame(x = de$log2FoldChange, y = -log10(de$padj),
+                     label = de$gene)
+expr <- airway_top_genes()
+```
+
+```{r app-linked, eval = FALSE}
+library(shiny)
+
+ui <- fluidPage(
+  fluidRow(
+    column(6, volcanoOutput("vol", height = "480px")),
+    column(6, bioheatmapOutput("heat", height = "480px"))
+  ),
+  tableOutput("genes")
+)
+
+server <- function(input, output, session) {
+  output$vol <- renderVolcano({
+    volcano(points, label_top_n = 6, y_label = "-log10 adjusted p-value",
+            title = "Dexamethasone against untreated",
+            subtitle = "airway, DESeq2, 16,596 genes",
+            link_group = "airway")
+  })
+  output$heat <- renderBioheatmap({
+    bioheatmap(expr, colormap = "rdbu", legend_title = "z-score",
+               title = "Top dexamethasone genes by sample",
+               subtitle = "airway, 40 genes by 8 samples, z-score of each gene",
+               link_group = "airway")
+  })
+  output$genes <- renderTable({
+    rows <- input$vol_selected
+    req(length(rows) > 0)
+    picked <- de[rows + 1, c("gene", "log2FoldChange", "padj")]
+    picked$padj <- format(picked$padj, digits = 2)
+    picked
+  })
+}
+
+shinyApp(ui, server)
+```
+
+[examples/r-shiny](https://github.com/samuelbharti/plotomics/tree/main/examples/r-shiny)
+in the repository is a larger app, with a tab for each of five plots and
+controls that change their options.
+
+Data: PBMC 3k from 10x Genomics (CC BY 4.0), as processed in the scanpy
+tutorial. airway (Himes et al. 2014), via Bioconductor, tested with DESeq2.

@@ -1,0 +1,31 @@
+Every plot is a `PlotomicsWidget`. In a notebook, `selected` follows the
+selection in the browser, so a callback can act on the cells picked with
+the lasso. A static page like this one has no Python behind it, so the
+callback here never runs.
+
+```{python}
+import pandas as pd
+from plotomics import Embedding
+from example_data import pbmc_cells
+
+cells = pbmc_cells()
+umap = Embedding(
+    pd.DataFrame({
+        "x": cells["umap_1"], "y": cells["umap_2"], "color": cells["cell_type"],
+    }),
+    title="Peripheral blood cell types",
+    subtitle="PBMC 3k, 2,638 cells, UMAP",
+)
+
+def report(change):
+    picked = cells.iloc[change["new"]]
+    print(picked["cell_type"].value_counts())
+
+umap.observe(report, names="selected")
+umap
+```
+
+`umap.export("png")` downloads the view as an image.
+
+Data: PBMC 3k from 10x Genomics (CC BY 4.0), as processed in the scanpy
+tutorial.

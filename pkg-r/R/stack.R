@@ -50,37 +50,58 @@
 #'   none.
 #' @return An `htmlwidget` object.
 #' @seealso [track()] for the bars, lines and areas to stack.
+#' @example man-roxygen/ex-bulk.R
 #' @examples
+#'
 #' set.seed(1)
-#' m <- matrix(rnorm(20 * 12), 20, 12,
-#'   dimnames = list(paste0("gene", 1:20), paste0("S", 1:12))
-#' )
-#' # A bar over each column of the heatmap.
+#' bulk <- generate_bulk()
+#' reads <- setNames(bulk$samples$reads, rownames(bulk$samples))
+#' # A bar over each column of the heatmap: the library size of each sample.
 #' stack_plots(
-#'   track(colSums(abs(m)), y_label = "total"),
-#'   bioheatmap(m),
-#'   sizes = c(1, 3)
+#'   track(reads, group = bulk$samples$time, y_label = "reads (M)"),
+#'   bioheatmap(bulk$expr, z_score = TRUE),
+#'   sizes = c(1, 3),
+#'   height = 640,
+#'   title = "Library size and expression of each sample",
+#'   subtitle = "generated data, 200 genes in 16 samples (4 donors, 4 times)"
 #' )
 #'
-#' # A second track beside the rows: a stack in a stack.
+#' # A second track beside the rows: a stack in a stack. The side track
+#' # gives the mean expression of each gene.
 #' stack_plots(
-#'   track(colSums(abs(m))),
+#'   track(reads, y_label = "reads (M)"),
 #'   stack_plots(
-#'     bioheatmap(m),
-#'     track(rowMeans(m), orientation = "vertical"),
+#'     bioheatmap(bulk$expr, z_score = TRUE),
+#'     track(rowMeans(bulk$expr), orientation = "vertical",
+#'       x_label = "mean log2"
+#'     ),
 #'     direction = "horizontal", sizes = c(4, 1)
 #'   ),
-#'   sizes = c(1, 3)
+#'   sizes = c(1, 3),
+#'   height = 640,
+#'   title = "Library size, expression and mean expression",
+#'   subtitle = "generated data, 200 genes in 16 samples (4 donors, 4 times)"
 #' )
 #'
-#' # Coverage over a Hi-C map: the track follows the map's zoom.
-#' n <- 100
-#' d <- abs(outer(seq_len(n), seq_len(n), `-`))
-#' pos <- seq(1e6, by = 1000, length.out = 1000)
+#' @example man-roxygen/ex-hic.R
+#' @example man-roxygen/ex-signal.R
+#' @examples
+#'
+#' # CTCF ChIP-seq coverage over a Hi-C map, with a peak at each border of
+#' # a domain and a few more. The track follows the map's zoom.
+#' region <- generate_hic(150)
+#' start <- 1e6
+#' pos <- seq(start, by = 100, length.out = 15000)
+#' peaks <- c(start + 10000 * region$borders[-1], sample(pos, 8))
 #' stack_plots(
-#'   track(runif(1000, 10, 30), x = pos, type = "area"),
-#'   hic(1000 / (d + 1), bin_size = 10000, start = 1e6),
-#'   sizes = c(1, 3)
+#'   track(generate_signal(pos, peaks), x = pos, type = "area",
+#'     y_label = "CTCF reads"
+#'   ),
+#'   hic(region$contacts, bin_size = 10000, start = start),
+#'   sizes = c(1, 3),
+#'   height = 640,
+#'   title = "CTCF binding at the borders of chromatin domains",
+#'   subtitle = "generated data, 1.5 Mb in 150 bins of 10 kb"
 #' )
 #' @export
 stack_plots <- function(...,
@@ -134,8 +155,13 @@ stack_plots <- function(...,
   dependencies <- list()
   children <- lapply(seq_along(plots), function(i) {
     w <- plots[[i]]
-    # Each plot as its own widget would send it.
-    if (is.function(w$preRenderHook)) w <- w$preRenderHook(w)
+    # Each plot as its own widget would send it, but with every column as
+    # JSON: the stack reads the data of a plot from R as JSON, and a
+    # column sent as binary would go in a buffer the stack leaves out.
+    if (is.function(w$preRenderHook)) {
+      old <- options(plotomics.binary = FALSE)
+      w <- tryCatch(w$preRenderHook(w), finally = options(old))
+    }
     dependencies <<- c(
       dependencies, list(stack_bundle(kinds[[i]])), w$dependencies
     )
@@ -197,7 +223,8 @@ stack_plot_height <- function(w) {
   plotomics_height(class(w)[1])
 }
 
-#' The script of a plot's component, which the stack draws it with
+#' The script of a plot's component, which the stack draws it with. Only
+#' that script is copied, as in the widget YAML files.
 #' @noRd
 stack_bundle <- function(name) {
   htmltools::htmlDependency(
@@ -205,7 +232,8 @@ stack_bundle <- function(name) {
     version = "0.0.0",
     src = "htmlwidgets/lib/plotomics",
     package = "plotomics",
-    script = paste0(name, ".js")
+    script = paste0(name, ".js"),
+    all_files = FALSE
   )
 }
 
