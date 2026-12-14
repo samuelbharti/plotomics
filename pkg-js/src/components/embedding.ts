@@ -660,8 +660,8 @@ export function niceTicks(domain: [number, number], count = 6): number[] {
 
 /**
  * Margins around the plot area when the axes are drawn. They hold the tick
- * labels and the axis titles, so they grow with the text: 16, 18, 46 and 60
- * px at the default sizes of 11 px ticks and 13 px titles. The left margin
+ * labels and the axis titles, so they grow with the text: 18, 20, 50 and 71
+ * px at the default sizes of 13 px ticks and 15 px titles. The left margin
  * fits the y title and tick labels of about five characters; the plot
  * widens it, and the right margin, for longer tick labels (see
  * fitTickMargins).

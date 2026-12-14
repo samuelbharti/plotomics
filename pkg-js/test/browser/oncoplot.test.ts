@@ -1,6 +1,13 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { createOncoplot } from "../../src/components/oncoplot.js";
-import type { PlotomicsInstance } from "../../src/core/index.js";
+import {
+  type PlotomicsInstance,
+  defaultTheme,
+  textSizes,
+} from "../../src/core/index.js";
+
+/** The size of gene names and burden ticks at the default theme. */
+const LABEL = textSizes(defaultTheme).label;
 
 function container(width = 600, height = 400) {
   const el = document.createElement("div");
@@ -104,8 +111,8 @@ describe("oncoplot in a browser", () => {
     const rowH =
       Number(kras.getAttribute("y")) - Number(tp53.getAttribute("y"));
     const gridBottom = Number(kras.getAttribute("y")) + rowH / 2;
-    // The grid starts after the 96 px gene label column.
-    const left = 96;
+    // The grid starts after the gene label column.
+    const { left } = gridCorner(el);
     // The swatches beside "Basal" and "LumA" give the strip's colours.
     const swatch = (label: string) =>
       svgTexts(el)
@@ -369,9 +376,9 @@ describe("oncoplot with a small grid", () => {
       (t) => t.textContent === ticks[ticks.length - 1],
     ) as SVGTextElement;
     // The label's baseline sits 0.35 of its size below the line.
-    const y = Math.round(Number(topTick.getAttribute("y")) - 0.35 * 11);
+    const y = Math.round(Number(topTick.getAttribute("y")) - 0.35 * LABEL);
     const [r, g, b] = ctx.getImageData(
-      Math.floor((96 + 48) * ratio),
+      Math.floor((gridCorner(el).left + 48) * ratio),
       Math.floor((y + 0.5) * ratio),
       1,
       1,
@@ -418,7 +425,7 @@ function gridCorner(el: HTMLElement): { left: number; top: number } {
   // The "0" sits 6 px above the grid, centred on its line.
   return {
     left: Number(zero.getAttribute("x")) + 8,
-    top: Number(zero.getAttribute("y")) - 0.35 * 11 + 6,
+    top: Number(zero.getAttribute("y")) - 0.35 * LABEL + 6,
   };
 }
 
@@ -835,9 +842,10 @@ describe("oncoplot axis and labels over data", () => {
       (l) => n(l, "x1") === n(l, "x2") && n(l, "y2") - n(l, "y1") > 20,
     ) as Element;
     expect(axis.getAttribute("stroke")).toBe("#123456");
-    // Just left of the grid, which starts at 96 px.
-    expect(n(axis, "x1")).toBeLessThan(96);
-    expect(n(axis, "x1")).toBeGreaterThan(92);
+    // Just left of the grid.
+    const { left } = gridCorner(el);
+    expect(n(axis, "x1")).toBeLessThan(left);
+    expect(n(axis, "x1")).toBeGreaterThan(left - 4);
     const ticks = lines.filter(
       (l) => n(l, "y1") === n(l, "y2") && n(l, "x2") === n(axis, "x1"),
     );

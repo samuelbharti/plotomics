@@ -324,10 +324,11 @@ describe("network legend in a small widget", () => {
   }
 
   it("keeps every legend row inside a short widget", () => {
-    const el = container(600, 40);
+    const el = container(600, 47);
     instances.push(flush(el, { data: grouped(["A", "B", "C", null]) }));
-    // Before the fix the rows were "A", "+2 more" and "NA", the last at
-    // baseline 44 in a 40 px widget.
+    // Before the fix, with 11 px labels, the rows were "A", "+2 more" and
+    // "NA", the last at baseline 44 in a 40 px widget. 47 px is that height
+    // for the 13 px labels of the default theme.
     expect(legendTexts(el).map((t) => t.textContent)).toEqual(["A", "+2 more"]);
     const box = el.getBoundingClientRect();
     for (const t of legendTexts(el)) {

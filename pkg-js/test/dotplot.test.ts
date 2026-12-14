@@ -114,7 +114,7 @@ describe("dotplot helpers", () => {
     expect(long.left).toBeGreaterThan(short.left);
     // But never so far that the grid disappears.
     expect(long.plotW).toBeGreaterThan(0);
-    expect(long.left).toBeLessThanOrEqual(150);
+    expect(long.left).toBeLessThanOrEqual(177);
   });
 
   it("sizes the bottom gutter from the longest column label", () => {
@@ -154,11 +154,11 @@ describe("dotplot helpers", () => {
         { showLegend: true },
         { sizes: textSizes({ fontSize }), rowLabel: 400 },
       );
-    expect(at(12).left).toBe(150);
-    // 150 px times 22 / 11 is 300 px, past 35% of the width.
-    expect(at(24).left).toBe(280);
-    expect(at(12).top).toBe(12);
-    expect(at(24).top).toBe(18);
+    expect(at(14).left).toBe(177);
+    // 177 px times 26 / 13 is 354 px, past 35% of the width.
+    expect(at(28).left).toBe(280);
+    expect(at(14).top).toBe(12);
+    expect(at(28).top).toBe(21);
   });
 
   it("reclaims the legend gutter when the legend is off", () => {
