@@ -146,13 +146,22 @@ export interface Laml {
   };
 }
 
-/** docs/data/sbs.json, written by scripts/demo-data/make_data.R. */
+/** One group of TCGA LAML patients in docs/data/sbs.json. */
+export interface SbsSet {
+  name: string;
+  patients: number;
+  snvs: number;
+  /** SNVs in each of the 96 contexts. */
+  counts: number[];
+}
+
+/** docs/data/sbs.json, written by scripts/demo-data/make_laml_sbs.py. */
 export interface Sbs {
   label: string[];
   group: string[];
-  /** Each signature over the 96 contexts, in percent. */
-  signatures: Record<string, number[]>;
-  aetiology: Record<string, string>;
+  genome: string;
+  /** The whole cohort first, then each FAB subtype. */
+  sets: SbsSet[];
 }
 
 /** docs/data/hic.json, written by scripts/demo-data/make_hic.py. */
@@ -830,20 +839,70 @@ export const igvMyc: Partial<IgvOptions> = {
 };
 
 // ---------------------------------------------------------------------------
-// COSMIC
+// TCGA LAML mutation spectrum
 // ---------------------------------------------------------------------------
 
-/** One COSMIC v3.4 reference signature over the 96 contexts. */
-export function sbsProfile(s: Sbs, sig = "SBS1"): Plot<ProfileOptions> {
-  const values = s.signatures[sig];
-  if (!values) throw new Error(`sbs.json has no ${sig}`);
+/** The bars of one group: its SNVs in the 96 contexts. */
+function spectrumData(s: Sbs, set: SbsSet) {
+  return { columns: { value: set.counts, group: s.group, label: s.label } };
+}
+
+/** The SNVs of one group of TCGA LAML in the 96 contexts. */
+export function lamlSpectrum(
+  s: Sbs,
+  name = "All patients",
+): Plot<ProfileOptions> {
+  const set = s.sets.find((x) => x.name === name) ?? s.sets[0];
+  if (!set) throw new Error("sbs.json has no groups");
+  const who = set.name === "All patients" ? "" : `FAB ${set.name}, `;
   return {
-    data: { columns: { value: values, group: s.group, label: s.label } },
+    data: spectrumData(s, set),
     options: {
-      yLabel: "share of mutations (%)",
-      title: `Mutational signature ${sig}`,
-      subtitle: `COSMIC v3.4, 96 contexts. ${s.aetiology[sig] ?? ""}`,
+      yLabel: "SNVs",
+      title: "Mutation spectrum of acute myeloid leukaemia",
+      subtitle: `TCGA LAML, ${who}${count(set.snvs)} SNVs in ${set.patients} patients, 96 contexts on ${s.genome}`,
     },
+  };
+}
+
+/**
+ * The spectra of the `subtypes` FAB subtypes with the most SNVs, after the
+ * whole cohort unless `cohort` is off, as shares, one panel each: the
+ * parts of a stack. Only the top panel has the class banner, and only the
+ * bottom one the context labels, or none with `contextLabels` off, as in
+ * a small card.
+ */
+export function lamlSpectra(
+  s: Sbs,
+  { subtypes = 3, cohort = true, contextLabels = true } = {},
+): {
+  panels: Plot<ProfileOptions>[];
+  sizes: number[];
+  title: string;
+  subtitle: string;
+} {
+  const [all, ...fab] = s.sets;
+  if (!all) throw new Error("sbs.json has no groups");
+  const top = [...fab].sort((a, b) => b.snvs - a.snvs).slice(0, subtypes);
+  const sets = cohort ? [all, ...top] : top;
+  const last = sets.length - 1;
+  return {
+    panels: sets.map((set, i) => ({
+      data: spectrumData(s, set),
+      options: {
+        asFraction: true,
+        yLabel: "% of SNVs",
+        showHeader: i === 0,
+        showBarLabels: contextLabels && i === last,
+        subtitle: `${set === all ? "All patients" : `FAB ${set.name}`}: ${count(set.snvs)} SNVs in ${set.patients} patients`,
+      },
+    })),
+    // The top panel holds the banner, and the bottom one the labels.
+    sizes: sets.map((_, i) =>
+      i === 0 || (contextLabels && i === last) ? 1.5 : 1,
+    ),
+    title: "Mutation spectra of acute myeloid leukaemia",
+    subtitle: `TCGA LAML by FAB subtype, 96 contexts on ${s.genome}`,
   };
 }
 

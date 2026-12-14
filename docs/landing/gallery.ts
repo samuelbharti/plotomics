@@ -16,6 +16,7 @@ import {
   igvMyc,
   lamlLollipop,
   lamlOncoplot,
+  lamlSpectra,
   lamlSurvival,
   loadAirway,
   loadHic,
@@ -28,7 +29,6 @@ import {
   markerViolins,
   neighbourGraph,
   pbmcCells,
-  sbsProfile,
   typeMeans,
 } from "../../pkg-js/dev/real-data.js";
 import { createClustermap } from "../../pkg-js/src/components/clustermap.js";
@@ -84,7 +84,20 @@ const MAKERS: Record<string, (el: HTMLElement) => Promise<Plot>> = {
       options: { ...k.options, showRiskTable: false },
     });
   },
-  profile: async (el) => createProfile(el, sbsProfile(await loadSbs(), "SBS4")),
+  profile: async (el) => {
+    const m = lamlSpectra(await loadSbs(), {
+      subtypes: 2,
+      cohort: false,
+      contextLabels: false,
+    });
+    return createStack(el, {
+      title: m.title,
+      subtitle: m.subtitle,
+      sizes: m.sizes,
+      gap: 4,
+      plots: m.panels.map((p) => (cell: HTMLElement) => createProfile(cell, p)),
+    });
+  },
   upset: async (el) => createUpset(el, detectedGenes(await loadPbmc())),
   treemap: async (el) =>
     createTreemap(el, airwayTreemap(await loadAirway(), true)),

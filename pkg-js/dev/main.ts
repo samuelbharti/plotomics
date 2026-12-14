@@ -43,6 +43,8 @@ import {
   igvMyc,
   lamlLollipop,
   lamlOncoplot,
+  lamlSpectra,
+  lamlSpectrum,
   lamlSurvival,
   loadAirway,
   loadHic,
@@ -57,7 +59,6 @@ import {
   markerViolins,
   neighbourGraph,
   pbmcCells,
-  sbsProfile,
   typeMeans,
   volcanoScale,
 } from "./real-data.js";
@@ -113,7 +114,17 @@ const demos: Record<string, Demo> = {
   oncoplot: async (el) => createOncoplot(el, lamlOncoplot(await loadLaml())),
   lollipop: async (el) => createLollipop(el, lamlLollipop(await loadLaml())),
   km: async (el) => createKm(el, lamlSurvival(await loadLaml())),
-  profile: async (el) => createProfile(el, sbsProfile(await loadSbs())),
+  profile: async (el) => createProfile(el, lamlSpectrum(await loadSbs())),
+  "profile by FAB subtype": async (el) => {
+    const m = lamlSpectra(await loadSbs());
+    return createStack(el, {
+      title: m.title,
+      subtitle: m.subtitle,
+      sizes: m.sizes,
+      gap: 4,
+      plots: m.panels.map((p) => (cell: HTMLElement) => createProfile(cell, p)),
+    });
+  },
   spatial: async (el) => createSpatial(el, brainSpots(await loadVisium())),
   "spatial by gene": async (el) =>
     createSpatial(el, brainSpots(await loadVisium(), "Mbp")),

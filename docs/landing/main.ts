@@ -97,7 +97,7 @@ function setupDemo(): void {
       host.className = "demo-host";
       stage.append(host);
       const made = await mount(host, {
-        theme: { fontFamily, fontSize: 13 },
+        theme: { fontFamily },
         say(text) {
           if (mine === ticket) status.textContent = text ?? note;
         },

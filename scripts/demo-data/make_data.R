@@ -1,19 +1,19 @@
-# Build the airway, TCGA LAML and COSMIC demo data in docs/data/.
+# Build the airway and TCGA LAML demo data in docs/data/.
 #
 # Sources, all read from installed R packages:
 # - airway (Bioconductor): Himes et al. 2014, RNA-seq of airway smooth
 #   muscle cells with and without dexamethasone. Tested here with DESeq2,
 #   design ~ cell + dex.
-# - maftools: the TCGA LAML somatic mutations and clinical table, the
-#   protein domains, and the COSMIC v3.4 SBS reference signatures.
+# - maftools: the TCGA LAML somatic mutations and clinical table, and the
+#   protein domains. scripts/demo-data/make_laml_sbs.py counts the SNVs
+#   of the same mutation table by context.
 #
-# Writes three files to <out_dir>:
+# Writes two files to <out_dir>:
 #   airway.json  one row per tested gene (symbol, log2 fold change,
 #                -log10 adjusted p, mean count, chromosome), and the
 #                z-scores of the 40 top genes in each sample
 #   laml.json    the 60 most mutated genes by patient, lollipops of six
 #                genes and overall survival by FAB subtype
-#   sbs.json     six SBS signatures over the 96 contexts
 #
 # Needs: DESeq2, airway, SummarizedExperiment, maftools, survival, jsonlite.
 # Peak memory is under 1 GB.
@@ -192,18 +192,6 @@ lollipops <- Filter(
   Negate(is.null),
   lapply(c("DNMT3A", "FLT3", "NPM1", "IDH2", "TP53", "RUNX1"), lollipop_of)
 )
-
-# COSMIC v3.4 SBS reference signatures as shipped in maftools, in percent.
-sbs <- readRDS(file.path(f, "SBS_v34_signatures.RDs"))
-sig <- sbs$db[, c("SBS1", "SBS2", "SBS4", "SBS5", "SBS7a", "SBS13")]
-ctx <- rownames(sbs$db)
-sbs_out <- list(
-  label = ctx,
-  group = sub("^.\\[(...)\\].$", "\\1", ctx),
-  signatures = lapply(as.list(sig), function(v) round(v * 100, 4)),
-  aetiology = setNames(as.list(sbs$aetiology[colnames(sig), 1]), colnames(sig))
-)
-write_json(sbs_out, file.path(out, "sbs.json"), auto_unbox = TRUE, digits = NA)
 
 # Overall survival by FAB subtype, in months.
 ann$time <- ann$days_to_last_followup / 30.44
