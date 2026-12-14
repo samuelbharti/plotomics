@@ -1,3 +1,4 @@
+import numpy as np
 import pytest
 
 from plotomics import Embedding
@@ -82,8 +83,8 @@ def test_embedding_selection_trait_and_export():
 def test_embedding_accepts_pandas_nullable_dtypes():
     pd = pytest.importorskip("pandas")
     # Nullable extension dtypes (Int64/Float64) surface as object under
-    # np.asarray; a clean column (no missing values) must still build rather
-    # than being rejected as non-numeric.
+    # np.asarray; a clean column (no missing values) still builds, and is not
+    # rejected as non-numeric.
     df = pd.DataFrame({"x": [1, 2, 3], "y": [4.0, 5.0, 6.0]}).convert_dtypes()
     assert str(df["x"].dtype) == "Int64"
     w = Embedding(df)
@@ -126,8 +127,8 @@ def test_embedding_carries_the_fit_padding():
     d = {"x": [1.0, 2.0, 3.0], "y": [1.0, 2.0, 3.0]}
     assert Embedding(d).options["padding"] == 0.04
     assert Embedding(d, padding=0.25).options["padding"] == 0.25
-    # Zero is meaningful (fit tight to the data), so it must survive rather
-    # than being dropped as a falsy value.
+    # Zero is meaningful (fit tight to the data), so it survives, and is not
+    # dropped as a falsy value.
     assert Embedding(d, padding=0).options["padding"] == 0
 
 
@@ -219,3 +220,22 @@ def test_embedding_legend_position_goes_to_the_browser():
     for bad in ("left", ["top"], None, 1):
         with pytest.raises(ValueError, match="`legend_position` has to be one of"):
             Embedding(data, legend_position=bad)
+
+
+def test_embedding_sizes_the_points_by_their_number_unless_told():
+    d = {"x": [1.0, 2.0, 3.0], "y": [1.0, 2.0, 3.0]}
+    # None leaves the size out, so the browser sizes the points by their
+    # number: 6 px up to 5,000 points, down to 3 px at 500,000.
+    assert "pointSize" not in Embedding(d).options
+    assert Embedding(d, point_size=3).options["pointSize"] == 3
+    assert Embedding(d, point_size=2.5).options["pointSize"] == 2.5
+    assert Embedding(d, point_size=np.float32(4)).options["pointSize"] == 4
+    for bad in (0, -1, float("nan"), float("inf"), "3", [3], True):
+        with pytest.raises(
+            ValueError,
+            match=(
+                r"`point_size` has to be a single positive number, or None to "
+                r"size the points by their number\."
+            ),
+        ):
+            Embedding(d, point_size=bad)

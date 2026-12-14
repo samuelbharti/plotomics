@@ -261,7 +261,7 @@ export function buildGraph(
   const size = cols.size as ArrayLike<number> | undefined;
   const hasCoords = !!(x && y);
 
-  // A missing value is null (R's JSON for NA) or NaN; it must not become 0.
+  // A missing value is null (R's JSON for NA) or NaN; it never becomes 0.
   const num = (col: ArrayLike<number>, i: number) => {
     const v = col[i] as number | null | undefined;
     return v == null ? Number.NaN : Number(v);

@@ -1130,13 +1130,27 @@ const createUntitled: PlotomicsFactory<TrackOptions, TrackInstance> = (
       );
     }
     if (opts.yLabel) {
-      // Rotated a quarter turn, the text rises to the left of `tx`.
+      // Rotated a quarter turn, the text rises to the left of `tx`. It is
+      // centred on the plot, and a title longer than the plot runs on into
+      // the free column left of the axis labels, up to 2 px from the ends
+      // of the element, so a short track in a stack keeps its title whole.
       const tx = Math.ceil(sizes.axisTitle);
-      const ty = y0 + h / 2;
+      const room = Math.max(0, height - 4);
+      const label = fitText(
+        opts.yLabel,
+        room,
+        sizes.axisTitle,
+        theme.fontFamily,
+      );
+      const half = tw(label, sizes.axisTitle) / 2;
+      const ty = Math.min(
+        Math.max(y0 + h / 2, 2 + half),
+        Math.max(2 + half, height - 2 - half),
+      );
       const t = text(
         tx,
         ty,
-        fitText(opts.yLabel, h, sizes.axisTitle, theme.fontFamily),
+        label,
         theme.foreground,
         "middle",
         sizes.axisTitle,

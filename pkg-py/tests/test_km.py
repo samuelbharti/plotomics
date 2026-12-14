@@ -386,3 +386,20 @@ def test_legend_position_goes_to_the_browser():
     for bad in ("left", ["top"], None, 1):
         with pytest.raises(ValueError, match="`legend_position` has to be one of"):
             Km(df, legend_position=bad)
+
+
+def test_p_label_position_goes_to_the_browser():
+    df = {"time": [0, 5], "surv": [1, 0.5]}
+    assert Km(df).options["pLabelPosition"] == "auto"
+    for p in ("top-left", "top-right", "bottom-left", "bottom-right"):
+        w = Km(df, p_label="log-rank p = 0.02", p_label_position=p)
+        assert w.options["pLabelPosition"] == p
+    for bad in ("top", "upper right", ["auto"], None, 1):
+        with pytest.raises(
+            ValueError,
+            match=(
+                r'`p_label_position` has to be one of "auto", "top-left", '
+                r'"top-right", "bottom-left" or "bottom-right"\.'
+            ),
+        ):
+            Km(df, p_label_position=bad)

@@ -131,7 +131,7 @@ export function createResetButton(
     icon.appendChild(line);
   }
   button.appendChild(icon);
-  // A press on the button must not start a pan or a lasso in the plot.
+  // A press on the button starts no pan and no lasso in the plot.
   button.addEventListener("mousedown", (e) => e.stopPropagation());
   button.addEventListener("click", (e) => {
     e.stopPropagation();

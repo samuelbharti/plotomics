@@ -531,7 +531,7 @@ describe("a padded element", () => {
 
   it("reads the pointer across the whole plot", () => {
     // A padded element and a plain one with the same padding box draw the
-    // same plot, so the same point over each must name the same bar.
+    // same plot, so the same point over each names the same bar.
     const n = 30;
     const data = {
       columns: {
@@ -606,7 +606,7 @@ describe("IGV with autoResize", () => {
 describe("the fallback rules", () => {
   it("come before a page layer that is already in the page", async () => {
     // A fresh page whose own stylesheet declares a layer before any plot
-    // is made: the rules added later must still rank below it.
+    // is made: the rules added later still rank below it.
     const frame = document.createElement("iframe");
     frame.style.cssText = "width:800px;height:700px;";
     frame.srcdoc =

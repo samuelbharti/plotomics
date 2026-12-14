@@ -60,12 +60,18 @@ equal counts by name in code point order, as in Python.}
 \item{class_colors, domain_colors}{Character vectors of hex colours. Colours
 named by class go to the class of that name, whatever their order, and
 every class needs one; unnamed colours go to the classes in order. \code{NULL}
-gives the classes the categorical palette of the theme. The domains never
-take that palette: \code{NULL} gives them solid colours of their own that the
-default class colours do not use, \verb{#6A5FA8}, \verb{#A8584F}, \verb{#467684},
-\verb{#8E6C1F}, \verb{#3F74A3}, \verb{#62722A}, \verb{#8C4F86} and \verb{#A85A22}, repeated past
-the eighth domain. Each domain name is dark or light, whichever reads on
-its fill, and a name too long for its domain is cut with an ellipsis.}
+gives the classes the colours \code{\link[=oncoplot]{oncoplot()}} gives them, so a class has one
+colour in both plots: a fixed colour for each common class of a MAF file,
+such as \code{Missense_Mutation} or \code{Frame_Shift_Del}, and for other classes
+colours that no common class uses. A \code{categorical} palette set in \code{theme}
+goes to the classes in order instead. The domains never take a class
+colour: \code{NULL} gives them light, muted colours of their own, \verb{#73BDBF},
+\verb{#ABA87C}, \verb{#A3E4D3}, \verb{#BC9986}, \verb{#BBDDE4}, \verb{#F4C9AA}, \verb{#8EA5A1} and
+\verb{#C3D9AD}, repeated past the eighth domain, less any close to a class
+colour of the plot, so a domain never reads as a head. Each domain name
+is dark or light, whichever reads on its fill. A name too long for its
+domain goes whole in a row under the domains, or in a second row, and
+is cut with an ellipsis only when neither has room.}
 
 \item{label_top_n}{Label the \code{n} most recurrent variants. The stems to label
 are chosen here and sent to the browser, so a redraw, an export and any
@@ -77,7 +83,11 @@ static counterpart all label the same ones. \code{0} labels none.}
 pixels. The head area, not the radius, is proportional to recurrence, so
 the two values bound the mapping and do not set a size. Raise
 \code{max_head_radius} when one hotspot dwarfs the rest and you want the
-difference to read at a glance.}
+difference to read at a glance. A head with a quarter of the top count
+or more is drawn at least large enough to hold its count in the font of
+the page, up to twice \code{max_head_radius}. Where the heads crowd, the
+others are drawn smaller, down to half of these radii; a head with no
+room even so is left out, and its stem is drawn in its class colour.}
 
 \item{y_label}{Axis title for the recurrence axis. It also names the count
 in the tooltip: "12 samples" with the default, and "frequency: 0.3" for
@@ -109,8 +119,9 @@ leader line that fans out sideways where hotspots crowd, so no two labels
 touch. A label too long for the room is cut with an ellipsis, and when
 the labels do not all fit across the plot, the least recurrent are left
 out. \code{"beside"} puts each label next to its head, which suits small
-widgets. When no label fits above the plot, the labels go beside their
-heads.}
+widgets. When no label fits above the plot, or more than half of them
+would be cut, the labels go beside their heads, where a label shows
+whole or not at all.}
 
 \item{y_scale}{Scale of the count axis: \code{"linear"} (the default), \code{"sqrt"}
 or \code{"log"} (log10). A square-root or log axis spreads out the low counts
@@ -152,7 +163,10 @@ variants stays responsive. Labels, axis and legend are a vector overlay.
 A head large enough to hold its count shows it, in a colour that reads on
 the head. The heads and stems of rare variants are smaller and lighter, so
 a dense run of one-off variants reads as a quiet band along the baseline.
-The variant labels sit above the plot by default (see \code{label_layout}).
+No two heads overlap: a head that would lie over another moves sideways
+off its stem, at the height of its count, joined to the stem by a thin
+line, and every head stays clear of the domains. The variant labels sit
+above the plot by default (see \code{label_layout}).
 }
 \examples{
 v <- data.frame(
