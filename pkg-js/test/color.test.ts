@@ -374,6 +374,22 @@ describe("named palettes", () => {
     ]);
   });
 
+  it("keeps the base value for a key given as undefined or null", () => {
+    const theme = resolveTheme({
+      fontFamily: undefined,
+      fontSize: null as never,
+      categorical: undefined,
+      background: "#101010",
+    });
+    expect(theme.fontFamily).toBe(defaultTheme.fontFamily);
+    expect(theme.fontSize).toBe(defaultTheme.fontSize);
+    expect(theme.categorical).toEqual(defaultTheme.categorical);
+    expect(theme.background).toBe("#101010");
+    // Over a base other than the default too.
+    const base = { ...defaultTheme, fontSize: 20 };
+    expect(resolveTheme({ fontSize: undefined }, base).fontSize).toBe(20);
+  });
+
   it("gives the default palette, with a warning, for a name it does not know", () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     expect(
