@@ -195,8 +195,9 @@ be behind the tag.
   up in one widget: one under the other on a shared x axis, or side by side on
   a shared y axis with `direction = "horizontal"`. A stack takes tracks,
   heatmaps, clustermaps, Hi-C maps, lollipop plots and other stacks. `sizes`
-  sets the share of each plot and `gap` the space between two plots. R has
-  `stackOutput()` and `renderStack()` for Shiny. (#263)
+  sets the share of each plot in the room inside the titles and the end
+  padding, and `gap` the space between two plots. R has `stackOutput()` and
+  `renderStack()` for Shiny. (#263, #267)
 - In a stack, a zoom or a pan in a heatmap, Hi-C map or track moves the other
   plots, and a double-click shows all the data again. A track over a
   clustermap follows its leaf order. The stack draws one legend for all its
@@ -224,6 +225,18 @@ be behind the tag.
   `linkPlots` and `createStack` are exported from `plotomics` and
   `plotomics/core`, and `createTrack` from `plotomics`. (#255, #256, #262,
   #263)
+- `p_label_position` in R `km()` and Python `Km`, `pLabelPosition` in
+  JavaScript, puts the log-rank p label in a fixed corner: "top-left",
+  "top-right", "bottom-left" or "bottom-right". The default, "auto", picks the
+  corner that the curves, their bands and censor ticks cross least; the label
+  sat at the bottom left. (#267)
+- The lollipop instance has `marks()`, which gives where the heads, the band
+  and the domains are drawn, in px of the element. (#267)
+- JavaScript: the oncoplot and the lollipop share their class colours through
+  `plotomics/core`, which exports `classKey`, `fixedClassColor`,
+  `defaultClassColors`, `spareClassColors` and `colorDistance`. Core also
+  exports `legendCutsNames`, and the lollipop module `dodgeHeads`,
+  `spreadSpans`, `domainFills` and `countRadius`. (#267)
 
 ### Changed
 
@@ -517,6 +530,36 @@ be behind the tag.
 - The clustermap clusters with code of its own in place of ml-hclust, so the
   clustermap bundle is 70 kB where it was 136 kB, and the R package no longer
   lists the ml.js authors. (#262)
+- With no point size given, embedding points follow the number of points: 6 px
+  up to 5,000 points, then smaller, down to 3 px at 500,000 points and more.
+  They were 3 px at any count. R `embedding()` and Python `Embedding` take
+  `point_size = NULL` and `point_size=None` for this, the new default. (#267)
+- A lollipop with a class column and no class list takes its classes from the
+  data, most frequent first, with the colours the oncoplot gives them, so a
+  class has one colour in both plots. It drew every head grey with no legend.
+  (#267)
+- Missing cells of the heatmap and the clustermap use the shared missing grey,
+  #BBBBBB, in place of #CCCCCC. (#267)
+- Lollipop heads never overlap: a head that would cover another moves sideways
+  off its stem, joined to it by a thin line. Where heads crowd, all heads get
+  smaller in steps down to half size, and one-sample variants with no room for
+  a head read as a band of stems in their class colours. The count axis starts
+  high enough that every head clears the domain band. (#267)
+- Lollipop domain names too long for their domain go whole in a row under the
+  band, and the domain fills are light, muted colours kept far from every
+  class colour. Counts are measured in the theme font, and a head with a
+  quarter of the top count or more grows to hold its count, up to twice
+  `maxHeadRadius`. In a small widget where most labels above the plot would
+  be cut, the labels go beside the heads. (#267)
+- Text is cut only where a plot has no room: a y title longer than its plot
+  runs on into free room, a legend at the right takes up to 40% of the width
+  (45% for network and spatial names), the KM risk table names up to 40%,
+  treemap group names break onto two lines and long leaf names stand upright,
+  UpSet set names take the room the matrix does not need, and a clustermap
+  label gutter grows into the heatmap and its dendrogram before a name is cut.
+  (#267)
+- An IGV feature track with no `margin` gets one that starts its features
+  under the track name. (#267)
 
 ### Removed
 
@@ -724,6 +767,11 @@ be behind the tag.
 - A change of padding alone lays the volcano out again without sending its
   points to the GPU again, and the network keeps its graph and positions.
   (#264)
+- A network resize indexes the graph once in place of twice, and a resize to
+  the same size keeps the renderer settings. At 5,000 nodes and 20,000 edges
+  the median resize takes 18 to 26 ms, where it took 24 to 31 ms. (#267)
+- On the mutational profile at 400 x 300, a turned bar label no longer reaches
+  under the "0" of the y axis. (#267)
 
 ## [0.2.0] - 2026-08-14
 

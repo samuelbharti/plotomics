@@ -241,7 +241,8 @@
 * `stack_plots()` lines up `track()`, `bioheatmap()`, `clustermap()`, `hic()`
   and `lollipop()` plots, and other stacks, in one widget: one under the other
   on a shared x axis, or side by side with `direction = "horizontal"`. `sizes`
-  sets the share of each plot and `gap` the space between two plots.
+  sets the share of each plot in the room inside the titles and the end
+  padding, and `gap` the space between two plots.
   `stackOutput()` and `renderStack()` put a stack in Shiny.
 * In a stack, a zoom or a pan in a heatmap, Hi-C map or track moves the other
   plots, a track over a `clustermap()` follows its leaf order, and the stack
@@ -250,6 +251,28 @@
   legend, a tooltip and both exports. Past one point per pixel it draws the
   lowest and highest value of each pixel column, so a line of a million points
   keeps its peaks. `trackOutput()` and `renderTrack()` put it in Shiny.
+* `km()` takes `p_label_position`: "top-left", "top-right", "bottom-left" or
+  "bottom-right". The default, "auto", puts the p label in the corner that the
+  curves, their bands and censor ticks cross least; it sat at the bottom left.
+* `embedding()` takes `point_size = NULL` as its default: the point size then
+  follows the number of points, 6 px up to 5,000 points and down to 3 px at
+  500,000 points and more. Points were 3 px at any count.
+* `lollipop()` with a class column and no `class_colors` takes the classes from
+  the data, most frequent first, with the colours `oncoplot()` gives them.
+* `lollipop()` heads never overlap: a head that would cover another moves
+  sideways off its stem, and where heads crowd, all heads get smaller in steps
+  down to half size. Domain names too long for their domain go whole in a row
+  under the band, the domain fills are light and kept far from the class
+  colours, and a head with a quarter of the top count or more grows to hold
+  its count.
+* Missing cells of `bioheatmap()` and `clustermap()` are #BBBBBB, the shared
+  missing grey, in place of #CCCCCC.
+* Text is cut only where a plot has no room: a long y title runs on into free
+  room, legends and gutters take more of the width before a name is cut,
+  `treemap()` group names break onto two lines, and a `clustermap()` label
+  gutter grows into the heatmap and its dendrogram first.
+* An `igv()` feature track with no `margin` starts its features under the
+  track name.
 
 ## Bug fixes
 
@@ -346,6 +369,7 @@
 * `network()` hover stays fast on large graphs: about 1 ms per pointer move at
   5,000 nodes and 20,000 edges, where it took about 58 ms.
 * When igv.js cannot start the browser, `igv()` shows the reason.
+* A `network()` resize indexes the graph once in place of twice.
 
 # plotomics 0.1.0
 
