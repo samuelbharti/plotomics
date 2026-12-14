@@ -182,6 +182,27 @@ const overlaps = (a: Box, b: Box) =>
 const legendOf = (el: HTMLElement) =>
   el.querySelector("svg > g") as SVGGElement | null;
 
+/**
+ * The legend of `el` lies inside the plot box, on no bar, dot, band or
+ * gridline, and under no other text.
+ */
+function expectClear(el: HTMLElement) {
+  const legend = legendOf(el) as SVGGElement;
+  expect(legend).not.toBeNull();
+  const lb = boxOf(el, legend);
+  const width = Number(el.querySelector("svg")?.getAttribute("width"));
+  const height = Number(el.querySelector("svg")?.getAttribute("height"));
+  expect(lb.x).toBeGreaterThanOrEqual(0);
+  expect(lb.y).toBeGreaterThanOrEqual(0);
+  expect(lb.x + lb.w).toBeLessThanOrEqual(width + 0.5);
+  expect(lb.y + lb.h).toBeLessThanOrEqual(height + 0.5);
+  expect(marksIn(el, lb)).toBe(0);
+  for (const t of texts(el)) {
+    if (legend.contains(t)) continue;
+    expect(overlaps(lb, boxOf(el, t)), t.textContent ?? "").toBe(false);
+  }
+}
+
 /** How many canvas pixels in `b` differ from the background by more than 3. */
 function marksIn(el: HTMLElement, b: Box, bg = [255, 255, 255]): number {
   const c = el.querySelector("canvas") as HTMLCanvasElement;
@@ -334,45 +355,70 @@ describe("upset colours by degree", () => {
   for (const position of ["top", "right", "bottom"] as const) {
     it(`puts the legend at the ${position}, clear of every mark and label`, () => {
       const { el } = mount({ colorBy: "degree", legendPosition: position });
-      const legend = legendOf(el) as SVGGElement;
-      expect(legend).not.toBeNull();
-      const lb = boxOf(el, legend);
-      // Inside the plot box.
-      const width = Number(el.querySelector("svg")?.getAttribute("width"));
-      const height = Number(el.querySelector("svg")?.getAttribute("height"));
-      expect(lb.x).toBeGreaterThanOrEqual(0);
-      expect(lb.y).toBeGreaterThanOrEqual(0);
-      expect(lb.x + lb.w).toBeLessThanOrEqual(width + 0.5);
-      expect(lb.y + lb.h).toBeLessThanOrEqual(height + 0.5);
-      // No bar, dot, band or gridline under it.
-      expect(marksIn(el, lb)).toBe(0);
-      // No other text over it.
-      for (const t of texts(el)) {
-        if (legend.contains(t)) continue;
-        expect(overlaps(lb, boxOf(el, t)), t.textContent ?? "").toBe(false);
-      }
+      expectClear(el);
     });
   }
 
-  it("lays the top legend on the line of the corner note, taking no height", () => {
-    const plain = mount({ colorBy: "none" });
-    const top = mount({ colorBy: "degree" });
-    const note = (el: HTMLElement) => textOf(el, "120 total");
-    expect(note(top.el).getAttribute("y")).toBe(
-      note(plain.el).getAttribute("y"),
-    );
-    expect(textOf(top.el, "A").getAttribute("y")).toBe(
-      textOf(plain.el, "A").getAttribute("y"),
-    );
+  const note = (el: HTMLElement) => textOf(el, "120 total");
+  const y = (t: SVGTextElement) => Number(t.getAttribute("y"));
+
+  /**
+   * Whether the legend of `el` lies on the line of the corner note, as in
+   * `plain`, the plot in one colour: the note stays where it is, the set
+   * rows move down a few px at most, and the legend text starts above the
+   * note's.
+   */
+  function expectInline(el: HTMLElement, plain: HTMLElement) {
+    expect(y(note(el))).toBe(y(note(plain)));
+    const moved = y(textOf(el, "A")) - y(textOf(plain, "A"));
+    expect(moved).toBeGreaterThanOrEqual(0);
+    expect(moved).toBeLessThan(3);
     const words = Array.from(
-      (legendOf(top.el) as SVGGElement).querySelectorAll("text"),
+      (legendOf(el) as SVGGElement).querySelectorAll("text"),
     );
+    expect(words.length).toBeGreaterThan(0);
     for (const t of words) {
-      expect(boxOf(top.el, t).y).toBeLessThan(
-        boxOf(top.el, note(top.el)).y + 8,
-      );
+      expect(boxOf(el, t).y).toBeLessThan(boxOf(el, note(el)).y + 8);
     }
+  }
+
+  it("lays the top legend on the line of the corner note at 800 px, and on a row of its own when that line is too short", () => {
+    const wide: [number, number] = [800, 400];
+    const plain = mount({ colorBy: "none" }, light, wide);
+    const top = mount({ colorBy: "degree" }, light, wide);
+    expectInline(top.el, plain.el);
+    expectClear(top.el);
+    // A width where the legend fits a row of its own but not the line of
+    // the note: half the note and its gap short of it.
+    const lw = boxOf(top.el, legendOf(top.el) as SVGGElement).w;
+    const nw = boxOf(top.el, note(top.el)).w;
+    const narrow = Math.ceil(geometry(top.el).left + lw + 2 + (nw + 12) / 2);
+    const tight = mount({ colorBy: "degree" }, light, [narrow, 400]);
+    const tightPlain = mount({ colorBy: "none" }, light, [narrow, 400]);
+    expect(legendOf(tight.el)).not.toBeNull();
+    expect(y(note(tight.el)) - y(note(tightPlain.el))).toBeGreaterThan(
+      boxOf(tight.el, legendOf(tight.el) as SVGGElement).h,
+    );
+    expectClear(tight.el);
   });
+
+  for (const [name, theme] of [
+    ["at font size 12", { ...light, fontSize: 12 }],
+    ["at font size 14", { ...light, fontSize: 14 }],
+    ["at font size 20", { ...light, fontSize: 20 }],
+    ["in Verdana", { ...light, fontFamily: "Verdana" }],
+  ] as const) {
+    it(`lays the top legend on the line of the corner note ${name}, clear of the counts and the bars`, () => {
+      const size: [number, number] = [800, 400];
+      const plain = mount({ colorBy: "none" }, theme, size);
+      const top = mount({ colorBy: "degree" }, theme, size);
+      expectInline(top.el, plain.el);
+      expectClear(top.el);
+      // With no counts, the tallest bar reaches the top of its panel.
+      const bare = mount({ colorBy: "degree", showCounts: false }, theme, size);
+      expectClear(bare.el);
+    });
+  }
 
   it("draws no legend at none, nor in the other modes", () => {
     for (const options of [

@@ -345,8 +345,9 @@ const BOTTOM = 6;
 
 /**
  * The room in px a legend takes off each side of the plot. `inline` is a
- * legend in the line over the bars, beside the note in the corner, which
- * takes no room.
+ * legend in the line over the bars, beside the note in the corner: its
+ * `top` is only the few px it reaches down past the room the bars leave
+ * it, and moves the bars down, not the note.
  */
 interface Room {
   top: number;
@@ -1095,6 +1096,9 @@ const createUntitled: PlotomicsFactory<UpsetOptions> = (el, initial) => {
   // render.
   let plotW = 0;
   let frameTop = 0;
+  // How far an inline legend moved the bars down, under the note that
+  // stays on its line (see Room), set by each render.
+  let frameDrop = 0;
   // The legend of "degree" mode and its top left corner, set by each
   // render; null for none.
   let legend: { box: LegendBox; x: number; y: number } | null = null;
@@ -1411,7 +1415,8 @@ const createUntitled: PlotomicsFactory<UpsetOptions> = (el, initial) => {
     // The frame the plot takes in the room a legend leaves it.
     const frame = (countWidth: number, shown: number, room: Room) => {
       plotW = width - room.right;
-      frameTop = room.top;
+      frameTop = room.inline ? 0 : room.top;
+      frameDrop = room.inline ? room.top : 0;
       const corner = cornerFor(shown, s.length);
       const l = layoutUpset(
         plotW,
@@ -1424,7 +1429,9 @@ const createUntitled: PlotomicsFactory<UpsetOptions> = (el, initial) => {
         fontSizes,
         corner ? textWidth(corner, fontSizes.label) : 0,
       );
-      return room.top ? shiftLayout(l, room.top) : l;
+      if (!room.top) return l;
+      const moved = shiftLayout(l, room.top);
+      return room.inline ? { ...moved, totalY: l.totalY } : moved;
     };
 
     ctx.clearRect(0, 0, width, height);
@@ -1889,7 +1896,8 @@ const createUntitled: PlotomicsFactory<UpsetOptions> = (el, initial) => {
    * it: at the right at most a quarter of the width, and above or below
    * the plot at most a fifth of the height, with a gap to the plot. A
    * legend above the plot that fits on one line left of the note in the
-   * corner goes on that line, over the bars, and takes no room.
+   * corner goes on that line, over the bars, and takes only the px it
+   * reaches down past the room the bars leave it (see inlineLegend).
    */
   function legendRoom(position: LegendPosition, dark: boolean): Room {
     if (position === "none") return NO_ROOM;
@@ -1904,9 +1912,8 @@ const createUntitled: PlotomicsFactory<UpsetOptions> = (el, initial) => {
         ? { ...NO_ROOM, right: box.width + LEGEND_GAP_RIGHT }
         : NO_ROOM;
     }
-    if (position === "top" && inlineLegend(dark)) {
-      return { ...NO_ROOM, inline: true };
-    }
+    const inline = position === "top" ? inlineLegend(dark) : null;
+    if (inline) return { ...NO_ROOM, top: inline.drop, inline: true };
     const box = degreeLegend(
       position,
       dark,
@@ -1931,7 +1938,7 @@ const createUntitled: PlotomicsFactory<UpsetOptions> = (el, initial) => {
     room: Room,
   ): { box: LegendBox; x: number; y: number } | null {
     if (position === "top" && room.inline) {
-      const box = inlineLegend(dark);
+      const box = inlineLegend(dark)?.box;
       if (!box) return null;
       const baseline = box.entries[0]?.y ?? 0;
       return { box, x: layout.left, y: layout.totalY - baseline };
@@ -1965,11 +1972,15 @@ const createUntitled: PlotomicsFactory<UpsetOptions> = (el, initial) => {
   /**
    * The legend on the line of the note in the corner, over the bars: from
    * the left of the bars to 12 px left of the note, on one line, with its
-   * baseline on that of the note. Null when it does not fit there, or
-   * when it would reach down past 5 px under the top of the bar panel,
-   * where the counts over the tallest bar can start.
+   * baseline on that of the note. Null when it does not fit there. `drop`
+   * is how far it reaches down past 5 px under the top of the bar panel,
+   * where the counts over the tallest bar, or the tallest bar itself, can
+   * start: the frame moves the bars down that far, a px or two at the
+   * default sizes, so the legend stays clear of them.
    */
-  function inlineLegend(dark: boolean): LegendBox | null {
+  function inlineLegend(
+    dark: boolean,
+  ): { box: LegendBox; drop: number } | null {
     const corner = cornerFor(layout.shown, sizes().length);
     const end =
       plotW - RIGHT - (corner ? textWidth(corner, fontSizes.label) : 0);
@@ -1983,12 +1994,13 @@ const createUntitled: PlotomicsFactory<UpsetOptions> = (el, initial) => {
     const baseline = box.entries[0]?.y ?? 0;
     const oneLine = box.entries.every((e) => e.y === baseline);
     const top = layout.totalY - baseline;
-    return oneLine &&
-      box.more === 0 &&
-      top >= 0 &&
-      top + box.height <= layout.top + 5
-      ? box
-      : null;
+    if (!oneLine || box.more !== 0 || top < 0) return null;
+    // The top of the bar panel as the frame has it without the drop.
+    const barsTop = layout.top - frameDrop;
+    return {
+      box,
+      drop: Math.max(0, Math.ceil(top + box.height - (barsTop + 5))),
+    };
   }
 
   /**
