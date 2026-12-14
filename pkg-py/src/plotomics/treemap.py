@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import warnings
 from collections import Counter
 from typing import Any, Literal
 
@@ -13,7 +14,7 @@ from ._base import (
     _check_choice,
     _column,
     _text_or_none,
-    _to_float32,
+    _to_float64,
     pack_columns,
 )
 
@@ -26,19 +27,24 @@ class Treemap(PlotomicsWidget):
     ``d3-hierarchy`` builds the hierarchy from a flat edge list (``stratify``
     and ``treemap``), and the tiles are drawn on a canvas, so thousands of
     leaves stay interactive. Tile labels and a drill-down breadcrumb are an SVG
-    overlay.
+    overlay. Every group is framed, and named in a header strip when its tile
+    has room. The tooltip gives a tile's value and its share of its parent
+    and of the total. Click a tile to zoom one level down, and click the
+    breadcrumb to zoom back out.
 
     Parameters
     ----------
     data:
         A pandas ``DataFrame`` or a mapping of arrays describing a tree as an
         edge list. Required columns: ``id`` (unique node id) and ``parent``
-        (id of the parent; the root's parent is ``None``/``NaN``/``""``). A
-        numeric ``value`` column supplies leaf weights. A group's size is the
-        sum of its leaves; a value given on an internal node is ignored.
-        Without a ``value`` column every leaf weighs 1, so tiles show leaf
-        counts. An optional ``label`` column supplies display names. Top-level
-        groups are named in a header strip when their tile has room.
+        (id of the parent, ``None``/``NaN``/``""`` for a row with no parent).
+        One row with no parent is the root; several are the top-level groups
+        under a root named by ``root_label``. A numeric ``value`` column
+        supplies leaf weights. A group's size is the sum of its leaves; a
+        value given on an internal node is ignored, and a leaf value below 0
+        draws no tile, with a warning. Without a ``value`` column every leaf
+        weighs 1, so tiles show leaf counts. An optional ``label`` column
+        supplies display names.
     tile:
         Tiling algorithm, ``"squarify"`` (golden-ratio rectangles) or
         ``"binary"`` (balanced binary partition).
@@ -64,12 +70,17 @@ class Treemap(PlotomicsWidget):
         ``top``, ``right``, ``bottom`` and ``left``. A side left out keeps the
         default of 10.
         Its ``categorical`` entry is an ordered palette: a list of colours that
-        go to the top-level branches in order. Colours are not matched by name.
+        go to the top-level branches in the order of their rows in the
+        data, whatever their size. Colours are not matched by name.
         A colour given as a CSS custom property, such as
         ``"background": "var(--bg)"``, takes the value the page gives it when
         the plot draws. When the page later changes the property, the parts
         drawn on a canvas keep the old colour until the plot draws again. To
         update them, resize the widget or display it again.
+    root_label:
+        Name of the root that holds the rows with no parent when there are
+        several of them. A tree with one such row keeps it as its root, with
+        its own name.
     height:
         Initial widget height in CSS pixels.
 
@@ -96,6 +107,7 @@ class Treemap(PlotomicsWidget):
         color_by: str = "parent",
         colormap: Literal["viridis", "rdbu", "ltc", "ltcdiv"] = "viridis",
         label_min_size: float = 32.0,
+        root_label: str = "All",
         theme: dict | None = None,
         height: int = 480,
         **kwargs: Any,
@@ -104,6 +116,8 @@ class Treemap(PlotomicsWidget):
         parents = _column(data, "parent")
         if ids is None or parents is None:
             raise ValueError("`data` must provide `id` and `parent` columns.")
+        if not isinstance(root_label, str):
+            raise ValueError("`root_label` has to be a single string.")
         if tile not in ("squarify", "binary"):
             raise ValueError("`tile` must be 'squarify' or 'binary'.")
         if color_by not in ("parent", "value"):
@@ -117,15 +131,19 @@ class Treemap(PlotomicsWidget):
         parent_list = [_parent_str(v, id_set_all) for v in parents]
         n = len(id_list)
 
-        # Structural integrity: exactly one root, unique ids, no orphan parents.
+        # Structural integrity: a row with no parent, unique ids, no orphan
+        # parents. Several rows with no parent go under one root in the
+        # browser.
         if n == 0:
             raise ValueError("`data` must contain at least one row.")
         dupes = sorted({i for i, c in Counter(id_list).items() if c > 1})
         if dupes:
             raise ValueError("duplicate node id(s): " + ", ".join(dupes))
-        roots = [i for i, p in zip(id_list, parent_list) if p == ""]
-        if len(roots) != 1:
-            raise ValueError("treemap requires exactly one root")
+        if "" not in parent_list:
+            raise ValueError(
+                "treemap needs a root: at least one row whose `parent` is "
+                'None, NaN or "".'
+            )
         id_set = set(id_list)
         missing = sorted({p for p in parent_list if p != "" and p not in id_set})
         if missing:
@@ -149,15 +167,31 @@ class Treemap(PlotomicsWidget):
 
         json_columns: dict[str, list] = {"id": id_list, "parent": parent_list}
 
-        # Numeric leaf weights travel via the binary transport (float32 for
-        # consistency with every other component's packed columns).
+        # Numeric leaf weights travel via the binary transport, as float64,
+        # as R sends a number: float32 would turn 248,956,422 into
+        # 248,956,416 in the tooltip.
         # Without a value column the browser weighs every leaf as 1.
         value = _column(data, "value")
         if value is not None:
-            value_arr = _to_float32(value, "value")
+            value_arr = _to_float64(value, "value")
             if value_arr.size != n:
                 raise ValueError(
                     f"`value` has {value_arr.size} entries; expected {n}."
+                )
+            # A tile shows a share of its group, so a leaf below 0 draws no
+            # tile, as R warns.
+            parent_set = set(parent_list)
+            with np.errstate(invalid="ignore"):
+                below = sum(
+                    1
+                    for i, v in zip(id_list, value_arr)
+                    if v < 0 and i not in parent_set
+                )
+            if below:
+                warnings.warn(
+                    f"`value` has {below} leaf value(s) below 0; they draw no "
+                    "tile.",
+                    stacklevel=2,
                 )
             buffer, schema = pack_columns({"value": value_arr})
         else:
@@ -176,6 +210,7 @@ class Treemap(PlotomicsWidget):
             "colorBy": color_by,
             "colormap": colormap,
             "labelMinSize": label_min_size,
+            "rootLabel": root_label,
         }
         if theme is not None:
             options["theme"] = theme

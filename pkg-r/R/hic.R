@@ -7,32 +7,52 @@
 #' interaction fast when zoomed out. The axes (genomic coordinate ticks) and the
 #' colorbar are drawn as vector overlays. No tile server is needed.
 #'
-#' @param mat Either a square numeric matrix of contact counts, or a data frame
-#'   or list giving a sparse COO triplet with integer columns `i`, `j` and a
-#'   numeric `v`. When a triplet is supplied, `n` is needed, unless it can be
-#'   inferred from `max(i, j) + 1`.
+#' @param mat A square numeric matrix of contact counts, a sparse matrix from
+#'   the Matrix package (such as a `dgCMatrix`, `dgTMatrix` or `dsCMatrix`),
+#'   or a data frame or list giving a sparse COO triplet with integer columns
+#'   `i`, `j` and a numeric `v`. Triplet indices count bins from 0, so the
+#'   first bin is 0. Indices that count from 1, as `Matrix::summary()` gives
+#'   them, put every contact one bin off: subtract 1 from them, or pass the
+#'   sparse matrix itself. A triplet whose smallest index is 1 gives a
+#'   warning. When a triplet is supplied, `n` is needed, unless it can be
+#'   inferred from `max(i, j) + 1`. A symmetric sparse matrix stores one
+#'   triangle; with `symmetric = FALSE` the other triangle is filled in from
+#'   it.
 #' @param n Number of bins per axis for the sparse (i/j/v) form, where `NULL`
-#'   takes `max(i, j) + 1`; ignored for a dense matrix (taken from `nrow(mat)`).
+#'   takes `max(i, j) + 1`; ignored for a dense or a sparse matrix (taken from
+#'   `nrow(mat)`).
 #' @param bin_size Genomic bin size in base pairs, a positive number. It labels
 #'   the axes in bp, kb or Mb. `NULL` (or `NA`) labels the axes by bin index.
+#' @param start Genomic coordinate in base pairs where the first bin starts, a
+#'   single number of 0 or more. The axes and the tooltip then read
+#'   `start + bin * bin_size`. It needs `bin_size`. `NULL` starts at 0.
 #' @param chrom Optional chromosome name shown as the axis title.
 #' @param colormap Colormap for intensity: sequential `"viridis"` (the
 #'   default) or `"ltc"` (an earthy teal to sand to rust ramp), or diverging
 #'   `"rdbu"` or `"ltcdiv"` (its counterpart, neutral cream at the midpoint).
-#' @param transform Intensity transform, `"log"` (default) or `"linear"`.
+#'   A diverging colormap puts its middle colour on 0, or on 1 with the log
+#'   transform, as for observed/expected ratios.
+#' @param transform Intensity transform. `"log"` (default) colours the log10
+#'   of each value, from the smallest positive value (or `vmin`) up, and the
+#'   colour bar reads the values themselves; a value of 0 or less is
+#'   background. `"linear"` colours the values as they are.
 #' @param vmax Upper clip of the intensity scale: a finite number greater than
 #'   `vmin`, and greater than 0 with the log transform. `NULL` (or `NA`) picks a
 #'   high percentile automatically.
 #' @param vmax_percentile Percentile in `(0, 1]` used to pick `vmax` when `vmax`
 #'   is `NULL`. `NULL` (or `NA`) uses the component default.
-#' @param vmin Lower clip of the intensity scale, a finite number. `NULL` (or
-#'   `NA`) uses 0. With the log transform, or when `vmin` is 0 or more, values
-#'   at or below it are drawn as background. With the linear transform and a
-#'   negative `vmin` (for example observed/expected log2 ratios), values below
-#'   it take the lowest color.
+#' @param vmin Lower clip of the intensity scale, a finite number. With the
+#'   log transform, or when `vmin` is 0 or more, values at or below it are
+#'   drawn as background. With the linear transform and a negative `vmin` (for
+#'   example observed/expected log2 ratios), values below it take the lowest
+#'   color. `NULL` (or `NA`) picks it: 0 on the linear scale, the smallest
+#'   positive value on the log scale, and for a diverging colormap the mirror
+#'   of `vmax` about the middle.
 #' @param symmetric Mirror sparse `i`/`j`/`v` entries across the diagonal:
 #'   `TRUE` or `FALSE`.
 #' @param label Axis title (overrides `chrom` when set).
+#' @param legend_title Title of the colour bar, a single string. `NULL` writes
+#'   "contacts (log)" with the log transform and "contacts" otherwise.
 #' @param theme Optional named list of theme overrides (colors, fonts, ...),
 #'   merged over the component defaults in the browser. `NULL` uses the default
 #'   theme.
@@ -60,14 +80,16 @@
 hic <- function(mat,
                 n = NULL,
                 bin_size = NULL,
+                start = NULL,
                 chrom = NULL,
                 colormap = c("viridis", "rdbu", "ltc", "ltcdiv"),
                 transform = c("log", "linear"),
                 vmax = NULL,
                 vmax_percentile = NULL,
-                vmin = 0,
+                vmin = NULL,
                 symmetric = TRUE,
                 label = NULL,
+                legend_title = NULL,
                 theme = NULL,
                 width = NULL,
                 height = NULL,
@@ -77,6 +99,21 @@ hic <- function(mat,
   bin_size <- hic_number(
     bin_size, "bin_size", "a single positive number", function(v) v > 0
   )
+  if (!is.null(start)) {
+    if (!is.numeric(start) || length(start) != 1L || !is.finite(start) ||
+      start < 0) {
+      stop("`start` has to be a single number of 0 or more.", call. = FALSE)
+    }
+    if (is.null(bin_size)) {
+      stop("`start` needs `bin_size`.", call. = FALSE)
+    }
+    start <- as.numeric(start)
+  }
+  if (!is.null(legend_title) &&
+    (!is.character(legend_title) || length(legend_title) != 1L ||
+      is.na(legend_title))) {
+    stop("`legend_title` has to be a single string.", call. = FALSE)
+  }
   vmin <- hic_number(vmin, "vmin")
   vmax <- hic_number(vmax, "vmax")
   vmax_percentile <- hic_number(
@@ -101,7 +138,14 @@ hic <- function(mat,
   symmetric <- isTRUE(symmetric)
 
   columns <- list()
-  if (is.matrix(mat) || (is.array(mat) && length(dim(mat)) == 2)) {
+  if (inherits(mat, "sparseMatrix")) {
+    trip <- hic_sparse_triplet(mat, mirror = !symmetric)
+    n <- trip$n
+    bv_require_nonempty(n, "mat")
+    bv_require_nonempty(length(trip$i), "mat")
+    bv_check_finite(trip$v, "mat")
+    columns <- trip[c("i", "j", "v")]
+  } else if (is.matrix(mat) || (is.array(mat) && length(dim(mat)) == 2)) {
     if (nrow(mat) != ncol(mat)) {
       stop("`mat` must be a square matrix.", call. = FALSE)
     }
@@ -143,6 +187,14 @@ hic <- function(mat,
     bv_check_finite(v, "v")
     i <- as.integer(i)
     j <- as.integer(j)
+    if (min(i, j) == 1L) {
+      warning(paste0(
+        "The smallest `i`/`j` index is 1, but bins count from 0. Indices ",
+        "that count from 1, such as those of `Matrix::summary()`, put every ",
+        "contact one bin off: subtract 1 from `i` and `j`, or pass the ",
+        "sparse matrix itself."
+      ), call. = FALSE)
+    }
     if (is.null(n)) {
       n <- max(i, j) + 1L
     }
@@ -164,6 +216,7 @@ hic <- function(mat,
 
   meta <- list(n = as.integer(n))
   if (!is.null(bin_size)) meta$binSize <- bin_size
+  if (!is.null(start)) meta$start <- start
   if (!is.null(chrom)) meta$chrom <- as.character(chrom)
 
   options <- list(
@@ -176,6 +229,7 @@ hic <- function(mat,
   if (!is.null(vmax)) options$vmax <- vmax
   if (!is.null(vmax_percentile)) options$vmaxPercentile <- vmax_percentile
   if (!is.null(label)) options$label <- as.character(label)
+  if (!is.null(legend_title)) options$legendTitle <- legend_title
   if (!is.null(theme)) options$theme <- theme
 
   plotomics_widget(
@@ -224,6 +278,58 @@ renderHic <- function(expr, env = parent.frame(), quoted = FALSE) {
     expr <- substitute(expr)
   }
   htmlwidgets::shinyRenderWidget(expr, hicOutput, env, quoted = TRUE)
+}
+
+#' The i/j/v triplet of a sparse matrix from the Matrix package
+#'
+#' Reads the slots, which count from 0 as `hic()` does, so the package needs
+#' no Matrix import. A matrix stored by column (such as a `dgCMatrix`), by
+#' row or as triplets (such as a `dgTMatrix`) is read; a matrix with no
+#' `x` slot, which holds only a pattern, gives each entry the value 1. A
+#' symmetric matrix (such as a `dsCMatrix`) stores one triangle; with
+#' `mirror` the other triangle is added.
+#' @noRd
+hic_sparse_triplet <- function(mat, mirror) {
+  dims <- mat@Dim
+  if (dims[1] != dims[2]) {
+    stop("`mat` has to be a square matrix.", call. = FALSE)
+  }
+  has <- function(s) !is.null(attr(mat, s, exact = TRUE))
+  if (has("i") && has("j")) {
+    i <- mat@i
+    j <- mat@j
+  } else if (has("i") && has("p")) {
+    i <- mat@i
+    j <- rep.int(seq_len(dims[2]) - 1L, diff(mat@p))
+  } else if (has("j") && has("p")) {
+    i <- rep.int(seq_len(dims[1]) - 1L, diff(mat@p))
+    j <- mat@j
+  } else {
+    stop(paste0(
+      "`mat` has to be a sparse matrix stored by column, by row or as ",
+      "triplets, such as a `dgCMatrix`."
+    ), call. = FALSE)
+  }
+  v <- if (has("x")) as.numeric(mat@x) else rep(1, length(i))
+  if (has("i") && has("j")) {
+    # Triplets may repeat a cell; the Matrix package adds such entries up,
+    # and so does the Python reader.
+    key <- paste(i, j)
+    if (anyDuplicated(key)) {
+      v <- as.numeric(rowsum(v, key, reorder = FALSE))
+      first <- !duplicated(key)
+      i <- i[first]
+      j <- j[first]
+    }
+  }
+  if (mirror && inherits(mat, "symmetricMatrix")) {
+    off <- i != j
+    both <- c(i, j[off])
+    j <- c(j, i[off])
+    i <- both
+    v <- c(v, v[off])
+  }
+  list(i = as.integer(i), j = as.integer(j), v = v, n = as.integer(dims[1]))
 }
 
 #' One number for a hic() argument, or NULL when it is NULL or NA

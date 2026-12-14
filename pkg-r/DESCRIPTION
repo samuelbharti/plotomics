@@ -91,6 +91,7 @@ Imports:
 Suggests:
     jsonlite,
     knitr,
+    Matrix,
     rmarkdown,
     shiny,
     testthat (>= 3.0.0),

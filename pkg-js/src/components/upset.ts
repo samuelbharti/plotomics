@@ -16,13 +16,17 @@
  * axes are an SVG overlay.
  *
  * The component draws the columns in the order given. Which intersections to
- * show, and in what order, is an analysis decision.
+ * show, and in what order, is an analysis decision. Columns are at least
+ * 3 px wide: when more are given than fit, the plot draws the first ones that
+ * fit and says "first k of n intersections" in the corner.
  *
  * ## Data
- * - `columns.size`  `number[]`  size of each intersection (required)
+ * - `columns.size`  `number[]`  size of each intersection (required); a size
+ *   below 0 draws no bar
  * - `meta.sets`        `string[]`  set names, top to bottom (required)
  * - `meta.setSizes`    `number[]`  total size of each set, for the left bars
- * - `meta.membership`  `number[]`  intersections x sets, row-major, 1 = member
+ * - `meta.membership`  `number[]`  intersections x sets, row-major; any value
+ *   other than 0, or true, marks a member, and a missing value does not
  * - `meta.total`       `number`    universe size, shown in the corner
  */
 import {
@@ -44,6 +48,7 @@ import {
   fitZeroTicks,
   formatTick,
   formatTicks,
+  formatValue,
   tickUnit,
   stepDecimals,
   defaultTheme,
@@ -60,10 +65,22 @@ import {
 } from "../core/paint.js";
 
 export interface UpsetOptions {
-  /** Fraction of the height given to the intersection bars, in (0, 1). */
+  /**
+   * Fraction of the height given to the intersection bars. Values below 0.2
+   * or above 0.8 count as 0.2 or 0.8, so neither the bars nor the matrix
+   * vanish.
+   */
   barFraction: number;
-  /** Draw the per-set total bars on the left. */
+  /**
+   * Draw the per-set total bars on the left. Data without set sizes leaves
+   * their panel out either way.
+   */
   showSetSizes: boolean;
+  /**
+   * Print each intersection size above its bar. The counts are drawn only
+   * when every one of them fits the width of its column.
+   */
+  showCounts: boolean;
   /** Radius of a matrix dot in pixels. */
   dotRadius: number;
   /** Fill for the intersection bars and the filled dots. */
@@ -77,6 +94,7 @@ export interface UpsetOptions {
 export const defaultUpsetOptions: UpsetOptions = {
   barFraction: 0.55,
   showSetSizes: true,
+  showCounts: true,
   dotRadius: 5,
   barColor: null,
   emptyDotColor: null,
@@ -93,6 +111,11 @@ const NAME_MAX_SHARE = 0.3;
  * covers the font box of the common system fonts.
  */
 const ASCENT = 1.08;
+/**
+ * The narrowest an intersection column gets. Past it the plot draws the
+ * first columns that fit, and says so in the corner.
+ */
+const MIN_COL_W = 3;
 /** Text sizes of the default theme, for a layout computed without a theme. */
 const DEFAULT_SIZES = textSizes(defaultTheme);
 
@@ -126,6 +149,11 @@ export interface UpsetLayout {
   rowText: number;
   /** Width of one intersection column. */
   colW: number;
+  /**
+   * How many intersections are drawn: all of them, or the first ones that
+   * fit at 3 px a column.
+   */
+  shown: number;
   matrixH: number;
   /** Width of the left-hand set-size panel. */
   setPanelW: number;
@@ -239,6 +267,12 @@ function frameUpset(
   const cap = Math.min(NAME_MAX_PX, Math.max(44, width * NAME_MAX_SHARE));
   const nameW = Math.min(cap, Math.max(44, Math.ceil(nameWidth * shrink) + 10));
   const left = setPanelW + countW + nameW + 12;
+  // Every column keeps 3 px; past that, the first ones that fit are drawn.
+  const room = Math.max(0, width - left - RIGHT);
+  const shown =
+    nIntersections > 0
+      ? Math.min(nIntersections, Math.max(1, Math.floor(room / MIN_COL_W)))
+      : 0;
   return {
     left,
     top,
@@ -246,10 +280,8 @@ function frameUpset(
     barH,
     rowH,
     rowText,
-    colW:
-      nIntersections > 0
-        ? Math.max(1, (width - left - RIGHT) / nIntersections)
-        : 1,
+    colW: shown > 0 ? Math.max(1, room / shown) : 1,
+    shown,
     matrixH,
     setPanelW,
     nameW,
@@ -268,12 +300,22 @@ export function finiteMax(values: ArrayLike<number>): number {
 }
 
 /**
- * Read one intersection's membership row out of the flattened matrix.
- * Returns all-false when the matrix is missing or the row is out of range,
- * so a malformed feed draws an empty column rather than throwing.
+ * Whether a membership value marks a member: true, or any number other than
+ * 0 (1, 2 and 0.5 alike). A missing value (null, NaN) does not.
+ */
+export function isMember(value: unknown): boolean {
+  if (value === true) return true;
+  return typeof value === "number" && !Number.isNaN(value) && value !== 0;
+}
+
+/**
+ * Read one intersection's membership row out of the flattened matrix, with
+ * each value read by {@link isMember}. Returns all-false when the matrix is
+ * missing or the row is out of range, so a malformed feed draws an empty
+ * column and does not throw.
  */
 export function membershipRow(
-  membership: ArrayLike<number> | undefined,
+  membership: ArrayLike<unknown> | undefined,
   index: number,
   nSets: number,
 ): boolean[] {
@@ -281,9 +323,31 @@ export function membershipRow(
   if (!membership || nSets <= 0 || index < 0) return out;
   const base = index * nSets;
   if (base + nSets > membership.length) return out;
-  for (let s = 0; s < nSets; s += 1)
-    out[s] = (membership[base + s] as number) === 1;
+  for (let s = 0; s < nSets; s += 1) out[s] = isMember(membership[base + s]);
   return out;
+}
+
+/**
+ * The note in the top right corner: how many intersections are drawn when
+ * not all of them fit, and the universe size when the data gives one. Null
+ * when there is neither. `short` leaves out the word "intersections", for a
+ * narrow widget.
+ */
+export function cornerText(
+  shown: number,
+  n: number,
+  total: number | null | undefined,
+  short = false,
+): string | null {
+  const parts: string[] = [];
+  if (shown < n) {
+    parts.push(
+      `first ${shown.toLocaleString()} of ${n.toLocaleString()}` +
+        (short ? "" : " intersections"),
+    );
+  }
+  if (total) parts.push(`${total.toLocaleString()} total`);
+  return parts.length ? parts.join(" \u00b7 ") : null;
 }
 
 // ---------------------------------------------------------------------------
@@ -322,10 +386,18 @@ export const createUpset: PlotomicsFactory<UpsetOptions> = (el, initial) => {
 
   // ---- accessors ----
   const sizes = () => (data.columns.size as ArrayLike<number>) ?? [];
-  const sets = () => (data.meta?.sets as string[]) ?? [];
+  // A missing set name (null) reads "NA", on the plot and in the tooltip.
+  const sets = () => (data.meta?.sets as (string | null)[]) ?? [];
   const setSizes = () => data.meta?.setSizes as ArrayLike<number> | undefined;
   const membership = () =>
-    data.meta?.membership as ArrayLike<number> | undefined;
+    data.meta?.membership as ArrayLike<unknown> | undefined;
+  // The data whose sizes below 0 were named in a console warning.
+  let warnedData: PlotomicsData | null = null;
+  // The length of the bar axis in px, set by each render: the bar panel
+  // less the room the counts above the bars take.
+  let barSpan = 1;
+  // Whether the counts above the bars are drawn, set by each render.
+  let countsShown = false;
   const barFill = () => opts.barColor ?? theme.foreground;
   const emptyFill = () => opts.emptyDotColor ?? theme.grid;
 
@@ -364,7 +436,7 @@ export const createUpset: PlotomicsFactory<UpsetOptions> = (el, initial) => {
       return;
     }
     const i = Math.floor((mx - layout.left) / layout.colW);
-    if (mx < layout.left || i < 0 || i >= s.length) {
+    if (mx < layout.left || i < 0 || i >= Math.min(s.length, layout.shown)) {
       tooltip.hide();
       return;
     }
@@ -407,60 +479,73 @@ export const createUpset: PlotomicsFactory<UpsetOptions> = (el, initial) => {
     if (!ctx || !width || !height) return;
     const s = sizes();
     const names = sets();
+    const ssAll = setSizes();
+    // The set-size panel takes room only when there are set sizes to show.
+    const panelOpts = {
+      barFraction: opts.barFraction,
+      showSetSizes: opts.showSetSizes && Boolean(ssAll),
+    };
     const nameWidth = names.reduce(
-      (m, n) => Math.max(m, textWidth(n, fontSizes.label)),
+      (m, n) => Math.max(m, textWidth(n ?? "NA", fontSizes.label)),
       0,
     );
-    const total = totalText();
-    const totalWidth = total ? textWidth(total, fontSizes.label) : 0;
-    const frame = (countWidth: number) =>
-      layoutUpset(
+    const frame = (countWidth: number, shown: number) => {
+      const corner = cornerFor(shown, s.length);
+      return layoutUpset(
         width,
         height,
         names.length,
         s.length,
-        opts,
+        panelOpts,
         nameWidth,
         countWidth,
         fontSizes,
-        totalWidth,
+        corner ? textWidth(corner, fontSizes.label) : 0,
       );
-    // The bar height does not depend on the width of the set sizes, so the
-    // axis comes first and the set sizes can print in its unit.
-    layout = frame(0);
+    };
 
     ctx.clearRect(0, 0, width, height);
     if (setCanvasColour(ctx, "fillStyle", theme.background, el)) {
       ctx.fillRect(0, 0, width, height);
     }
     const empty = !s.length || !names.length;
-    // Whole-number ticks, as many as the bar panel holds without crowding.
+    warnNegative(s, ssAll);
+    // Whole-number ticks, as many as the bar axis holds without crowding,
+    // up to the largest size drawn.
     const fitAxis = () =>
       empty
         ? zeroTicks(1, 4)
-        : fitZeroTicks(finiteMax(s), layout.barH - 6, {
+        : fitZeroTicks(finiteMax(firstOf(s, layout.shown)), barSpan, {
             integer: true,
             minGapPx: fontSizes.label + 5,
             endGapPx: fontSizes.label + 2,
           });
-    const ssAll = setSizes();
     const countsWidth = (a: { ticks: number[]; step: number }) => {
       let w = 0;
-      if (ssAll) {
+      if (ssAll && panelOpts.showSetSizes) {
         for (const label of setSizeLabels(ssAll, a)) {
           w = Math.max(w, textWidth(label, fontSizes.label));
         }
       }
       return w;
     };
-    let axis = fitAxis();
-    const top = layout.top;
-    layout = frame(countsWidth(axis));
-    // Counts that widen the left gutter can push the total onto a line of
-    // its own, which shortens the bars: the axis is fitted again to them.
-    if (layout.top !== top) {
+    // The bar height does not depend on the width of the set sizes, so the
+    // axis comes first and the set sizes can print in its unit. Counts that
+    // widen the left gutter leave room for fewer columns, and the corner
+    // note that says so can take a line of its own, which shortens the
+    // bars: the axis is fitted again until the frame no longer changes.
+    let countWidth = 0;
+    let shown = s.length;
+    let axis = zeroTicks(1, 4);
+    for (let pass = 0; pass < 4; pass += 1) {
+      layout = frame(countWidth, shown);
+      countsShown = !empty && countsFit(s, layout);
+      barSpan = Math.max(1, layout.barH - 6 - (countsShown ? countRoom() : 0));
       axis = fitAxis();
-      layout = frame(countsWidth(axis));
+      const next = countsWidth(axis);
+      if (next === countWidth && layout.shown === shown) break;
+      countWidth = next;
+      shown = layout.shown;
     }
 
     // Gridlines first, so the bars are drawn over them. A grid colour that
@@ -482,6 +567,7 @@ export const createUpset: PlotomicsFactory<UpsetOptions> = (el, initial) => {
     }
 
     const max = axis.top;
+    const n = layout.shown;
     const bw = Math.max(1, layout.colW * 0.68);
     const mem = membership();
     // The bar colour as the canvas reads it, var() and currentColor
@@ -489,11 +575,13 @@ export const createUpset: PlotomicsFactory<UpsetOptions> = (el, initial) => {
     // filled dots, their spines and the set totals out.
     const bar = canvasColour(barFill(), el);
 
-    // Intersection bars.
+    // Intersection bars. A size below 0 draws no bar.
     if (bar) {
       ctx.fillStyle = bar;
-      for (let i = 0; i < s.length; i += 1) {
-        const h = ((s[i] as number) / max) * (layout.barH - 6);
+      for (let i = 0; i < n; i += 1) {
+        const v = s[i] as number;
+        if (!(v > 0)) continue;
+        const h = (v / max) * barSpan;
         const x = layout.left + i * layout.colW + (layout.colW - bw) / 2;
         ctx.fillRect(x, layout.barBaseline - h, bw, h);
       }
@@ -524,9 +612,27 @@ export const createUpset: PlotomicsFactory<UpsetOptions> = (el, initial) => {
     const emptyColour = setCanvasColour(ctx, "fillStyle", emptyFill(), el)
       ? ctx.fillStyle
       : null;
-    for (let i = 0; i < s.length; i += 1) {
+    const dot = (cx: number, k: number) => {
+      ctx.beginPath();
+      ctx.arc(
+        cx,
+        layout.barBaseline + (k + 0.5) * layout.rowH,
+        Math.max(1, r),
+        0,
+        Math.PI * 2,
+      );
+      ctx.fill();
+    };
+    // The empty dots first, then the line that joins the filled dots of a
+    // column over them, then the filled dots, as UpSet draws them.
+    for (let i = 0; i < n; i += 1) {
       const cx = layout.left + (i + 0.5) * layout.colW;
       const row = membershipRow(mem, i, names.length);
+      if (emptyColour !== null) {
+        ctx.fillStyle = emptyColour;
+        for (let k = 0; k < names.length; k += 1) if (!row[k]) dot(cx, k);
+      }
+      if (!bar) continue;
       let first = -1;
       let last = -1;
       for (let k = 0; k < names.length; k += 1) {
@@ -534,7 +640,7 @@ export const createUpset: PlotomicsFactory<UpsetOptions> = (el, initial) => {
         if (first < 0) first = k;
         last = k;
       }
-      if (bar && first >= 0 && last > first) {
+      if (first >= 0 && last > first) {
         ctx.strokeStyle = bar;
         ctx.lineWidth = Math.max(1.5, r * 0.4);
         ctx.beginPath();
@@ -542,32 +648,21 @@ export const createUpset: PlotomicsFactory<UpsetOptions> = (el, initial) => {
         ctx.lineTo(cx, layout.barBaseline + (last + 0.5) * layout.rowH);
         ctx.stroke();
       }
-      for (let k = 0; k < names.length; k += 1) {
-        if (row[k]) {
-          if (!bar) continue;
-          ctx.fillStyle = bar;
-        } else if (emptyColour !== null) ctx.fillStyle = emptyColour;
-        else continue;
-        ctx.beginPath();
-        ctx.arc(
-          cx,
-          layout.barBaseline + (k + 0.5) * layout.rowH,
-          Math.max(1, r),
-          0,
-          Math.PI * 2,
-        );
-        ctx.fill();
-      }
+      ctx.fillStyle = bar;
+      for (let k = 0; k < names.length; k += 1) if (row[k]) dot(cx, k);
     }
 
     // Set totals, drawn leftwards from the matrix so they read against it.
+    // A size below 0 draws no bar.
     const ss = setSizes();
-    if (bar && opts.showSetSizes && ss) {
+    if (bar && panelOpts.showSetSizes && ss) {
       const smax = zeroTicks(finiteMax(ss), 4, { integer: true }).top;
       ctx.fillStyle = bar;
       ctx.globalAlpha = 0.55;
       for (let k = 0; k < names.length; k += 1) {
-        const w = ((ss[k] as number) / smax) * (layout.setPanelW - 10);
+        const v = ss[k] as number;
+        if (!(v > 0)) continue;
+        const w = (v / smax) * (layout.setPanelW - 10);
         const y = layout.barBaseline + k * layout.rowH + layout.rowH * 0.2;
         ctx.fillRect(layout.setPanelW - w, y, w, layout.rowH * 0.6);
       }
@@ -577,15 +672,77 @@ export const createUpset: PlotomicsFactory<UpsetOptions> = (el, initial) => {
     renderOverlay(axis);
   }
 
-  /** The "N total" label, or null when the data gives no total. */
-  function totalText(): string | null {
-    const total = data.meta?.total as number | undefined;
-    return total ? `${total.toLocaleString()} total` : null;
+  /** The universe size the data gives, if any. */
+  function totalOf(): number | undefined {
+    return data.meta?.total as number | undefined;
+  }
+
+  /**
+   * The corner note as it fits the width: in full, else without the word
+   * "intersections", else cut with an ellipsis.
+   */
+  function cornerFor(shown: number, n: number): string | null {
+    const full = cornerText(shown, n, totalOf());
+    const room = width - RIGHT;
+    if (!full || textWidth(full, fontSizes.label) <= room) return full;
+    const short = cornerText(shown, n, totalOf(), true) as string;
+    return fit(short, room, fontSizes.label);
+  }
+
+  /** The text of the count above the bar of intersection `i`, or "". */
+  function countLabel(s: ArrayLike<number>, i: number): string {
+    const v = s[i] as number | null;
+    return typeof v === "number" && Number.isFinite(v) ? formatValue(v) : "";
+  }
+
+  /**
+   * Room in px above the bars that the counts take: their letters, 3 px
+   * over the bar, clear of the corner note level with the top of the bars,
+   * whose letters reach 0.3 of its size below its baseline.
+   */
+  function countRoom(): number {
+    return Math.ceil(ASCENT * fontSizes.small + 0.3 * fontSizes.label) + 2;
+  }
+
+  /**
+   * Whether the counts go above the bars: with `showCounts`, when the
+   * count of every drawn column fits its width.
+   */
+  function countsFit(s: ArrayLike<number>, l: UpsetLayout): boolean {
+    if (!opts.showCounts || l.shown === 0) return false;
+    for (let i = 0; i < l.shown; i += 1) {
+      const label = countLabel(s, i);
+      if (label && textWidth(label, fontSizes.small) > l.colW - 2) return false;
+    }
+    return true;
+  }
+
+  /**
+   * Name in a console warning, once for each data set, the sizes below 0,
+   * which draw no bar.
+   */
+  function warnNegative(
+    s: ArrayLike<number>,
+    ss: ArrayLike<number> | undefined,
+  ) {
+    if (warnedData === data) return;
+    let below = 0;
+    for (let i = 0; i < s.length; i += 1) if ((s[i] as number) < 0) below += 1;
+    let setBelow = 0;
+    for (let k = 0; k < (ss?.length ?? 0); k += 1) {
+      if ((ss?.[k] as number) < 0) setBelow += 1;
+    }
+    if (below + setBelow === 0) return;
+    warnedData = data;
+    console.warn(
+      `plotomics upset: ${below} intersection size(s) and ${setBelow} set ` +
+        "size(s) are below 0. Sizes count elements, so these draw no bar.",
+    );
   }
 
   /** y of the bar axis tick at `v`, on an axis that ends at `top`. */
   function tickY(v: number, top: number): number {
-    return layout.barBaseline - (v / top) * (layout.barH - 6);
+    return layout.barBaseline - (v / top) * barSpan;
   }
 
   /**
@@ -662,7 +819,7 @@ export const createUpset: PlotomicsFactory<UpsetOptions> = (el, initial) => {
         text(
           layout.left - 10,
           layout.barBaseline + (k + 0.5) * layout.rowH + rowMid,
-          fit(names[k] ?? "", nameRoom, layout.rowText),
+          fit(names[k] ?? "NA", nameRoom, layout.rowText),
           theme.foreground,
           "end",
           layout.rowText,
@@ -696,13 +853,34 @@ export const createUpset: PlotomicsFactory<UpsetOptions> = (el, initial) => {
       }
     }
 
-    const total = totalText();
-    if (total) {
+    // The count above each drawn bar, when every one fits its column.
+    const s = sizes();
+    if (countsShown) {
+      for (let i = 0; i < layout.shown; i += 1) {
+        const label = countLabel(s, i);
+        if (!label) continue;
+        const v = s[i] as number;
+        const y = tickY(Math.max(0, v), axis.top);
+        svg.appendChild(
+          text(
+            layout.left + (i + 0.5) * layout.colW,
+            y - 3,
+            label,
+            theme.foreground,
+            "middle",
+            fontSizes.small,
+          ),
+        );
+      }
+    }
+
+    const corner = cornerFor(layout.shown, s.length);
+    if (corner) {
       svg.appendChild(
         text(
           width - RIGHT,
           layout.totalY,
-          total,
+          corner,
           theme.muted,
           "end",
           fontSizes.label,
@@ -845,9 +1023,33 @@ function setSizeLabels(
   const unit = tickUnit(maxAbs, axis.step);
   const scale = unit === "M" ? 1e6 : unit === "k" ? 1e3 : 1;
   if (step > 0 && stepDecimals(step / scale) <= 3) {
-    return values.map((v) => formatTick(v, step, { unit }));
+    return values.map((v) => groupThousands(formatTick(v, step, { unit })));
   }
-  return formatTicks(values, step);
+  return formatTicks(values, step).map(groupThousands);
+}
+
+/**
+ * A plain number label with five or more whole digits, with thousands
+ * separators: "2520345" reads "2,520,345", as the tooltip and the total
+ * print it. A shorter one, such as "5000", stays as the axis prints its
+ * ticks, so the two agree. Any other label, "2.5M" or "3e+9", comes back
+ * as it is.
+ */
+export function groupThousands(label: string): string {
+  const m = /^-?\d{5,}(\.(\d+))?$/.exec(label);
+  if (!m) return label;
+  const decimals = m[2]?.length ?? 0;
+  return Number(label).toLocaleString(undefined, {
+    minimumFractionDigits: decimals,
+    maximumFractionDigits: decimals,
+  });
+}
+
+/** The first `n` values of `values`. */
+function firstOf(values: ArrayLike<number>, n: number): number[] {
+  return Array.from({ length: Math.min(n, values.length) }, (_, i) => {
+    return values[i] as number;
+  });
 }
 function esc(s: string): string {
   return s.replace(/[&<>"']/g, (c) =>

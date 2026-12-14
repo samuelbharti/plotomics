@@ -4,6 +4,7 @@ import { createClustermap } from "../../src/components/clustermap.js";
 import {
   type PlotomicsInstance,
   defaultTheme,
+  ramp,
   textSizes,
   textWidth,
   viridis,
@@ -772,4 +773,206 @@ describe("clustermap colour bar labels too long for the gutter", () => {
       ).toContain("value");
     });
   }
+});
+
+/** Hover a point given as fractions of the heatmap canvas; tooltip text. */
+function hoverCell(el: HTMLElement, fx: number, fy: number): string {
+  const c = el.querySelector("canvas") as HTMLCanvasElement;
+  const r = c.getBoundingClientRect();
+  el.dispatchEvent(
+    new MouseEvent("mousemove", {
+      clientX: r.left + fx * r.width,
+      clientY: r.top + fy * r.height,
+      bubbles: true,
+    }),
+  );
+  const tip = Array.from(el.children).find((c) => c.tagName === "DIV") as
+    | HTMLElement
+    | undefined;
+  return tip && tip.style.opacity === "1" ? (tip.textContent ?? "") : "";
+}
+
+describe("clustermap tooltip", () => {
+  const flat = { clusterRows: false, clusterCols: false };
+
+  it("states each value in full, named as a value or a z-score", () => {
+    // Before the fix 1057 read 1.1e+3, 2000.07 and 2010.07 both read
+    // 2.0e+3, and z-scores had no "z:" in front.
+    const el = container();
+    const plot = createClustermap(el, {
+      data: {
+        columns: { values: [1057, 2000.07, 2010.07, 0.004] },
+        meta: { nrows: 1, ncols: 4 },
+      },
+      options: flat,
+    });
+    instances.push(plot);
+    expect(hoverCell(el, 0.125, 0.5)).toContain("value: 1,057");
+    expect(hoverCell(el, 0.375, 0.5)).toContain("value: 2,000.07");
+    expect(hoverCell(el, 0.625, 0.5)).toContain("value: 2,010.07");
+    expect(hoverCell(el, 0.875, 0.5)).toContain("value: 0.004");
+    plot.setOptions({ zScore: true });
+    expect(hoverCell(el, 0.125, 0.5)).toMatch(/z: -?\d/);
+  });
+
+  it("numbers unlabelled rows and columns from 1", () => {
+    const el = container();
+    instances.push(
+      createClustermap(el, {
+        data: {
+          columns: { values: [1, 2, 3, 4, 5, 6] },
+          meta: { nrows: 2, ncols: 3 },
+        },
+        options: flat,
+      }),
+    );
+    // Before the fix the first cell read "row 0 × col 0".
+    expect(hoverCell(el, 1 / 6, 0.25)).toContain("row 1 × col 1");
+    expect(hoverCell(el, 5 / 6, 0.75)).toContain("row 2 × col 3");
+  });
+});
+
+describe("clustermap labels", () => {
+  it("labels every k-th row and column when the cells are smaller than the text", () => {
+    // Before the fix a clustermap with rows shorter than the text drew no
+    // row label at all.
+    const nrows = 120;
+    const ncols = 150;
+    const el = container(700, 640);
+    instances.push(
+      createClustermap(el, {
+        data: {
+          columns: {
+            values: Array.from({ length: nrows * ncols }, (_, i) =>
+              Math.sin(i * 0.37),
+            ),
+          },
+          meta: {
+            nrows,
+            ncols,
+            rowLabels: Array.from({ length: nrows }, (_, i) => `g${i}`),
+            colLabels: Array.from({ length: ncols }, (_, j) => `s${j}`),
+          },
+        },
+        options: { clusterRows: false, clusterCols: false },
+      }),
+    );
+    const size = textSizes(defaultTheme).label;
+    const texts = Array.from(el.querySelectorAll("svg text"));
+    const rows = texts.filter((t) => /^g\d+$/.test(t.textContent ?? ""));
+    const cols = texts.filter((t) => /^s\d+$/.test(t.textContent ?? ""));
+    for (const [labels, n] of [
+      [rows, nrows],
+      [cols, ncols],
+    ] as const) {
+      expect(labels.length).toBeGreaterThan(n / 5);
+      expect(labels.length).toBeLessThan(n);
+    }
+    // Every k-th one from the first, with room for the text between them.
+    for (const labels of [rows, cols]) {
+      const idx = labels.map((t) => Number((t.textContent ?? "").slice(1)));
+      const k = (idx[1] as number) - (idx[0] as number);
+      expect(k).toBeGreaterThan(1);
+      expect(k).toBeLessThanOrEqual(4);
+      expect(idx).toEqual(idx.map((_, i) => i * k));
+    }
+    const ys = rows.map((t) => Number(t.getAttribute("y")));
+    for (let i = 1; i < ys.length; i += 1) {
+      expect((ys[i] as number) - (ys[i - 1] as number)).toBeGreaterThanOrEqual(
+        size - 1e-6,
+      );
+    }
+  });
+
+  it("centres each column label on its column", () => {
+    // Before the fix the letters sat about 4 px left of the centre.
+    const el = container();
+    instances.push(
+      createClustermap(el, {
+        data: {
+          columns: { values: [1, 2, 3, 4, 2, 1, 4, 3] },
+          meta: {
+            nrows: 2,
+            ncols: 4,
+            rowLabels: ["r1", "r2"],
+            colLabels: ["AAAA", "BBBB", "CCCC", "DDDD"],
+          },
+        },
+        options: { clusterRows: false, clusterCols: false },
+      }),
+    );
+    const canvas = (
+      el.querySelector("canvas") as HTMLCanvasElement
+    ).getBoundingClientRect();
+    const cols = Array.from(el.querySelectorAll("svg text")).filter((t) =>
+      /^[A-D]{4}$/.test(t.textContent ?? ""),
+    );
+    expect(cols.length).toBe(4);
+    cols.forEach((t, i) => {
+      const r = t.getBoundingClientRect();
+      const centre = canvas.left + ((i + 0.5) / 4) * canvas.width;
+      expect(Math.abs((r.left + r.right) / 2 - centre)).toBeLessThan(1.5);
+    });
+  });
+});
+
+/** Whether an RGB pixel is within 1 of a hex colour on each channel. */
+function nearHex(rgb: number[], colour: string): boolean {
+  return [1, 3, 5].every(
+    (i, k) =>
+      Math.abs(
+        Number.parseInt(colour.slice(i, i + 2), 16) - (rgb[k] as number),
+      ) <= 1,
+  );
+}
+
+describe("clustermap colour range options", () => {
+  const flat = { clusterRows: false, clusterCols: false };
+  // One row from 0 to 10.
+  const data = {
+    columns: { values: [0, 2, 5, 8, 10] },
+    meta: { nrows: 1, ncols: 5 },
+  };
+  /** The colour bar's tick labels, top to bottom. */
+  const barLabels = (el: HTMLElement) =>
+    (Array.from(el.querySelectorAll("svg text")) as SVGTextElement[])
+      .filter((t) => t.getAttribute("text-anchor") === "start")
+      .sort((a, b) => Number(a.getAttribute("y")) - Number(b.getAttribute("y")))
+      .map((t) => Number(t.textContent));
+
+  it("clamps the colours to vmin and vmax", () => {
+    const el = container();
+    instances.push(
+      createClustermap(el, { data, options: { ...flat, vmin: 2, vmax: 8 } }),
+    );
+    const labels = barLabels(el);
+    expect(labels.length).toBeGreaterThan(1);
+    for (const v of labels) {
+      expect(v).toBeGreaterThanOrEqual(2);
+      expect(v).toBeLessThanOrEqual(8);
+    }
+    // 0 and 2 take the low end, 8 and 10 the high end.
+    expect(cellPixel(el, 0.1, 0.5)).toEqual(cellPixel(el, 0.3, 0.5));
+    expect(cellPixel(el, 0.7, 0.5)).toEqual(cellPixel(el, 0.9, 0.5));
+    expect(hex(cellPixel(el, 0.1, 0.5))).toBe(ramp("viridis")(0));
+  });
+
+  it("puts the middle colour of a diverging ramp on center", () => {
+    const el = container();
+    const plot = createClustermap(el, {
+      data,
+      options: { ...flat, colormap: "rdbu", center: 5 },
+    });
+    instances.push(plot);
+    // The cell of 5 takes the middle of rdbu; without center it took
+    // the colour of 5 on a range from -10 to 10.
+    expect(nearHex(cellPixel(el, 0.5, 0.5), ramp("rdbu")(0.5))).toBe(true);
+    plot.setOptions({ center: null });
+    expect(nearHex(cellPixel(el, 0.5, 0.5), ramp("rdbu")(0.75))).toBe(true);
+    // A lone vmax is mirrored about the centre.
+    plot.setOptions({ center: 5, vmax: 7 });
+    const labels = barLabels(el);
+    expect(Math.min(...labels)).toBeGreaterThanOrEqual(3);
+    expect(Math.max(...labels)).toBeLessThanOrEqual(7);
+  });
 });

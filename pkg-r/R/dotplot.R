@@ -19,17 +19,26 @@
 #'   colour. A missing `value`, such as the NaN of a scaled gene that is
 #'   constant across groups, is drawn as an open ring and left out of the colour
 #'   scale. A missing `pct` draws no dot. Both give a warning.
-#' @param genes Character vector fixing the row order. A factor `gene` column
-#'   supplies it from its levels. Defaults to the order of appearance.
+#' @param genes Character vector fixing the row order, naming each gene once.
+#'   A factor `gene` column supplies it from its levels. Defaults to the order
+#'   of appearance.
 #' @param clusters Character vector fixing the column order, in the same way as
 #'   `genes` fixes the row order.
 #' @param value_label,size_label Legend titles.
 #' @param colormap Colour ramp for the colour channel: `"viridis"`,
 #'   `"rdbu"`, `"ltc"` (an earthy teal to sand to rust sequential ramp) or
-#'   `"ltcdiv"` (its diverging counterpart, neutral cream at the midpoint).
-#' @param max_radius Radius in pixels of a dot at 100 percent.
+#'   `"ltcdiv"` (its diverging counterpart, neutral cream at the midpoint). A
+#'   diverging ramp puts its middle colour on 0, so scaled expression reads
+#'   above and below the mean.
+#' @param max_radius Radius in pixels of the largest dot, the dot of a
+#'   percentage of `size_max` or more. A single positive number.
+#' @param size_max The percentage that gets the largest dot, a single number
+#'   above 0 and at most 100. Lower it when every group has few cells
+#'   expressing, so the dots stay large enough to read. A higher percentage
+#'   draws the largest dot too.
 #' @param value_domain Length-2 numeric fixing the colour scale. `NULL` uses the
-#'   data range. Set it when comparing two dot plots side by side.
+#'   data range, or for a diverging ramp a range centred on 0. Set it when
+#'   comparing two dot plots side by side.
 #' @param show_grid,show_legend Toggle the gridlines and the legends.
 #' @param theme Optional named list of theme overrides.
 #'   Its `padding` entry is the space in px between the edge of the widget and
@@ -58,6 +67,7 @@ dotplot <- function(data,
                     size_label = "% expressing",
                     colormap = c("viridis", "rdbu", "ltc", "ltcdiv"),
                     max_radius = 9,
+                    size_max = 100,
                     value_domain = NULL,
                     show_grid = TRUE,
                     show_legend = TRUE,
@@ -83,6 +93,24 @@ dotplot <- function(data,
   }
   value <- bv_require_numeric(data$value, "value")
   bv_check_finite(value, "value")
+  if (!is.numeric(max_radius) || length(max_radius) != 1L ||
+    !is.finite(max_radius) || max_radius <= 0) {
+    stop("`max_radius` has to be a single positive number.", call. = FALSE)
+  }
+  if (!is.numeric(size_max) || length(size_max) != 1L ||
+    !is.finite(size_max) || size_max <= 0 || size_max > 100) {
+    stop("`size_max` has to be a single number above 0 and at most 100.",
+      call. = FALSE
+    )
+  }
+  top <- suppressWarnings(max(pct, na.rm = TRUE))
+  if (is.finite(top) && top > 0 && top <= 1 && size_max > 1) {
+    warning(paste0(
+      "Every `pct` is 1 or less. `pct` is a percentage from 0 to 100, so ",
+      "fractions from 0 to 1 draw every dot tiny. Multiply fractions by 100, ",
+      "or lower `size_max` when every group has few cells expressing."
+    ), call. = FALSE)
+  }
 
   columns <- list(
     gene = as.character(data$gene),
@@ -97,8 +125,20 @@ dotplot <- function(data,
   if (is.null(clusters) && is.factor(data$cluster)) clusters <- levels(data$cluster)
 
   meta <- list(valueLabel = value_label, sizeLabel = size_label)
+  # A name given twice leaves one row or column empty, and its dots all go
+  # to the other.
+  check_once <- function(order, arg, what) {
+    twice <- unique(order[order %in% order[duplicated(order)]])
+    if (length(twice) > 0L) {
+      stop(sprintf(
+        "`%s` has to name each %s once; repeated: %s.", arg, what,
+        paste(utils::head(twice, 5), collapse = ", ")
+      ), call. = FALSE)
+    }
+  }
   if (!is.null(genes)) {
     genes <- as.character(genes)
+    check_once(genes, "genes", "gene")
     unknown <- setdiff(unique(columns$gene), genes)
     if (length(unknown) > 0L) {
       stop(sprintf("gene(s) not present in `genes`: %s",
@@ -108,6 +148,7 @@ dotplot <- function(data,
   }
   if (!is.null(clusters)) {
     clusters <- as.character(clusters)
+    check_once(clusters, "clusters", "cluster")
     unknown <- setdiff(unique(columns$cluster), clusters)
     if (length(unknown) > 0L) {
       stop(sprintf("cluster(s) not present in `clusters`: %s",
@@ -118,7 +159,8 @@ dotplot <- function(data,
 
   options <- list(
     colormap = colormap,
-    maxRadius = max_radius,
+    maxRadius = as.numeric(max_radius),
+    sizeMax = as.numeric(size_max),
     showGrid = show_grid,
     showLegend = show_legend
   )

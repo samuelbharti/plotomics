@@ -341,6 +341,32 @@ export interface CameraBounds {
   aspect(): number;
   /** The home view now: the view of all the data in this plot area. */
   home(): ViewMatrix;
+  /**
+   * Whether an unbounded view may turn, with Alt and a drag, now. A plot
+   * that draws axes says no: the axes do not turn with the points. When
+   * left out, an unbounded view turns.
+   */
+  rotatable?(): boolean;
+}
+
+/**
+ * Take the turn out of `view`, a camera view of regl-scatterplot, in
+ * place: each axis keeps its scale and the move stays. Returns whether the
+ * view was turned.
+ */
+export function straightenView(view: ViewMatrix): boolean {
+  const [a, b, c, d] = [
+    view[0] as number,
+    view[1] as number,
+    view[4] as number,
+    view[5] as number,
+  ];
+  if (b === 0 && c === 0) return false;
+  view[0] = Math.hypot(a, b);
+  view[1] = 0;
+  view[4] = 0;
+  view[5] = Math.hypot(c, d);
+  return true;
 }
 
 /**
@@ -355,7 +381,8 @@ export interface CameraBounds {
  * each frame's view is bounded as the camera applies its pan and zoom,
  * before the frame is drawn: the view never leaves the bounds, so it does
  * not jump back, and no view event fires for a view the plot did not draw.
- * Turning the view (alt and a drag) is off while bounded.
+ * Turning the view (alt and a drag) is off while bounded, and while
+ * `bounds.rotatable()` says no; a turned view is then straightened.
  *
  * Call `update()` once the scatterplot is made, and again when `bounded()`
  * or the home view changes. A scatterplot with no camera to read is left
@@ -391,8 +418,11 @@ export function boundCamera(
               [0, Number.POSITIVE_INFINITY],
             ],
       );
-      camera.config({ isRotate: !on });
+      const turns = !on && (bounds.rotatable?.() ?? true);
+      camera.config({ isRotate: turns });
       if (on && boundView(camera.view, bounds.aspect(), home)) {
+        void scatterplot.set({ cameraView: camera.view });
+      } else if (!turns && straightenView(camera.view)) {
         void scatterplot.set({ cameraView: camera.view });
       }
     },

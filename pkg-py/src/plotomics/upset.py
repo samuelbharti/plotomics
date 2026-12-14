@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import numbers
+import warnings
 from collections.abc import Mapping
 from typing import Any
 
@@ -12,6 +14,8 @@ from ._base import (
     PlotomicsWidget,
     _column,
     _reject_lazy,
+    _require_flag,
+    _text_or_none,
     _to_float64,
     pack_columns,
 )
@@ -33,19 +37,31 @@ class Upset(PlotomicsWidget):
     ----------
     data:
         A pandas ``DataFrame`` or mapping with a numeric ``size`` column, one
-        row per intersection, in the order to draw them.
+        row per intersection, in the order to draw them. Sizes count
+        elements, so each has to be 0 or more. Columns are at least 3 px
+        wide: when more intersections are given than fit the widget, the plot
+        draws the first ones that fit and says "first k of n intersections"
+        in the corner.
     sets:
-        Set names, top to bottom.
+        Set names, top to bottom. A missing name (None or NaN) is sent as
+        null, as R sends an NA, and reads "NA".
     membership:
-        Boolean or 0/1 array shaped (intersections, sets).
+        Boolean or numeric array shaped (intersections, sets): True, or any
+        number other than 0, marks a member, and a missing value does not.
     set_sizes:
-        Per-set totals for the left-hand bars.
+        Per-set totals for the left-hand bars, each 0 or more.
     total:
         Universe size, shown in the corner.
     bar_fraction:
-        Fraction of the height given to the intersection bars.
+        Fraction of the height given to the intersection bars. Values below
+        0.2 or above 0.8 count as 0.2 or 0.8, so neither the bars nor the
+        matrix vanish.
     show_set_sizes:
-        Draw the per-set total bars.
+        Draw the per-set total bars. Without ``set_sizes`` the panel is left
+        out either way.
+    show_counts:
+        Print each intersection size above its bar. The counts are drawn only
+        when every one of them fits the width of its column.
     dot_radius:
         Matrix dot radius in pixels.
     bar_color, empty_dot_color:
@@ -87,6 +103,7 @@ class Upset(PlotomicsWidget):
         total: float | None = None,
         bar_fraction: float = 0.55,
         show_set_sizes: bool = True,
+        show_counts: bool = True,
         dot_radius: float = 5.0,
         bar_color: str | None = None,
         empty_dot_color: str | None = None,
@@ -102,12 +119,15 @@ class Upset(PlotomicsWidget):
         size = _to_float64(col, "size")
         if size.size == 0:
             raise ValueError("`data` must contain at least one row.")
+        _nonnegative(size, "size")
+        show_counts = _require_flag(show_counts, "show_counts")
 
-        names = [str(s) for s in sets]
+        # A missing name crosses as null, as R sends an NA; it reads "NA".
+        names = _text_or_none(sets)
         if not names:
             raise ValueError("`sets` must name at least one set.")
 
-        m = np.atleast_2d(np.asarray(membership)).astype(int)
+        m = _membership(membership)
         if m.shape[0] != size.size:
             raise ValueError("`membership` must have one row per intersection.")
         if m.shape[1] != len(names):
@@ -121,16 +141,18 @@ class Upset(PlotomicsWidget):
             "membership": [int(v) for v in m.reshape(-1)],
         }
         if set_sizes is not None:
-            sizes = [float(v) for v in np.asarray(set_sizes).reshape(-1)]
-            if len(sizes) != len(names):
+            set_arr = _to_float64(np.asarray(set_sizes).reshape(-1), "set_sizes")
+            if set_arr.size != len(names):
                 raise ValueError("`set_sizes` must have one entry per set.")
-            meta["setSizes"] = sizes
+            _nonnegative(set_arr, "set_sizes")
+            meta["setSizes"] = [float(v) for v in set_arr]
         if total is not None:
             meta["total"] = float(total)
 
         options: dict[str, Any] = {
             "barFraction": bar_fraction,
             "showSetSizes": show_set_sizes,
+            "showCounts": show_counts,
             "dotRadius": dot_radius,
             "yLabel": y_label,
         }
@@ -151,7 +173,44 @@ class Upset(PlotomicsWidget):
         )
 
 
-def upset_intersections(m: Any, max_n: int | None = None) -> dict[str, Any]:
+def _nonnegative(values: np.ndarray, name: str) -> None:
+    """Stop on sizes below 0, as R does.
+
+    Sizes count elements, so a size below 0 is an error in the data; drawn,
+    its bar would run down into the matrix.
+    """
+    with np.errstate(invalid="ignore"):
+        negative = int(np.count_nonzero(values < 0))
+    if negative:
+        raise ValueError(
+            f"`{name}` has to be 0 or more; found {negative} negative value(s)."
+        )
+
+
+def _membership(membership: Any) -> np.ndarray:
+    """The membership table as 0/1 integers, shaped (intersections, sets).
+
+    True, or any number other than 0, marks a member (2 and 0.5 alike); a
+    missing value (None, NaN, pandas NA) does not, as in R.
+    """
+    to_numpy = getattr(membership, "to_numpy", None)
+    try:
+        if to_numpy is not None and hasattr(membership, "columns"):
+            try:
+                raw = to_numpy(dtype=np.float64, na_value=np.nan)
+            except TypeError:
+                raw = np.asarray(to_numpy(), dtype=np.float64)
+        else:
+            raw = np.asarray(membership, dtype=np.float64)
+    except (TypeError, ValueError):
+        raise ValueError(
+            "`membership` has to be a boolean or numeric array."
+        ) from None
+    raw = np.atleast_2d(raw)
+    return (~np.isnan(raw) & (raw != 0)).astype(int)
+
+
+def upset_intersections(m: Any, max_n: int | None = 40) -> dict[str, Any]:
     """Exclusive set intersections from a membership table.
 
     Counts the elements that belong to exactly each combination of sets seen
@@ -167,7 +226,9 @@ def upset_intersections(m: Any, max_n: int | None = None) -> dict[str, Any]:
         one boolean or 0/1 column per set, named by the set. A missing value
         counts as not in the set.
     max_n:
-        Keep only the ``max_n`` largest intersections. ``None`` keeps all.
+        Keep only the ``max_n`` largest intersections, 40 by default: about
+        as many as :class:`Upset` draws with readable columns at its default
+        size. A warning says how many were left out. ``None`` keeps all.
 
     Returns
     -------
@@ -188,6 +249,15 @@ def upset_intersections(m: Any, max_n: int | None = None) -> dict[str, Any]:
     ...       membership=r["membership"], set_sizes=r["set_sizes"],
     ...       total=r["total"])
     """
+    if max_n is not None and (
+        isinstance(max_n, (bool, np.bool_))
+        or not isinstance(max_n, numbers.Real)
+        or not max_n >= 1
+        or float(max_n) != int(max_n)
+    ):
+        raise ValueError(
+            "`max_n` has to be None or a single positive whole number."
+        )
     if isinstance(m, np.ndarray):
         raise ValueError(
             "`m` must have column names naming the sets: pass a pandas "
@@ -224,8 +294,13 @@ def upset_intersections(m: Any, max_n: int | None = None) -> dict[str, Any]:
     # sort(table(keys), decreasing = TRUE) does.
     patterns, counts = np.unique(hit, axis=0, return_counts=True)
     order = np.argsort(-counts, kind="stable")
-    if max_n is not None:
-        order = order[:max_n]
+    if max_n is not None and order.size > max_n:
+        warnings.warn(
+            f"Kept the {int(max_n)} largest of {order.size} intersections. "
+            "Set `max_n` to a larger number, or to None, to keep more.",
+            stacklevel=2,
+        )
+        order = order[: int(max_n)]
     return {
         "size": counts[order].astype(np.int64),
         "membership": patterns[order].astype(bool),

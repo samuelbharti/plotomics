@@ -36,7 +36,9 @@
  * - `meta.length`       `number`    protein length in residues (required)
  * - `meta.gene` / `meta.uniprot`    identifiers for the axis title
  * - `meta.domains`      `{ name, start, end }[]` domain rectangles
- * - `meta.ptms`         `{ position, type }[]`   modification sites
+ * - `meta.ptms`         `{ position, type }[]`   modification sites; the
+ *   legend ends with a key that names their types, and the tooltip over a
+ *   site names its type and residue
  * - `meta.classes` / `meta.classColors`  legend levels and colours
  * - `meta.domainColors` `string[]`  one colour per domain; without it the
  *   domains take {@link DOMAIN_PALETTE}, never `theme.categorical`
@@ -129,7 +131,11 @@ export interface LollipopDomain {
 }
 export interface LollipopPtm {
   position: number;
-  type: string;
+  /**
+   * The kind of modification, such as "Phosphorylation". A missing type,
+   * null (NA in R, None in Python), reads "NA".
+   */
+  type: string | null;
 }
 
 const SVG_NS = "http://www.w3.org/2000/svg";
@@ -331,7 +337,9 @@ export function topLabelIndex(counts: ArrayLike<number>, n: number): number[] {
  * `base` to `top` in count units: the most recurrent sits at the bottom and
  * the others follow by count (ties keep their row order), so the top of a
  * stem is the residue's total. `order` is the drawing order, bottom head
- * first, so a head drawn later is the one on top.
+ * first, so a head drawn later is the one on top. A variant whose position
+ * is missing (null or NaN) or infinite stands on no stem: it is left out of
+ * `order`, and its `base` and `top` are 0.
  */
 export function stackVariants(
   positions: ArrayLike<number>,
@@ -341,7 +349,13 @@ export function stackVariants(
   // A missing (null or NaN) or negative count weighs nothing, so it cannot
   // turn the rest of its stem into NaN.
   const w = (i: number) => countOf(counts[i]);
-  const order = Array.from({ length: n }, (_, i) => i);
+  // A missing position read as 0 by the sort put the variant left of
+  // residue 1, and a NaN one started a stack of its own; either could set
+  // the top of the count axis.
+  const order: number[] = [];
+  for (let i = 0; i < n; i += 1) {
+    if (Number.isFinite(positions[i])) order.push(i);
+  }
   order.sort(
     (a, b) =>
       (positions[a] as number) - (positions[b] as number) ||
@@ -484,6 +498,45 @@ export function placeLabels(
 }
 
 /**
+ * The text of the legend key of the modification track: "PTM: " and the
+ * distinct types in order of first appearance, a missing one as "NA"; "PTM"
+ * alone for no sites.
+ */
+export function ptmKeyText(ptms: readonly LollipopPtm[]): string {
+  const types: string[] = [];
+  for (const p of ptms) {
+    const t = p.type ?? "NA";
+    if (!types.includes(t)) types.push(t);
+  }
+  return types.length ? `PTM: ${types.join(", ")}` : "PTM";
+}
+
+/**
+ * The modification sites at the residue nearest `x`, when it lies within
+ * `reach` px of `x`; `toX` turns a residue into px. Sites with a missing
+ * position are never hit. Several kinds of modification at one residue
+ * come back together, in the order given.
+ */
+export function ptmsAt(
+  ptms: readonly LollipopPtm[],
+  x: number,
+  toX: (residue: number) => number,
+  reach = 4,
+): LollipopPtm[] {
+  let best: number | null = null;
+  let bestD = Infinity;
+  for (const p of ptms) {
+    if (!Number.isFinite(p.position)) continue;
+    const d = Math.abs(toX(p.position) - x);
+    if (d <= reach && d < bestD) {
+      bestD = d;
+      best = p.position;
+    }
+  }
+  return best === null ? [] : ptms.filter((p) => p.position === best);
+}
+
+/**
  * Lay legend entries out in rows no wider than `maxWidth`. `widths` holds each
  * entry's full width, marker and text; `gap` separates entries in a row.
  */
@@ -559,6 +612,53 @@ export function domainTextColor(fill: string): string {
     : DOMAIN_TEXT_LIGHT;
 }
 
+/**
+ * The order to draw the domains in: the longest first, so a domain inside
+ * another, such as a motif inside a larger domain, is drawn over it and
+ * stays in view whatever the order of the table. Equal lengths keep their
+ * order. The last domain drawn at a point is the innermost one there.
+ */
+export function domainOrder(
+  domains: readonly { start: number; end: number }[],
+): number[] {
+  const len = (i: number) => {
+    const d = domains[i] as { start: number; end: number };
+    const v = d.end - d.start;
+    return Number.isFinite(v) ? v : 0;
+  };
+  return Array.from(domains, (_, i) => i).sort(
+    (a, b) => len(b) - len(a) || a - b,
+  );
+}
+
+/**
+ * The parts of the span `x0` to `x1` that none of the `covers` hides,
+ * widest first (equal widths left to right). The name of a domain goes in
+ * the widest part of it left in view by the domains drawn over it.
+ */
+export function visibleSpans(
+  x0: number,
+  x1: number,
+  covers: readonly (readonly [number, number])[],
+): [number, number][] {
+  let parts: [number, number][] = x1 > x0 ? [[x0, x1]] : [];
+  for (const [c0, c1] of covers) {
+    const lo = Math.min(c0, c1);
+    const hi = Math.max(c0, c1);
+    const next: [number, number][] = [];
+    for (const [a, b] of parts) {
+      if (hi <= a || lo >= b) {
+        next.push([a, b]);
+        continue;
+      }
+      if (lo > a) next.push([a, lo]);
+      if (hi < b) next.push([hi, b]);
+    }
+    parts = next;
+  }
+  return parts.sort((p, q) => q[1] - q[0] - (p[1] - p[0]) || p[0] - q[0]);
+}
+
 // ---------------------------------------------------------------------------
 // Factory
 // ---------------------------------------------------------------------------
@@ -603,15 +703,21 @@ export const createLollipop: PlotomicsFactory<LollipopOptions> = (
   const plen = () => Math.max(1, (data.meta?.length as number) ?? 1);
   const positions = () => (data.columns.position as ArrayLike<number>) ?? [];
   const counts = () => (data.columns.count as ArrayLike<number>) ?? [];
-  const vclasses = () => (data.columns.class as string[]) ?? [];
+  const vclasses = () => (data.columns.class as (string | null)[]) ?? [];
   const labels = () => (data.columns.label as string[]) ?? [];
-  const classes = () => (data.meta?.classes as string[]) ?? [];
+  const classes = () => (data.meta?.classes as (string | null)[]) ?? [];
   const domains = () => (data.meta?.domains as LollipopDomain[]) ?? [];
   const ptms = () => (data.meta?.ptms as LollipopPtm[]) ?? [];
   const labelIndex = (): number[] => {
     const given = data.meta?.labelIndex;
     if (Array.isArray(given)) return given as number[];
-    return topLabelIndex(counts(), opts.labelTopN);
+    // A variant with no position ranks as one with no count: last.
+    const pos = positions();
+    const c = counts();
+    const ranked = Array.from({ length: c.length }, (_, i) =>
+      Number.isFinite(pos[i]) ? (c[i] as number) : Number.NaN,
+    );
+    return topLabelIndex(ranked, opts.labelTopN);
   };
   function classColors(): string[] {
     const given = data.meta?.classColors as string[] | undefined;
@@ -639,9 +745,12 @@ export const createLollipop: PlotomicsFactory<LollipopOptions> = (
   function restack() {
     stack = stackVariants(positions(), counts());
     const c = counts();
+    const pos = positions();
     countMax = 0;
     wholeCounts = true;
     for (let i = 0; i < c.length; i += 1) {
+      // A variant with no position is not drawn, so it sets no scale.
+      if (!Number.isFinite(pos[i])) continue;
       countMax = Math.max(countMax, countOf(c[i]));
       const v = c[i] as number;
       if (Number.isFinite(v) && !Number.isInteger(v)) wholeCounts = false;
@@ -659,9 +768,15 @@ export const createLollipop: PlotomicsFactory<LollipopOptions> = (
   function maxStack(): number {
     return stackMax;
   }
-  /** A variant whose count is missing (null from R, NaN from Python). */
+  /**
+   * A variant that is not drawn: its count or its position is missing
+   * (null from R, NaN from Python) or infinite.
+   */
   function missing(i: number): boolean {
-    return !Number.isFinite(counts()[i] as number);
+    return (
+      !Number.isFinite(counts()[i] as number) ||
+      !Number.isFinite(positions()[i] as number)
+    );
   }
   /** Total count of the variants at one residue. */
   function residueTotal(residue: number): number {
@@ -780,7 +895,12 @@ export const createLollipop: PlotomicsFactory<LollipopOptions> = (
   } {
     const f = frame(0);
     const maxW = Math.max(1, width - f.left - f.right);
-    const names = classes().map((c) => fit(c, maxW - 12, sizes.label));
+    // A missing class (null) reads "NA". The key of the modification track
+    // comes last.
+    const names = classes().map((c) => fit(c ?? "NA", maxW - 12, sizes.label));
+    if (ptmKeyShown()) {
+      names.push(fit(ptmKeyText(ptms()), maxW - 12, sizes.label));
+    }
     const widths = names.map((c) => 12 + textWidth(c, sizes.label));
     const rowH = lollipopText(sizes).legendRowH;
     // A fifth of the height, and no row that would leave the stems less
@@ -807,6 +927,10 @@ export const createLollipop: PlotomicsFactory<LollipopOptions> = (
       }
       items.pop();
     }
+  }
+  /** Whether the legend ends with a key for the modification track. */
+  function ptmKeyShown(): boolean {
+    return opts.showPtms && ptms().length > 0;
   }
   function legendRows(): number {
     const { items, note } = legendLayout();
@@ -850,7 +974,9 @@ export const createLollipop: PlotomicsFactory<LollipopOptions> = (
     if (best >= 0) {
       const p = pos[best] as number;
       const lab = labels()[best] ?? `p.${p}`;
-      const cls = vclasses()[best] ?? "";
+      // A missing class (null) reads "NA", as in the legend.
+      const given = vclasses()[best];
+      const cls = given === null ? "NA" : (given ?? "");
       const n = cnt[best] as number;
       const total = residueTotal(p);
       // The unit is the y axis label, "samples" unless the caller set one,
@@ -873,25 +999,56 @@ export const createLollipop: PlotomicsFactory<LollipopOptions> = (
       );
       return;
     }
-
-    // Otherwise, a domain under the cursor, when domains are drawn.
-    if (
-      opts.showDomains &&
-      my >= layout.backboneTop &&
-      my <= layout.backboneBottom
-    ) {
-      for (const d of domains()) {
-        if (mx >= px(d.start) && mx <= px(d.end)) {
-          tooltip.show(
-            `<b>${esc(d.name ?? "NA")}</b><br/>${esc(String(d.start))}-${esc(String(d.end))}`,
-            lastPointer.x,
-            lastPointer.y,
-          );
-          return;
-        }
-      }
-    }
+    // Otherwise a domain, or a modification site, under the cursor.
+    if (tipDomain(mx, my) || tipPtm(mx, my)) return;
     tooltip.hide();
+  }
+  /**
+   * Show the tooltip of the domain under the cursor, when domains are
+   * drawn: the one drawn on top there, which is the innermost. Returns
+   * whether there is one.
+   */
+  function tipDomain(mx: number, my: number): boolean {
+    if (
+      !opts.showDomains ||
+      my < layout.backboneTop ||
+      my > layout.backboneBottom
+    ) {
+      return false;
+    }
+    const ds = domains();
+    let hit: LollipopDomain | undefined;
+    for (const i of domainOrder(ds)) {
+      const d = ds[i] as LollipopDomain;
+      if (mx >= px(d.start) && mx <= px(d.end)) hit = d;
+    }
+    if (!hit) return false;
+    tooltip.show(
+      `<b>${esc(hit.name ?? "NA")}</b><br/>${esc(String(hit.start))}-${esc(String(hit.end))}`,
+      lastPointer.x,
+      lastPointer.y,
+    );
+    return true;
+  }
+  /**
+   * Show the tooltip of the modification site under the cursor, when the
+   * track is drawn: each type at the nearest residue within 4 px, and the
+   * residue. Returns whether there is one.
+   */
+  function tipPtm(mx: number, my: number): boolean {
+    if (!opts.showPtms || my < layout.ptmTop || my > layout.ptmTop + PTM_H) {
+      return false;
+    }
+    const hit = ptmsAt(ptms(), mx, px);
+    const first = hit[0];
+    if (!first) return false;
+    const types = [...new Set(hit.map((p) => p.type ?? "NA"))];
+    tooltip.show(
+      `<b>${esc(types.join(", "))}</b><br/>residue ${esc(String(first.position))}`,
+      lastPointer.x,
+      lastPointer.y,
+    );
+    return true;
   }
   function onLeave() {
     tooltip.hide();
@@ -966,17 +1123,21 @@ export const createLollipop: PlotomicsFactory<LollipopOptions> = (
     }
 
     // Domain rectangles.
+    // The longest first, so a domain inside another is drawn over it. Each
+    // keeps the colour of its row.
     if (opts.showDomains) {
       const dcols = domainColors();
-      domains().forEach((d, i) => {
+      const ds = domains();
+      for (const i of domainOrder(ds)) {
+        const d = ds[i] as LollipopDomain;
         // A fill that paints nothing leaves the backbone showing.
         if (!setCanvasColour(ctx, "fillStyle", dcols[i % dcols.length], el)) {
-          return;
+          continue;
         }
         const x0 = px(d.start);
         const x1 = px(d.end);
         ctx.fillRect(x0, layout.backboneTop, Math.max(1, x1 - x0), bandH);
-      });
+      }
     }
 
     // PTM ticks.
@@ -1024,7 +1185,9 @@ export const createLollipop: PlotomicsFactory<LollipopOptions> = (
       const x = px(pos[i] as number);
       const y = py(stack.top[i] as number);
       const r = radius(i, mc);
-      const ci = clsList.indexOf(cls[i] ?? "");
+      // A missing class (null) takes the colour of a missing level.
+      const c = cls[i];
+      const ci = c === undefined ? -1 : clsList.indexOf(c);
       const head = read(ci >= 0 ? (ccols[ci] as string) : theme.foreground);
       if (!head) continue;
       ctx.fillStyle = head;
@@ -1086,20 +1249,32 @@ export const createLollipop: PlotomicsFactory<LollipopOptions> = (
       ),
     );
 
-    // Domain names, centred and kept inside their rectangles, so a name
-    // never runs into its neighbours. A name too long for its rectangle is
-    // cut with an ellipsis, and left out when fewer than three of its
-    // characters would show; the tooltip on the domain gives it in full.
-    // Each name is dark or light, whichever reads on its domain's fill.
+    // Domain names, centred and kept inside the widest part of their
+    // rectangles that the domains drawn over them leave in view, so a name
+    // never runs into its neighbours, nor into a domain nested inside its
+    // own. A name too long for that part is cut with an ellipsis, and left
+    // out when fewer than three of its characters would show; the tooltip
+    // on the domain gives it in full. Each name is dark or light, whichever
+    // reads on its domain's fill.
     if (opts.showDomains) {
       const bandH = layout.backboneBottom - layout.backboneTop;
       const midY = layout.backboneTop + bandH / 2 + midline(sizes.small);
       const dcols = domainColors();
       // The text colour of each fill, read once per draw.
       const inks = new Map<string, string>();
-      domains().forEach((d, i) => {
-        const x0 = px(d.start);
-        const x1 = px(d.end);
+      const ds = domains();
+      const order = domainOrder(ds);
+      order.forEach((i, k) => {
+        const d = ds[i] as LollipopDomain;
+        const over = order
+          .slice(k + 1)
+          .map((j): [number, number] => [
+            px((ds[j] as LollipopDomain).start),
+            px((ds[j] as LollipopDomain).end),
+          ]);
+        const span = visibleSpans(px(d.start), px(d.end), over)[0];
+        if (!span) return;
+        const [x0, x1] = span;
         const label = domainLabel(shortDomain(d.name), x1 - x0 - 6);
         if (!label) return;
         const fill = dcols[i % dcols.length] ?? "";
@@ -1258,7 +1433,7 @@ export const createLollipop: PlotomicsFactory<LollipopOptions> = (
 
   function renderLegend() {
     const cls = classes();
-    if (!cls.length) return;
+    if (!cls.length && !ptmKeyShown()) return;
     const cols = classColors();
     const { items, note, names } = legendLayout();
     const tx = lollipopText(sizes);
@@ -1279,6 +1454,28 @@ export const createLollipop: PlotomicsFactory<LollipopOptions> = (
     items.forEach(({ x: dx, row }, i) => {
       const x = layout.left + dx;
       const y = firstY + row * tx.legendRowH;
+      if (i === cls.length) {
+        // The key of the modification track: its mark, a tick over a dot.
+        const cy = y - midline(sizes.label);
+        svg.appendChild(line(x + 4, cy - 5, x + 4, cy + 1, theme.muted));
+        const pin = document.createElementNS(SVG_NS, "circle");
+        pin.setAttribute("cx", String(x + 4));
+        pin.setAttribute("cy", String(cy + 3));
+        pin.setAttribute("r", "2");
+        pin.setAttribute("fill", theme.muted);
+        svg.appendChild(pin);
+        svg.appendChild(
+          text(
+            x + 12,
+            y,
+            names[i] ?? "",
+            theme.foreground,
+            "start",
+            sizes.label,
+          ),
+        );
+        return;
+      }
       const dot = document.createElementNS(SVG_NS, "circle");
       dot.setAttribute("cx", String(x + 4));
       dot.setAttribute("cy", String(y - midline(sizes.label)));

@@ -179,3 +179,73 @@ describe("igv component in a browser", () => {
     expect(labelled(el, "beds")).toBe(1);
   });
 });
+
+describe("igv component export and failure", () => {
+  let instance: PlotomicsInstance<IgvOptions> | undefined;
+
+  afterEach(() => {
+    instance?.destroy();
+    document.body.replaceChildren();
+  });
+
+  it("exports a PNG of the live browser, with the padding around it", async () => {
+    const el = mountPoint();
+    instance = createIgv(el, { options: { config } });
+    const live = instance;
+    await expect
+      .poll(() => live.exportSVG?.() ?? null, {
+        timeout: 30_000,
+        interval: 250,
+      })
+      .toContain("<svg");
+    const padded = new DOMParser().parseFromString(
+      live.exportSVG?.() ?? "",
+      "image/svg+xml",
+    ).documentElement;
+    const w = Number.parseFloat(padded.getAttribute("width") ?? "");
+    const h = Number.parseFloat(padded.getAttribute("height") ?? "");
+    // Before the fix igv had no PNG export.
+    const blob = await live.exportPNG?.(1);
+    expect(blob?.type).toBe("image/png");
+    const bmp = await createImageBitmap(blob as Blob);
+    const ratio = Math.min(window.devicePixelRatio || 1, 2);
+    expect(bmp.width).toBe(Math.round(w * ratio));
+    expect(bmp.height).toBe(Math.round(h * ratio));
+    // The view is drawn: a good part of the image is not the background.
+    const c = document.createElement("canvas");
+    c.width = bmp.width;
+    c.height = bmp.height;
+    const ctx = c.getContext("2d") as CanvasRenderingContext2D;
+    ctx.drawImage(bmp, 0, 0);
+    const px = ctx.getImageData(0, 0, c.width, c.height).data;
+    let inked = 0;
+    for (let i = 0; i < px.length; i += 4) {
+      if ((px[i] as number) < 200 || (px[i + 2] as number) < 200) inked += 1;
+    }
+    expect(inked).toBeGreaterThan(100);
+    // The padding stays the background.
+    const corner = ctx.getImageData(1, 1, 1, 1).data;
+    expect(Array.from(corner.slice(0, 3))).toEqual([255, 255, 255]);
+  });
+
+  it("puts a message in place of a browser igv.js cannot start", async () => {
+    const el = mountPoint();
+    instance = createIgv(el, {
+      options: {
+        config: {
+          reference: { id: "none", name: "none" },
+          loadDefaultGenomes: false,
+        },
+      },
+    });
+    const live = instance;
+    // Before the fix igv's spinner kept turning, with no word of the reason.
+    await expect
+      .poll(() => el.querySelector('[role="alert"]')?.textContent ?? "", {
+        timeout: 30_000,
+        interval: 250,
+      })
+      .toContain("IGV could not start");
+    expect(live.exportSVG?.()).toBeNull();
+  });
+});

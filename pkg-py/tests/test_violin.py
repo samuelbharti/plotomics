@@ -228,6 +228,60 @@ def test_violin_density_matches_r():
     )
 
 
+# R: violin_density(vals, n = 16, per_feature_grid = TRUE), rows CD3D|T
+# and CD3D|B, on the CD3D grid from 0 to 3.5.
+R_CD3D = [
+    [0.065691658340054346, 0.11400044695832341, 0.12567328773387473,
+     0.088315425623000918, 0.042304089089295449, 0.029591625706705173,
+     0.073450936171828948, 0.18674904425414005, 0.33898342867660008,
+     0.45115995032187667, 0.4845892333269215, 0.4803939671430163,
+     0.47051427980522048, 0.43666193881491744, 0.36500495908631952,
+     0.26321436291172096],
+    [2.0406867256968209, 1.4119910359960905, 0.16820428264325679,
+     0.00055380499224680357, 0.14828922364566796, 0.44984074517315731,
+     0.0076784144510033204, 7.4563014546505485e-07, 4.050977927785212e-13,
+     9.5632753829049518e-18, 1.2452450561568208e-16, 0, 0, 0,
+     1.1680442170268306e-16, 9.3778386073500116e-18],
+]
+
+
+def test_violin_density_per_feature_grid_matches_r():
+    from plotomics import violin_density
+
+    d = violin_density(R_VALUES, n=16, per_feature_grid=True)
+    # One row per feature, in order of first appearance, over its own values.
+    assert d["grids"].shape == (3, 16)
+    np.testing.assert_allclose(d["grids"][:, [0, 15]],
+                               [[0, 3.5], [1.5, 5], [-1, 6]])
+    np.testing.assert_allclose(d["grid"], R_GRID, rtol=1e-12)
+    np.testing.assert_allclose(d["density"][:2], R_CD3D, rtol=1e-9, atol=1e-12)
+    # GNLY spans every value, so its grid and densities are the shared ones.
+    np.testing.assert_allclose(d["density"][4], R_DENSITY[4], rtol=1e-9,
+                               atol=1e-12)
+    w = Violin(d["data"], grid=d["grid"], grids=d["grids"],
+               density=d["density"], median=d["median"])
+    assert w.data["meta"]["grids"][16:32] == pytest.approx(
+        list(np.linspace(1.5, 5, 16))
+    )
+
+    assert violin_density(R_VALUES, n=16)["grids"] is None
+    with pytest.raises(ValueError, match="`per_feature_grid` .*single true"):
+        violin_density(R_VALUES, per_feature_grid=1)
+
+
+def test_violin_density_per_feature_grid_ends():
+    from plotomics import violin_density
+
+    d = violin_density(
+        {"A|x": [0, 1, 2], "C|x": [float("nan")], "D|x": [7, 7]},
+        n=8,
+        per_feature_grid=True,
+    )
+    # No finite value: the shared range. One value: a span of 1 from it.
+    np.testing.assert_allclose(d["grids"][1], d["grid"])
+    np.testing.assert_allclose(d["grids"][2, [0, 7]], [7, 8])
+
+
 def test_violin_density_feeds_violin():
     from plotomics import violin_density
 

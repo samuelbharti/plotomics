@@ -3,6 +3,7 @@ import {
   dotMaxRadius,
   dotRadius,
   layoutDotplot,
+  nameText,
   uniqueInOrder,
   valueExtent,
 } from "../src/components/dotplot.js";
@@ -47,6 +48,23 @@ describe("dotplot helpers", () => {
     expect(dotRadius(Number.NaN, 10)).toBe(0);
     // Over 100 saturates rather than growing past the legend's largest swatch.
     expect(dotRadius(150, 10)).toBe(10);
+  });
+
+  it("gives the largest dot to a percentage of sizeMax or more", () => {
+    expect(dotRadius(40, 10, 40)).toBe(10);
+    expect(dotRadius(80, 10, 40)).toBe(10);
+    expect(dotRadius(20, 10, 40)).toBeCloseTo(10 / Math.SQRT2, 10);
+    // A sizeMax that is not a positive number keeps the 100% scale.
+    for (const bad of [0, -5, Number.NaN]) {
+      expect(dotRadius(50, 10, bad)).toBeCloseTo(10 / Math.SQRT2, 10);
+    }
+  });
+
+  it("writes a missing name as NA", () => {
+    expect(nameText(null)).toBe("NA");
+    expect(nameText(undefined)).toBe("NA");
+    expect(nameText("CD3E")).toBe("CD3E");
+    expect(nameText(0)).toBe("0");
   });
 
   it("takes the extent of a column", () => {

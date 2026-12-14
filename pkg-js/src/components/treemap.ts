@@ -6,8 +6,16 @@
  * and d3.treemap lays it out. Tiles are rasterized onto a canvas, never one DOM
  * node per tile, so thousands of leaves stay smooth. An SVG overlay carries
  * only the vector layer, which has few elements: labels for the tiles above a
- * minimum side, and a breadcrumb. A tooltip tracks the pointer. Click a tile to
- * drill into that node, and click the breadcrumb to zoom back out.
+ * minimum side, group names, and a breadcrumb. Every group is framed, and
+ * named in a header strip when it has room. A tooltip tracks the pointer and
+ * gives a tile's value with its share of its parent and of the total. Click a
+ * tile to zoom one level down, and click the breadcrumb to zoom back out.
+ *
+ * Rows with no parent are the top of the tree: one such row is the root, and
+ * several become the top-level groups under a root named by `rootLabel`. A
+ * tree the plot cannot draw (a parent that is not among the ids, a repeated
+ * id, a cycle in the parent chain) is named in a console error and in the
+ * plot.
  *
  * The file follows the Volcano reference: exported pure helpers (unit-tested
  * without a GPU or DOM) plus a factory that returns a PlotomicsInstance.
@@ -33,7 +41,7 @@ import {
   ramp,
   type RampName,
   categoricalColors,
-  formatTick,
+  formatValue,
 } from "../core/index.js";
 import { guardDestroy, uniqueId } from "../core/dom.js";
 import {
@@ -64,6 +72,12 @@ export interface TreemapOptions {
    * grows in step with `theme.fontSize`.
    */
   labelMinSize: number;
+  /**
+   * Name of the root that holds the rows with no parent when there are
+   * several of them. A tree with one such row keeps it as its root, with its
+   * own name.
+   */
+  rootLabel: string;
   theme: Partial<PlotomicsTheme>;
 }
 
@@ -73,12 +87,15 @@ export const defaultTreemapOptions: TreemapOptions = {
   colorBy: "parent",
   colormap: "viridis",
   labelMinSize: 32,
+  rootLabel: "All",
   theme: {},
 };
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 /** The border around a group. */
 const GROUP_PAD = 2;
+/** The id of the root added over several rows with no parent. */
+const IMPLICIT_ROOT = "\u0000root";
 
 // ---------------------------------------------------------------------------
 // Pure helpers (unit-tested without a GPU; see test/treemap.test.ts)
@@ -90,6 +107,11 @@ export interface TreeRow {
   parent: string;
   value: number;
   label: string;
+  /**
+   * The place of the row in the data, from 0; -1 for a root the plot adds.
+   * The top-level groups take the palette in this order.
+   */
+  index?: number;
 }
 
 /**
@@ -117,19 +139,83 @@ export function buildRows(data: PlotomicsData): TreeRow[] {
       parent: p,
       value: Number.isFinite(v) && v > 0 ? v : 0,
       label: labels?.[i] != null ? String(labels[i]) : String(id[i]),
+      index: i,
     };
   }
   return rows;
 }
 
 /**
+ * The number of leaves (rows that are no row's parent) whose value is below
+ * 0. They draw no tile.
+ */
+export function negativeLeaves(data: PlotomicsData): number {
+  const id = data.columns.id as string[] | undefined;
+  const parent = data.columns.parent as string[] | undefined;
+  const value = data.columns.value as ArrayLike<number> | undefined;
+  if (!id || !parent || !value) return 0;
+  const parents = new Set(parent.map((p) => String(p)));
+  let n = 0;
+  for (let i = 0; i < id.length; i += 1) {
+    if ((value[i] as number) < 0 && !parents.has(String(id[i]))) n += 1;
+  }
+  return n;
+}
+
+/**
+ * What keeps the rows from forming a tree, in words, or null when they form
+ * one: a repeated id, a parent that is not among the ids, or a cycle in the
+ * parent chain. Several rows with no parent are a tree: they go under one
+ * root (see {@link buildHierarchy}).
+ */
+export function treeProblem(rows: TreeRow[]): string | null {
+  const parentOf = new Map<string, string>();
+  for (const r of rows) {
+    if (parentOf.has(r.id)) return `the id '${r.id}' is used twice`;
+    parentOf.set(r.id, r.parent);
+  }
+  for (const r of rows) {
+    if (r.parent !== "" && !parentOf.has(r.parent)) {
+      return `the parent '${r.parent}' of '${r.id}' is not among the ids`;
+    }
+  }
+  // Each chain is walked once: a node that reaches a root is marked done.
+  const done = new Set<string>();
+  for (const r of rows) {
+    const path = new Set<string>();
+    let cur = r.id;
+    while (cur !== "" && !done.has(cur)) {
+      if (path.has(cur)) return `the parent chain has a cycle at '${cur}'`;
+      path.add(cur);
+      cur = parentOf.get(cur) ?? "";
+    }
+    for (const p of path) done.add(p);
+  }
+  return null;
+}
+
+/**
  * Stratify rows into a hierarchy and compute node values. A node's value is
  * the sum of its leaves; the value given on an internal node is ignored, so
- * the leaves always fill their parent. Throws on the usual stratify errors
- * (no/multiple roots, missing parent, cycle) which is preferable to silently
+ * the leaves always fill their parent. Several rows with no parent go under
+ * one root named `rootLabel`. Throws on the other stratify errors (missing
+ * parent, cycle; see {@link treeProblem}), which is preferable to silently
  * mislaying data.
  */
-export function buildHierarchy(rows: TreeRow[]): HierarchyNode<TreeRow> {
+export function buildHierarchy(
+  rows: TreeRow[],
+  rootLabel = "All",
+): HierarchyNode<TreeRow> {
+  const tops = rows.filter((r) => r.parent === "");
+  if (tops.length > 1) {
+    const ids = new Set(rows.map((r) => r.id));
+    let top = IMPLICIT_ROOT;
+    while (ids.has(top)) top += "\u0000";
+    rows = [
+      { id: top, parent: "", value: 0, label: rootLabel, index: -1 },
+      ...rows.map((r) => (r.parent === "" ? { ...r, parent: top } : r)),
+    ];
+  }
   const internal = new Set<string>();
   for (const r of rows) if (r.parent !== "") internal.add(r.parent);
   const root = stratify<TreeRow>()
@@ -167,6 +253,18 @@ export function topAncestorId(node: HierarchyNode<TreeRow>): string {
   if (chain.length <= 1) return node.data.id; // node is the root
   // ancestors()[len-1] is root; the entry before it is the top-level ancestor.
   return chain[chain.length - 2]!.data.id;
+}
+
+/**
+ * A share of a whole as a percentage: one decimal from 0.1% up, two
+ * significant digits below, "0%" for none, and "NA" when the whole is not
+ * above 0.
+ */
+export function formatShare(part: number, whole: number): string {
+  if (!(whole > 0) || !Number.isFinite(part)) return "NA";
+  const p = (100 * part) / whole;
+  if (p === 0) return "0%";
+  return p >= 0.1 ? `${p.toFixed(1)}%` : `${Number(p.toPrecision(2))}%`;
 }
 
 /** Whether a rectangle is at least `min` px on both sides (label eligibility). */
@@ -217,8 +315,13 @@ export const createTreemap: PlotomicsFactory<TreemapOptions> = (
   let focus: HierarchyNode<TreeRow> | null = null;
   // Laid-out leaves of the current focus, in draw order.
   let layoutLeaves: HierarchyRectangularNode<TreeRow>[] = [];
-  // Laid-out groups of the current focus: its children that have children.
+  // Laid-out groups of the current focus: every node under it that has
+  // children, each before the groups inside it.
   let layoutGroups: HierarchyRectangularNode<TreeRow>[] = [];
+  // Why the data draws no tree, or null.
+  let problem: string | null = null;
+  // The data whose problem or leaves below 0 were named in the console.
+  let warnedData: PlotomicsData | null = null;
   // Top-level group of every node, from the full tree, so colors keep their
   // meaning after drilling in.
   let topOf = new Map<string, string>();
@@ -228,9 +331,15 @@ export const createTreemap: PlotomicsFactory<TreemapOptions> = (
   // the unrounded rect, so it is recorded then and read when labelling.
   let headerIds = new Set<string>();
 
-  /** Assign palette colors to the top-level groups in tree order. */
+  /**
+   * Assign palette colors to the top-level groups in the order of their rows
+   * in the data, so a group keeps its colour whatever its size, and when
+   * new data changes the sizes.
+   */
   function assignPalette() {
-    const tops = root?.children ?? [];
+    const tops = [...(root?.children ?? [])].sort(
+      (a, b) => (a.data.index ?? 0) - (b.data.index ?? 0),
+    );
     // A tree that is a lone root still colours that root.
     paletteFor = categoricalScale(
       categoricalColors(theme.categorical, Math.max(1, tops.length)),
@@ -246,7 +355,7 @@ export const createTreemap: PlotomicsFactory<TreemapOptions> = (
 
   /** Whether a group tile has room for its name in a header strip. */
   const hasHeader = (d: HierarchyRectangularNode<TreeRow>) =>
-    d.depth === 1 &&
+    d.depth >= 1 &&
     !!d.children &&
     d.y1 - d.y0 >= 3 * headerH() &&
     d.x1 - d.x0 >= 4 * sizes.label + 4;
@@ -300,7 +409,20 @@ export const createTreemap: PlotomicsFactory<TreemapOptions> = (
 
   function rebuild() {
     const rows = buildRows(data);
-    if (rows.length === 0) {
+    problem = rows.length ? treeProblem(rows) : null;
+    const below = negativeLeaves(data);
+    if (warnedData !== data) {
+      warnedData = data;
+      if (problem) {
+        console.error(`plotomics treemap: cannot draw the tree: ${problem}.`);
+      } else if (below > 0) {
+        console.warn(
+          `plotomics treemap: ${below} leaf value(s) are below 0. ` +
+            "A tile shows a share of its group, so these draw no tile.",
+        );
+      }
+    }
+    if (rows.length === 0 || problem) {
       root = null;
       focus = null;
       layoutLeaves = [];
@@ -309,9 +431,9 @@ export const createTreemap: PlotomicsFactory<TreemapOptions> = (
       return;
     }
     try {
-      root = buildHierarchy(rows);
+      root = buildHierarchy(rows, opts.rootLabel);
     } catch {
-      // Malformed hierarchy (no root, cycle, ...): render nothing, so no
+      // Malformed hierarchy that treeProblem missed: render nothing, so no
       // error crosses the host boundary.
       root = null;
       focus = null;
@@ -339,17 +461,19 @@ export const createTreemap: PlotomicsFactory<TreemapOptions> = (
     const inner = Math.max(0, opts.paddingInner);
     // Lay out a *copy* of the focus subtree so drilling in re-fits the tiles to
     // the full plot area without mutating the shared root layout. Groups (the
-    // focus's children that have children) get a wider border than the tiles
-    // inside them, and a header strip for their name when there is room.
+    // nodes under the focus that have children, at every level) get a wider
+    // border than the tiles inside them, and a header strip for their name
+    // when there is room.
     const sub = focus.copy();
     const headers = new Set<string>();
+    const isGroup = (d: HierarchyNode<TreeRow>) => d.depth >= 1 && !!d.children;
     treemap<TreeRow>()
       .tile(tileFn)
       .size([plotW(), plotH()])
       .paddingInner(inner)
-      .paddingOuter((d) => (d.depth === 1 && d.children ? GROUP_PAD : 0))
+      .paddingOuter((d) => (isGroup(d) ? GROUP_PAD : 0))
       .paddingTop((d) => {
-        if (!(d.depth === 1 && d.children)) return 0;
+        if (!isGroup(d)) return 0;
         if (!hasHeader(d as HierarchyRectangularNode<TreeRow>))
           return GROUP_PAD;
         headers.add(d.data.id);
@@ -359,7 +483,8 @@ export const createTreemap: PlotomicsFactory<TreemapOptions> = (
     headerIds = headers;
     const laid = sub as HierarchyRectangularNode<TreeRow>;
     layoutLeaves = laid.leaves();
-    layoutGroups = (laid.children ?? []).filter((c) => !!c.children);
+    // Pre-order, so a group is drawn before the groups inside it.
+    layoutGroups = laid.descendants().filter(isGroup);
   }
 
   function groupColor(id: string): string {
@@ -408,6 +533,16 @@ export const createTreemap: PlotomicsFactory<TreemapOptions> = (
     const read = canvasColours(el);
 
     // Group tiles first: their header strip and border show the group color.
+    // A group inside another is darker by a step for each level, so its
+    // frame stands out from the frame around it.
+    const shade = (g: HierarchyRectangularNode<TreeRow>) => {
+      const k = Math.min(3, g.depth - 1);
+      if (k <= 0) return;
+      ctx.fillStyle = "#000000";
+      ctx.globalAlpha = 0.15 * k;
+      ctx.fillRect(g.x0, g.y0, g.x1 - g.x0, g.y1 - g.y0);
+      ctx.globalAlpha = 1;
+    };
     if (opts.colorBy === "parent") {
       for (const g of layoutGroups) {
         const fill = read(groupColor(g.data.id));
@@ -416,11 +551,16 @@ export const createTreemap: PlotomicsFactory<TreemapOptions> = (
         ctx.globalAlpha = 0.85;
         ctx.fillRect(g.x0, g.y0, g.x1 - g.x0, g.y1 - g.y0);
         ctx.globalAlpha = 1;
+        shade(g);
       }
     } else {
+      // The axis and the muted colours by turns, level by level.
       const axis = read(theme.axis);
-      for (const g of axis ? layoutGroups : []) {
-        ctx.fillStyle = axis as string;
+      const muted = read(theme.muted);
+      for (const g of layoutGroups) {
+        const fill = g.depth % 2 === 1 ? axis : (muted ?? axis);
+        if (!fill) continue;
+        ctx.fillStyle = fill;
         ctx.fillRect(g.x0, g.y0, g.x1 - g.x0, g.y1 - g.y0);
       }
     }
@@ -467,6 +607,23 @@ export const createTreemap: PlotomicsFactory<TreemapOptions> = (
     if (!width || !height) return;
     renderBreadcrumb();
     renderLabels();
+    if (problem) {
+      // Say in the plot why it is empty, cut to its width.
+      svg.appendChild(
+        text(
+          8,
+          plotTop() + Math.round(sizes.label + 8),
+          fitLabel(
+            `Cannot draw the tree: ${problem}.`,
+            width - 16,
+            sizes.label,
+            1,
+          ),
+          theme.foreground,
+          "start",
+        ),
+      );
+    }
   }
 
   function renderBreadcrumb() {
@@ -726,6 +883,37 @@ export const createTreemap: PlotomicsFactory<TreemapOptions> = (
     return null;
   }
 
+  /** The tile at a point, or else the innermost group frame there. */
+  function nodeAt(
+    px: number,
+    py: number,
+  ): HierarchyRectangularNode<TreeRow> | null {
+    const leaf = leafAt(px, py);
+    if (leaf) return leaf;
+    let found: HierarchyRectangularNode<TreeRow> | null = null;
+    for (const g of layoutGroups) {
+      if (px >= g.x0 && px <= g.x1 && py >= g.y0 && py <= g.y1) {
+        if (!found || g.depth > found.depth) found = g;
+      }
+    }
+    return found;
+  }
+
+  /**
+   * The share lines of a tile's tooltip: of its parent, and of the whole
+   * tree. A tile right under the root gives the share of the total alone.
+   */
+  function shareLine(leaf: HierarchyRectangularNode<TreeRow>): string {
+    const total = root?.value ?? 0;
+    const v = leaf.value ?? 0;
+    const parent = leaf.parent;
+    if (!root || !parent) return "";
+    const ofTotal = `${formatShare(v, total)} of total`;
+    if (parent.data.id === root.data.id) return `<br/>share: ${ofTotal}`;
+    const name = escapeHTML(parent.data.label || parent.data.id);
+    return `<br/>share: ${formatShare(v, parent.value ?? 0)} of ${name}, ${ofTotal}`;
+  }
+
   function localPoint(e: MouseEvent): { px: number; py: number } {
     const r = canvas.getBoundingClientRect();
     return { px: e.clientX - r.left, py: e.clientY - r.top };
@@ -741,7 +929,7 @@ export const createTreemap: PlotomicsFactory<TreemapOptions> = (
         ? `<br/>group: ${escapeHTML(group.data.label || group.data.id)}`
         : "";
       tooltip.show(
-        `<b>${escapeHTML(label)}</b>${groupLine}<br/>value: ${tipValue(leaf.value ?? 0)}`,
+        `<b>${escapeHTML(label)}</b>${groupLine}<br/>value: ${formatValue(leaf.value ?? 0)}${shareLine(leaf)}`,
         e.clientX,
         e.clientY,
       );
@@ -752,15 +940,14 @@ export const createTreemap: PlotomicsFactory<TreemapOptions> = (
   const onLeave = () => tooltip.hide();
   const onClick = (e: MouseEvent) => {
     const { px, py } = localPoint(e);
-    const leaf = leafAt(px, py);
-    if (!leaf) return;
-    // Map the clicked leaf back to a node in the live focus tree, then drill
-    // into its first internal ancestor (a leaf has nothing to drill into).
-    const target = focus && findNode(focus, leaf.data.id);
-    if (!target) return;
-    const drill =
-      target.children && target.children.length ? target : target.parent;
-    if (drill && drill !== focus) zoomTo(drill);
+    const hit = nodeAt(px, py);
+    if (!hit || !focus) return;
+    // Map the clicked tile or frame back to a node in the live focus tree,
+    // then zoom one level down: into the child of the focus that holds it,
+    // when that child is a group.
+    let step = findNode(focus, hit.data.id);
+    while (step?.parent && step.parent !== focus) step = step.parent;
+    if (step && step !== focus && step.children?.length) zoomTo(step);
   };
   canvas.addEventListener("mousemove", onMove);
   canvas.addEventListener("mouseleave", onLeave);
@@ -792,11 +979,17 @@ export const createTreemap: PlotomicsFactory<TreemapOptions> = (
       rebuild();
     },
     setOptions(next) {
+      const label = opts.rootLabel;
       opts = mergeOptions(opts, next);
       theme = resolveTheme(opts.theme);
       sizes = textSizes(theme);
-      assignPalette();
       fitBox();
+      // A new name for an added root rebuilds the tree; the focus is kept.
+      if (opts.rootLabel !== label) {
+        rebuild();
+        return;
+      }
+      assignPalette();
       // Keep the current focus; only re-layout + recolor.
       computeLayout();
       render();
@@ -892,29 +1085,6 @@ function svgText(
   t.setAttribute("font-size", String(size));
   t.textContent = content;
   return t;
-}
-
-/**
- * A value for the tooltip, as the profile tooltip prints it: a whole one
- * in full, with thousands separators, as the UpSet tooltip prints a count;
- * any other value to six significant digits, and to two decimals or more,
- * so 0.00084 never reads 0.00 and 1234567.5 never reads 1234568. Below a
- * millionth it takes the exponent form.
- */
-function tipValue(v: number): string {
-  if (v === 0) return "0";
-  if (Number.isInteger(v)) return v.toLocaleString();
-  const a = Math.abs(v);
-  if (!(a >= 1e-6)) return formatTick(v, 0);
-  // Digits of the whole part: 7 for 1234567.5, none for 0.25.
-  const whole = a >= 1 ? Math.floor(Math.log10(a)) + 1 : 0;
-  const n = Number(v.toPrecision(Math.min(21, Math.max(6, whole + 2))));
-  const text = String(n);
-  const dot = text.indexOf(".");
-  const decimals = dot < 0 ? 0 : text.length - dot - 1;
-  return n.toLocaleString(undefined, {
-    maximumFractionDigits: Math.min(20, decimals),
-  });
 }
 
 /**

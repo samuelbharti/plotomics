@@ -74,3 +74,50 @@ test_that("dotplot() rejects a value_domain with a missing end", {
     "two finite numbers"
   )
 })
+
+test_that("dotplot() names a gene or cluster given twice in the order", {
+  # A repeated name left a row empty, and its dots went to the other row.
+  expect_error(
+    dotplot(make_df(), genes = c("CD3D", "MS4A1", "CD3D")),
+    "`genes` has to name each gene once; repeated: CD3D.",
+    fixed = TRUE
+  )
+  expect_error(
+    dotplot(make_df(), clusters = c("T", "B", "B", "T")),
+    "`clusters` has to name each cluster once; repeated: T, B.",
+    fixed = TRUE
+  )
+})
+
+test_that("dotplot() checks max_radius and size_max", {
+  for (r in list(0, -2, NA, NaN, Inf, "9", c(5, 9), NULL)) {
+    expect_error(
+      dotplot(make_df(), max_radius = r),
+      "`max_radius` has to be a single positive number.",
+      fixed = TRUE
+    )
+  }
+  for (s in list(0, -1, 101, NA, Inf, "50", c(20, 40), NULL)) {
+    expect_error(
+      dotplot(make_df(), size_max = s),
+      "`size_max` has to be a single number above 0 and at most 100.",
+      fixed = TRUE
+    )
+  }
+  w <- dotplot(make_df(), max_radius = 12L, size_max = 40)
+  expect_identical(w$x$options$maxRadius, 12)
+  expect_identical(w$x$options$sizeMax, 40)
+  expect_identical(dotplot(make_df())$x$options$sizeMax, 100)
+})
+
+test_that("dotplot() warns when every percentage looks like a fraction", {
+  frac <- make_df()
+  frac$pct <- frac$pct / 100
+  expect_warning(dotplot(frac), "Every `pct` is 1 or less", fixed = TRUE)
+  # Percentages of 1 or less are fine once size_max says so.
+  expect_no_warning(dotplot(frac, size_max = 1))
+  expect_no_warning(dotplot(make_df()))
+  none <- make_df()
+  none$pct <- 0
+  expect_no_warning(dotplot(none))
+})

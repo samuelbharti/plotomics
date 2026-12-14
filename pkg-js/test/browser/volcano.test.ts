@@ -533,7 +533,8 @@ describe("volcano tick labels", () => {
             y: Array.from({ length: n }, (_, i) => i / 4),
           },
         },
-        options: { labelTopN: 0 },
+        // The x axis reaches the fold-change lines it draws, here at +/- 1.
+        options: { labelTopN: 0, showThresholdLines: false },
       }),
     );
     await expect

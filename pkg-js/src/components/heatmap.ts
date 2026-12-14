@@ -57,7 +57,8 @@ import {
   compositePNG,
   fitDomainTicks,
   formatTicks,
-  isFlatRange,
+  formatValue,
+  colorDomain,
   MIN_VIEW_SHARE,
   createResetButton,
 } from "../core/index.js";
@@ -66,6 +67,9 @@ import { guardDestroy, uniqueId } from "../core/dom.js";
 import { colourBytes, hideUnreadableColours } from "../core/paint.js";
 import createREGL from "regl";
 import type { Regl, Texture2D, DrawCommand } from "regl";
+
+// Kept here too, where it was first exported.
+export { colorDomain };
 
 export interface HeatmapOptions {
   /**
@@ -117,6 +121,8 @@ const MIN_LABEL_MARGIN = 40;
 const MAX_LABEL_MARGIN = 120;
 /** Right margin for the colour bar, at the least. */
 const MIN_RIGHT_MARGIN = 84;
+/** Right margin with no colour bar: the top margin's width. */
+const BARE_RIGHT_MARGIN = 16;
 /** The largest share of the widget's width or height that a margin takes. */
 const MAX_MARGIN_SHARE = 0.35;
 /** Fill for a missing cell, and its colour bar swatch. */
@@ -338,61 +344,6 @@ export function labelEvery(
   if (!(cellPx > 0)) return 0;
   const k = Math.ceil(minPx / cellPx - 1e-9);
   return k <= 4 ? Math.max(1, k) : 0;
-}
-
-/**
- * Resolve the color domain [lo, hi]. Explicit vmin/vmax win; otherwise the data
- * min/max are used. For a diverging ramp the neutral midpoint lands on 0: the
- * auto domain is symmetric around zero, and a positive vmax or a negative vmin
- * given alone is mirrored to the other side of zero. NaN/Inf values are
- * skipped.
- */
-export function colorDomain(
-  values: ArrayLike<number>,
-  opts: { vmin: number | null; vmax: number | null; diverging: boolean },
-): [number, number] {
-  let lo = opts.vmin;
-  let hi = opts.vmax;
-  if (opts.diverging) {
-    if (lo == null && hi != null && hi > 0) lo = -hi;
-    else if (hi == null && lo != null && lo < 0) hi = -lo;
-  }
-  if (lo == null || hi == null) {
-    let dmin = Infinity;
-    let dmax = -Infinity;
-    const n = values.length;
-    for (let i = 0; i < n; i += 1) {
-      const v = values[i] as number;
-      if (!Number.isFinite(v)) continue;
-      if (v < dmin) dmin = v;
-      if (v > dmax) dmax = v;
-    }
-    if (!Number.isFinite(dmin) || !Number.isFinite(dmax)) {
-      dmin = 0;
-      dmax = 1;
-    }
-    if (opts.diverging && lo == null && hi == null) {
-      const m = Math.max(Math.abs(dmin), Math.abs(dmax)) || 1;
-      dmin = -m;
-      dmax = m;
-    }
-    if (lo == null) lo = dmin;
-    if (hi == null) hi = dmax;
-  }
-  if (isFlatRange(lo, hi)) {
-    // Degenerate domain, or one whose ends differ only in their last digits
-    // (0.3 and 0.1 + 0.2): widen around its middle, so the shader division is
-    // well-defined and the cells take the middle of the ramp. From 2 ** 52 on,
-    // 0.5 is below the spacing of the numbers and the ends would not move, so
-    // the widening grows with the middle; at a quarter of the width
-    // isFlatRange allows, the domain stays flat and keeps one colour bar
-    // label.
-    const mid = lo / 2 + hi / 2;
-    const w = Math.max(0.5, Math.abs(mid) * 2.5e-13);
-    lo = mid - w;
-    hi = mid + w;
-  }
-  return [lo, hi];
 }
 
 /**
@@ -633,9 +584,12 @@ export const createHeatmap: PlotomicsFactory<
   }
   // The longest label of each label array, measured once per font.
   const longestCache = new WeakMap<string[], { font: string; w: number }>();
-  /** Width of the longest label, or of the longest index when unlabelled. */
+  /**
+   * Width of the longest label, or of the longest number when unlabelled:
+   * rows and columns without labels are numbered from 1.
+   */
   function longestLabel(labels: string[] | undefined, n: number): number {
-    if (!labels) return labelWidth(String(Math.max(0, n - 1)));
+    if (!labels) return labelWidth(String(Math.max(1, n)));
     const font = `${sizes.label}px ${theme.fontFamily}`;
     const hit = longestCache.get(labels);
     if (hit && hit.font === font) return hit.w;
@@ -692,9 +646,9 @@ export const createHeatmap: PlotomicsFactory<
   /**
    * Size the left and bottom margins from the longest labels, and the right
    * margin from the colour bar: the 24 px gap, the bar, its tick labels 5 px
-   * right of it, and its title centred over it. A margin takes at most a
-   * share of the widget, so the matrix keeps the rest; the labels are cut to
-   * fit.
+   * right of it, and its title centred over it. Without the colour bar the
+   * right margin is as narrow as the top one. A margin takes at most a share
+   * of the widget, so the matrix keeps the rest; the labels are cut to fit.
    */
   function fitMargins() {
     const k = sizes.label / DEFAULT_SIZES.label;
@@ -709,8 +663,11 @@ export const createHeatmap: PlotomicsFactory<
       longestLabel(shape.colLabels, shape.ncols) + 20,
       capH,
     );
+    if (!opts.showColorbar) {
+      margin.right = Math.min(capW, BARE_RIGHT_MARGIN);
+      return;
+    }
     margin.right = Math.min(capW, MIN_RIGHT_MARGIN);
-    if (!opts.showColorbar) return;
     let tickW = anyMissing ? labelWidth("NA") : 0;
     for (const t of colorbarTicks().labels) {
       tickW = Math.max(tickW, labelWidth(t));
@@ -1154,7 +1111,8 @@ export const createHeatmap: PlotomicsFactory<
 
   // Columns run left->right; the current view spans [viewX, viewX+viewW].
   // Labels are thinned to every k-th column by the cell width; k counts from
-  // column 0, so the labelled columns do not jump while panning.
+  // column 0, so the labelled columns do not jump while panning. Columns
+  // without labels are numbered from 1.
   function renderColTicks(x0: number, y0: number, w: number, h: number) {
     const { ncols, colLabels } = shape;
     const size = sizes.label;
@@ -1168,9 +1126,13 @@ export const createHeatmap: PlotomicsFactory<
       const uv = (c + 0.5) / ncols;
       const px = x0 + ((uv - viewX) / viewW) * w;
       if (px < x0 - 1 || px > x0 + w + 1) continue;
-      const label = fitLabel(colLabels?.[c] ?? String(c), maxW);
-      const t = text(px, y0 + h + 14, label, theme.foreground, "end", size);
-      t.setAttribute("transform", `rotate(-90 ${px} ${y0 + h + 14})`);
+      const label = fitLabel(colLabels?.[c] ?? String(c + 1), maxW);
+      // Turned upright, a label's letters stand left of its baseline; the
+      // baseline moves right by a third of the text size, so the letters
+      // sit centred on the column.
+      const lx = px + 0.35 * size;
+      const t = text(lx, y0 + h + 14, label, theme.foreground, "end", size);
+      t.setAttribute("transform", `rotate(-90 ${lx} ${y0 + h + 14})`);
       svg.appendChild(t);
     }
   }
@@ -1189,7 +1151,7 @@ export const createHeatmap: PlotomicsFactory<
       const uv = (r + 0.5) / nrows;
       const py = y0 + ((uv - viewY) / viewH) * h;
       if (py < y0 - 1 || py > y0 + h + 1) continue;
-      const label = fitLabel(rowLabels?.[r] ?? String(r), maxW);
+      const label = fitLabel(rowLabels?.[r] ?? String(r + 1), maxW);
       svg.appendChild(
         text(x0 - 6, py + 0.35 * size, label, theme.foreground, "end", size),
       );
@@ -1426,13 +1388,14 @@ export const createHeatmap: PlotomicsFactory<
     const row = Math.min(shape.nrows - 1, Math.floor(at.v * shape.nrows));
     const idx = row * shape.ncols + col;
     const value = scaled[idx] as number;
-    // A missing label names the cell by its row or column number.
-    const rowLabel = shape.rowLabels?.[row] || `row ${row}`;
-    const colLabel = shape.colLabels?.[col] || `col ${col}`;
+    // A missing label names the cell by its row or column number, counted
+    // from 1.
+    const rowLabel = shape.rowLabels?.[row] || `row ${row + 1}`;
+    const colLabel = shape.colLabels?.[col] || `col ${col + 1}`;
     tooltip.show(
       `<b>${escapeHTML(rowLabel)}</b> × <b>${escapeHTML(colLabel)}</b><br/>${
         opts.zScore ? "z" : "value"
-      }: ${fmt(value)}`,
+      }: ${formatValue(value)}`,
       clientX,
       clientY,
     );
@@ -1582,13 +1545,6 @@ function textureOptions(data: Uint8Array, nrows: number, ncols: number) {
     wrapT: "clamp" as const,
     flipY: false,
   };
-}
-function fmt(v: number): string {
-  if (!Number.isFinite(v)) return "NA";
-  if (v === 0) return "0";
-  const a = Math.abs(v);
-  if (a >= 1000 || a < 0.01) return v.toExponential(1);
-  return Number(v.toFixed(2)).toString();
 }
 function escapeHTML(s: string): string {
   return s.replace(/[&<>"']/g, (c) =>

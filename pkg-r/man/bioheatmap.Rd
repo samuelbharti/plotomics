@@ -34,7 +34,8 @@ heatmap_plotomics(
 )
 }
 \arguments{
-\item{mat}{A numeric matrix (rows x columns). \code{rownames(mat)} and
+\item{mat}{A numeric matrix (rows x columns), or a data frame whose columns
+are all numeric, which is read as a matrix. \code{rownames(mat)} and
 \code{colnames(mat)}, when present, become the row and column tick labels. A
 missing cell (\code{NA}, \code{NaN} or an infinite value) is drawn grey and left out
 of the colour range and the z-score, with a warning. Where several rows or

@@ -26,6 +26,9 @@
  * axes with <= MAX_CLUSTER_N leaves are clustered automatically. For a larger
  * matrix, pass a precomputed leaf order or dendrogram in `meta.rowLinkage` and
  * `meta.colLinkage`.
+ *
+ * When the rows (or columns) are too tight for every label, every second,
+ * third or fourth label is drawn, and none past that.
  */
 import {
   type PlotomicsData,
@@ -42,9 +45,11 @@ import {
   RAMPS,
   isDivergingRamp,
   matrixRamp,
+  colorDomain,
   poolMean,
   fitDomainTicks,
   formatTicks,
+  formatValue,
   createTooltip,
   createPlotBox,
   type Tooltip,
@@ -62,11 +67,9 @@ import {
   MAX_CLUSTER_N,
   cellAt,
   clusterVectors,
-  dataExtent,
   dendrogramPositions,
   identityOrder,
   normalizePrecomputed,
-  symmetricExtent,
   toColVectors,
   toRowVectors,
   zScoreByRow,
@@ -90,6 +93,23 @@ export interface ClustermapOptions {
   /** Standardize each row to mean 0 and sd 1 before mapping it to color. */
   zScore: boolean;
   /**
+   * Low end of the colour range. `null` takes it from the data. For a
+   * diverging ramp, and for z-scores, a `vmax` given alone is mirrored
+   * about `center`.
+   */
+  vmin: number | null;
+  /**
+   * High end of the colour range. `null` takes it from the data. For a
+   * diverging ramp, and for z-scores, a `vmin` given alone is mirrored
+   * about `center`.
+   */
+  vmax: number | null;
+  /**
+   * The value that takes the middle colour of a diverging ramp, and of
+   * z-scores. `null` is 0. A sequential ramp ignores it.
+   */
+  center: number | null;
+  /**
    * Cluster and reorder the rows. Skipped when a precomputed row order is
    * given.
    */
@@ -101,8 +121,8 @@ export interface ClustermapOptions {
   /** Show the column (top) dendrogram. */
   showColDendrogram: boolean;
   /**
-   * Show tick labels along the axes. They are hidden when the cells get too
-   * small.
+   * Show tick labels along the axes. When the cells are smaller than the
+   * text, every second, third or fourth label is drawn; past that, none.
    */
   showLabels: boolean;
   /** Title of the colorbar legend. */
@@ -115,6 +135,9 @@ export const defaultClustermapOptions: ClustermapOptions = {
   linkage: "average",
   colormap: null,
   zScore: false,
+  vmin: null,
+  vmax: null,
+  center: null,
   clusterRows: true,
   clusterCols: true,
   showRowDendrogram: true,
@@ -137,6 +160,8 @@ const MAX_LABEL_SHARE = 0.3; // a label gutter takes at most this share
 const MAX_COLORBAR_SHARE = 0.45; // and the colour bar gutter this one
 const MIN_HEAT = 60; // a label gutter stays only if the heatmap keeps this
 const PAD = 12;
+/** Past every k-th label for this k, an axis draws no labels. */
+const MAX_LABEL_EVERY = 4;
 /**
  * Room left of the row dendrogram and above the column dendrogram. The
  * theme padding around the plot gives the rest: 12 px with the default.
@@ -150,6 +175,18 @@ const MISSING_COLOR = "#CCCCCC";
 // ---------------------------------------------------------------------------
 // Pure layout helper (kept here, exercised via the factory + tests)
 // ---------------------------------------------------------------------------
+
+/**
+ * Which labels an axis draws, as k for every k-th one: every label when
+ * the cells are at least `minPx` tall (or wide), every second, third or
+ * fourth when they are tighter, and none (0) past that, where a label
+ * would no longer say which cell it names.
+ */
+export function labelStep(cellPx: number, minPx: number): number {
+  if (!(cellPx > 0)) return 0;
+  const k = Math.ceil(minPx / cellPx - 1e-9);
+  return k <= MAX_LABEL_EVERY ? Math.max(1, k) : 0;
+}
 
 export interface Layout {
   rowDendroW: number;
@@ -435,12 +472,19 @@ export const createClustermap: PlotomicsFactory<ClustermapOptions> = (
     relayout();
   }
 
-  /** Color domain: symmetric for diverging maps (rdbu / z-score), else data extent. */
+  /**
+   * The colour range: `vmin` and `vmax` where given, else the data's. For a
+   * diverging ramp, and for z-scores, the range is symmetric about
+   * `center` (0 unless given), and an end given alone is mirrored.
+   */
   function computeColorDomain() {
     diverging = isDivergingRamp(rampName()) || opts.zScore;
-    [colorLo, colorHi] = diverging
-      ? symmetricExtent(display)
-      : dataExtent(display);
+    [colorLo, colorHi] = colorDomain(display, {
+      vmin: finiteOrNull(opts.vmin),
+      vmax: finiteOrNull(opts.vmax),
+      diverging,
+      center: finiteOrNull(opts.center),
+    });
   }
 
   // ---- heatmap painting (canvas data layer) ----
@@ -677,26 +721,28 @@ export const createClustermap: PlotomicsFactory<ClustermapOptions> = (
       hasColDendro: !!colDendro,
       showLabels: opts.showLabels,
     };
-    // An axis gets a label gutter only when its cells can be at least as
-    // tall or wide as the label size, so a large matrix measures no label.
+    // An axis gets a label gutter only when every k-th of its cells, for k
+    // up to MAX_LABEL_EVERY, can be as tall or wide as the label size, so a
+    // large matrix measures no label.
     const minCell = sizes.label;
     const rowW =
       opts.showLabels &&
       rowLabels.length === nrows &&
       nrows > 0 &&
-      nrows * minCell <= height
+      nrows * minCell <= height * MAX_LABEL_EVERY
         ? longest(rowLabels)
         : 0;
     const colH =
       opts.showLabels &&
       colLabels.length === ncols &&
       ncols > 0 &&
-      ncols * minCell <= width
+      ncols * minCell <= width * MAX_LABEL_EVERY
         ? longest(colLabels)
         : 0;
     // Take the first layout in which every gutter it keeps has cells big
-    // enough for its labels and leaves the heatmap MIN_HEAT px or more:
-    // both gutters, then the row gutter alone, the column gutter alone, none.
+    // enough for every k-th label and leaves the heatmap MIN_HEAT px or
+    // more: both gutters, then the row gutter alone, the column gutter
+    // alone, none.
     const tries: [boolean, boolean][] = [
       [rowW > 0, colH > 0],
       [rowW > 0, false],
@@ -718,9 +764,11 @@ export const createClustermap: PlotomicsFactory<ClustermapOptions> = (
       // depend on the width of the colour bar gutter.
       const l = frame(colorbarWidth(colorbarBox(frame(COLORBAR_W)).barH));
       const rowsOk =
-        !rows || (l.heat.h / nrows >= minCell && l.heat.w >= MIN_HEAT);
+        !rows ||
+        (labelStep(l.heat.h / nrows, minCell) > 0 && l.heat.w >= MIN_HEAT);
       const colsOk =
-        !cols || (l.heat.w / ncols >= minCell && l.heat.h >= MIN_HEAT);
+        !cols ||
+        (labelStep(l.heat.w / ncols, minCell) > 0 && l.heat.h >= MIN_HEAT);
       if ((rowsOk && colsOk) || (!rows && !cols)) {
         layout = l;
         rowLabelsOn = rows;
@@ -836,23 +884,31 @@ export const createClustermap: PlotomicsFactory<ClustermapOptions> = (
   function renderLabels(cellW: number, cellH: number) {
     const { heat } = layout;
     const size = sizes.label;
-    // Column labels below the heatmap (rotated), when the layout made room.
-    if (colLabelsOn && colLabels.length === ncols) {
-      for (let cx = 0; cx < ncols; cx += 1) {
+    // Column labels below the heatmap (rotated), when the layout made room:
+    // every k-th one, counted from the first column drawn, when the columns
+    // are narrower than the text.
+    const colEvery = labelStep(cellW, size);
+    if (colLabelsOn && colLabels.length === ncols && colEvery > 0) {
+      for (let cx = 0; cx < ncols; cx += colEvery) {
         const label = fitLabel(
           colLabels[colOrder[cx] as number] ?? "",
           layout.labelH - 8,
         );
-        const x = heat.x + (cx + 0.5) * cellW;
+        // Turned upright, a label's letters stand left of its baseline; the
+        // baseline moves right by a third of the text size, so the letters
+        // sit centred on the column.
+        const x = heat.x + (cx + 0.5) * cellW + 0.35 * size;
         const y = heat.y + heat.h + 6;
         const t = text(x, y, label, theme.foreground, "end", size);
         t.setAttribute("transform", `rotate(-90 ${x} ${y})`);
         svg.appendChild(t);
       }
     }
-    // Row labels to the right of the heatmap.
-    if (rowLabelsOn && rowLabels.length === nrows) {
-      for (let ry = 0; ry < nrows; ry += 1) {
+    // Row labels to the right of the heatmap, every k-th one when the rows
+    // are shorter than the text.
+    const rowEvery = labelStep(cellH, size);
+    if (rowLabelsOn && rowLabels.length === nrows && rowEvery > 0) {
+      for (let ry = 0; ry < nrows; ry += rowEvery) {
         const label = fitLabel(
           rowLabels[rowOrder[ry] as number] ?? "",
           layout.labelW - 8,
@@ -990,11 +1046,14 @@ export const createClustermap: PlotomicsFactory<ClustermapOptions> = (
     const srcRow = rowOrder[ry] as number;
     const srcCol = colOrder[cx] as number;
     const v = cellAt(display, ncols, srcRow, srcCol);
-    // A missing label names the cell by its row or column number.
-    const rl = rowLabels[srcRow] || `row ${srcRow}`;
-    const cl = colLabels[srcCol] || `col ${srcCol}`;
+    // A missing label names the cell by its row or column number in the
+    // data, counted from 1.
+    const rl = rowLabels[srcRow] || `row ${srcRow + 1}`;
+    const cl = colLabels[srcCol] || `col ${srcCol + 1}`;
     tooltip.show(
-      `<b>${escapeHtml(rl)}</b> × <b>${escapeHtml(cl)}</b><br/>${fmt(v)}`,
+      `<b>${escapeHtml(rl)}</b> × <b>${escapeHtml(cl)}</b><br/>${
+        opts.zScore ? "z" : "value"
+      }: ${formatValue(v)}`,
       e.clientX,
       e.clientY,
     );
@@ -1093,8 +1152,14 @@ export const createClustermap: PlotomicsFactory<ClustermapOptions> = (
         opts.clusterRows !== prev.clusterRows ||
         opts.clusterCols !== prev.clusterCols;
       if (recluster) applyData();
-      else if (opts.colormap !== prev.colormap) {
-        // A new ramp changes the colours and the domain, not the order.
+      else if (
+        opts.colormap !== prev.colormap ||
+        opts.vmin !== prev.vmin ||
+        opts.vmax !== prev.vmax ||
+        opts.center !== prev.center
+      ) {
+        // A new ramp or colour range changes the colours and the domain,
+        // not the order.
         computeColorDomain();
         paintCells();
         relayout();
@@ -1189,12 +1254,9 @@ function toFloat32(src: ArrayLike<number | null>, n: number): Float32Array {
   }
   return out;
 }
-function fmt(v: number): string {
-  if (!Number.isFinite(v)) return "NA";
-  if (v === 0) return "0";
-  const a = Math.abs(v);
-  if (a >= 1000 || a < 0.01) return v.toExponential(1);
-  return Number(v.toFixed(2)).toString();
+/** A number option, or null when it is missing or not finite. */
+function finiteOrNull(v: number | null | undefined): number | null {
+  return typeof v === "number" && Number.isFinite(v) ? v : null;
 }
 function escapeHtml(s: string): string {
   return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");

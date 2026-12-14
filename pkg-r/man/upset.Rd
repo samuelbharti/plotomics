@@ -19,25 +19,35 @@ upset(
   theme = NULL,
   width = NULL,
   height = NULL,
-  element_id = NULL
+  element_id = NULL,
+  show_counts = TRUE
 )
 }
 \arguments{
 \item{data}{A data frame with a numeric \code{size} column, one row per
-intersection, in the order to draw them.}
+intersection, in the order to draw them. Sizes count elements, so each
+has to be 0 or more. Columns are at least 3 px wide: when more
+intersections are given than fit the widget, the plot draws the first
+ones that fit and says "first k of n intersections" in the corner.}
 
-\item{sets}{Character vector of set names, top to bottom.}
+\item{sets}{Character vector of set names, top to bottom. A missing name
+(\code{NA}) reads "NA".}
 
-\item{membership}{Logical or 0/1 matrix, intersections x sets, that says
-which sets each intersection belongs to.}
+\item{membership}{Logical or numeric matrix, intersections x sets, that
+says which sets each intersection belongs to: \code{TRUE}, or any number other
+than 0, marks a member, and \code{NA} does not.}
 
-\item{set_sizes}{Numeric vector of per-set totals for the left-hand bars.}
+\item{set_sizes}{Numeric vector of per-set totals for the left-hand bars,
+each 0 or more.}
 
 \item{total}{Universe size, shown in the corner.}
 
-\item{bar_fraction}{Fraction of the height given to the intersection bars.}
+\item{bar_fraction}{Fraction of the height given to the intersection bars.
+Values below 0.2 or above 0.8 count as 0.2 or 0.8, so neither the bars
+nor the matrix vanish.}
 
-\item{show_set_sizes}{Draw the per-set total bars.}
+\item{show_set_sizes}{Draw the per-set total bars. Without \code{set_sizes} the
+panel is left out either way.}
 
 \item{dot_radius}{Matrix dot radius in pixels.}
 
@@ -60,6 +70,9 @@ resize the widget or render it again.}
 \item{width, height}{Widget dimensions (any valid CSS size).}
 
 \item{element_id}{Optional explicit DOM id.}
+
+\item{show_counts}{Print each intersection size above its bar. The counts
+are drawn only when every one of them fits the width of its column.}
 }
 \value{
 An \code{htmlwidget} object.

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 import numbers
+import warnings
 from collections.abc import Callable
 from typing import Any, Literal
 
@@ -27,27 +28,42 @@ class HiC(PlotomicsWidget):
     ----------
     matrix:
         Either a 2-D square array of contact counts (dense), as a NumPy array
-        or a nested list of rows, or a COO-like triplet of ``(i, j, v)`` for
-        the sparse form. A triplet can be given as a tuple ``(i, j, v)``, a
-        mapping with keys ``i``/``j``/``v`` (e.g. a DataFrame), or through the
-        ``i``, ``j`` and ``v`` keyword arguments. A list of three sequences is
-        also read as a triplet, unless it is a 3x3 nested list, which is read
-        as a dense matrix. For a three-contact triplet, pass a tuple or the
-        keywords.
+        or a nested list of rows, a square SciPy sparse matrix or array, or a
+        COO-like triplet of ``(i, j, v)`` for the sparse form. A triplet can be
+        given as a tuple ``(i, j, v)``, a mapping with keys ``i``/``j``/``v``
+        (e.g. a DataFrame), or through the ``i``, ``j`` and ``v`` keyword
+        arguments. A list of three sequences is also read as a triplet, unless
+        it is a 3x3 nested list, which is read as a dense matrix. For a
+        three-contact triplet, pass a tuple or the keywords. Triplet indices
+        count bins from 0, so the first bin is 0. Indices that count from 1
+        put every contact one bin off: subtract 1 from them, or pass the
+        sparse matrix itself. A triplet whose smallest index is 1 gives a
+        warning.
     n:
         Number of bins per axis. Required for the sparse form when it cannot be
-        inferred from ``max(i, j) + 1``; ignored for a dense matrix.
+        inferred from ``max(i, j) + 1``; ignored for a dense or a SciPy sparse
+        matrix.
     bin_size:
         Genomic bin size in base pairs, a positive number. It labels the axes
         in bp, kb or Mb. ``None`` labels the axes by bin index.
+    start:
+        Genomic coordinate in base pairs where the first bin starts, a single
+        number of 0 or more. The axes and the tooltip then read
+        ``start + bin * bin_size``. It needs ``bin_size``. ``None`` starts at
+        0.
     chrom:
         Optional chromosome name shown as the axis title.
     colormap:
         Colormap for intensity: sequential ``"viridis"`` (default) or ``"ltc"``
         (an earthy teal to sand to rust ramp), or diverging ``"rdbu"`` or
-        ``"ltcdiv"`` (its counterpart, neutral cream at the midpoint).
+        ``"ltcdiv"`` (its counterpart, neutral cream at the midpoint). A
+        diverging colormap puts its middle colour on 0, or on 1 with the log
+        transform, as for observed/expected ratios.
     transform:
-        Intensity transform, ``"log"`` (default) or ``"linear"``.
+        Intensity transform. ``"log"`` (default) colours the log10 of each
+        value, from the smallest positive value (or ``vmin``) up, and the
+        colour bar reads the values themselves; a value of 0 or less is
+        background. ``"linear"`` colours the values as they are.
     vmax:
         Upper clip of the intensity scale: a finite number greater than
         ``vmin``, and greater than 0 with the log transform. ``None`` picks a
@@ -56,16 +72,21 @@ class HiC(PlotomicsWidget):
         Percentile in (0, 1] used to pick ``vmax`` when ``vmax`` is ``None``.
         ``None`` uses the component default.
     vmin:
-        Lower clip of the intensity scale, a finite number. ``None`` uses 0.
-        With the log transform, or when ``vmin`` is 0 or more, values at or
-        below it are drawn as background. With the linear transform and a
-        negative ``vmin`` (for example observed/expected log2 ratios), values
-        below it take the lowest color.
+        Lower clip of the intensity scale, a finite number. With the log
+        transform, or when ``vmin`` is 0 or more, values at or below it are
+        drawn as background. With the linear transform and a negative
+        ``vmin`` (for example observed/expected log2 ratios), values below it
+        take the lowest color. ``None`` picks it: 0 on the linear scale, the
+        smallest positive value on the log scale, and for a diverging colormap
+        the mirror of ``vmax`` about the middle.
     symmetric:
         Mirror sparse ``i``/``j``/``v`` entries across the diagonal: ``True``
         or ``False``.
     label:
         Axis title (overrides ``chrom`` when set).
+    legend_title:
+        Title of the colour bar, a single string. ``None`` writes
+        "contacts (log)" with the log transform and "contacts" otherwise.
     theme:
         Optional theme overrides, forwarded to the JS renderer.
         Its ``padding`` entry is the space in px between the edge of the widget
@@ -104,14 +125,16 @@ class HiC(PlotomicsWidget):
         v: Any = None,
         n: int | None = None,
         bin_size: float | None = None,
+        start: float | None = None,
         chrom: str | None = None,
         colormap: Literal["viridis", "rdbu", "ltc", "ltcdiv"] = "viridis",
         transform: str = "log",
         vmax: float | None = None,
         vmax_percentile: float | None = None,
-        vmin: float | None = 0.0,
+        vmin: float | None = None,
         symmetric: bool = True,
         label: str | None = None,
+        legend_title: str | None = None,
         theme: dict | None = None,
         height: int = 480,
         **kwargs: Any,
@@ -122,6 +145,17 @@ class HiC(PlotomicsWidget):
         bin_size = _number(
             bin_size, "bin_size", "a single positive number", lambda v: v > 0
         )
+        if start is not None:
+            try:
+                start = _number(start, "start", ok=lambda v: v >= 0)
+            except ValueError:
+                raise ValueError(
+                    "`start` has to be a single number of 0 or more."
+                ) from None
+            if bin_size is None:
+                raise ValueError("`start` needs `bin_size`.")
+        if legend_title is not None and not isinstance(legend_title, str):
+            raise ValueError("`legend_title` has to be a single string.")
         vmin = _number(vmin, "vmin")
         vmax = _number(vmax, "vmax")
         vmax_percentile = _number(
@@ -143,9 +177,16 @@ class HiC(PlotomicsWidget):
 
         columns: dict[str, Any] = {}
 
-        # Resolve the sparse triplet from any of the accepted shapes.
+        # Resolve the sparse triplet from any of the accepted shapes. A SciPy
+        # sparse matrix counts from 0 and states its size.
+        from_sparse = False
         if i is None and j is None and v is None and matrix is not None:
-            i, j, v = _extract_triplet(matrix)
+            sparse = _sparse_triplet(matrix)
+            if sparse is not None:
+                i, j, v, n = sparse
+                from_sparse = True
+            else:
+                i, j, v = _extract_triplet(matrix)
 
         if i is not None and j is not None and v is not None:
             # A contact with no row or no column index has no cell. Read as
@@ -173,6 +214,14 @@ class HiC(PlotomicsWidget):
                 raise ValueError(
                     "`i`, `j` and `v` must have the same length; "
                     f"got i={i_arr.size}, j={j_arr.size}, v={v_arr.size}"
+                )
+            if not from_sparse and min(int(i_arr.min()), int(j_arr.min())) == 1:
+                warnings.warn(
+                    "The smallest `i`/`j` index is 1, but bins count from 0. "
+                    "Indices that count from 1 put every contact one bin off: "
+                    "subtract 1 from `i` and `j`, or pass the sparse matrix "
+                    "itself.",
+                    stacklevel=2,
                 )
             if n is None:
                 n = int(max(int(i_arr.max()), int(j_arr.max())) + 1)
@@ -206,6 +255,8 @@ class HiC(PlotomicsWidget):
         meta: dict[str, Any] = {"n": int(n)}
         if bin_size is not None:
             meta["binSize"] = bin_size
+        if start is not None:
+            meta["start"] = start
         if chrom is not None:
             meta["chrom"] = str(chrom)
 
@@ -223,6 +274,8 @@ class HiC(PlotomicsWidget):
             options["vmaxPercentile"] = vmax_percentile
         if label is not None:
             options["label"] = str(label)
+        if legend_title is not None:
+            options["legendTitle"] = legend_title
         if theme is not None:
             options["theme"] = theme
 
@@ -269,6 +322,22 @@ def _numeric(values: Any, name: str, dtype: Any) -> np.ndarray:
         return np.asarray(values, dtype=dtype)
     except (ValueError, TypeError):
         raise ValueError(f"`{name}` must be numeric.") from None
+
+
+def _sparse_triplet(matrix: Any) -> tuple[Any, Any, Any, int] | None:
+    """``(i, j, v, n)`` of a SciPy sparse matrix or array, or None for others.
+
+    Read through ``tocoo``, so SciPy is not imported. Repeated entries are
+    summed, as SciPy sums them.
+    """
+    if isinstance(matrix, np.ndarray) or not callable(getattr(matrix, "tocoo", None)):
+        return None
+    shape = getattr(matrix, "shape", None)
+    if shape is None or len(shape) != 2 or shape[0] != shape[1]:
+        raise ValueError("`matrix` has to be a square sparse matrix.")
+    coo = matrix.tocoo(copy=True)
+    coo.sum_duplicates()
+    return coo.row, coo.col, coo.data, int(shape[0])
 
 
 def _extract_triplet(matrix: Any) -> tuple[Any, Any, Any] | tuple[None, None, None]:

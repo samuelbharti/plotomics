@@ -406,3 +406,184 @@ describe("oncoplot with a small grid", () => {
     expect(swatch(el, "Basal")).toBe("#4e79a7");
   });
 });
+
+/** The burden tick labelled "0", right-aligned 8 px left of the grid. */
+function burdenZero(el: HTMLElement): SVGTextElement | undefined {
+  return svgTexts(el).find(
+    (t) => t.textContent === "0" && t.getAttribute("text-anchor") === "end",
+  );
+}
+
+/** Left and top edges of the grid, read off the "0" of the burden axis. */
+function gridCorner(el: HTMLElement): { left: number; top: number } {
+  const zero = burdenZero(el) as SVGTextElement;
+  // The "0" sits 6 px above the grid, centred on its line.
+  return {
+    left: Number(zero.getAttribute("x")) + 8,
+    top: Number(zero.getAttribute("y")) - 0.35 * 11 + 6,
+  };
+}
+
+describe("oncoplot with a missing class", () => {
+  it("names it NA in the legend and the tooltip", () => {
+    const el = container(600, 400);
+    const data = smallData();
+    data.meta.classes = ["Missense_Mutation", null as unknown as string];
+    instances.push(createOncoplot(el, { data }));
+    expect(svgTexts(el).some((t) => t.textContent === "NA")).toBe(true);
+    // Code 2, the missing class, is TP53 in S3.
+    const { left, top } = gridCorner(el);
+    const tip = hoverAt(el, left + 2 * 48 + 20, top + 10);
+    expect(tip).toContain("TP53");
+    expect(tip).toContain("S3");
+    expect(tip).toContain("NA");
+    expect(tip).not.toContain("altered");
+  });
+});
+
+describe("oncoplot bar tooltips", () => {
+  it("names the sample and its alterations by class over a burden bar", () => {
+    const el = container(600, 400);
+    instances.push(createOncoplot(el, { data: smallData([2, 1, 1]) }));
+    const { left, top } = gridCorner(el);
+    // In codes [1, 0, 2, 0, 3, 0], TP53 x S1 is Missense_Mutation, TP53 x
+    // S3 Nonsense_Mutation and KRAS x S2 Frame_Shift_Del. The burden of S1
+    // is given as 2.
+    const s1 = hoverAt(el, left + 20, top - 20);
+    expect(s1).toContain("S1");
+    expect(s1).toContain("alterations: 2");
+    expect(s1).toContain("Missense_Mutation: 1");
+    const s2 = hoverAt(el, left + 48 + 20, top - 20);
+    expect(s2).toContain("S2");
+    expect(s2).toContain("Frame_Shift_Del: 1");
+  });
+
+  it("names the gene and the samples altered in it over a frequency bar", () => {
+    const el = container(600, 400);
+    instances.push(createOncoplot(el, { data: smallData() }));
+    const label = svgTexts(el).find(
+      (t) => t.textContent === "67%",
+    ) as SVGTextElement;
+    const x = Number(label.getAttribute("x")) - 6;
+    const y = Number(label.getAttribute("y")) - 3;
+    const tip = hoverAt(el, x, y);
+    expect(tip).toContain("TP53");
+    expect(tip).toContain("2 of 3 samples altered (66.7%)");
+  });
+});
+
+describe("oncoplot sample names", () => {
+  const rotated = (el: HTMLElement) =>
+    svgTexts(el).filter((t) =>
+      (t.getAttribute("transform") ?? "").startsWith("rotate(-90"),
+    );
+
+  it("writes each sample under its column when asked, below the strips", () => {
+    const el = container(600, 400);
+    const plot = createOncoplot(el, { data: smallData() });
+    instances.push(plot);
+    expect(rotated(el)).toHaveLength(0);
+    plot.setOptions({ showSampleLabels: true });
+    const names = rotated(el);
+    expect(names.map((t) => t.textContent)).toEqual(["S1", "S2", "S3"]);
+    const stage = svgTexts(el).find((t) => t.textContent === "Stage");
+    const count = svgTexts(el).find((t) => t.textContent === "3 samples");
+    for (const t of names) {
+      const box = t.getBoundingClientRect();
+      expect(box.top).toBeGreaterThan(
+        (stage as SVGTextElement).getBoundingClientRect().bottom,
+      );
+      expect(box.bottom).toBeLessThan(
+        (count as SVGTextElement).getBoundingClientRect().top,
+      );
+    }
+    // Each name is centred on its column; the columns are 48 px wide.
+    const mid = names.map((t) => {
+      const b = t.getBoundingClientRect();
+      return b.left + b.width / 2;
+    });
+    expect((mid[1] as number) - (mid[0] as number)).toBeCloseTo(48, 0);
+    const { left } = gridCorner(el);
+    const elLeft = (
+      el.querySelector("svg") as SVGSVGElement
+    ).getBoundingClientRect().left;
+    expect(Math.abs((mid[0] as number) - elLeft - (left + 24))).toBeLessThan(2);
+  });
+
+  it("writes no names when the columns are too narrow for them", () => {
+    const el = container(600, 400);
+    const n = 400;
+    instances.push(
+      createOncoplot(el, {
+        data: {
+          columns: {
+            codes: Array.from({ length: n }, (_, i) => (i % 3 === 0 ? 1 : 0)),
+            tmb: Array.from({ length: n }, (_, i) => (i % 3 === 0 ? 1 : 0)),
+            freq: [33.3],
+          },
+          meta: {
+            nrows: 1,
+            ncols: n,
+            genes: ["TP53"],
+            samples: Array.from({ length: n }, (_, i) => `S${i}`),
+            classes: ["Missense_Mutation"],
+          },
+        },
+        options: { showSampleLabels: true },
+      }),
+    );
+    expect(rotated(el)).toHaveLength(0);
+  });
+});
+
+describe("oncoplot burden axis text", () => {
+  it("keeps the title off the level of every tick label", () => {
+    const el = container(600, 400);
+    instances.push(createOncoplot(el, { data: smallData([2, 1, 1]) }));
+    const title = svgTexts(el).find(
+      (t) => t.textContent === "alterations",
+    ) as SVGTextElement;
+    const titleBox = title.getBoundingClientRect();
+    const ticks = svgTexts(el).filter(
+      (t) =>
+        /^\d+$/.test(t.textContent ?? "") &&
+        t.getAttribute("text-anchor") === "end",
+    );
+    expect(ticks.length).toBeGreaterThanOrEqual(2);
+    // The middle of the title is not within a tick label's height.
+    const cy = titleBox.top + titleBox.height / 2;
+    for (const t of ticks) {
+      const b = t.getBoundingClientRect();
+      expect(Math.abs(cy - (b.top + b.height / 2))).toBeGreaterThan(5);
+    }
+  });
+
+  it("leaves out the 0 where it would touch the first gene on short rows", () => {
+    const el = container(600, 400);
+    const R = 80;
+    const C = 30;
+    instances.push(
+      createOncoplot(el, {
+        data: {
+          columns: {
+            codes: Array.from({ length: R * C }, (_, i) =>
+              i % 7 === 0 ? 1 : 0,
+            ),
+            tmb: Array.from({ length: C }, (_, i) => i % 9),
+            freq: Array.from({ length: R }, () => 10),
+          },
+          meta: {
+            nrows: R,
+            ncols: C,
+            genes: Array.from({ length: R }, (_, i) => `GENE${i + 1}`),
+            samples: Array.from({ length: C }, (_, i) => `S${i}`),
+            classes: ["Missense_Mutation"],
+          },
+        },
+      }),
+    );
+    expect(burdenZero(el)).toBeUndefined();
+    const gene = svgTexts(el).find((t) => t.textContent === "GENE1");
+    expect(gene).toBeDefined();
+  });
+});

@@ -335,3 +335,72 @@ test_that("oncoplot() keeps the argument order of earlier releases", {
   )
   expect_equal(head(names(formals(oncoplot)), length(old)), old)
 })
+
+test_that("named class colours go to the class of that name", {
+  cols <- c(Truncating = "#222222", Amplification = "#333333",
+            Missense = "#111111")
+  w <- oncoplot(alt_fixture(), class_colors = cols)
+  classes <- as.character(w$x$data$meta$classes)
+  got <- toupper(as.character(w$x$data$meta$classColors))
+  expect_equal(got, unname(cols[classes]))
+  # A list works as a named vector does.
+  w <- oncoplot(alt_fixture(), class_colors = as.list(cols))
+  expect_equal(toupper(as.character(w$x$data$meta$classColors)),
+               unname(cols[classes]))
+  expect_error(
+    oncoplot(alt_fixture(), class_colors = cols[c("Missense", "Truncating")]),
+    "`class_colors` has no colour for class(es): Amplification",
+    fixed = TRUE
+  )
+  # Multi-hit, which the plot adds, keeps its grey unless a colour names it.
+  two <- data.frame(
+    gene = c("TP53", "TP53"), sample = c("S1", "S1"),
+    class = c("Truncating", "Missense")
+  )
+  w <- oncoplot(two, class_colors = c(Missense = "#111111",
+                                      Truncating = "#222222"))
+  classes <- as.character(w$x$data$meta$classes)
+  got <- toupper(as.character(w$x$data$meta$classColors))
+  expect_equal(got[classes == "Multi-hit"], "#3A3A3A")
+  expect_equal(got[classes == "Missense"], "#111111")
+  w <- oncoplot(two, class_colors = c(Missense = "#111111",
+                                      Truncating = "#222222",
+                                      "Multi-hit" = "#444444"))
+  classes <- as.character(w$x$data$meta$classes)
+  got <- toupper(as.character(w$x$data$meta$classColors))
+  expect_equal(got[classes == "Multi-hit"], "#444444")
+})
+
+test_that("show_sample_labels is off by default and checked", {
+  expect_false(oncoplot(alt_fixture())$x$options$showSampleLabels)
+  w <- oncoplot(alt_fixture(), show_sample_labels = TRUE)
+  expect_true(w$x$options$showSampleLabels)
+  expect_error(oncoplot(alt_fixture(), show_sample_labels = "yes"),
+               "show_sample_labels")
+  expect_error(oncoplot(alt_fixture(), show_sample_labels = NA),
+               "show_sample_labels")
+})
+
+test_that("the gene order counts only the samples shown", {
+  alt <- data.frame(
+    gene = c("A", "A", "B"), sample = c("S1", "S2", "S3"),
+    class = "Missense"
+  )
+  # A is altered in two samples, but neither is shown; B is in S3.
+  ord <- oncoplot_memo_sort(alt, samples = c("S3", "S4"))
+  expect_equal(ord$genes, c("B", "A"))
+  w <- oncoplot(alt, samples = c("S3", "S4"))
+  expect_equal(as.character(w$x$data$meta$genes), c("B", "A"))
+  # With every sample shown, A leads again.
+  expect_equal(oncoplot_memo_sort(alt)$genes, c("A", "B"))
+})
+
+test_that("numeric annotation levels sort as numbers", {
+  w <- oncoplot(alt_fixture(),
+    samples = c("S1", "S2", "S3", "S4"),
+    annotations = list(list(name = "Stage", values = c(2, 10, 1, NA)))
+  )
+  a <- w$x$data$meta$annotations[[1]]
+  expect_equal(as.character(a$levels), c("1", "2", "10"))
+  expect_equal(as.integer(a$codes), c(1L, 2L, 0L, -1L))
+})

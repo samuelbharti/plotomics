@@ -10,7 +10,8 @@ oncoplot_memo_sort(alterations, genes = NULL, samples = NULL)
 \item{alterations}{A data frame with columns \code{gene}, \code{sample} and \code{class}.}
 
 \item{genes}{Optional character vector to use instead of the derived gene
-order.}
+order. The derived order counts only the samples in \code{samples} when it is
+given.}
 
 \item{samples}{Optional character vector to use instead of the derived sample
 order.}

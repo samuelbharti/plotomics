@@ -17,7 +17,11 @@
 #' @param grid Numeric vector: the shared evaluation grid, in ascending order.
 #' @param grids Optional numeric matrix, features x `grid`, giving each feature
 #'   its own y range. Without it every row shares `grid`, which lets one highly
-#'   expressed feature compress the rest into flat lines.
+#'   expressed feature compress the rest into flat lines. Its rows go to the
+#'   features in the order the rows are drawn: `features` when given, else the
+#'   levels of a factor `feature` column, else the order in which the features
+#'   first appear in `data`. `violin_density(per_feature_grid = TRUE)` returns
+#'   them in that last order.
 #' @param density Numeric matrix, violins x `grid`, of density values.
 #' @param median Optional numeric vector, one median per violin, drawn as a tick.
 #' @param features,groups Character vectors fixing the row and column order.
@@ -37,9 +41,10 @@
 #'   maximum of its row. Per-row scaling is the default, so groups stay
 #'   comparable within a feature.
 #' @param show_median,show_feature_labels Toggle the median tick and row labels.
-#' @param show_value_axis Draw each row's value axis on the right, with the
-#'   highest value of its grid and, on rows tall enough for two labels, the
-#'   lowest.
+#' @param show_value_axis Draw each row's value axis on the right: round
+#'   values along the row's grid, as many as keep a line and a half of text
+#'   between their labels, and the one nearest the middle on a row too short
+#'   for two.
 #' @param theme Optional named list of theme overrides.
 #'   Its `padding` entry is the space in px between the edge of the widget and
 #'   the plot: one number for every side, or numbers named `top`, `right`,
@@ -201,14 +206,30 @@ violin <- function(data,
 #'   form `"feature|group"` are split into the two key columns.
 #' @param n Grid resolution.
 #' @param adjust Bandwidth multiplier, passed to [stats::density()].
-#' @return A list with `data` (the key columns), `grid`, `density` and `median`.
+#' @param per_feature_grid Give each feature its own grid, from the smallest
+#'   to the largest of its own values, and evaluate its violins there. The
+#'   violins of one feature stay comparable, and a feature with large values
+#'   no longer flattens the rest. Pass the `grids` it returns to [violin()].
+#' @return A list with `data` (the key columns), `grid` (`n` points from the
+#'   smallest to the largest value), `grids` (with `per_feature_grid = TRUE`,
+#'   a matrix with one row of `n` points per feature, in the order the
+#'   features first appear; else `NULL`), `density` (violins x `n`, each
+#'   violin on the grid of its feature) and `median`.
 #' @examples
 #' violin_density(list(`A|x` = rnorm(20), `A|y` = rnorm(20, 3)))
+#'
+#' # A feature with large values keeps its own range.
+#' d <- violin_density(list(`A|x` = rnorm(50), `B|x` = rnorm(50, 100, 10)),
+#'                     per_feature_grid = TRUE)
+#' violin(d$data, grid = d$grid, grids = d$grids, density = d$density,
+#'        median = d$median)
 #' @export
-violin_density <- function(values, n = 64L, adjust = 1) {
+violin_density <- function(values, n = 64L, adjust = 1,
+                           per_feature_grid = FALSE) {
   if (!length(values) || is.null(names(values))) {
     stop("`values` must be a named list of numeric vectors.", call. = FALSE)
   }
+  per_feature_grid <- bv_require_flag(per_feature_grid, "per_feature_grid")
   all_v <- unlist(values, use.names = FALSE)
   all_v <- all_v[is.finite(all_v)]
   if (!length(all_v)) {
@@ -219,25 +240,53 @@ violin_density <- function(values, n = 64L, adjust = 1) {
   if (from == to) to <- from + 1
   grid <- seq(from, to, length.out = n)
 
-  dens <- t(vapply(values, function(v) {
+  parts <- strsplit(names(values), "|", fixed = TRUE)
+  feature <- vapply(parts, function(p) p[1], character(1))
+  group <- vapply(parts, function(p) if (length(p) > 1) p[2] else "", character(1))
+
+  # The ends of each feature's grid, one column per feature in order of first
+  # appearance: its own range, or the shared one. A feature with no finite
+  # value keeps the shared range, and one with a single value spans 1 from it.
+  feats <- unique(feature)
+  ends <- vapply(feats, function(f) {
+    if (!per_feature_grid) return(c(from, to))
+    v <- unlist(values[feature == f], use.names = FALSE)
+    v <- v[is.finite(v)]
+    if (!length(v)) return(c(from, to))
+    lo <- min(v)
+    hi <- max(v)
+    if (lo == hi) hi <- lo + 1
+    c(lo, hi)
+  }, numeric(2), USE.NAMES = FALSE)
+  grids <- NULL
+  if (per_feature_grid) {
+    grids <- t(vapply(seq_along(feats), function(k) {
+      seq(ends[1L, k], ends[2L, k], length.out = n)
+    }, numeric(n)))
+    rownames(grids) <- feats
+  }
+  row_of <- match(feature, feats)
+
+  dens <- t(vapply(seq_along(values), function(i) {
+    v <- values[[i]]
     v <- v[is.finite(v)]
     if (length(v) < 2L || length(unique(v)) < 2L) return(rep(0, n))
-    d <- stats::density(v, from = from, to = to, n = n, adjust = adjust)
+    k <- row_of[i]
+    d <- stats::density(v, from = ends[1L, k], to = ends[2L, k], n = n,
+                        adjust = adjust)
     d$y
   }, numeric(n)))
+  rownames(dens) <- names(values)
   med <- vapply(values, function(v) {
     v <- v[is.finite(v)]
     if (!length(v)) NA_real_ else stats::median(v)
   }, numeric(1))
 
-  parts <- strsplit(names(values), "|", fixed = TRUE)
-  feature <- vapply(parts, function(p) p[1], character(1))
-  group <- vapply(parts, function(p) if (length(p) > 1) p[2] else "", character(1))
-
   list(
     data = data.frame(feature = feature, group = group,
                       stringsAsFactors = FALSE),
     grid = grid,
+    grids = grids,
     density = dens,
     median = unname(med)
   )

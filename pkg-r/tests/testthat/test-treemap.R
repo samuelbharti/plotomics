@@ -49,11 +49,32 @@ test_that("treemap() rejects duplicate node ids", {
   expect_error(treemap(df), "duplicate node id\\(s\\): a")
 })
 
-test_that("treemap() requires exactly one root", {
-  two_roots <- data.frame(id = c("a", "b"), parent = c(NA, NA))
-  expect_error(treemap(two_roots), "treemap requires exactly one root")
+test_that("treemap() puts several rows with no parent under one root", {
+  # Before the fix two roots stopped with an error.
+  two_roots <- data.frame(
+    id = c("a", "b", "a1", "b1"), parent = c(NA, NA, "a", "b"),
+    value = c(0, 0, 2, 3)
+  )
+  w <- treemap(two_roots, root_label = "Pathways")
+  expect_equal(w$x$data$columns$parent, c("", "", "a", "b"))
+  expect_equal(w$x$options$rootLabel, "Pathways")
+  expect_equal(treemap(two_roots)$x$options$rootLabel, "All")
+  expect_error(treemap(two_roots, root_label = NA), "`root_label` has to be")
+  expect_error(treemap(two_roots, root_label = c("a", "b")), "single string")
   no_root <- data.frame(id = c("a", "b"), parent = c("b", "a"))
-  expect_error(treemap(no_root), "treemap requires exactly one root")
+  expect_error(treemap(no_root), "treemap needs a root")
+})
+
+test_that("treemap() warns about leaf values below 0", {
+  df <- data.frame(
+    id = c("root", "a", "b", "c"), parent = c(NA, "root", "root", "root"),
+    value = c(-1, 5, -3, 2)
+  )
+  # The root is not a leaf, so its value is not counted.
+  expect_warning(w <- treemap(df), "`value` has 1 leaf value\\(s\\) below 0")
+  expect_equal(w$x$data$columns$value, df$value)
+  df$value[3] <- 3
+  expect_silent(treemap(df))
 })
 
 test_that("treemap() rejects a parent not found among ids", {

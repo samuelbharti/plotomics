@@ -233,7 +233,7 @@ describe("dotplot colour bar", () => {
       Number(x.getAttribute("x")),
       Number(a.getAttribute("y")) - 3,
     );
-    expect(tip).toContain("mean expression 1.00");
+    expect(tip).toMatch(/mean expression 1(<|$)/);
   });
 
   /** Colour of a dot of group x, 4 px above its centre, off the gridline. */
@@ -632,6 +632,155 @@ describe("violin value axis and missing medians", () => {
   });
 });
 
+describe("violin medians", () => {
+  /**
+   * Where the value `v` of row 0 and the middle of column `group` are, in
+   * the plot's own coordinates. The row's value axis runs from 2 px under
+   * the top of the row to 2 px over its bottom, the band the violins are
+   * drawn in, over a grid from `lo` to `hi`; the group labels sit under the
+   * middle of their column.
+   */
+  function at(
+    el: HTMLElement,
+    group: string,
+    v: number,
+    lo: number,
+    hi: number,
+  ) {
+    const svg = el.querySelector("svg") as SVGSVGElement;
+    const axis = Array.from(svg.querySelectorAll("line")).find(
+      (l) => l.getAttribute("x1") === l.getAttribute("x2"),
+    ) as SVGLineElement;
+    const top = Number(axis.getAttribute("y1"));
+    const bottom = Number(axis.getAttribute("y2"));
+    // The group labels are the turned ones.
+    const label = Array.from(svg.querySelectorAll("text[transform]")).find(
+      (t) => t.textContent === group,
+    ) as SVGTextElement;
+    return {
+      x: Number(label.getAttribute("x")),
+      y: bottom - ((v - lo) / (hi - lo)) * (bottom - top),
+    };
+  }
+
+  /** The pixel within 2 px of `y`, above or below, farthest from `from`. */
+  function farthest(el: HTMLElement, x: number, y: number, from: number[]) {
+    let best = pixel(el, x, y);
+    for (let dy = -2; dy <= 2; dy += 1) {
+      const p = pixel(el, x, y + dy);
+      if (far(p, from) > far(best, from)) best = p;
+    }
+    return best;
+  }
+
+  const grid = Array.from({ length: 41 }, (_, k) => k / 10);
+  const bump = grid.map((g) => Math.exp(-((g - 2) ** 2) / 0.5));
+
+  it("draws a violin whose values are all equal as a line at its median", () => {
+    // Before the fix such a group, a gene silent in a cluster, drew nothing.
+    const el = container(600, 300);
+    instances.push(
+      createViolin(el, {
+        data: {
+          columns: { feature: ["A", "A"], group: ["x", "y"] },
+          meta: {
+            grid,
+            density: [...bump, ...grid.map(() => 0)],
+            median: [2, 1],
+            groupColors: ["#0072B2", "#D55E00"],
+          },
+        },
+      }),
+    );
+    const p = at(el, "y", 1, 0, 4);
+    const line = farthest(el, p.x, p.y, [255, 255, 255]);
+    expect(far(line, [0xd5, 0x5e, 0x00])).toBeLessThan(40);
+    // Nothing is drawn off the line, as there is no violin.
+    expect(far(pixel(el, p.x, p.y - 10), [255, 255, 255])).toBeLessThan(12);
+  });
+
+  it("draws the median tick in a colour that reads on the violin", () => {
+    // Before the fix the tick took the background colour: none on a clear
+    // background, and white on a pale violin on a white one.
+    for (const background of ["transparent", "#ffffff"]) {
+      const el = container(600, 300);
+      instances.push(
+        createViolin(el, {
+          data: {
+            columns: { feature: ["A", "A"], group: ["x", "y"] },
+            meta: {
+              grid,
+              density: [...bump, ...bump],
+              median: [2, 2],
+              groupColors: ["#0072B2", "#F0E442"],
+            },
+          },
+          options: { theme: { background } },
+        }),
+      );
+      const dark = at(el, "x", 2, 0, 4);
+      const light = at(el, "y", 2, 0, 4);
+      // The violin around each tick, 6 px above it.
+      const darkFill = pixel(el, dark.x, dark.y - 6);
+      const lightFill = pixel(el, light.x, light.y - 6);
+      const darkTick = farthest(el, dark.x, dark.y, darkFill);
+      const lightTick = farthest(el, light.x, light.y, lightFill);
+      expect(far(darkTick, darkFill), background).toBeGreaterThan(80);
+      expect(far(lightTick, lightFill), background).toBeGreaterThan(80);
+      // White on the blue violin, dark on the yellow one.
+      expect(Math.min(...darkTick)).toBeGreaterThan(200);
+      expect(Math.max(...lightTick)).toBeLessThan(120);
+    }
+  });
+
+  const wide = Array.from({ length: 41 }, (_, k) => k * 50);
+  const hump = wide.map((g) => Math.exp(-((g - 1000) ** 2) / 50000));
+
+  it("gives the median in full in the tooltip", () => {
+    // Before the fix 1057 read "1057.00" and 0.004 read "0.00".
+    const el = container(600, 300);
+    instances.push(
+      createViolin(el, {
+        data: {
+          columns: { feature: ["A", "A"], group: ["x", "y"] },
+          meta: {
+            grid: wide,
+            density: [...hump, ...hump],
+            median: [1057, 0.004],
+          },
+        },
+      }),
+    );
+    const o = boxOffset(el);
+    const x = at(el, "x", 1000, 0, 2000);
+    const y = at(el, "y", 1000, 0, 2000);
+    expect(hoverAt(el, x.x + o.x, x.y + o.y)).toContain(
+      `median ${(1057).toLocaleString()}`,
+    );
+    expect(hoverAt(el, y.x + o.x, y.y + o.y)).toContain("median 0.004");
+  });
+
+  it("writes NA for a missing name", () => {
+    // Before the fix the missing names were blank on the axes.
+    const el = container(600, 300);
+    instances.push(
+      createViolin(el, {
+        data: {
+          columns: {
+            feature: [null, null] as unknown as string[],
+            group: ["x", null] as unknown as string[],
+          },
+          meta: { grid: wide, density: [...hump, ...hump], median: [1, 1] },
+        },
+      }),
+    );
+    expect(svgTexts(el).filter((t) => t === "NA")).toHaveLength(2);
+    const y = at(el, "NA", 1000, 0, 2000);
+    const o = boxOffset(el);
+    expect(hoverAt(el, y.x + o.x, y.y + o.y)).toContain("NA in NA");
+  });
+});
+
 describe("violin row separators", () => {
   const data = {
     columns: {
@@ -958,5 +1107,157 @@ describe("dotplot colour bar far from 0", () => {
       expect(v).toBeGreaterThanOrEqual(150000123);
       expect(v).toBeLessThanOrEqual(150001123);
     }
+  });
+});
+
+describe("dotplot with a diverging ramp", () => {
+  it("puts the middle colour on 0", () => {
+    // Values from -2.5 to 4.5; before the fix the middle colour sat at 1.
+    const gene: string[] = [];
+    const cluster: string[] = [];
+    const value: number[] = [];
+    for (const [g, v] of [
+      ["A", -2.5],
+      ["B", 0],
+      ["C", 4.5],
+    ] as const) {
+      gene.push(g);
+      cluster.push("x");
+      value.push(v);
+    }
+    const el = container();
+    instances.push(
+      createDotplot(el, {
+        data: { columns: { gene, cluster, pct: [100, 100, 100], value } },
+        options: { colormap: "rdbu", showGrid: false },
+      }),
+    );
+    const labels = Array.from(el.querySelectorAll("svg text"));
+    const b = labels.find((t) => t.textContent === "B") as SVGTextElement;
+    const x = labels.find((t) => t.textContent === "x") as SVGTextElement;
+    const fill = pixel(
+      el,
+      Number(x.getAttribute("x")),
+      Number(b.getAttribute("y")) - 0.35 * 11,
+    );
+    expect(far(fill, [247, 247, 247])).toBeLessThanOrEqual(2);
+    // The bar is symmetric about 0.
+    const ticks = svgTexts(el).filter((s) => /^-?\d+(\.\d+)?$/.test(s));
+    expect(ticks).toContain("-4");
+    expect(ticks).toContain("4");
+  });
+});
+
+describe("dotplot names and sizes", () => {
+  it("writes a missing gene or group name as NA on the axes", () => {
+    // R and Python send a missing name as null; before the fix its label
+    // was blank.
+    const el = container();
+    instances.push(
+      createDotplot(el, {
+        data: {
+          columns: {
+            gene: ["A", null, "A", null] as unknown as string[],
+            cluster: ["x", "x", null, null] as unknown as string[],
+            pct: [50, 60, 70, 80],
+            value: [1, 2, 3, 4],
+          },
+        },
+      }),
+    );
+    const texts = svgTexts(el);
+    expect(texts.filter((s) => s === "NA").length).toBe(2);
+    expect(texts).not.toContain("null");
+  });
+
+  it("draws the largest dot at sizeMax and keys the legend from it", () => {
+    const data = {
+      columns: {
+        gene: ["A", "B"],
+        cluster: ["x", "x"],
+        pct: [40, 100],
+        value: [1, 2],
+      },
+    };
+    const ink = (el: HTMLElement, name: string) => {
+      const labels = Array.from(el.querySelectorAll("svg text"));
+      const row = labels.find((t) => t.textContent === name) as SVGTextElement;
+      const x = labels.find((t) => t.textContent === "x") as SVGTextElement;
+      const cx = Number(x.getAttribute("x"));
+      const cy = Number(row.getAttribute("y")) - 0.35 * 11;
+      // Half the width of the dot along its row.
+      let r = 0;
+      while (
+        r < 40 &&
+        far(pixel(el, cx + r + 1, cy - 1), [255, 255, 255]) > 30
+      ) {
+        r += 1;
+      }
+      return r;
+    };
+    const el = container();
+    const plot = createDotplot(el, {
+      data,
+      options: { showGrid: false, sizeMax: 40 },
+    });
+    instances.push(plot);
+    // 40% and 100% both draw at the largest size.
+    expect(Math.abs(ink(el, "A") - ink(el, "B"))).toBeLessThanOrEqual(1);
+    const texts = svgTexts(el);
+    for (const s of ["40%", "20%", "10%"]) expect(texts).toContain(s);
+    plot.setOptions({ sizeMax: 100 });
+    expect(ink(el, "A")).toBeLessThan(ink(el, "B") - 2);
+    expect(svgTexts(el)).toContain("100%");
+  });
+});
+
+describe("dotplot PNG export", () => {
+  it("draws the dots at the scale of the image", async () => {
+    // Before the fix the dots were drawn at screen size and scaled up, so
+    // at scale 2 every edge pixel came as a square of four.
+    const el = container(300, 240);
+    const plot = createDotplot(el, {
+      data: {
+        columns: {
+          gene: ["A", "B"],
+          cluster: ["x", "y"],
+          pct: [100, 100],
+          value: [1, 2],
+        },
+      },
+      options: { showGrid: false, showLegend: false, maxRadius: 20 },
+    });
+    instances.push(plot);
+    const png = (await plot.exportPNG?.(2)) as Blob;
+    const bitmap = await createImageBitmap(png);
+    const c = document.createElement("canvas");
+    c.width = bitmap.width;
+    c.height = bitmap.height;
+    const ctx = c.getContext("2d") as CanvasRenderingContext2D;
+    ctx.drawImage(bitmap, 0, 0);
+    // The dot of A in x, inside the padding: blocks of 2 x 2 pixels at even
+    // places are not all one colour along its edge.
+    const labels = Array.from(el.querySelectorAll("svg text"));
+    const a = labels.find((t) => t.textContent === "A") as SVGTextElement;
+    const x = labels.find((t) => t.textContent === "x") as SVGTextElement;
+    const o = boxOffset(el);
+    const k = bitmap.width / 300;
+    const cx = Math.round((Number(x.getAttribute("x")) + o.x) * k);
+    const cy = Math.round((Number(a.getAttribute("y")) - 0.35 * 11 + o.y) * k);
+    const half = Math.round(24 * k);
+    const x0 = (cx - half) & ~1;
+    const y0 = (cy - half) & ~1;
+    const d = ctx.getImageData(x0, y0, 2 * half, 2 * half).data;
+    const w = 2 * half;
+    let mixed = 0;
+    for (let y = 0; y + 1 < w; y += 2) {
+      for (let xx = 0; xx + 1 < w; xx += 2) {
+        const at = (dx: number, dy: number) =>
+          d[((y + dy) * w + xx + dx) * 4] as number;
+        const v = at(0, 0);
+        if (at(1, 0) !== v || at(0, 1) !== v || at(1, 1) !== v) mixed += 1;
+      }
+    }
+    expect(mixed).toBeGreaterThan(10);
   });
 });

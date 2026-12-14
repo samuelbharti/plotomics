@@ -168,3 +168,44 @@ def test_embedding_sends_a_missing_label_as_null():
 def test_embedding_takes_every_ramp_the_browser_draws(colormap):
     d = {"x": [0.0, 1.0], "y": [0.0, 1.0], "color": [0.1, 0.9]}
     assert Embedding(d, colormap=colormap).options["colormap"] == colormap
+
+
+def test_embedding_sends_the_colour_values_at_full_precision():
+    import numpy as np
+
+    data = {"x": [1.0, 2.0], "y": [1.0, 2.0], "color": [248_956_422, 0.1]}
+    w = Embedding(data)
+    specs = {c["name"]: c for c in w.schema["columns"]}
+    assert specs["color"]["dtype"] == "float64"
+    values = np.frombuffer(
+        w.buffer, dtype=np.float64, count=2, offset=specs["color"]["byteOffset"]
+    )
+    # float32 held 248,956,416 and 0.10000000149011612.
+    assert values.tolist() == [248_956_422.0, 0.1]
+
+
+def test_embedding_sends_numbers_read_as_categories_as_json():
+    data = {"x": [1.0, 2.0, 3.0], "y": [1.0, 2.0, 3.0],
+            "color": [0.1, None, 2.0]}
+    w = Embedding(data, color_mode="categorical")
+    assert w.data["columns"]["color"] == [0.1, None, 2.0]
+    assert {c["name"] for c in w.schema["columns"]} == {"x", "y"}
+
+
+def test_embedding_stops_on_text_coloured_on_a_ramp():
+    data = {"x": [1.0, 2.0], "y": [1.0, 2.0], "color": ["a", "b"]}
+    with pytest.raises(ValueError, match="`color` has to be numeric"):
+        Embedding(data, color_mode="continuous")
+
+
+def test_embedding_forwards_the_colour_limits_and_the_drawing_order():
+    data = {"x": [1.0, 2.0], "y": [1.0, 2.0], "color": [-1.0, 2.0]}
+    w = Embedding(data, colormap="rdbu", vmin=-3, vcenter=0.5)
+    assert w.options["vmin"] == -3.0
+    assert w.options["vcenter"] == 0.5
+    assert "vmax" not in w.options
+    assert w.options["highOnTop"] is True
+    assert Embedding(data, high_on_top=False).options["highOnTop"] is False
+    for bad in ("1", float("nan"), float("inf"), [1, 2], True):
+        with pytest.raises(ValueError, match="`vmax` has to be a single finite"):
+            Embedding(data, vmax=bad)

@@ -64,6 +64,9 @@ import {
   createRenderLoop,
   afterQuiet,
   categoricalColors,
+  colorDomain,
+  formatValue,
+  isDivergingRamp,
 } from "../core/index.js";
 import { fitAxisTicks } from "../core/ticks.js";
 import {
@@ -82,9 +85,9 @@ export type EmbeddingColorMode = "auto" | "categorical" | "continuous";
 
 export interface EmbeddingOptions {
   /**
-   * Point radius in pixels. Under the default `pointScaleMode` the renderer
-   * scales it with the camera, and on a view zoomed far out it stops at a
-   * single pixel, whatever the value set here.
+   * Point diameter in pixels. Under the default `pointScaleMode` the
+   * renderer scales it with the camera, and on a view zoomed far out it
+   * stops at a single pixel, whatever the value set here.
    */
   pointSize: number;
   /**
@@ -106,6 +109,28 @@ export interface EmbeddingOptions {
   /** Ramp used for continuous coloring: `"viridis"`, `"rdbu"`, `"ltc"` or
    * `"ltcdiv"`. */
   colormap: RampName;
+  /**
+   * Low end of the continuous colour range. `null` (the default) takes the
+   * smallest value, and with a diverging colormap the range is symmetric
+   * about `vcenter`. A value below it takes the colour of the low end.
+   */
+  vmin: number | null;
+  /** High end of the continuous colour range, read as `vmin` is. */
+  vmax: number | null;
+  /**
+   * The value a diverging colormap ("rdbu", "ltcdiv") puts at its neutral
+   * middle: the automatic range is symmetric about it, and a `vmin` or
+   * `vmax` given alone is mirrored about it. `null` (the default) is 0. It
+   * changes nothing with a sequential colormap, or when both `vmin` and
+   * `vmax` are given.
+   */
+  vcenter: number | null;
+  /**
+   * With continuous colour, draw the points with higher values over those
+   * with lower ones, so a few high cells stay in view in a dense cloud.
+   * `false` draws them in row order.
+   */
+  highOnTop: boolean;
   /**
    * Explicit category order for categorical coloring. Each category takes the
    * palette entry at its position in this list, and each gets a legend row even
@@ -138,8 +163,10 @@ export interface EmbeddingOptions {
   aspect: "fill" | "equal";
   /**
    * What a plain drag does. `"panZoom"` (the default) pans and zooms, and
-   * `"lasso"` draws a selection. Set it to `"lasso"` to give users a lasso
-   * tool. The wheel zooms in both modes.
+   * `"lasso"` draws a selection. In either mode a drag with Shift held, or
+   * a click on the handle that a click on empty space shows, also draws a
+   * selection, and a click on a point selects it. The wheel zooms in both
+   * modes.
    */
   mouseMode: "panZoom" | "lasso";
   /**
@@ -153,7 +180,8 @@ export interface EmbeddingOptions {
    * 1/10,000 of its range on each axis. `false` lets the view move freely.
    * Either way a double-click, the reset button in the top right corner of
    * the plot area, or `resetView()` goes back to the view of all the data.
-   * A double-click also clears the lasso selection.
+   * A double-click also clears the lasso selection. An unbounded view turns
+   * with Alt and a drag while the axes are hidden.
    */
   boundedView: boolean;
   theme: Partial<PlotomicsTheme>;
@@ -165,6 +193,10 @@ export const defaultEmbeddingOptions: EmbeddingOptions = {
   opacity: 0.8,
   colorMode: "auto",
   colormap: "viridis",
+  vmin: null,
+  vmax: null,
+  vcenter: null,
+  highOnTop: true,
   categories: null,
   xLabel: "UMAP 1",
   yLabel: "UMAP 2",
@@ -323,8 +355,10 @@ export function sortCategories(values: Iterable<unknown>): string[] {
 
 /**
  * Decide whether the `color` column should be drawn categorical or continuous.
- * A `force` of `"categorical"`/`"continuous"` wins; `"auto"` detects from the
- * column type (string column ⇒ categorical, else continuous).
+ * `"auto"` detects from the column type (string column ⇒ categorical, else
+ * continuous). A `force` of `"categorical"` wins, and so does
+ * `"continuous"` on numbers; text has no place on a ramp, so a text column
+ * stays categorical.
  */
 export function resolveColorMode(
   col: Column | undefined,
@@ -332,8 +366,25 @@ export function resolveColorMode(
 ): "categorical" | "continuous" | null {
   // A column with no value at all colours nothing, in either mode.
   if (!col || !hasValue(col)) return null;
-  if (force !== "auto") return force;
+  if (force === "categorical") return force;
   return isStringColumn(col) ? "categorical" : "continuous";
+}
+
+/**
+ * The order to draw points in for continuous colour: those with no value
+ * first, then by value from low to high, so the highest end on top. Equal
+ * values keep their order. `values` holds one value per drawn point.
+ */
+export function valueOrder(values: ArrayLike<number>): number[] {
+  const n = values.length;
+  const key = new Float64Array(n);
+  for (let i = 0; i < n; i += 1) {
+    const v = values[i] as number;
+    key[i] = Number.isFinite(v) ? v : Number.NEGATIVE_INFINITY;
+  }
+  return Array.from({ length: n }, (_, i) => i).sort(
+    (a, b) => (key[a] as number) - (key[b] as number) || a - b,
+  );
 }
 
 /** Whether a column holds at least one value that is not missing. */
@@ -578,6 +629,16 @@ export const createEmbedding: PlotomicsFactory<
   let fitData: { x: Float32Array; y: Float32Array } | null = null;
   let legend: LegendState = null;
   let selected: number[] = [];
+  // The number of points of the last draw, which the draw order is for.
+  let drawnCount = 0;
+  // New data waits for its render to decide on a fit: data that spans the
+  // ranges of the data of the last fit keeps the view, as a Shiny app that
+  // draws the plot again sends the same data.
+  let dataPending = false;
+  // The ranges of the last fit, leaving out the size of the plot area.
+  let fittedKey = "";
+  // The data whose text colours were last said to be drawn as categories.
+  let warnedText: PlotomicsData | null = null;
   // The data rows that are drawn, in drawing order: the scatterplot's point k
   // is data row drawn[k]. Rows with a missing coordinate are left out.
   let drawn: Int32Array = new Int32Array(0);
@@ -659,10 +720,13 @@ export const createEmbedding: PlotomicsFactory<
   });
   // The camera stays inside the view of all the data, the one the last
   // fit made, unless boundedView is false.
+  // The axes do not turn with the points, so the view turns only while
+  // they are hidden.
   const cameraBounds = boundCamera(scatterplot, {
     bounded: () => opts.boundedView !== false,
     aspect: () => innerW() / innerH(),
     home: () => homeView,
+    rotatable: () => !opts.showAxes,
   });
   // A pan or zoom made while a fit runs waits, and applies on top of the
   // fitted view once the fit is done.
@@ -834,11 +898,15 @@ export const createEmbedding: PlotomicsFactory<
     const cols = data.columns;
     const x = num(cols.x, i);
     const y = num(cols.y, i);
-    const label = str(cols.label, i) ?? `#${i}`;
-    const parts = [`<b>${escapeHTML(label)}</b>`, `${fmt(x)}, ${fmt(y)}`];
+    // Rows count from 1, as a data frame's do.
+    const label = str(cols.label, i) ?? `#${i + 1}`;
+    const parts = [
+      `<b>${escapeHTML(label)}</b>`,
+      `${formatValue(x)}, ${formatValue(y)}`,
+    ];
     if (cols.color) {
       if (legend?.mode === "continuous")
-        parts.push(`value: ${fmt(num(cols.color, i))}`);
+        parts.push(`value: ${formatValue(num(cols.color, i))}`);
       else parts.push(escapeHTML(str(cols.color, i) ?? MISSING_LABEL));
     }
     tooltip.show(parts.join("<br/>"), lastPointer.x, lastPointer.y);
@@ -985,6 +1053,8 @@ export const createEmbedding: PlotomicsFactory<
 
   /** Draw the points; whether it fitted the view to them. */
   async function renderPoints(fit: boolean): Promise<boolean> {
+    const fresh = dataPending;
+    dataPending = false;
     const cols = data.columns;
     const xAll = cols.x as ArrayLike<number> | undefined;
     const yAll = cols.y as ArrayLike<number> | undefined;
@@ -1001,6 +1071,7 @@ export const createEmbedding: PlotomicsFactory<
       resetButton.show(false);
       legend = null;
       missingColor = false;
+      fittedKey = "";
       await updateGutter();
       if (destroyed) return false;
       renderOverlay();
@@ -1013,6 +1084,18 @@ export const createEmbedding: PlotomicsFactory<
     const color = cols.color;
     const mode =
       color && color.length ? resolveColorMode(color, opts.colorMode) : null;
+    if (
+      mode === "categorical" &&
+      opts.colorMode === "continuous" &&
+      warnedText !== data
+    ) {
+      warnedText = data;
+      console.warn(
+        'plotomics embedding: colorMode is "continuous", but the color column holds text, which has no place on a colour ramp; it is drawn as categories.',
+      );
+    }
+    // The order the points are drawn in, last on top; null for row order.
+    let order: number[] | null = null;
     let z: ArrayLike<number>;
     const zDataType = "categorical" as const;
     const colorBy = "category" as const;
@@ -1037,7 +1120,14 @@ export const createEmbedding: PlotomicsFactory<
       z = indices;
     } else if (mode === "continuous") {
       const values = pickNumbers(color as ArrayLike<unknown>, drawn);
-      const domain = paddedExtent(values, 0);
+      // A diverging colormap centres on vcenter, 0 by default.
+      const domain = colorDomain(values, {
+        vmin: finiteOrNull(opts.vmin),
+        vmax: finiteOrNull(opts.vmax),
+        diverging: isDivergingRamp(opts.colormap),
+        center: finiteOrNull(opts.vcenter),
+      });
+      if (opts.highOnTop) order = valueOrder(values);
       // Level 0 is the grey of a missing value; levels 1 to 256 run along the
       // ramp. Drawing the levels as categories keeps a missing value from
       // taking the low end of the ramp.
@@ -1068,11 +1158,17 @@ export const createEmbedding: PlotomicsFactory<
     // the home view follows the new area.
     const gutterMoved = await updateGutter();
     if (destroyed) return false;
-    const refit = (gutterMoved && atHome) || fit;
     const fitW = innerW();
     const fitH = innerH();
     const ranges = fitRanges(fitW, fitH);
+    // New data over other ranges is fitted; over the same ranges the view
+    // stays where it is.
+    const key = extents ? `${extents.x},${extents.y}` : "";
+    const refit =
+      (gutterMoved && atHome) || fit || (fresh && key !== fittedKey);
+    if (refit) fitting = true;
     if (refit && ranges) {
+      fittedKey = key;
       // One unit is the same number of pixels on both axes of the
       // scatterplot, so domains that "equal" has matched to the plot area's
       // shape keep equal data units per pixel through every pan and zoom.
@@ -1100,14 +1196,22 @@ export const createEmbedding: PlotomicsFactory<
     // reads hex and RGBA arrays only, so a palette colour is read first,
     // var() and currentColor included. The ramp gives hex, read as it is.
     pointColours = { colours: pointColor, ramp: mode === "continuous" };
+    // The draw order goes in with the colours. A draw of a new number of
+    // points drops it, so it goes in again after one.
     scatterplot.set({
       colorBy,
       pointColor: glColours(),
       pointSize: opts.pointSize,
       pointScaleMode: opts.pointScaleMode,
       opacity: opts.opacity,
+      pointOrder: order,
     });
     await scatterplot.draw({ x: px, y: py, z }, { zDataType });
+    if (destroyed) return false;
+    if (order && px.length !== drawnCount) {
+      void scatterplot.set({ pointOrder: order });
+    }
+    drawnCount = px.length;
     return refit;
   }
 
@@ -1189,11 +1293,12 @@ export const createEmbedding: PlotomicsFactory<
     svg.appendChild(
       line(m.left, m.top, m.left, height - m.bottom, axisColor, 1.5),
     );
+    // A title longer than its axis is cut to it.
     svg.appendChild(
       text(
         m.left + innerW() / 2,
         height - Math.round(sizes.axisTitle * 0.6),
-        opts.xLabel,
+        fitText(opts.xLabel, innerW(), sizes.axisTitle, theme.fontFamily),
         theme.foreground,
         "middle",
         sizes.axisTitle,
@@ -1207,7 +1312,7 @@ export const createEmbedding: PlotomicsFactory<
       const yTitle = text(
         titleX,
         m.top + innerH() / 2,
-        opts.yLabel,
+        fitText(opts.yLabel, innerH(), sizes.axisTitle, theme.fontFamily),
         theme.foreground,
         "middle",
         sizes.axisTitle,
@@ -1585,7 +1690,8 @@ export const createEmbedding: PlotomicsFactory<
         selected = [];
         opts.onSelect?.([]);
       }
-      applyData();
+      dataPending = true;
+      applyData(false);
     },
     setOptions(next) {
       const prev = opts;
@@ -1615,7 +1721,11 @@ export const createEmbedding: PlotomicsFactory<
         opts.aspect !== prev.aspect ||
         opts.padding !== prev.padding ||
         (areaChanged && atHome);
-      if ((opts.boundedView !== false) !== (prev.boundedView !== false)) {
+      // Turning the view is off while the axes show.
+      if (
+        (opts.boundedView !== false) !== (prev.boundedView !== false) ||
+        opts.showAxes !== prev.showAxes
+      ) {
         cameraBounds.update();
       }
       scatterplot.set({
@@ -1716,12 +1826,9 @@ function str(col: Column | undefined, i: number): string | undefined {
   const v = (col as unknown[])[i];
   return v == null ? undefined : String(v);
 }
-function fmt(v: number): string {
-  if (!Number.isFinite(v)) return "NA";
-  if (v === 0) return "0";
-  const a = Math.abs(v);
-  if (a >= 1000 || a < 0.01) return v.toExponential(1);
-  return Number(v.toFixed(2)).toString();
+/** A finite number as it is; anything else, null and NaN included, null. */
+function finiteOrNull(v: unknown): number | null {
+  return typeof v === "number" && Number.isFinite(v) ? v : null;
 }
 function escapeHTML(s: string): string {
   return s.replace(/[&<>"']/g, (c) =>

@@ -15,10 +15,18 @@ def make_data():
 def test_profile_packs_values_in_order():
     w = Profile(make_data())
     specs = {c["name"]: c for c in w.schema["columns"]}
-    assert specs["value"]["dtype"] == "float32"
+    assert specs["value"]["dtype"] == "float64"
     assert specs["value"]["length"] == 4
     # Bar order is part of the SBS96 convention, so nothing here sorts.
-    assert np.frombuffer(w.buffer, dtype=np.float32).tolist() == [3, 5, 2, 8]
+    assert np.frombuffer(w.buffer, dtype=np.float64).tolist() == [3, 5, 2, 8]
+
+
+def test_profile_sends_large_values_exactly():
+    # Before the fix float32 turned 248,956,422 into 248,956,416.
+    w = Profile({"value": [248_956_422, 0.1]})
+    spec = w.schema["columns"][0]
+    values = np.frombuffer(w.buffer, dtype=spec["dtype"], count=spec["length"])
+    assert values.tolist() == [248_956_422, 0.1]
 
 
 def test_profile_carries_group_and_label_columns():
@@ -73,7 +81,7 @@ def test_profile_warns_on_values_that_are_not_finite_and_keeps_them():
     # and leaves them out of the total, as it does for R's NA, sent as null.
     with pytest.warns(UserWarning, match=r"`value` has 2 value\(s\)"):
         w = Profile({"value": [3, np.nan, np.inf, 5]}, as_fraction=True)
-    values = np.frombuffer(w.buffer, dtype=np.float32)
+    values = np.frombuffer(w.buffer, dtype=np.float64)
     assert values[0] == 3 and values[3] == 5
     assert np.isnan(values[1]) and np.isinf(values[2])
     assert w.options["asFraction"] is True
@@ -88,13 +96,12 @@ def test_profile_refuses_negative_values_as_shares():
         "`as_fraction` needs every `value` to be 0 or more; "
         "found 1 negative value(s)."
     )
-    # The sign is read before the float32 rounding, which turns -1e-50 into
-    # -0. Before the fix Python let it through, where R stops.
+    # A tiny negative value counts too, as in R.
     with pytest.raises(ValueError, match=r"found 1 negative value\(s\)\."):
         Profile({"value": [-1e-50, 2]}, as_fraction=True)
     # Without as_fraction the bars of negative values go down from 0.
     w = Profile({"value": [2, -2, 1]})
-    assert np.frombuffer(w.buffer, dtype=np.float32).tolist() == [2, -2, 1]
+    assert np.frombuffer(w.buffer, dtype=np.float64).tolist() == [2, -2, 1]
     assert w.options["asFraction"] is False
 
 

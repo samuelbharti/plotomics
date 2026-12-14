@@ -9,6 +9,9 @@ clustermap(
   metric = c("euclidean", "correlation"),
   linkage = c("average", "complete", "ward"),
   colormap = NULL,
+  vmin = NULL,
+  vmax = NULL,
+  center = NULL,
   z_score = FALSE,
   cluster_rows = TRUE,
   cluster_cols = TRUE,
@@ -47,6 +50,15 @@ about zero. \code{NULL} (the default) uses \code{"rdbu"} when \code{z_score} is 
 so values above and below the row mean get opposite colours, and
 \code{"viridis"} otherwise.}
 
+\item{vmin, vmax}{Ends of the colour range, each a single finite number.
+Values beyond an end take its colour. \code{NULL} takes the end from the data
+(after \code{z_score}). For a diverging colormap, and for z-scores, an end
+given alone is mirrored about \code{center}.}
+
+\item{center}{The value that takes the middle colour of a diverging
+colormap, and of z-scores, a single finite number. \code{NULL} uses 0. A
+sequential colormap ignores it.}
+
 \item{z_score}{Standardize each row to mean 0 and sd 1 before coloring.}
 
 \item{cluster_rows, cluster_cols}{Cluster and reorder the rows or the columns.
@@ -55,16 +67,18 @@ Ignored for an axis that has a precomputed \code{row_linkage} or \code{col_linka
 \item{show_row_dendrogram, show_col_dendrogram}{Draw the row or column
 dendrogram.}
 
-\item{show_labels}{Draw the row and column tick labels. They are hidden when
-the cells get too small to read.}
+\item{show_labels}{Draw the row and column tick labels. When the cells are
+smaller than the text, every 2nd, 3rd or 4th label is drawn, and when
+they are smaller still, none.}
 
 \item{legend_title}{Colorbar legend title.}
 
 \item{row_linkage, col_linkage}{Optional precomputed leaf order or dendrogram,
-which skips clustering on that axis. Either an integer vector giving the
-0-based leaf order, or a list with \code{order} (0-based) and \code{merges} (each a
-list with \code{left}, \code{right} and \code{height}; leaves are \verb{0..n-1}, and internal
-node \code{k} is \code{n + k}).}
+which skips clustering on that axis. An \code{hclust} object, such as
+\code{stats::hclust(dist(mat))} for the rows, draws its dendrogram. Otherwise
+an integer vector giving the 0-based leaf order, or a list with \code{order}
+(0-based) and \code{merges} (each a list with \code{left}, \code{right} and \code{height};
+leaves are \verb{0..n-1}, and internal node \code{k} is \code{n + k}).}
 
 \item{theme}{Optional named list of theme overrides (colors, fonts, ...),
 merged over the component defaults in the browser. \code{NULL} uses the default
@@ -98,11 +112,12 @@ row still shows, fainter the more rows share its pixel.
 }
 \details{
 Clustering builds a full distance matrix, so its cost is at least \code{O(n^2)} in
-the number of rows or columns. \code{clustermap()} therefore clusters a dimension
-automatically only when it has at most 2000 leaves. For a larger matrix,
-compute a leaf order (or a dendrogram) elsewhere and pass it as \code{row_linkage}
-or \code{col_linkage} to skip clustering. The heatmap itself can draw much larger
-matrices.
+the number of rows or columns, and it runs in the browser while the page
+waits. \code{clustermap()} therefore clusters a dimension automatically only when
+it has at most 1000 leaves, and a warning says when a larger one keeps its
+order. For a larger matrix, cluster it in R, for example with
+\code{\link[stats:hclust]{stats::hclust()}}, and pass the result as \code{row_linkage} or \code{col_linkage}.
+The heatmap itself can draw much larger matrices.
 }
 \examples{
 set.seed(1)

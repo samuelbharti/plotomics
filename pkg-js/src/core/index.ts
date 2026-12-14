@@ -41,6 +41,7 @@ export {
   sampleRamp,
   ltc,
   ltcdiv,
+  colorDomain,
 } from "./color.js";
 
 export {
@@ -131,6 +132,7 @@ export {
   spaceTicks,
   formatTick,
   formatTicks,
+  formatValue,
   tickUnit,
   type TickUnit,
   snapRatio,

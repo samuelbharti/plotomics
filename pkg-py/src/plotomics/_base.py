@@ -328,6 +328,26 @@ def _check_theme_padding(options: Mapping[str, Any]) -> dict[str, Any]:
     return {**options, "theme": theme}
 
 
+def _json_plain(value: Any) -> Any:
+    """``value`` with every NumPy scalar or array in it as plain Python values.
+
+    The Jupyter kernel writes widget state with the standard ``json`` module,
+    which stops at ``np.bool_``, ``np.int64`` or an array: a plot built with
+    ``z_score=np.True_`` or ``vmax=m.max()`` drew in Python and failed when
+    the notebook sent it. A dict, list or tuple is walked; anything else is
+    kept as it is.
+    """
+    if isinstance(value, np.generic):
+        return value.item()
+    if isinstance(value, np.ndarray):
+        return value.tolist()
+    if isinstance(value, Mapping):
+        return {k: _json_plain(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_json_plain(v) for v in value]
+    return value
+
+
 class PlotomicsWidget(anywidget.AnyWidget):
     """Base class for all plotomics widgets.
 
@@ -348,19 +368,19 @@ class PlotomicsWidget(anywidget.AnyWidget):
     """Options of the plot, with the camelCase keys of the JavaScript."""
     _height = traitlets.Int(480).tag(sync=True)
     # JS -> Python: the latest selection from the component. Its shape depends on
-    # the component: a list of point indices for a lasso selection (Embedding),
-    # or a single clicked node id (a string) or None for a click selection
-    # (Network). Observe it with ``widget.observe(fn, names="selected")``.
+    # the component: a list of point indices for a lasso or click selection
+    # (Embedding, Volcano), or a single clicked node id (a string) or None for
+    # a click selection (Network). Observe it with ``widget.observe(fn, names="selected")``.
     selected = traitlets.Any(default_value=[]).tag(sync=True)
     """The latest selection in the browser.
 
-    A list of point indices for a lasso selection in an Embedding, or the id
-    of the clicked node (a string), or None, in a Network. Observe it with
+    A list of point indices for a selection in an Embedding or a Volcano, or
+    the id of the clicked node (a string), or None, in a Network. Observe it with
     ``widget.observe(fn, names="selected")``.
     """
     @traitlets.validate("options")
     def _validate_options(self, proposal: Any) -> dict[str, Any]:
-        return _check_theme_padding(proposal["value"])
+        return _json_plain(_check_theme_padding(proposal["value"]))
 
     def export(self, fmt: str = "png") -> None:
         """Download the current on-screen view as ``"png"`` or ``"svg"``.
@@ -408,6 +428,52 @@ def _not_in(values: Any, allowed: Any) -> list[str | None]:
     """
     allowed = set(allowed)
     return [v for v in dict.fromkeys(values) if v not in allowed]
+
+
+def _keyed_colors(colors: Any, levels: Any) -> dict[str | None, str] | None:
+    """Colours keyed by level, or None when they go by position.
+
+    A dict is keyed, and so is a pandas Series whose index names a level.
+    A list, a Series with the default row-number index, or a Series whose
+    index names no level (row numbers, as left by filtering) goes by
+    position. The default index stays by position even when the levels are
+    numbers such as 1, 2 and 3. A missing key (None) stays None, so it can
+    name a missing level.
+    """
+    keyed = None
+    if isinstance(colors, Mapping):
+        keyed = dict(colors.items())
+    elif hasattr(colors, "to_dict") and hasattr(colors, "index"):
+        index = [str(k) for k in colors.index]
+        default_index = type(colors.index).__name__ == "RangeIndex"
+        if not default_index and set(index) & set(levels):
+            keyed = dict(zip(index, colors.tolist()))
+    if keyed is None:
+        return None
+    return {(None if k is None else str(k)): str(v) for k, v in keyed.items()}
+
+
+def _level_colors(
+    colors: Any, levels: Any, owner: str, noun: str = "level(s)"
+) -> list[str]:
+    """Colours in the order of the levels, as R's ``bv_level_colors()``.
+
+    The browser gives level i the colour i. Colours keyed by level (see
+    :func:`_keyed_colors`) are put in level order by name, so they colour
+    the right levels whatever their order; each level needs a colour, and a
+    key that is no level is not used. Other colours are taken in the order
+    given. ``owner`` and ``noun`` name the colours and the levels in the
+    error, as in "annotation 'grade' has no colour for level(s): high".
+    """
+    keyed = _keyed_colors(colors, levels)
+    if keyed is not None:
+        missing = [lv for lv in levels if lv not in keyed]
+        if missing:
+            raise ValueError(
+                f"{owner} has no colour for {noun}: " + _na_text(missing[:5])
+            )
+        return [keyed[lv] for lv in levels]
+    return [str(c) for c in colors]
 
 
 def _category_levels(values: Any) -> list[str] | None:

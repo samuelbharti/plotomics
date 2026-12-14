@@ -4,7 +4,7 @@
 \alias{violin_density}
 \title{Kernel densities on a shared grid}
 \usage{
-violin_density(values, n = 64L, adjust = 1)
+violin_density(values, n = 64L, adjust = 1, per_feature_grid = FALSE)
 }
 \arguments{
 \item{values}{A named list of numeric vectors, one per violin. Names of the
@@ -13,9 +13,18 @@ form \code{"feature|group"} are split into the two key columns.}
 \item{n}{Grid resolution.}
 
 \item{adjust}{Bandwidth multiplier, passed to \code{\link[stats:density]{stats::density()}}.}
+
+\item{per_feature_grid}{Give each feature its own grid, from the smallest
+to the largest of its own values, and evaluate its violins there. The
+violins of one feature stay comparable, and a feature with large values
+no longer flattens the rest. Pass the \code{grids} it returns to \code{\link[=violin]{violin()}}.}
 }
 \value{
-A list with \code{data} (the key columns), \code{grid}, \code{density} and \code{median}.
+A list with \code{data} (the key columns), \code{grid} (\code{n} points from the
+smallest to the largest value), \code{grids} (with \code{per_feature_grid = TRUE},
+a matrix with one row of \code{n} points per feature, in the order the
+features first appear; else \code{NULL}), \code{density} (violins x \code{n}, each
+violin on the grid of its feature) and \code{median}.
 }
 \description{
 Evaluates the density of every group on one grid that spans all of them, so
@@ -25,4 +34,10 @@ real data.
 }
 \examples{
 violin_density(list(`A|x` = rnorm(20), `A|y` = rnorm(20, 3)))
+
+# A feature with large values keeps its own range.
+d <- violin_density(list(`A|x` = rnorm(50), `B|x` = rnorm(50, 100, 10)),
+                    per_feature_grid = TRUE)
+violin(d$data, grid = d$grid, grids = d$grids, density = d$density,
+       median = d$median)
 }
