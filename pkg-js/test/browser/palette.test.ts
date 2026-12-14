@@ -212,9 +212,10 @@ describe("categorical colours", () => {
         },
       }),
     );
+    // The swatch is the first mark of each legend entry.
     const fills = new Set(
-      Array.from(el.querySelectorAll('svg rect[width="9"][height="9"]')).map(
-        (r) => r.getAttribute("fill")?.toLowerCase(),
+      Array.from(el.querySelectorAll("svg [data-legend-key]")).map((g) =>
+        g.firstElementChild?.getAttribute("fill")?.toLowerCase(),
       ),
     );
     // One class colour and 9 level colours. Before the fix L9 took the

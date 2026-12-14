@@ -1,12 +1,15 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { igvDemoOptions } from "../../dev/demo-data.js";
 import { type IgvOptions, createIgv } from "../../src/components/igv.js";
+import { createKm } from "../../src/components/km.js";
 import { createLollipop } from "../../src/components/lollipop.js";
-import type { PlotomicsInstance } from "../../src/core/index.js";
+import { createOncoplot } from "../../src/components/oncoplot.js";
+import type { PlotomicsData, PlotomicsInstance } from "../../src/core/index.js";
 
-// The lollipop and IGV components at the size of a real cohort: the
-// lollipop with 2,000 variants on a protein of 3,000 residues, and IGV
-// with 12 tracks. The checks read what is drawn, not how long it takes.
+// The genomics components at the size of a real cohort: the lollipop with
+// 2,000 variants on a protein of 3,000 residues, IGV with 12 tracks, the
+// oncoplot with 60 genes by 1,200 samples, and KM with 20 strata of 500
+// patients. The checks read what is drawn, not how long it takes.
 
 /** A seeded generator of numbers from 0 to 1, so every run draws the same. */
 function rng(seed: number): () => number {
@@ -252,5 +255,289 @@ describe("IGV with 12 tracks", () => {
     }
     const png = await live.exportPNG?.(1);
     expect(png?.type).toBe("image/png");
+  });
+});
+
+/** Fixed class colours, so no check reads a colour of the default palette. */
+const PALETTE = [
+  "#1b9e77",
+  "#d95f02",
+  "#7570b3",
+  "#e7298a",
+  "#66a61e",
+  "#e6ab02",
+  "#a6761d",
+  "#666666",
+];
+
+/** The keyed entries of the legends, in drawing order. */
+function legendEntries(el: HTMLElement): SVGGElement[] {
+  return Array.from(el.querySelectorAll("[data-legend-key]")) as SVGGElement[];
+}
+
+/** How many legend entries are faded. */
+function fadedEntries(el: HTMLElement): number {
+  return legendEntries(el).filter((g) => g.getAttribute("opacity") === "0.25")
+    .length;
+}
+
+/** A hash of every pixel of the canvas: two drawings differ when it does. */
+function canvasHash(el: HTMLElement): number {
+  const canvas = el.querySelector("canvas") as HTMLCanvasElement;
+  const ctx = canvas.getContext("2d") as CanvasRenderingContext2D;
+  const px = new Uint32Array(
+    ctx.getImageData(0, 0, canvas.width, canvas.height).data.buffer,
+  );
+  let h = 2166136261;
+  for (let i = 0; i < px.length; i += 1) {
+    h = Math.imul(h ^ (px[i] as number), 16777619) >>> 0;
+  }
+  return h;
+}
+
+/**
+ * 60 genes by 1,200 samples with 8 classes, the first genes altered in about
+ * half the samples and the last in a few, and two annotation strips.
+ */
+function cohort(seed: number): PlotomicsData {
+  const r = rng(seed);
+  const genes = 60;
+  const samples = 1200;
+  const codes = new Array<number>(genes * samples).fill(0);
+  const tmb = new Array<number>(samples).fill(0);
+  for (let g = 0; g < genes; g += 1) {
+    const p = 0.5 * Math.exp(-g / 18) + 0.03;
+    for (let s = 0; s < samples; s += 1) {
+      if (r() < p) {
+        codes[g * samples + s] = 1 + Math.floor(r() * 8);
+        tmb[s] = (tmb[s] as number) + 1;
+      }
+    }
+  }
+  const strip = (name: string, levels: string[]) => ({
+    name,
+    levels,
+    codes: Array.from({ length: samples }, () =>
+      Math.floor(r() * levels.length),
+    ),
+  });
+  return {
+    columns: { codes, tmb },
+    meta: {
+      nrows: genes,
+      ncols: samples,
+      genes: Array.from({ length: genes }, (_, i) => `GENE${i + 1}`),
+      samples: Array.from({ length: samples }, (_, i) => `TCGA-${i + 1}`),
+      classes: [
+        "Missense_Mutation",
+        "Nonsense_Mutation",
+        "Frame_Shift_Del",
+        "Frame_Shift_Ins",
+        "Splice_Site",
+        "In_Frame_Del",
+        "Amplification",
+        "Deep_Deletion",
+      ],
+      annotations: [
+        strip("Subtype", ["Basal", "Her2", "LumA", "LumB", "Normal"]),
+        strip("Stage", ["I", "II", "III", "IV"]),
+      ],
+    },
+  };
+}
+
+describe("oncoplot with 60 genes and 1,200 samples", () => {
+  it("fades and pins a class, moves the legend and exports", async () => {
+    const el = container(1400, 900);
+    const plot = createOncoplot(el, {
+      data: cohort(3),
+      options: { theme: { categorical: PALETTE } },
+    });
+    instances.push(plot as PlotomicsInstance<unknown>);
+
+    // The eight classes lead the legend, in square swatches of the palette.
+    const keys = legendEntries(el).map((g) =>
+      g.getAttribute("data-legend-key"),
+    );
+    expect(keys.slice(0, 8)).toEqual(["1", "2", "3", "4", "5", "6", "7", "8"]);
+    expect(
+      legendEntries(el)[0]?.querySelector("rect")?.getAttribute("fill"),
+    ).toBe(PALETTE[0]);
+
+    // Hovering a class fades the other seven; leaving draws the grid as it was.
+    const shown = canvasHash(el);
+    const [first, second] = legendEntries(el) as [SVGGElement, SVGGElement];
+    first.dispatchEvent(new MouseEvent("mouseenter"));
+    expect(fadedEntries(el)).toBe(7);
+    const missense = canvasHash(el);
+    expect(missense).not.toBe(shown);
+    first.dispatchEvent(new MouseEvent("mouseleave"));
+    second.dispatchEvent(new MouseEvent("mouseenter"));
+    expect(canvasHash(el)).not.toBe(missense);
+    second.dispatchEvent(new MouseEvent("mouseleave"));
+    expect(fadedEntries(el)).toBe(0);
+    expect(canvasHash(el)).toBe(shown);
+
+    // A click pins the class through new padding; new data clears it.
+    first.dispatchEvent(new MouseEvent("mouseenter"));
+    first.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    first.dispatchEvent(new MouseEvent("mouseleave"));
+    plot.setOptions({ theme: { categorical: PALETTE, padding: 24 } });
+    expect(fadedEntries(el)).toBe(7);
+    const svg = plot.exportSVG?.() ?? "";
+    expect(svg).toContain('data-legend-key="1"');
+    expect(svg).toContain('opacity="0.25"');
+    plot.setData(cohort(5) as never);
+    expect(fadedEntries(el)).toBe(0);
+
+    // At the right the legend stays inside the element; "none" draws none.
+    plot.setOptions({ legendPosition: "right" });
+    const box = el.getBoundingClientRect();
+    expect(legendEntries(el).length).toBeGreaterThanOrEqual(8);
+    for (const g of legendEntries(el)) {
+      const r = g.getBoundingClientRect();
+      expect(r.right).toBeLessThanOrEqual(box.right + 0.5);
+      expect(r.bottom).toBeLessThanOrEqual(box.bottom + 0.5);
+    }
+    plot.setOptions({ legendPosition: "top" });
+    expect(legendEntries(el).length).toBeGreaterThanOrEqual(8);
+    plot.setOptions({ legendPosition: "none" });
+    expect(legendEntries(el)).toEqual([]);
+
+    const png = await plot.exportPNG?.(1);
+    expect(png?.type).toBe("image/png");
+  });
+});
+
+describe("lollipop classes at 2,000 variants", () => {
+  it("fades the other classes from the legend and moves it", () => {
+    const el = container(1200, 520);
+    const plot = createLollipop(el, {
+      data: bigProtein(7),
+      options: { theme: { categorical: PALETTE } },
+    });
+    instances.push(plot as PlotomicsInstance<unknown>);
+    // Six classes, then the key of the modification sites.
+    expect(
+      legendEntries(el).map((g) => g.getAttribute("data-legend-key")),
+    ).toEqual(["0", "1", "2", "3", "4", "5", "ptm"]);
+
+    const shown = canvasHash(el);
+    const [first] = legendEntries(el) as [SVGGElement];
+    first.dispatchEvent(new MouseEvent("mouseenter"));
+    expect(fadedEntries(el)).toBe(6);
+    expect(canvasHash(el)).not.toBe(shown);
+    // The labels of the other classes fade, those of Missense stay.
+    const opacities = rotated(el).map((t) => t.getAttribute("opacity"));
+    expect(opacities).toContain("0.25");
+    expect(opacities).toContain(null);
+    first.dispatchEvent(new MouseEvent("mouseleave"));
+    expect(fadedEntries(el)).toBe(0);
+    expect(canvasHash(el)).toBe(shown);
+
+    // Above the plot the legend sits over every label.
+    plot.setOptions({ legendPosition: "top" });
+    const top = Math.max(
+      ...legendEntries(el).map((g) => g.getBoundingClientRect().bottom),
+    );
+    for (const t of rotated(el)) {
+      expect(t.getBoundingClientRect().top).toBeGreaterThanOrEqual(top);
+    }
+    plot.setOptions({ legendPosition: "right" });
+    const box = el.getBoundingClientRect();
+    for (const g of legendEntries(el)) {
+      expect(g.getBoundingClientRect().right).toBeLessThanOrEqual(
+        box.right + 0.5,
+      );
+    }
+    expect(rotated(el).length).toBeGreaterThan(10);
+    plot.setOptions({ legendPosition: "none" });
+    expect(legendEntries(el)).toEqual([]);
+  });
+});
+
+/** 20 strata of 500 patients each, with censoring and a band. */
+function kmCohort(): PlotomicsData {
+  const r = rng(29);
+  const time: number[] = [];
+  const surv: number[] = [];
+  const lower: number[] = [];
+  const upper: number[] = [];
+  const group: string[] = [];
+  const censorTime: number[] = [];
+  const censorSurv: number[] = [];
+  const censorGroup: string[] = [];
+  const groups = Array.from(
+    { length: 20 },
+    (_, s) => `stratum ${String(s + 1).padStart(2, "0")}`,
+  );
+  groups.forEach((g, s) => {
+    const rate = 0.006 + 0.002 * s;
+    const pts = Array.from({ length: 500 }, () => {
+      const event = -Math.log(Math.max(r(), 1e-9)) / rate;
+      const cens = r() * 130;
+      return {
+        t: Math.round(Math.min(event, cens) * 10) / 10,
+        d: event <= cens,
+      };
+    }).sort((a, b) => a.t - b.t);
+    let atRisk = pts.length;
+    let s0 = 1;
+    time.push(0);
+    surv.push(1);
+    lower.push(1);
+    upper.push(1);
+    group.push(g);
+    for (const p of pts) {
+      if (p.d) {
+        s0 *= 1 - 1 / atRisk;
+        time.push(p.t);
+        surv.push(s0);
+        lower.push(Math.max(0, s0 - 0.05));
+        upper.push(Math.min(1, s0 + 0.05));
+        group.push(g);
+      } else {
+        censorTime.push(p.t);
+        censorSurv.push(s0);
+        censorGroup.push(g);
+      }
+      atRisk -= 1;
+    }
+  });
+  return {
+    columns: { time, surv, lower, upper, group },
+    meta: { groups, censorTime, censorSurv, censorGroup },
+  };
+}
+
+describe("KM with 20 strata of 500 patients", () => {
+  it("keeps the curves through new padding, without reading the survival again", () => {
+    let reads = 0;
+    const data = kmCohort();
+    const counted: PlotomicsData = {
+      ...data,
+      columns: new Proxy(data.columns, {
+        get(target, key, receiver) {
+          if (key === "surv") reads += 1;
+          return Reflect.get(target, key, receiver);
+        },
+      }),
+    };
+    const el = container(800, 600);
+    const plot = createKm(el, {
+      data: counted,
+      options: { theme: { categorical: PALETTE } },
+    });
+    instances.push(plot as PlotomicsInstance<unknown>);
+    expect(reads).toBeGreaterThan(0);
+    const shown = canvasHash(el);
+    reads = 0;
+    plot.setOptions({ theme: { categorical: PALETTE, padding: 24 } });
+    expect(reads).toBe(0);
+    // The curves moved with the plot box.
+    expect(canvasHash(el)).not.toBe(shown);
+    plot.setOptions({ theme: { categorical: PALETTE, padding: 10 } });
+    expect(reads).toBe(0);
+    expect(canvasHash(el)).toBe(shown);
   });
 });
