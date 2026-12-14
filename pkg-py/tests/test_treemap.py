@@ -35,13 +35,21 @@ def test_treemap_builds_traits_from_dict():
     assert w.options["colormap"] == "rdbu"
     assert w.options["labelMinSize"] == 40
 
-    # value packed as one float32 column of length 6 (consistent with all
-    # other components' packed columns).
+    # value packed as one float64 column of length 6, as R sends numbers.
     names = {c["name"] for c in w.schema["columns"]}
     assert names == {"value"}
-    assert w.schema["columns"][0]["dtype"] == "float32"
-    assert len(w.buffer) == 6 * 4
-    assert np.frombuffer(w.buffer, dtype=np.float32).tolist() == [0, 0, 0, 3, 5, 2]
+    assert w.schema["columns"][0]["dtype"] == "float64"
+    assert len(w.buffer) == 6 * 8
+    assert np.frombuffer(w.buffer, dtype=np.float64).tolist() == [0, 0, 0, 3, 5, 2]
+
+
+def test_treemap_sends_large_values_exactly():
+    # Before the fix float32 turned 248,956,422 into 248,956,416.
+    w = Treemap({"id": ["r", "a", "b"], "parent": [None, "r", "r"],
+                 "value": [0, 248_956_422, 0.1]})
+    spec = w.schema["columns"][0]
+    values = np.frombuffer(w.buffer, dtype=spec["dtype"], count=spec["length"])
+    assert values.tolist() == [0, 248_956_422, 0.1]
 
 
 def test_treemap_defaults():
@@ -64,13 +72,33 @@ def test_treemap_rejects_duplicate_ids():
         Treemap({"id": ["a", "a"], "parent": [None, "a"]})
 
 
-def test_treemap_requires_exactly_one_root():
-    # Two roots (two empty parents).
-    with pytest.raises(ValueError, match="exactly one root"):
-        Treemap({"id": ["a", "b"], "parent": [None, None]})
+def test_treemap_puts_several_rows_with_no_parent_under_one_root():
+    # Before the fix two roots stopped with an error.
+    d = {"id": ["a", "b", "a1", "b1"], "parent": [None, None, "a", "b"],
+         "value": [0, 0, 2, 3]}
+    w = Treemap(d, root_label="Pathways")
+    assert w.data["columns"]["parent"] == ["", "", "a", "b"]
+    assert w.options["rootLabel"] == "Pathways"
+    assert Treemap(d).options["rootLabel"] == "All"
+    with pytest.raises(ValueError, match="`root_label` has to be"):
+        Treemap(d, root_label=None)
     # Zero roots (every node has a parent).
-    with pytest.raises(ValueError, match="exactly one root"):
+    with pytest.raises(ValueError, match="treemap needs a root"):
         Treemap({"id": ["a", "b"], "parent": ["b", "a"]})
+
+
+def test_treemap_warns_about_leaf_values_below_0():
+    import warnings
+
+    d = {"id": ["root", "a", "b", "c"], "parent": [None, "root", "root", "root"],
+         "value": [-1, 5, -3, 2]}
+    # The root is not a leaf, so its value is not counted.
+    with pytest.warns(UserWarning, match=r"`value` has 1 leaf value\(s\) below 0"):
+        Treemap(d)
+    d["value"][2] = 3
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        Treemap(d)
 
 
 def test_treemap_rejects_orphan_parent():

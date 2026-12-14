@@ -4,16 +4,19 @@
 #' [d3-hierarchy](https://github.com/d3/d3-hierarchy) builds the hierarchy from
 #' a flat edge list (`stratify` and `treemap`), and the tiles are drawn on a
 #' canvas, so thousands of leaves stay interactive. Tile labels and a drill-down
-#' breadcrumb are a vector overlay. Click a tile to zoom into that node, and
+#' breadcrumb are a vector overlay. Every group is framed, and named in a header
+#' strip when its tile has room. The tooltip gives a tile's value and its share
+#' of its parent and of the total. Click a tile to zoom one level down, and
 #' click the breadcrumb to zoom back out.
 #'
 #' @param data A data frame describing a tree as an edge list. Required columns:
-#'   `id` (unique node id) and `parent` (id of the parent; the root's parent is
-#'   `NA` or `""`). A numeric `value` column supplies leaf weights. A group's
-#'   size is the sum of its leaves; a value given on an internal node is
-#'   ignored. Without a `value` column every leaf weighs 1, so tiles show leaf
-#'   counts. An optional `label` column supplies display names. Top-level
-#'   groups are named in a header strip when their tile has room.
+#'   `id` (unique node id) and `parent` (id of the parent, `NA` or `""` for a
+#'   row with no parent). One row with no parent is the root; several are the
+#'   top-level groups under a root named by `root_label`. A numeric `value`
+#'   column supplies leaf weights. A group's size is the sum of its leaves; a
+#'   value given on an internal node is ignored, and a leaf value below 0 draws
+#'   no tile, with a warning. Without a `value` column every leaf weighs 1, so
+#'   tiles show leaf counts. An optional `label` column supplies display names.
 #' @param tile Tiling algorithm: `"squarify"` (golden-ratio rectangles) or
 #'   `"binary"` (balanced binary partition).
 #' @param padding_inner Padding between sibling tiles, in pixels.
@@ -34,8 +37,8 @@
 #'   `bottom` and `left` in a list or vector. A side left out keeps the default
 #'   of 10.
 #'   Its `categorical` entry is an ordered palette: the colours go to the
-#'   top-level branches in order, and names on the colours are not matched to
-#'   them.
+#'   top-level branches in the order of their rows in `data`, whatever their
+#'   size, and names on the colours are not matched to them.
 #'   A colour given as a CSS custom property, such as
 #'   `background = "var(--bg)"`, takes the value the page gives it when the plot
 #'   draws. When the page later changes the property, the parts drawn on a
@@ -43,6 +46,9 @@
 #'   resize the widget or render it again.
 #' @param width,height Widget dimensions (any valid CSS size).
 #' @param element_id Optional explicit DOM id.
+#' @param root_label Name of the root that holds the rows with no parent when
+#'   there are several of them. A tree with one such row keeps it as its root,
+#'   with its own name.
 #' @return An `htmlwidget` object.
 #' @examples
 #' df <- data.frame(
@@ -52,6 +58,10 @@
 #'   label = c("All", "Pathway 1", "Pathway 2", "Gene 1", "Gene 2", "Gene 3")
 #' )
 #' treemap(df)
+#' # Several rows with no parent go under one root, named by `root_label`.
+#' tops <- df[df$id != "root", ]
+#' tops$parent[tops$parent == "root"] <- NA
+#' treemap(tops, root_label = "Pathways")
 #' @export
 treemap <- function(data,
                     tile = c("squarify", "binary"),
@@ -62,12 +72,17 @@ treemap <- function(data,
                     theme = NULL,
                     width = NULL,
                     height = NULL,
-                    element_id = NULL) {
+                    element_id = NULL,
+                    root_label = "All") {
   if (!is.data.frame(data)) {
     stop("`data` must be a data frame.", call. = FALSE)
   }
   if (!all(c("id", "parent") %in% names(data))) {
     stop("`data` must contain columns `id` and `parent`.", call. = FALSE)
+  }
+  if (!is.character(root_label) || length(root_label) != 1L ||
+    is.na(root_label)) {
+    stop("`root_label` has to be a single string.", call. = FALSE)
   }
   tile <- match.arg(tile)
   color_by <- match.arg(color_by)
@@ -81,15 +96,18 @@ treemap <- function(data,
   parent <- as.character(data$parent)
   parent[is.na(parent) | parent == "NA"] <- ""
 
-  # Structural integrity: exactly one root, unique ids, resolvable parents.
+  # Structural integrity: a row with no parent, unique ids, resolvable
+  # parents. Several rows with no parent go under one root in the browser.
   dup <- unique(id[duplicated(id)])
   if (length(dup) > 0L) {
     stop(sprintf("duplicate node id(s): %s", paste(dup, collapse = ", ")),
       call. = FALSE
     )
   }
-  if (sum(parent == "") != 1L) {
-    stop("treemap requires exactly one root", call. = FALSE)
+  if (!any(parent == "")) {
+    stop(paste0(
+      "treemap needs a root: at least one row whose `parent` is NA or \"\"."
+    ), call. = FALSE)
   }
   nonroot <- parent[parent != ""]
   missing_parents <- unique(nonroot[!(nonroot %in% id)])
@@ -134,6 +152,13 @@ treemap <- function(data,
   if (!is.null(data$value)) {
     value <- bv_require_numeric(data$value, "value")
     bv_check_finite(value, "value")
+    # A tile shows a share of its group, so a leaf below 0 draws no tile.
+    below <- sum(value < 0 & !(id %in% parent), na.rm = TRUE)
+    if (below > 0L) {
+      warning(sprintf(
+        "`value` has %d leaf value(s) below 0; they draw no tile.", below
+      ), call. = FALSE)
+    }
     columns$value <- value
   }
 
@@ -147,7 +172,8 @@ treemap <- function(data,
     paddingInner = padding_inner,
     colorBy = color_by,
     colormap = colormap,
-    labelMinSize = label_min_size
+    labelMinSize = label_min_size,
+    rootLabel = root_label
   )
   if (!is.null(theme)) options$theme <- theme
 

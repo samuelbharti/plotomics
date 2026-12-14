@@ -13,7 +13,7 @@ from ._base import (
     _na_text,
     _not_in,
     _text_or_none,
-    _to_float32,
+    _to_float64,
     pack_columns,
 )
 
@@ -59,7 +59,9 @@ class Profile(PlotomicsWidget):
         ``True`` to show each value as a share of the total, in place of the
         raw count. Every finite value then has to be 0 or more.
     show_header, show_bar_labels:
-        Toggle the header band and the tick labels.
+        Toggle the header band and the tick labels. A group name too long for
+        its block is cut with an ellipsis, and hovering a block shows its
+        group, its number of bars and their total.
     y_label:
         Axis label.
     theme:
@@ -118,18 +120,14 @@ class Profile(PlotomicsWidget):
                 "`as_fraction` must be a single true or false value."
             )
         as_fraction = bool(as_fraction)
-        value = _to_float32(val, "value")
+        # float64, as R sends a number: float32 would turn 248,956,422 into
+        # 248,956,416 in the tooltip, and -1e-50 into -0.
+        value = _to_float64(val, "value")
         if value.size == 0:
             raise ValueError("`data` must contain at least one row.")
-        # Shares of a total with negative values are not defined. The sign
-        # is read before the float32 rounding, which turns a value such as
-        # -1e-50 into -0, so R and Python stop on the same values.
+        # Shares of a total with negative values are not defined.
         if as_fraction:
-            try:
-                exact = np.asarray(val, dtype=np.float64)
-            except (TypeError, ValueError):
-                exact = value.astype(np.float64)
-            finite = exact[np.isfinite(exact)]
+            finite = value[np.isfinite(value)]
             negative = int(np.count_nonzero(finite < 0))
             if negative:
                 raise ValueError(

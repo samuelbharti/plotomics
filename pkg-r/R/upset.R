@@ -11,14 +11,25 @@
 #' [upset_intersections()] computes them from a logical matrix.
 #'
 #' @param data A data frame with a numeric `size` column, one row per
-#'   intersection, in the order to draw them.
-#' @param sets Character vector of set names, top to bottom.
-#' @param membership Logical or 0/1 matrix, intersections x sets, that says
-#'   which sets each intersection belongs to.
-#' @param set_sizes Numeric vector of per-set totals for the left-hand bars.
+#'   intersection, in the order to draw them. Sizes count elements, so each
+#'   has to be 0 or more. Columns are at least 3 px wide: when more
+#'   intersections are given than fit the widget, the plot draws the first
+#'   ones that fit and says "first k of n intersections" in the corner.
+#' @param sets Character vector of set names, top to bottom. A missing name
+#'   (`NA`) reads "NA".
+#' @param membership Logical or numeric matrix, intersections x sets, that
+#'   says which sets each intersection belongs to: `TRUE`, or any number other
+#'   than 0, marks a member, and `NA` does not.
+#' @param set_sizes Numeric vector of per-set totals for the left-hand bars,
+#'   each 0 or more.
 #' @param total Universe size, shown in the corner.
 #' @param bar_fraction Fraction of the height given to the intersection bars.
-#' @param show_set_sizes Draw the per-set total bars.
+#'   Values below 0.2 or above 0.8 count as 0.2 or 0.8, so neither the bars
+#'   nor the matrix vanish.
+#' @param show_set_sizes Draw the per-set total bars. Without `set_sizes` the
+#'   panel is left out either way.
+#' @param show_counts Print each intersection size above its bar. The counts
+#'   are drawn only when every one of them fits the width of its column.
 #' @param dot_radius Matrix dot radius in pixels.
 #' @param bar_color,empty_dot_color Fills for the bars and filled dots, and for
 #'   dots not in the intersection. `NULL` uses the theme.
@@ -54,10 +65,12 @@ upset <- function(data,
                   theme = NULL,
                   width = NULL,
                   height = NULL,
-                  element_id = NULL) {
+                  element_id = NULL,
+                  show_counts = TRUE) {
   if (!is.data.frame(data)) {
     stop("`data` must be a data frame.", call. = FALSE)
   }
+  show_counts <- bv_require_flag(show_counts, "show_counts")
   if (is.null(data$size)) {
     stop("`data` must contain a `size` column.", call. = FALSE)
   }
@@ -69,6 +82,7 @@ upset <- function(data,
 
   size <- bv_require_numeric(data$size, "size")
   bv_check_finite(size, "size")
+  bv_upset_nonnegative(size, "size")
 
   m <- as.matrix(membership)
   if (nrow(m) != nrow(data)) {
@@ -77,7 +91,12 @@ upset <- function(data,
   if (ncol(m) != length(sets)) {
     stop("`membership` must have one column per set.", call. = FALSE)
   }
-  storage.mode(m) <- "integer"
+  if (!is.logical(m) && !is.numeric(m)) {
+    stop("`membership` has to be a logical or numeric matrix.", call. = FALSE)
+  }
+  # TRUE, or any number other than 0, marks a member (2 and 0.5 alike); a
+  # missing value does not.
+  m <- !is.na(m) & m != 0
 
   meta <- list(
     sets = I(sets),
@@ -88,13 +107,16 @@ upset <- function(data,
     if (length(set_sizes) != length(sets)) {
       stop("`set_sizes` must have one entry per set.", call. = FALSE)
     }
-    meta$setSizes <- I(as.numeric(set_sizes))
+    set_sizes <- bv_require_numeric(set_sizes, "set_sizes")
+    bv_upset_nonnegative(set_sizes, "set_sizes")
+    meta$setSizes <- I(set_sizes)
   }
   if (!is.null(total)) meta$total <- as.numeric(total)[1]
 
   options <- list(
     barFraction = bar_fraction,
     showSetSizes = show_set_sizes,
+    showCounts = show_counts,
     dotRadius = dot_radius,
     yLabel = y_label
   )
@@ -120,14 +142,23 @@ upset <- function(data,
 #' Elements in no set are left out, since they have no column to sit in.
 #'
 #' @param m A logical matrix, elements x sets, with set names as column names.
-#' @param max_n Keep only the `max_n` largest intersections. `NULL` keeps all.
+#' @param max_n Keep only the `max_n` largest intersections, 40 by default:
+#'   about as many as [upset()] draws with readable columns at its default
+#'   size. A message says how many were left out. `NULL` keeps all.
 #' @return A list with `size` (integer vector), `membership` (logical matrix,
 #'   intersections x sets), `sets`, `set_sizes` and `total`.
 #' @examples
 #' m <- cbind(A = c(TRUE, TRUE, FALSE), B = c(TRUE, FALSE, TRUE))
 #' upset_intersections(m)
 #' @export
-upset_intersections <- function(m, max_n = NULL) {
+upset_intersections <- function(m, max_n = 40) {
+  if (!is.null(max_n) &&
+    (!is.numeric(max_n) || length(max_n) != 1L || is.na(max_n) ||
+      max_n < 1 || max_n != floor(max_n))) {
+    stop("`max_n` has to be NULL or a single positive whole number.",
+      call. = FALSE
+    )
+  }
   m <- as.matrix(m)
   if (is.null(colnames(m))) {
     stop("`m` must have column names naming the sets.", call. = FALSE)
@@ -145,7 +176,13 @@ upset_intersections <- function(m, max_n = NULL) {
                 sets = colnames(m), set_sizes = colSums(m), total = nrow(m)))
   }
   tab <- sort(table(keys), decreasing = TRUE)
-  if (!is.null(max_n)) tab <- utils::head(tab, max_n)
+  if (!is.null(max_n) && length(tab) > max_n) {
+    message(sprintf(paste0(
+      "Kept the %d largest of %d intersections. Set `max_n` to a larger ",
+      "number, or to NULL, to keep more."
+    ), as.integer(max_n), length(tab)))
+    tab <- utils::head(tab, max_n)
+  }
 
   memb <- t(vapply(names(tab), function(k) {
     as.integer(strsplit(k, "", fixed = TRUE)[[1]]) == 1L
@@ -154,6 +191,26 @@ upset_intersections <- function(m, max_n = NULL) {
 
   list(size = as.integer(tab), membership = memb, sets = colnames(m),
        set_sizes = colSums(m), total = nrow(m))
+}
+
+#' Stop on sizes below 0
+#'
+#' Sizes count elements, so a size below 0 is an error in the data; drawn,
+#' its bar would run down into the matrix.
+#'
+#' @param x A numeric vector of sizes.
+#' @param name Argument name used in the error message.
+#' @return `x`, invisibly.
+#' @keywords internal
+#' @noRd
+bv_upset_nonnegative <- function(x, name) {
+  negative <- sum(x < 0, na.rm = TRUE)
+  if (negative > 0L) {
+    stop(sprintf(
+      "`%s` has to be 0 or more; found %d negative value(s).", name, negative
+    ), call. = FALSE)
+  }
+  invisible(x)
 }
 
 #' Shiny bindings for upset

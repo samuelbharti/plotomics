@@ -144,6 +144,39 @@ test_that("violin_density() handles a constant column without dividing by zero",
   expect_gt(d$grid[8], d$grid[1])
 })
 
+test_that("violin_density() can give each feature its own grid", {
+  vals <- list(`A|x` = c(0, 1, 2, 3), `B|x` = c(100, 150, 200),
+               `A|y` = c(1, 2, 4), `C|x` = c(NA, NaN), `D|x` = c(7, 7))
+  d <- violin_density(vals, n = 8L, per_feature_grid = TRUE)
+  # One row per feature, in order of first appearance, over its own values.
+  expect_equal(rownames(d$grids), c("A", "B", "C", "D"))
+  expect_equal(dim(d$grids), c(4L, 8L))
+  expect_equal(d$grids["A", c(1, 8)], c(0, 4))
+  expect_equal(d$grids["B", c(1, 8)], c(100, 200))
+  # No finite value: the shared range. One value: a span of 1 from it.
+  expect_equal(d$grids["C", ], d$grid)
+  expect_equal(d$grids["D", c(1, 8)], c(7, 8))
+  expect_equal(d$grid[c(1, 8)], c(0, 200))
+  # Each violin is evaluated on the grid of its feature.
+  own <- stats::density(vals$`B|x`, from = 100, to = 200, n = 8L)$y
+  expect_equal(unname(d$density[2, ]), own)
+  own <- stats::density(vals$`A|y`, from = 0, to = 4, n = 8L)$y
+  expect_equal(unname(d$density[3, ]), own)
+  expect_equal(rownames(d$density), names(vals))
+
+  w <- violin(d$data, grid = d$grid, grids = d$grids, density = d$density,
+              median = d$median)
+  expect_equal(as.numeric(w$x$data$meta$grids)[9:16],
+               seq(100, 200, length.out = 8))
+
+  d <- violin_density(vals, n = 8L)
+  expect_null(d$grids)
+  own <- stats::density(vals$`B|x`, from = 0, to = 200, n = 8L)$y
+  expect_equal(unname(d$density[2, ]), own)
+  expect_error(violin_density(vals, per_feature_grid = NA),
+               "`per_feature_grid` .*single true or false")
+})
+
 test_that("violin() carries per-feature grids", {
   a <- make_args()
   gm <- rbind(seq(0, 3, length.out = 64), seq(0, 9, length.out = 64))

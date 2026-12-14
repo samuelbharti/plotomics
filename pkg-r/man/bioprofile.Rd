@@ -55,7 +55,9 @@ categorical palette.}
 \item{as_fraction}{\code{TRUE} to show each value as a share of the total, in
 place of the raw count. Every finite value then has to be 0 or more.}
 
-\item{show_header, show_bar_labels}{Toggle the header band and tick labels.}
+\item{show_header, show_bar_labels}{Toggle the header band and tick labels.
+A group name too long for its block is cut with an ellipsis, and hovering
+a block shows its group, its number of bars and their total.}
 
 \item{y_label}{Axis label.}
 

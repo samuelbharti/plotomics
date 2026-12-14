@@ -2,14 +2,42 @@ import { describe, expect, it } from "vitest";
 import {
   densityRow,
   gridForRow,
+  isFlat,
   layoutViolin,
   maxDensity,
+  medianTickColour,
   resolveViolinAspect,
   violinMaxWidth,
   violinPolygon,
   violinValueTicks,
 } from "../src/components/violin.js";
 import { defaultTheme, textSizes } from "../src/core/index.js";
+
+describe("violin median tick colour", () => {
+  it("picks white on a dark violin and dark grey on a light one", () => {
+    // Before the fix the tick took the background colour, white on a white
+    // page, whatever the violin.
+    const white = [255, 255, 255, 255];
+    expect(medianTickColour([0, 0x72, 0xb2, 255], 0.85, white)).toBe("#ffffff");
+    expect(medianTickColour([0xf0, 0xe4, 0x42, 255], 0.85, white)).toBe(
+      "#233038",
+    );
+    // A pale, see-through violin reads as the page under it.
+    expect(medianTickColour([0, 0, 0, 40], 0.85, white)).toBe("#233038");
+    expect(medianTickColour([0, 0, 0, 40], 0.85, [0, 0, 0, 255])).toBe(
+      "#ffffff",
+    );
+    // A clear background counts as white.
+    expect(medianTickColour([0, 0, 0, 40], 0.85, null)).toBe("#233038");
+  });
+
+  it("finds a violin with no width", () => {
+    expect(isFlat([0, 0, 0])).toBe(true);
+    expect(isFlat([])).toBe(true);
+    expect(isFlat([0, Number.NaN, 0])).toBe(true);
+    expect(isFlat([0, 0.1, 0])).toBe(false);
+  });
+});
 
 describe("violin value axis", () => {
   it("labels round values of a row in one format, each at its place", () => {

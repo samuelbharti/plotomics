@@ -31,6 +31,45 @@ test_that("upset() validates its input", {
   )
 })
 
+test_that("upset() reads any membership value other than 0 as a member", {
+  # Before the fix 0.5 became 0 and 2 stayed 2, which drew no dot.
+  m <- matrix(c(2, 0, 0.5, NA, TRUE, 1), nrow = 3, byrow = TRUE)
+  w <- upset(data.frame(size = c(3, 2, 1)), sets = c("A", "B"), membership = m)
+  expect_equal(as.integer(w$x$data$meta$membership), c(1L, 0L, 1L, 0L, 1L, 1L))
+  expect_error(
+    upset(data.frame(size = 1), "A", matrix("x")),
+    "has to be a logical or numeric matrix"
+  )
+})
+
+test_that("upset() stops on sizes below 0", {
+  m <- matrix(c(1, 0, 1, 1), nrow = 2, byrow = TRUE)
+  expect_error(
+    upset(data.frame(size = c(10, -3)), c("A", "B"), m),
+    "`size` has to be 0 or more; found 1 negative value"
+  )
+  expect_error(
+    upset(data.frame(size = c(10, 3)), c("A", "B"), m, set_sizes = c(5, -1)),
+    "`set_sizes` has to be 0 or more"
+  )
+})
+
+test_that("upset() sends show_counts and a missing set name", {
+  m <- matrix(c(1, 0, 1, 1), nrow = 2, byrow = TRUE)
+  w <- upset(data.frame(size = c(10, 3)), c("A", NA), m)
+  expect_true(w$x$options$showCounts)
+  # A missing name crosses as null, which the plot reads "NA", as Python
+  # sends it.
+  json <- htmlwidgets:::toJSON(w$x)
+  expect_match(json, '"sets":["A",null]', fixed = TRUE)
+  w <- upset(data.frame(size = c(10, 3)), c("A", "B"), m, show_counts = FALSE)
+  expect_false(w$x$options$showCounts)
+  expect_error(
+    upset(data.frame(size = c(10, 3)), c("A", "B"), m, show_counts = NA),
+    "`show_counts` .*single true or false value"
+  )
+})
+
 test_that("upset_intersections() counts exclusive combinations", {
   m <- cbind(
     A = c(TRUE, TRUE, TRUE, FALSE, FALSE),
@@ -64,9 +103,25 @@ test_that("upset_intersections() sizes never exceed the set totals", {
 
 test_that("upset_intersections() keeps only the largest when capped", {
   m <- cbind(A = c(TRUE, TRUE, FALSE), B = c(FALSE, FALSE, TRUE))
-  r <- upset_intersections(m, max_n = 1)
+  expect_message(r <- upset_intersections(m, max_n = 1), "Kept the 1 largest of 2")
   expect_equal(length(r$size), 1L)
   expect_equal(r$size, 2L)
+  expect_error(upset_intersections(m, max_n = 0), "`max_n` has to be NULL")
+  expect_error(upset_intersections(m, max_n = 1.5), "positive whole number")
+  expect_error(upset_intersections(m, max_n = "3"), "positive whole number")
+})
+
+test_that("upset_intersections() keeps the 40 largest by default", {
+  # 6 sets give 63 combinations; every element is in exactly one of them.
+  combos <- as.matrix(expand.grid(rep(list(c(FALSE, TRUE)), 6)))[-1, ]
+  colnames(combos) <- LETTERS[1:6]
+  m <- combos[rep(seq_len(nrow(combos)), seq_len(nrow(combos))), ]
+  expect_message(r <- upset_intersections(m), "Kept the 40 largest of 63")
+  expect_equal(length(r$size), 40L)
+  expect_equal(r$size[1], 63L)
+  expect_silent(r <- upset_intersections(m, max_n = NULL))
+  expect_equal(length(r$size), 63L)
+  expect_silent(upset_intersections(m[1:10, ]))
 })
 
 test_that("upset_intersections() handles empty and unnamed input", {

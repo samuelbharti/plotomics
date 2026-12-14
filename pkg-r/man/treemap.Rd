@@ -14,17 +14,19 @@ treemap(
   theme = NULL,
   width = NULL,
   height = NULL,
-  element_id = NULL
+  element_id = NULL,
+  root_label = "All"
 )
 }
 \arguments{
 \item{data}{A data frame describing a tree as an edge list. Required columns:
-\code{id} (unique node id) and \code{parent} (id of the parent; the root's parent is
-\code{NA} or \code{""}). A numeric \code{value} column supplies leaf weights. A group's
-size is the sum of its leaves; a value given on an internal node is
-ignored. Without a \code{value} column every leaf weighs 1, so tiles show leaf
-counts. An optional \code{label} column supplies display names. Top-level
-groups are named in a header strip when their tile has room.}
+\code{id} (unique node id) and \code{parent} (id of the parent, \code{NA} or \code{""} for a
+row with no parent). One row with no parent is the root; several are the
+top-level groups under a root named by \code{root_label}. A numeric \code{value}
+column supplies leaf weights. A group's size is the sum of its leaves; a
+value given on an internal node is ignored, and a leaf value below 0 draws
+no tile, with a warning. Without a \code{value} column every leaf weighs 1, so
+tiles show leaf counts. An optional \code{label} column supplies display names.}
 
 \item{tile}{Tiling algorithm: \code{"squarify"} (golden-ratio rectangles) or
 \code{"binary"} (balanced binary partition).}
@@ -51,8 +53,8 @@ the plot: one number for every side, or numbers named \code{top}, \code{right},
 \code{bottom} and \code{left} in a list or vector. A side left out keeps the default
 of 10.
 Its \code{categorical} entry is an ordered palette: the colours go to the
-top-level branches in order, and names on the colours are not matched to
-them.
+top-level branches in the order of their rows in \code{data}, whatever their
+size, and names on the colours are not matched to them.
 A colour given as a CSS custom property, such as
 \code{background = "var(--bg)"}, takes the value the page gives it when the plot
 draws. When the page later changes the property, the parts drawn on a
@@ -62,6 +64,10 @@ resize the widget or render it again.}
 \item{width, height}{Widget dimensions (any valid CSS size).}
 
 \item{element_id}{Optional explicit DOM id.}
+
+\item{root_label}{Name of the root that holds the rows with no parent when
+there are several of them. A tree with one such row keeps it as its root,
+with its own name.}
 }
 \value{
 An \code{htmlwidget} object.
@@ -71,7 +77,9 @@ An \code{htmlwidget} object.
 \href{https://github.com/d3/d3-hierarchy}{d3-hierarchy} builds the hierarchy from
 a flat edge list (\code{stratify} and \code{treemap}), and the tiles are drawn on a
 canvas, so thousands of leaves stay interactive. Tile labels and a drill-down
-breadcrumb are a vector overlay. Click a tile to zoom into that node, and
+breadcrumb are a vector overlay. Every group is framed, and named in a header
+strip when its tile has room. The tooltip gives a tile's value and its share
+of its parent and of the total. Click a tile to zoom one level down, and
 click the breadcrumb to zoom back out.
 }
 \examples{
@@ -82,4 +90,8 @@ df <- data.frame(
   label = c("All", "Pathway 1", "Pathway 2", "Gene 1", "Gene 2", "Gene 3")
 )
 treemap(df)
+# Several rows with no parent go under one root, named by `root_label`.
+tops <- df[df$id != "root", ]
+tops$parent[tops$parent == "root"] <- NA
+treemap(tops, root_label = "Pathways")
 }

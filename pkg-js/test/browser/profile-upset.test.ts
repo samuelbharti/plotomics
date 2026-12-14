@@ -182,6 +182,202 @@ describe("profile gridlines", () => {
   });
 });
 
+/** The x in CSS px of the rightmost mark on the canvas row at `y`. */
+function lastMarkX(el: HTMLElement, y: number): number {
+  const canvas = el.querySelector("canvas") as HTMLCanvasElement;
+  const ctx = canvas.getContext("2d") as CanvasRenderingContext2D;
+  const ratio = canvas.width / canvas.clientWidth;
+  const row = ctx.getImageData(0, Math.floor(y * ratio), canvas.width, 1).data;
+  let last = -1;
+  for (let x = 0; x < canvas.width; x += 1) {
+    const p = [row[4 * x], row[4 * x + 1], row[4 * x + 2]] as number[];
+    if (far(p, [255, 255, 255]) > 60) last = x;
+  }
+  return last / ratio;
+}
+
+describe("upset with more intersections than fit", () => {
+  /** `n` intersections over 12 sets, the largest first. */
+  function many(n: number) {
+    const sets = Array.from({ length: 12 }, (_, i) => `S${i}`);
+    const membership: number[] = [];
+    const size: number[] = [];
+    for (let i = 0; i < n; i += 1) {
+      for (let s = 0; s < 12; s += 1) membership.push(((i + 1) >> s) & 1);
+      size.push(n - i);
+    }
+    return { columns: { size }, meta: { sets, membership, total: 999999 } };
+  }
+
+  it("draws the first ones that fit and says so", () => {
+    // Before the fix the 1,500 columns ran past the right edge, with no note.
+    const el = container(600, 400);
+    instances.push(createUpset(el, { data: many(1500) }));
+    const note = texts(el).find((t) =>
+      t.textContent?.startsWith("first "),
+    ) as SVGTextElement;
+    const m = /^first (\d+) of (.+) intersections/.exec(note.textContent ?? "");
+    expect(m?.[2]).toBe((1500).toLocaleString());
+    const shown = Number(m?.[1]);
+    expect(shown).toBeGreaterThan(50);
+    expect(shown).toBeLessThan(1500);
+    // The note ends inside the widget, and so do the bars.
+    const box = boxWidth(el);
+    expect(note.getBBox().x).toBeGreaterThanOrEqual(-1);
+    expect(note.getBBox().x + note.getBBox().width).toBeLessThanOrEqual(
+      box + 1,
+    );
+    const t = tick(el, "200");
+    expect(lastMarkX(el, t.y + 4)).toBeLessThanOrEqual(box - 2 + 1);
+    // Each drawn column is at least 3 px wide.
+    const left = t.x + 6;
+    expect((box - left - 2) / shown).toBeGreaterThanOrEqual(3);
+  });
+
+  it("gives no note when every column fits", () => {
+    const el = container(600, 400);
+    instances.push(createUpset(el, { data: many(30) }));
+    expect(texts(el).some((t) => t.textContent?.startsWith("first "))).toBe(
+      false,
+    );
+  });
+});
+
+describe("upset counts above the bars", () => {
+  const data = {
+    columns: { size: [1240, 50, 3] },
+    meta: { sets: ["A", "B"], membership: [1, 0, 0, 1, 1, 1] },
+  };
+  const counts = (el: HTMLElement) =>
+    texts(el)
+      .filter((t) => t.getAttribute("text-anchor") === "middle")
+      .filter((t) => !t.getAttribute("transform"))
+      .map((t) => t.textContent);
+
+  it("prints each size above its bar when they fit", () => {
+    const el = container(500, 400);
+    instances.push(createUpset(el, { data }));
+    expect(counts(el)).toEqual([(1240).toLocaleString(), "50", "3"]);
+    // Each count sits above its bar: the pixel under its baseline is a bar.
+    const label = texts(el).find(
+      (t) => t.textContent === "50",
+    ) as SVGTextElement;
+    const x = Number(label.getAttribute("x"));
+    const y = Number(label.getAttribute("y"));
+    expect(far(pixel(el, x, y + 4), [255, 255, 255])).toBeGreaterThan(60);
+  });
+
+  it("leaves them out when one does not fit its column, or when asked", () => {
+    const narrow = container(500, 400);
+    const wide = {
+      ...data,
+      columns: { size: Array.from({ length: 40 }, (_, i) => 1234567 - i) },
+      meta: {
+        sets: ["A", "B"],
+        membership: Array.from({ length: 80 }, (_, i) => i % 2),
+      },
+    };
+    instances.push(createUpset(narrow, { data: wide }));
+    expect(counts(narrow)).toEqual([]);
+    const off = container(500, 400);
+    instances.push(createUpset(off, { data, options: { showCounts: false } }));
+    expect(counts(off)).toEqual([]);
+  });
+});
+
+describe("upset sizes below 0", () => {
+  it("draws no bar for them and says so in the console", () => {
+    // Before the fix a size of -3 drew a bar down into the matrix.
+    const warn = console.warn;
+    const seen: string[] = [];
+    console.warn = (...args: unknown[]) => {
+      seen.push(args.join(" "));
+    };
+    try {
+      const el = container(500, 400);
+      instances.push(
+        createUpset(el, {
+          data: {
+            columns: { size: [10, -3, 5] },
+            meta: { sets: ["A", "B"], membership: [1, 0, 1, 1, 0, 1] },
+          },
+          options: { showCounts: false },
+        }),
+      );
+      const zero = tick(el, "0");
+      const box = boxWidth(el);
+      const left = zero.x + 6;
+      const col = (box - left - 2) / 3;
+      // Under the zero line, in the middle of the second column, above its
+      // first dot: the matrix band, not the bar colour.
+      const p = pixel(el, left + 1.5 * col - 8, zero.y + 6);
+      expect(far(p, [0x1a, 0x1a, 0x1a])).toBeGreaterThan(100);
+      expect(seen.some((s) => s.includes("below 0"))).toBe(true);
+    } finally {
+      console.warn = warn;
+    }
+  });
+});
+
+describe("upset matrix", () => {
+  it("draws the line between filled dots over the empty dots", () => {
+    // Before the fix an empty dot was drawn over the line through it.
+    const el = container(400, 400);
+    instances.push(
+      createUpset(el, {
+        data: {
+          columns: { size: [10] },
+          meta: { sets: ["A", "B", "C"], membership: [1, 0, 1] },
+        },
+        options: { dotRadius: 9, showSetSizes: false, showCounts: false },
+      }),
+    );
+    const b = texts(el).find((t) => t.textContent === "B") as SVGTextElement;
+    const y = Number(b.getAttribute("y")) - 0.35 * LABEL;
+    const box = boxWidth(el);
+    const left = Number(b.getAttribute("x")) + 10;
+    const cx = left + (box - left - 2) / 2;
+    expect(far(pixel(el, cx, y), [0x1a, 0x1a, 0x1a])).toBeLessThan(12);
+  });
+
+  it("reads NA for a missing set name and drops the empty size panel", () => {
+    const el = container(600, 400);
+    instances.push(
+      createUpset(el, {
+        data: {
+          columns: { size: [10, 4] },
+          meta: { sets: ["A", null], membership: [1, 0, 1, 1] },
+        },
+      }),
+    );
+    const names = texts(el).filter((t) => t.textContent === "NA");
+    expect(names.length).toBe(1);
+    // With no set sizes, the matrix starts right of the names, with no
+    // empty panel left of them.
+    expect(texts(el).some((t) => t.textContent === "set size")).toBe(false);
+    expect(tick(el, "0").x).toBeLessThan(110);
+  });
+
+  it("prints set sizes with thousands separators", () => {
+    const el = container(600, 400);
+    instances.push(
+      createUpset(el, {
+        data: {
+          columns: { size: [2400000, 1950000, 120345] },
+          meta: {
+            sets: ["A", "B"],
+            membership: [1, 0, 0, 1, 1, 1],
+            setSizes: [2520345, 2070345],
+          },
+        },
+      }),
+    );
+    const shown = texts(el).map((t) => t.textContent);
+    expect(shown).toContain((2520345).toLocaleString());
+    expect(shown).not.toContain("2520345");
+  });
+});
+
 describe("upset gridlines", () => {
   const data = {
     columns: { size: [124, 50, 30] },
@@ -401,6 +597,60 @@ describe("profile with negative values", () => {
   });
 });
 
+describe("profile banner", () => {
+  /** Where the plot box sits in the element, inside the theme padding. */
+  function boxOffset(el: HTMLElement) {
+    const box = (
+      el.querySelector("svg") as SVGSVGElement
+    ).getBoundingClientRect();
+    const e = el.getBoundingClientRect();
+    return { x: box.left - e.left, y: box.top - e.top };
+  }
+
+  // 36 bars of C>A, then 4 of a group with a long name.
+  const value = Array.from({ length: 40 }, (_, k) => (k < 36 ? 1 : 6));
+  const group = value.map((_, k) => (k < 36 ? "C>A" : "5+:Del:R"));
+  const isCut = (t: string) => t.startsWith("5+") && t.endsWith("\u2026");
+
+  it("cuts a name too long for its block with an ellipsis", () => {
+    // Before the fix such a name was left out, and the block had no name.
+    const el = container(500, 300);
+    instances.push(createProfile(el, { data: { columns: { value, group } } }));
+    const names = texts(el).map((t) => t.textContent ?? "");
+    expect(names).toContain("C>A");
+    expect(names.filter(isCut)).toHaveLength(1);
+  });
+
+  it("names the block, its bars and their total in a tooltip", () => {
+    // Before the fix the banner had no tooltip.
+    const el = container(500, 300);
+    instances.push(createProfile(el, { data: { columns: { value, group } } }));
+    const o = boxOffset(el);
+    // Each name sits in the middle of its block, its baseline under the
+    // middle line.
+    const at = (name: (t: string) => boolean) => {
+      const t = texts(el).find((s) => name(s.textContent ?? "")) as Element;
+      return {
+        x: Number(t.getAttribute("x")) + o.x,
+        y: Number(t.getAttribute("y")) - 0.35 * LABEL + o.y,
+      };
+    };
+    const first = at((t) => t === "C>A");
+    expect(hoverAt(el, first.x, first.y)).toBe("C>A36 barstotal 36 (60.0%)");
+    const last = at(isCut);
+    expect(hoverAt(el, last.x, last.y)).toBe("5+:Del:R4 barstotal 24 (40.0%)");
+  });
+
+  it("counts the bars from 1 in the tooltip when they have no labels", () => {
+    // Before the fix the first bar read "0".
+    const el = container(500, 300);
+    instances.push(createProfile(el, { data: { columns: { value: [4, 6] } } }));
+    const y = tick(el, "0").y - 5;
+    expect(hoverAt(el, profileBarX(el, 0, 2, 500), y)).toMatch(/^1 /);
+    expect(hoverAt(el, profileBarX(el, 1, 2, 500), y)).toMatch(/^2 /);
+  });
+});
+
 describe("profile tooltip of a negative zero", () => {
   it("reads 0, not -0", () => {
     // Python sends -0 for a tiny negative value that float32 rounds. Before
@@ -494,7 +744,8 @@ describe("upset total in a narrow widget", () => {
         }),
       );
       const all = texts(el);
-      const total = all.find((t) => t.textContent === "20,000 total");
+      // The corner also says how many of the 30 intersections fit.
+      const total = all.find((t) => t.textContent?.endsWith("20,000 total"));
       expect(total).toBeDefined();
       const tr = (total as SVGTextElement).getBoundingClientRect();
       const box = el.getBoundingClientRect();

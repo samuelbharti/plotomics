@@ -30,6 +30,8 @@
 #' @param as_fraction `TRUE` to show each value as a share of the total, in
 #'   place of the raw count. Every finite value then has to be 0 or more.
 #' @param show_header,show_bar_labels Toggle the header band and tick labels.
+#'   A group name too long for its block is cut with an ellipsis, and hovering
+#'   a block shows its group, its number of bars and their total.
 #' @param y_label Axis label.
 #' @param theme Optional named list of theme overrides.
 #'   Its `padding` entry is the space in px between the edge of the widget and

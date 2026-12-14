@@ -1,3 +1,5 @@
+import warnings
+
 import numpy as np
 import pytest
 
@@ -48,6 +50,47 @@ def test_upset_accepts_boolean_membership():
     m = np.array([[True, False], [False, True], [True, True]])
     w = Upset(data, sets=["A", "B"], membership=m)
     assert w.data["meta"]["membership"] == [1, 0, 0, 1, 1, 1]
+
+
+def test_upset_reads_any_membership_value_other_than_0_as_a_member():
+    # Before the fix 0.5 became 0 and 2 stayed 2, which drew no dot.
+    data = {"size": [3, 2, 1]}
+    m = np.array([[2, 0], [0.5, np.nan], [True, 1]], dtype=object)
+    w = Upset(data, sets=["A", "B"], membership=m)
+    assert w.data["meta"]["membership"] == [1, 0, 1, 0, 1, 1]
+    w = Upset(data, sets=["A", "B"], membership=[[2, 0], [0.5, None], [1, 1]])
+    assert w.data["meta"]["membership"] == [1, 0, 1, 0, 1, 1]
+    with pytest.raises(ValueError, match="boolean or numeric array"):
+        Upset({"size": [1]}, sets=["A"], membership=[["x"]])
+
+
+def test_upset_stops_on_sizes_below_0():
+    data, membership = make_args()
+    with pytest.raises(ValueError, match="`size` has to be 0 or more; found 1"):
+        Upset({"size": [40, -3, 12]}, sets=["A", "B"], membership=membership)
+    with pytest.raises(ValueError, match="`set_sizes` has to be 0 or more"):
+        Upset(data, sets=["A", "B"], membership=membership, set_sizes=[5, -1])
+
+
+def test_upset_sends_a_missing_set_name_as_null():
+    # Before the fix a missing name was sent as the text "None"; R sends
+    # null, which the plot reads "NA".
+    data, membership = make_args()
+    w = Upset(data, sets=["A", None], membership=membership)
+    assert w.data["meta"]["sets"] == ["A", None]
+    w = Upset(data, sets=np.array(["A", np.nan], dtype=object), membership=membership)
+    assert w.data["meta"]["sets"] == ["A", None]
+
+
+def test_upset_show_counts():
+    data, membership = make_args()
+    assert Upset(data, sets=["A", "B"], membership=membership).options[
+        "showCounts"
+    ] is True
+    w = Upset(data, sets=["A", "B"], membership=membership, show_counts=False)
+    assert w.options["showCounts"] is False
+    with pytest.raises(ValueError, match="`show_counts` .*single true or false"):
+        Upset(data, sets=["A", "B"], membership=membership, show_counts=1)
 
 
 def test_upset_set_sizes_and_total():
@@ -126,13 +169,37 @@ def test_upset_intersections_matches_r():
     assert r["sets"] == ["A", "B", "C"]
     assert r["set_sizes"].tolist() == [4, 5, 3]
     assert r["total"] == 8
-    top = upset_intersections(m, max_n=2)
+    with pytest.warns(UserWarning, match="Kept the 2 largest of 5"):
+        top = upset_intersections(m, max_n=2)
     assert top["size"].tolist() == [2, 2]
     assert top["membership"].astype(int).tolist() == [[0, 1, 1], [1, 0, 0]]
     # The result plugs into Upset.
     w = Upset({"size": r["size"]}, sets=r["sets"], membership=r["membership"],
               set_sizes=r["set_sizes"], total=r["total"])
     assert w.data["meta"]["membership"][:3] == [0, 1, 1]
+
+
+def test_upset_intersections_keeps_the_40_largest_by_default():
+    import itertools
+
+    from plotomics import upset_intersections
+
+    # 6 sets give 63 combinations; every element is in exactly one of them.
+    combos = [c for c in itertools.product([0, 1], repeat=6) if any(c)]
+    rows = [c for k, c in enumerate(combos) for _ in range(k + 1)]
+    m = {name: [r[j] for r in rows] for j, name in enumerate("ABCDEF")}
+    with pytest.warns(UserWarning, match="Kept the 40 largest of 63"):
+        r = upset_intersections(m)
+    assert r["size"].size == 40
+    assert r["size"][0] == 63
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        assert upset_intersections(m, max_n=None)["size"].size == 63
+        small = {k: v[:10] for k, v in m.items()}
+        upset_intersections(small)
+    for bad in (0, 1.5, "3", True):
+        with pytest.raises(ValueError, match="`max_n` has to be None"):
+            upset_intersections(m, max_n=bad)
 
 
 def test_upset_intersections_with_no_element_in_any_set():
