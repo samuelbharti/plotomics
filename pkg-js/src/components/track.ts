@@ -80,7 +80,8 @@ import {
   onlyDomain,
   sameRange,
 } from "../core/stack.js";
-import { type TitleOptions, withTitles } from "../core/titles.js";
+import { type TitleOptions, titleGaps, withTitles } from "../core/titles.js";
+import { placeAxisTitle } from "../core/axis.js";
 import { guardDestroy } from "../core/dom.js";
 import { hideUnreadableColours, setCanvasColour } from "../core/paint.js";
 
@@ -1005,6 +1006,9 @@ const createUntitled: PlotomicsFactory<TrackOptions, TrackInstance> = (
     const w = rectW();
     const h = rectH();
     const mid = 0.35 * sizes.label;
+    // The left end of the labels under the plot, which the y title keeps
+    // clear of.
+    let underLeft = Number.POSITIVE_INFINITY;
     // Value axis: a domain line, outward ticks and muted labels.
     const vt = valueTicks();
     if (horizontal()) {
@@ -1029,6 +1033,7 @@ const createUntitled: PlotomicsFactory<TrackOptions, TrackInstance> = (
       );
       vt.ticks.forEach((t, k) => {
         const x = x0 + acrossOf(t);
+        const label = vt.labels[k] ?? "";
         svg.appendChild(
           line(x, y0 + h, x, y0 + h + ax.tickLength, ax.tickColor),
         );
@@ -1036,12 +1041,13 @@ const createUntitled: PlotomicsFactory<TrackOptions, TrackInstance> = (
           text(
             x,
             y0 + h + ax.tickLength + ax.tickPadding + sizes.label,
-            vt.labels[k] ?? "",
+            label,
             ax.labelColor,
             "middle",
             sizes.label,
           ),
         );
+        underLeft = Math.min(underLeft, x - tw(label) / 2);
       });
     }
     // The baseline the bars and areas rise from.
@@ -1077,6 +1083,7 @@ const createUntitled: PlotomicsFactory<TrackOptions, TrackInstance> = (
           );
           if (x - half < lastEnd + 4) return;
           lastEnd = x + half;
+          underLeft = Math.min(underLeft, x - half);
           svg.appendChild(
             text(
               x,
@@ -1132,20 +1139,21 @@ const createUntitled: PlotomicsFactory<TrackOptions, TrackInstance> = (
     if (opts.yLabel) {
       // Rotated a quarter turn, the text rises to the left of `tx`. It is
       // centred on the plot, and a title longer than the plot runs on into
-      // the free column left of the axis labels, up to 2 px from the ends
-      // of the element, so a short track in a stack keeps its title whole.
+      // the free column left of the axis labels, so a short track in a
+      // stack keeps its title whole: up to the top of the plot box, or into
+      // the gap under a subtitle, and down to the labels under the plot
+      // when one reaches into the column, else to the bottom of the box.
       const tx = Math.ceil(sizes.axisTitle);
-      const room = Math.max(0, height - 4);
-      const label = fitText(
+      const gaps = titleGaps(el);
+      // The letters reach 0.3 of the size right of the baseline.
+      const column = tx + 0.3 * sizes.axisTitle + 2;
+      const { text: label, at: ty } = placeAxisTitle(
         opts.yLabel,
-        room,
+        y0 + h / 2,
+        -gaps.above,
+        underLeft < column ? y0 + h : height + gaps.below,
         sizes.axisTitle,
         theme.fontFamily,
-      );
-      const half = tw(label, sizes.axisTitle) / 2;
-      const ty = Math.min(
-        Math.max(y0 + h / 2, 2 + half),
-        Math.max(2 + half, height - 2 - half),
       );
       const t = text(
         tx,

@@ -118,7 +118,8 @@ import {
   FADED_OPACITY,
   axisStyle,
 } from "../core/index.js";
-import { type TitleOptions, withTitles } from "../core/titles.js";
+import { type TitleOptions, titleGaps, withTitles } from "../core/titles.js";
+import { placeAxisTitle } from "../core/axis.js";
 import { guardDestroy, textDescent } from "../core/dom.js";
 import {
   canvasColours,
@@ -3333,19 +3334,51 @@ const createUntitled: PlotomicsFactory<LollipopOptions, LollipopInstance> = (
         ),
       );
     });
-    // The y title is centred on the stems and may reach down to the axis,
-    // and up to the top, or to the leader lines of the labels above.
-    const yTitleCy = layout.top + layout.stemH / 2;
-    const titleTop = above ? above.fanBottom : 2;
+    // The residue axis: about one tick per 80 px, and a tick whose label
+    // would touch its neighbour's is left out, so narrow plots stay
+    // readable. Its ticks and its title are worked out before the y title,
+    // which keeps clear of them.
+    const count = Math.max(2, Math.min(8, Math.floor(layout.innerW / 80)));
+    const residues = spaceTicks(residueTicks(L, count), px, (t) =>
+      textWidth(String(t), sizes.label),
+    );
+    const gene = (data.meta?.gene as string) ?? "";
+    const acc = (data.meta?.uniprot as string) ?? "";
+    // Either identifier alone still names the protein.
+    const id = gene && acc ? `${gene} (${acc})` : gene || acc;
+    const titleCx = layout.left + layout.innerW / 2;
+    const xTitle = fit(
+      id ? `${id} - amino-acid position` : "amino-acid position",
+      2 * Math.min(titleCx, width - titleCx) - 4,
+      sizes.axisTitle,
+    );
+
+    // The y title is centred on the stems. A longer title runs on along
+    // the free column left of the axis labels: up to the leader lines of
+    // the labels above, else to the top of the plot box or into the gap
+    // under a subtitle, and down to the axis when a residue label or the
+    // x title reaches into the column, else to the bottom of the box.
+    const column = tx.titleX + DESCENT * sizes.axisTitle + 2;
+    const gaps = titleGaps(el);
+    const firstResidue = residues[0];
+    const crowded =
+      (firstResidue !== undefined &&
+        px(firstResidue) - textWidth(String(firstResidue), sizes.label) / 2 <
+          column) ||
+      titleCx - textWidth(xTitle, sizes.axisTitle) / 2 < column;
+    const yTitle = placeAxisTitle(
+      opts.yLabel,
+      layout.top + layout.stemH / 2,
+      above ? above.fanBottom : -gaps.above,
+      crowded ? layout.axisY : height + gaps.below,
+      sizes.axisTitle,
+      theme.fontFamily,
+    );
     svg.appendChild(
       rotatedText(
         tx.titleX,
-        yTitleCy,
-        fit(
-          opts.yLabel,
-          2 * Math.min(yTitleCy - titleTop, layout.axisY - yTitleCy),
-          sizes.axisTitle,
-        ),
+        yTitle.at,
+        yTitle.text,
         theme.muted,
         sizes.axisTitle,
       ),
@@ -3418,12 +3451,7 @@ const createUntitled: PlotomicsFactory<LollipopOptions, LollipopInstance> = (
       classMarks.push({ key, el: t });
     }
 
-    // Residue axis: about one tick per 80 px, and a tick whose label would
-    // touch its neighbour's is left out, so narrow plots stay readable.
-    const count = Math.max(2, Math.min(8, Math.floor(layout.innerW / 80)));
-    const residues = spaceTicks(residueTicks(L, count), px, (t) =>
-      textWidth(String(t), sizes.label),
-    );
+    // Residue axis, with the ticks and the title worked out above.
     for (const t of residues) {
       const x = px(t);
       svg.appendChild(line(x, layout.axisY, x, layout.axisY + 4, theme.axis));
@@ -3438,17 +3466,11 @@ const createUntitled: PlotomicsFactory<LollipopOptions, LollipopInstance> = (
         ),
       );
     }
-    const gene = (data.meta?.gene as string) ?? "";
-    const acc = (data.meta?.uniprot as string) ?? "";
-    // Either identifier alone still names the protein.
-    const id = gene && acc ? `${gene} (${acc})` : gene || acc;
-    const title = id ? `${id} - amino-acid position` : "amino-acid position";
-    const titleCx = layout.left + layout.innerW / 2;
     svg.appendChild(
       text(
         titleCx,
         layout.axisY + tx.title,
-        fit(title, 2 * Math.min(titleCx, width - titleCx) - 4, sizes.axisTitle),
+        xTitle,
         theme.muted,
         "middle",
         sizes.axisTitle,

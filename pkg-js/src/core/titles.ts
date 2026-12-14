@@ -50,6 +50,30 @@ const CAPTION_GAP = 8;
 /** Most lines a subtitle or a caption takes; the last is cut with an ellipsis. */
 const MAX_LINES = 2;
 
+/** The gaps between the title text of each element and its plot. */
+const gaps = new WeakMap<Element, TitleGaps>();
+
+/** The room between a plot box and the title text around it, in px. */
+export interface TitleGaps {
+  /** The gap under the title and the subtitle; 0 with neither. */
+  above: number;
+  /** The gap over the caption; 0 without one. */
+  below: number;
+}
+
+/**
+ * The gaps in px between the plot box of the plot in `el` and the title
+ * text {@link withTitles} draws around it: under the title and the
+ * subtitle, and over the caption, each 0 with no text there. They hold
+ * nothing. A plot keeps what it draws inside its plot box, but a turned
+ * axis title with too little room there may run on into these gaps before
+ * it is cut. A stack's own titles are not counted: they sit over the
+ * padding of its first plot, which the stack sets.
+ */
+export function titleGaps(el: Element): TitleGaps {
+  return gaps.get(el) ?? { above: 0, below: 0 };
+}
+
 /**
  * The title options every plot takes. Each is plain text; an empty string,
  * the default, draws nothing, and a plot with none of the three looks as it
@@ -386,6 +410,7 @@ export function withTitles<O, I extends PlotomicsInstance<O>>(
      */
     function paddingChange(): Partial<PlotomicsTheme> | null {
       let want: PlotPadding | null = null;
+      gaps.delete(el);
       if (active()) {
         const { width, height } = currentSize();
         const pad = themePadding(theme());
@@ -395,6 +420,11 @@ export function withTitles<O, I extends PlotomicsInstance<O>>(
           top: pad.top + room.top,
           bottom: pad.bottom + room.bottom,
         };
+        // Set before the plot draws in the padding it is given.
+        gaps.set(el, {
+          above: room.top > 0 ? BLOCK_GAP : 0,
+          below: room.bottom > 0 ? CAPTION_GAP : 0,
+        });
       }
       if (samePadding(want, sent)) return null;
       sent = want;
@@ -573,6 +603,7 @@ export function withTitles<O, I extends PlotomicsInstance<O>>(
       },
       destroy() {
         inner.destroy();
+        gaps.delete(el);
         setPNGTopLayer(el, null);
         layer?.remove();
         layer = null;

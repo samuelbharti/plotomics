@@ -72,7 +72,8 @@ import {
   FADED_OPACITY,
   axisStyle,
 } from "../core/index.js";
-import { type TitleOptions, withTitles } from "../core/titles.js";
+import { type TitleOptions, titleGaps, withTitles } from "../core/titles.js";
+import { placeAxisTitle } from "../core/axis.js";
 import { guardDestroy } from "../core/dom.js";
 import {
   canvasColours,
@@ -1627,22 +1628,58 @@ const createUntitled: PlotomicsFactory<KmOptions> = (el, initial) => {
         ),
       );
     }
+    // The time labels and the x title, which the y title keeps clear of.
+    const { ticks, decimals } = timeAxis(tmax);
+    const counts = data.meta?.riskCounts as (number | null)[] | undefined;
+    const riskTimes = data.meta?.riskTimes as number[] | undefined;
+    const table =
+      layout.table && counts && riskTimes ? { counts, riskTimes } : null;
+    // The times whose labels, and columns of counts, stay clear of their
+    // neighbours.
+    const kept = layout.xTicks ? keptTimes(ticks, decimals, tmax, table) : [];
+    const titleCx = (layout.left + width - layout.right) / 2;
+    const xTitle = layout.xTitle
+      ? fit(
+          opts.xLabel,
+          2 * Math.min(titleCx, width - titleCx) - 4,
+          sizes.axisTitle,
+        )
+      : "";
+
     // The y title is centred on the panel. A title longer than the panel
     // runs on into the free column left of the axis labels: up to the top
-    // of the plot box, and down to the risk table or the bottom.
-    const yLow = layout.table
-      ? layout.riskTop - layout.riskRowH / 2 - 2
-      : height - 2;
-    const yTitle = fit(opts.yLabel, Math.max(0, yLow - 2), sizes.axisTitle);
-    const yHalf = textWidth(yTitle, sizes.axisTitle, theme.fontFamily) / 2;
+    // of the plot box, or into the gap under a subtitle, and down to the
+    // first thing under the panel that reaches into the column, such as
+    // the names of the risk table or a long x title, else to the bottom.
+    const column = tx.titleX + DESCENT * sizes.axisTitle + 2;
+    const tw = (s: string, size: number) =>
+      textWidth(s, size, theme.fontFamily);
+    const gaps = titleGaps(el);
+    let yLow = height + gaps.below;
+    const first = kept[0];
+    if (
+      first !== undefined &&
+      sx(first, tmax) - tw(timeLabel(first, decimals), sizes.label) / 2 < column
+    ) {
+      yLow = layout.axisY;
+    } else if (xTitle && titleCx - tw(xTitle, sizes.axisTitle) / 2 < column) {
+      yLow = layout.axisY + tx.title - ASCENT * sizes.axisTitle;
+    } else if (layout.table) {
+      yLow = layout.riskTop - layout.riskRowH / 2;
+    }
+    const yTitle = placeAxisTitle(
+      opts.yLabel,
+      layout.top + layout.plotH / 2,
+      -gaps.above,
+      yLow,
+      sizes.axisTitle,
+      theme.fontFamily,
+    );
     svg.appendChild(
       rotatedText(
         tx.titleX,
-        Math.min(
-          Math.max(layout.top + layout.plotH / 2, 2 + yHalf),
-          Math.max(2 + yHalf, yLow - yHalf),
-        ),
-        yTitle,
+        yTitle.at,
+        yTitle.text,
         theme.muted,
         sizes.axisTitle,
       ),
@@ -1659,14 +1696,6 @@ const createUntitled: PlotomicsFactory<KmOptions> = (el, initial) => {
         ax.domainWidth,
       ),
     );
-    const { ticks, decimals } = timeAxis(tmax);
-    const counts = data.meta?.riskCounts as (number | null)[] | undefined;
-    const riskTimes = data.meta?.riskTimes as number[] | undefined;
-    const table =
-      layout.table && counts && riskTimes ? { counts, riskTimes } : null;
-    // The times whose labels, and columns of counts, stay clear of their
-    // neighbours.
-    const kept = layout.xTicks ? keptTimes(ticks, decimals, tmax, table) : [];
     for (const t of kept) {
       const x = sx(t, tmax);
       svg.appendChild(
@@ -1690,17 +1719,12 @@ const createUntitled: PlotomicsFactory<KmOptions> = (el, initial) => {
         ),
       );
     }
-    const titleCx = (layout.left + width - layout.right) / 2;
     if (layout.xTitle) {
       svg.appendChild(
         text(
           titleCx,
           layout.axisY + tx.title,
-          fit(
-            opts.xLabel,
-            2 * Math.min(titleCx, width - titleCx) - 4,
-            sizes.axisTitle,
-          ),
+          xTitle,
           theme.muted,
           "middle",
           sizes.axisTitle,

@@ -65,7 +65,8 @@ import {
   type Transition,
   animate,
 } from "../core/index.js";
-import { type TitleOptions, withTitles } from "../core/titles.js";
+import { type TitleOptions, titleGaps, withTitles } from "../core/titles.js";
+import { placeAxisTitle } from "../core/axis.js";
 import { releaseRegl } from "../core/gl.js";
 import { guardDestroy, uniqueId } from "../core/dom.js";
 import createREGL from "regl";
@@ -1485,6 +1486,9 @@ const createUntitled: PlotomicsFactory<HicOptions, HicInstance> = (
     const { label: labelSize, axisTitle: titleSize } = sizes;
     // Baseline of the bottom tick labels: under the ticks, with a gap.
     const tickY = top + size + ax.tickLength + ax.tickPadding + labelSize;
+    // The left end of the bottom tick labels, which the y title keeps
+    // clear of.
+    let bottomLeft = Number.POSITIVE_INFINITY;
 
     // Plot frame.
     svg.appendChild(
@@ -1526,6 +1530,7 @@ const createUntitled: PlotomicsFactory<HicOptions, HicInstance> = (
         svg.appendChild(
           text(x, tickY, label, ax.labelColor, "middle", labelSize),
         );
+        bottomLeft = Math.min(bottomLeft, x - tw(label, labelSize) / 2);
         // left axis
         const y = top + ((t - viewLo) / (viewHi - viewLo)) * size;
         svg.appendChild(
@@ -1547,18 +1552,14 @@ const createUntitled: PlotomicsFactory<HicOptions, HicInstance> = (
     // Axis titles, under the bottom tick labels and upright at the left edge,
     // each where its margin made room for it, cut to the widget.
     const title = axisTitle();
-    if (title && titleOn.bottom) {
-      const cx = left + size / 2;
-      svg.appendChild(
-        text(
-          cx,
-          tickY + 0.3 * labelSize + 8 + 0.85 * titleSize,
-          fit(title, 2 * Math.min(cx, width - cx) - 4, titleSize),
-          fg,
-          "middle",
-          titleSize,
-        ),
-      );
+    const cx = left + size / 2;
+    const bottomY = tickY + 0.3 * labelSize + 8 + 0.85 * titleSize;
+    const bottomTitle =
+      title && titleOn.bottom
+        ? fit(title, 2 * Math.min(cx, width - cx) - 4, titleSize)
+        : "";
+    if (bottomTitle) {
+      svg.appendChild(text(cx, bottomY, bottomTitle, fg, "middle", titleSize));
     }
     if (title && titleOn.left) {
       // The title takes the room fitMargins made for it, just left of the
@@ -1571,22 +1572,30 @@ const createUntitled: PlotomicsFactory<HicOptions, HicInstance> = (
         2 + 1.1 * titleSize,
         left - 10 - tickRoom - room + 2 + 1.1 * titleSize,
       );
-      const cy = top + size / 2;
-      // No longer than the map is high, so it stays clear of the bottom
-      // title under the map.
-      const yTitle = text(
-        tx,
-        cy,
-        fit(
-          title,
-          Math.min(size, 2 * Math.min(cy, height - cy) - 4),
-          titleSize,
-        ),
-        fg,
-        "middle",
+      // Centred on the map. A longer title runs on along its column: up
+      // to the top of the plot box, or into the gap under a subtitle, or
+      // to a colour bar band over the map that reaches into the column;
+      // and down to the first thing under the map that does, the tick
+      // labels, the bottom title or a colour bar band, else to the bottom.
+      const column = tx + 0.3 * titleSize + 2;
+      const gaps = titleGaps(el);
+      const band = bandSpot(left, top, size);
+      const reaches = band !== null && band.x < column;
+      let end = height + gaps.below;
+      if (bottomLeft < column) end = top + size;
+      else if (bottomTitle && cx - tw(bottomTitle, titleSize) / 2 < column) {
+        end = bottomY - 1.1 * titleSize;
+      } else if (reaches && band.position === "bottom") end = band.y;
+      const place = placeAxisTitle(
+        title,
+        top + size / 2,
+        reaches && band.position === "top" ? band.y + band.height : -gaps.above,
+        end,
         titleSize,
+        theme.fontFamily,
       );
-      yTitle.setAttribute("transform", `rotate(-90 ${tx} ${cy})`);
+      const yTitle = text(tx, place.at, place.text, fg, "middle", titleSize);
+      yTitle.setAttribute("transform", `rotate(-90 ${tx} ${place.at})`);
       svg.appendChild(yTitle);
     }
 
@@ -1609,14 +1618,28 @@ const createUntitled: PlotomicsFactory<HicOptions, HicInstance> = (
       drawRampLegend(svg, box, { x, y: top, id });
       return;
     }
+    const spot = bandSpot(left, top, size);
+    if (spot && bandBox)
+      drawRampLegend(svg, bandBox, { x: spot.x, y: spot.y, id });
+  }
+
+  /**
+   * Where the colour bar band goes, above the map or under its axis, from
+   * the left edge of the map; null with no band.
+   */
+  function bandSpot(left: number, top: number, size: number) {
+    const position = legendPosition();
     const box = bandBox;
-    if (!box || !box.width || !box.height) return;
-    const x = Math.max(margin.left, Math.min(left, width - 2 - box.width));
-    const y =
-      position === "top"
-        ? top - margin.top
-        : top + size + margin.bottom - box.height;
-    drawRampLegend(svg, box, { x, y, id });
+    if (position === "right" || !box || !box.width || !box.height) return null;
+    return {
+      position,
+      x: Math.max(margin.left, Math.min(left, width - 2 - box.width)),
+      y:
+        position === "top"
+          ? top - margin.top
+          : top + size + margin.bottom - box.height,
+      height: box.height,
+    };
   }
 
   // ---- interaction: pan (drag) + zoom (wheel) ----
