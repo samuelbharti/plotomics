@@ -108,7 +108,8 @@ import {
   animate,
   onlyPaddingChanged,
 } from "../core/index.js";
-import { type TitleOptions, withTitles } from "../core/titles.js";
+import { type TitleOptions, titleGaps, withTitles } from "../core/titles.js";
+import { placeAxisTitle } from "../core/axis.js";
 import { fitAxisTicks } from "../core/ticks.js";
 import { pointIndex, whenIdle } from "../core/link.js";
 import {
@@ -1849,6 +1850,8 @@ const createUntitled: PlotomicsFactory<EmbeddingOptions, EmbeddingInstance> = (
     // Baseline offset that centres a tick label on its tick.
     const mid = Math.round(sizes.label * 0.35);
     const { x: xAxis, y: yAxis } = axisTicks();
+    // The left end of the x tick labels, which the y title keeps clear of.
+    let xLabelsLeft = Number.POSITIVE_INFINITY;
     // Gridlines go in the SVG under the canvas, so no line crosses a point.
     // A label that would still leave the plot box, past a margin at its
     // largest share, is left out; its gridline stays.
@@ -1863,6 +1866,7 @@ const createUntitled: PlotomicsFactory<EmbeddingOptions, EmbeddingInstance> = (
       const label = xAxis.labels[i] ?? "";
       const half = labelWidth(label) / 2;
       if (x - half < 0 || x + half > width) return;
+      xLabelsLeft = Math.min(xLabelsLeft, x - half);
       svg.appendChild(
         text(
           x,
@@ -1910,20 +1914,31 @@ const createUntitled: PlotomicsFactory<EmbeddingOptions, EmbeddingInstance> = (
     // The y title's baseline, one title size in from the left edge. When
     // the left margin at its largest share is still too narrow for it and
     // the tick labels, the title is left out, so no label runs under it.
+    // It is centred on the plot area. A longer title runs on along the
+    // column left of the tick labels, which holds nothing else: up to the
+    // top of the plot box, or into the gap under a subtitle, and down to
+    // the bottom, or to the axis when an x tick label reaches into it.
     const titleX = yTitleX();
     if (leftFor(yAxis.labels) <= m.left) {
+      const gaps = titleGaps(el);
+      const column = titleX + 0.3 * sizes.axisTitle + 2;
+      const place = placeAxisTitle(
+        opts.yLabel,
+        m.top + innerH() / 2,
+        -gaps.above,
+        xLabelsLeft < column ? height - m.bottom : height + gaps.below,
+        sizes.axisTitle,
+        theme.fontFamily,
+      );
       const yTitle = text(
         titleX,
-        m.top + innerH() / 2,
-        fitText(opts.yLabel, innerH(), sizes.axisTitle, theme.fontFamily),
+        place.at,
+        place.text,
         theme.foreground,
         "middle",
         sizes.axisTitle,
       );
-      yTitle.setAttribute(
-        "transform",
-        `rotate(-90 ${titleX} ${m.top + innerH() / 2})`,
-      );
+      yTitle.setAttribute("transform", `rotate(-90 ${titleX} ${place.at})`);
       svg.appendChild(yTitle);
     }
   }

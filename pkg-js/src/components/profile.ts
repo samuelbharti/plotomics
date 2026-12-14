@@ -69,8 +69,10 @@ import {
 import {
   type TitleOptions,
   type TitleSource,
+  titleGaps,
   withTitles,
 } from "../core/titles.js";
+import { placeAxisTitle } from "../core/axis.js";
 import { guardDestroy } from "../core/dom.js";
 import {
   canvasColours,
@@ -712,17 +714,23 @@ const createUntitled: PlotomicsFactory<ProfileOptions> = (el, initial) => {
         ),
       );
     });
-    // The y title is centred on the bars and may reach the element's edges.
-    const yTitleCy = layout.plotTop + layout.plotH / 2;
+    // The y title is centred on the bars. Nothing else is drawn in its
+    // column, so a longer title runs on along it, to the ends of the plot
+    // box and into the gaps of a subtitle above and a caption below.
+    const gaps = titleGaps(el);
+    const yTitle = placeAxisTitle(
+      opts.yLabel,
+      layout.plotTop + layout.plotH / 2,
+      -gaps.above,
+      height + gaps.below,
+      sizes.axisTitle,
+      theme.fontFamily,
+    );
     svg.appendChild(
       rotatedText(
         tx.titleX,
-        yTitleCy,
-        fit(
-          opts.yLabel,
-          2 * Math.min(yTitleCy - 2, height - 2 - yTitleCy),
-          sizes.axisTitle,
-        ),
+        yTitle.at,
+        yTitle.text,
         theme.muted,
         sizes.axisTitle,
       ),
