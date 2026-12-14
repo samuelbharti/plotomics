@@ -68,6 +68,11 @@ be behind the tag.
   Python `IGV` check `config`, `tracks`, `genome` and `locus` with the same
   messages, and a single track given without a list around it is an error.
   (#78, #235)
+- `max_cell_width` and `max_cell_height` in R and Python, `maxCellWidth` and
+  `maxCellHeight` in JavaScript, cap the oncoplot cells at 48 x 32 px by
+  default, so a cohort of a few samples or genes no longer stretches each cell
+  into a large block. The strips, the sample count and the legend move up
+  under the grid. `NULL`, `None` or `null` turns a cap off. (#246)
 
 ### Changed
 
@@ -213,6 +218,23 @@ be behind the tag.
 - The Hi-C y axis title sits next to its tick labels, where in a wide widget it
   sat at the left edge. (#224)
 
+- Without `class_colors`, oncoplot classes common in MAF files and
+  copy-number calls take fixed colours, so a class keeps its colour from plot
+  to plot: `Missense_Mutation`, `Nonsense_Mutation`, `Frame_Shift_Del`,
+  `Frame_Shift_Ins`, `Splice_Site`, `In_Frame_Del`, `In_Frame_Ins`,
+  `Nonstop_Mutation`, `Translation_Start_Site`, `Amplification`, `Gain`,
+  `Deep_Deletion`, `Shallow_Deletion`, `Fusion` and `Multi-hit`, under their
+  usual names in any case. They took the palette in order of frequency, so a
+  class could change colour between two cohorts. Other classes take colours no
+  common class uses, and a palette set in `theme$categorical` still goes to
+  the classes in order. (#246)
+- The oncoplot burden axis has round ticks from 0 and a gridline at each, where
+  it showed only its maximum. Annotation strips are 18 px tall, up from 13, in
+  Tableau 10 colours. (#246)
+- The R package names every JavaScript library its bundles hold, with its
+  licence, in `inst/COPYRIGHTS`, and lists their authors as copyright holders
+  in `DESCRIPTION`. (#245)
+
 ### Removed
 
 - The Gosling component left all three packages: the `plotomics/gosling`
@@ -325,6 +347,9 @@ be behind the tag.
   and take the default colour when missing; they drew black. The network and the
   volcano leave the element's own background as it was. R `violin()` draws with
   a missing `grid` value, as Python does; it stopped with an error. (#222)
+- A zoom or pan in the volcano or the embedding made just as a resize settles
+  is kept; on a busy page the refit after the resize could throw it away.
+  (#247)
 - The R reference site links each source file in `pkg-r/`, where its links were
   404s, and the spatial Shiny help example builds its own image. (#220)
 - After the page changes a CSS variable used in a volcano colour, `resize()`

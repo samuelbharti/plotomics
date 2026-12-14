@@ -101,6 +101,18 @@
   its range; `bounded_view = FALSE` turns the limits off. A "Reset view" button
   on these and on `bioheatmap()` and `hic()` brings back the whole plot, as a
   double-click does.
+* `oncoplot()` caps its cells at 48 x 32 px, so a cohort of a few samples or
+  genes no longer stretches each cell into a large block;
+  `max_cell_width` and `max_cell_height` set the caps, and `NULL` or `Inf`
+  turns one off.
+* Without `class_colors`, `oncoplot()` gives the classes common in MAF files
+  and copy-number calls fixed colours, so a class keeps its colour from plot
+  to plot. A palette in `theme$categorical` still goes to the classes in
+  order.
+* The `oncoplot()` burden axis has round ticks from 0 and gridlines, and its
+  annotation strips are taller, in stronger colours.
+* `inst/COPYRIGHTS` names every JavaScript library the package bundles, with
+  its licence, and `DESCRIPTION` lists their authors as copyright holders.
 
 ## Bug fixes
 
@@ -161,6 +173,8 @@
 * `violin()` draws with a missing `grid` value, where it stopped with an error.
 * After the page changes a CSS variable used in a `volcano()` colour, a resize
   draws the points in the new colour at any view.
+* A zoom or pan in `volcano()` or `embedding()` made just as a resize settles
+  is kept; the refit after the resize could throw it away.
 * `lollipop()` labels stay clear of domains at small sizes, a one-sample
   `oncoplot()` reads "1 sample", `treemap()` tooltips print values in full, and
   a missing `network()` edge colour takes the default colour.
