@@ -11,6 +11,11 @@
 #' Stems and domains are drawn on a canvas, so a protein with thousands of
 #' variants stays responsive. Labels, axis and legend are a vector overlay.
 #'
+#' A head large enough to hold its count shows it, in a colour that reads on
+#' the head. The heads and stems of rare variants are smaller and lighter, so
+#' a dense run of one-off variants reads as a quiet band along the baseline.
+#' The variant labels sit above the plot by default (see `label_layout`).
+#'
 #' @param variants A data frame with columns `position` (amino-acid position,
 #'   1-based) and `count` (recurrence, zero or more). A variant with a
 #'   missing position or count is not drawn, and is labelled last. Optional
@@ -30,11 +35,11 @@
 #'   named by class go to the class of that name, whatever their order, and
 #'   every class needs one; unnamed colours go to the classes in order. `NULL`
 #'   gives the classes the categorical palette of the theme. The domains never
-#'   take that palette: `NULL` gives them a muted palette of their own that
-#'   the default class colours do not use, `#9F95C3`, `#B2C28C`, `#84B2C0`,
-#'   `#AD9967`, `#B6BAD4`, `#CE9B79`, `#7EA3D4` and `#7DAB88`, repeated past
+#'   take that palette: `NULL` gives them solid colours of their own that the
+#'   default class colours do not use, `#6A5FA8`, `#A8584F`, `#467684`,
+#'   `#8E6C1F`, `#3F74A3`, `#62722A`, `#8C4F86` and `#A85A22`, repeated past
 #'   the eighth domain. Each domain name is dark or light, whichever reads on
-#'   its fill.
+#'   its fill, and a name too long for its domain is cut with an ellipsis.
 #' @param label_top_n Label the `n` most recurrent variants. The stems to label
 #'   are chosen here and sent to the browser, so a redraw, an export and any
 #'   static counterpart all label the same ones. `0` labels none.
@@ -63,6 +68,19 @@
 #'   resize the widget or render it again.
 #' @param width,height Widget dimensions (any valid CSS size).
 #' @param element_id Optional explicit DOM id.
+#' @param label_layout Where the variant labels go. `"above"`, the default,
+#'   sets them above the plot, rotated, each joined to its stem by a thin
+#'   leader line that fans out sideways where hotspots crowd, so no two labels
+#'   touch. A label too long for the room is cut with an ellipsis, and when
+#'   the labels do not all fit across the plot, the least recurrent are left
+#'   out. `"beside"` puts each label next to its head, which suits small
+#'   widgets. When no label fits above the plot, the labels go beside their
+#'   heads.
+#' @param y_scale Scale of the count axis: `"linear"` (the default), `"sqrt"`
+#'   or `"log"` (log10). A square-root or log axis spreads out the low counts
+#'   when a few hotspots dwarf the rest. The log axis starts at 1, so a
+#'   variant seen once sits on the baseline; counts below 1, such as
+#'   frequencies, start it at the power of ten under the smallest count.
 #' @param title,subtitle,caption Optional text around the plot, each a
 #'   single string. The title goes at the top left in semibold, and the
 #'   subtitle under it in a muted colour, on up to two lines. The caption goes
@@ -102,6 +120,8 @@ lollipop <- function(variants,
                      width = NULL,
                      height = NULL,
                      element_id = NULL,
+                     label_layout = "above",
+                     y_scale = "linear",
                      title = NULL,
                      subtitle = NULL,
                      caption = NULL) {
@@ -118,6 +138,8 @@ lollipop <- function(variants,
       !is.finite(length) || length < 1) {
     stop("`length` must be a single positive protein length.", call. = FALSE)
   }
+  bv_lollipop_choice(label_layout, "label_layout", c("above", "beside"))
+  bv_lollipop_choice(y_scale, "y_scale", c("linear", "sqrt", "log"))
 
   position <- bv_require_numeric(variants$position, "position")
   count <- bv_require_numeric(variants$count, "count")
@@ -226,7 +248,9 @@ lollipop <- function(variants,
     maxHeadRadius = max_head_radius,
     yLabel = y_label,
     backboneColor = bv_colour(backbone_color),
-    stemColor = bv_colour(stem_color)
+    stemColor = bv_colour(stem_color),
+    labelLayout = label_layout,
+    yScale = y_scale
   )
   if (!is.null(theme)) options$theme <- theme
 
@@ -237,6 +261,18 @@ lollipop <- function(variants,
     options = options,
     width = width, height = height, element_id = element_id
   )
+}
+
+# Stop unless `x` is one of `choices`, with a message that lists them.
+bv_lollipop_choice <- function(x, name, choices) {
+  if (!is.character(x) || base::length(x) != 1L || is.na(x) ||
+      !x %in% choices) {
+    stop(sprintf(
+      "`%s` has to be one of %s.", name,
+      paste0("\"", choices, "\"", collapse = ", ")
+    ), call. = FALSE)
+  }
+  invisible(x)
 }
 
 #' Shiny bindings for lollipop

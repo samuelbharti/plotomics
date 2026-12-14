@@ -21,6 +21,14 @@ class IGV(PlotomicsWidget):
     ``options["tracks"]`` applies to the live browser. ``export("svg")`` and
     ``export("png")`` save the view igv.js shows, with the padding around it.
 
+    The view shows the look of the default plotomics theme: track names
+    without boxes in the muted text colour and font, the ruler, the ideogram
+    and the data axes in quiet greys, features that have no colour of their
+    own in the first theme colour, and the theme background. A reference with
+    no cytoband file shows no ideogram, unless ``config`` sets
+    ``showIdeogram``. The exports show the same look. With no genome, the
+    widget shows "No genome loaded".
+
     Parameters
     ----------
     genome:
