@@ -80,6 +80,14 @@ import { type TitleOptions, withTitles } from "../core/titles.js";
 import { releaseRegl } from "../core/gl.js";
 import { guardDestroy, uniqueId } from "../core/dom.js";
 import { colourBytes, hideUnreadableColours } from "../core/paint.js";
+import {
+  type AxisView,
+  type PlotArea,
+  isRange,
+  onlyDomain,
+  rangeShare,
+  shareRange,
+} from "../core/stack.js";
 import createREGL from "regl";
 import type { Regl, Texture2D, DrawCommand } from "regl";
 
@@ -137,6 +145,21 @@ export interface HeatmapOptions extends TitleOptions {
    * on through the kernel. JavaScript only.
    */
   onLink: ((message: LinkMessage) => void) | null;
+  /**
+   * The columns in view, as column indices where column `i` spans
+   * `[i, i + 1]`: `[0, 10]` shows the first ten. `null` (the default) shows
+   * them all. A zoom, a pan, a reset or new data moves the view again. A
+   * stack sets it to line the columns up with a track (see `createStack`).
+   */
+  xDomain: [number, number] | null;
+  /** The rows in view, as `xDomain` gives the columns. */
+  yDomain: [number, number] | null;
+  /**
+   * Called with the columns and rows in view, as `xDomain` and `yDomain`
+   * take them, after the user zooms, pans or resets the view. JavaScript
+   * only.
+   */
+  onView: ((view: AxisView) => void) | null;
   theme: Partial<PlotomicsTheme>;
 }
 
@@ -152,6 +175,11 @@ export interface HeatmapInstance extends PlotomicsInstance<HeatmapOptions> {
    * the link group, as 0-based indices; empty when there are none.
    */
   readonly selectedIndices: number[];
+  /**
+   * Where the matrix is drawn in the element, and the columns (`x`) and
+   * rows (`y`) in view, as `xDomain` and `yDomain` take them.
+   */
+  plotArea(): PlotArea;
 }
 
 export const defaultHeatmapOptions: HeatmapOptions = {
@@ -166,6 +194,9 @@ export const defaultHeatmapOptions: HeatmapOptions = {
   linkKey: "row",
   linkChannels: [...DEFAULT_LINK_CHANNELS],
   onLink: null,
+  xDomain: null,
+  yDomain: null,
+  onView: null,
   theme: {},
 };
 
@@ -1661,6 +1692,7 @@ const createUntitled: PlotomicsFactory<HeatmapOptions, HeatmapInstance> = (
     viewH = newH;
     clampView();
     render(true);
+    reportView();
   };
 
   const onDown = (e: MouseEvent) => {
@@ -1685,6 +1717,7 @@ const createUntitled: PlotomicsFactory<HeatmapOptions, HeatmapInstance> = (
       viewY = dragStart.viewY - dv;
       clampView();
       render(true);
+      reportView();
       tooltip.hide();
       return;
     }
@@ -1739,7 +1772,25 @@ const createUntitled: PlotomicsFactory<HeatmapOptions, HeatmapInstance> = (
     viewW = 1;
     viewH = 1;
     render();
+    reportView();
   }
+
+  /** Show the columns and rows of `next.xDomain` and `next.yDomain`, where given. */
+  function takeDomain(next: Partial<HeatmapOptions>): boolean {
+    const { xDomain: dx, yDomain: dy } = next;
+    const x = isRange(dx) && shape.ncols > 0;
+    const y = isRange(dy) && shape.nrows > 0;
+    if (x) [viewX, viewW] = rangeShare(dx, shape.ncols);
+    if (y) [viewY, viewH] = rangeShare(dy, shape.nrows);
+    clampView();
+    return x || y;
+  }
+  /** Tell `onView` the columns and rows in view. */
+  const reportView = () =>
+    opts.onView?.({
+      x: shareRange(viewX, viewW, shape.ncols),
+      y: shareRange(viewY, viewH, shape.nrows),
+    });
 
   function showTip(clientX: number, clientY: number) {
     if (!shape.ncols || !shape.nrows) return;
@@ -1788,6 +1839,7 @@ const createUntitled: PlotomicsFactory<HeatmapOptions, HeatmapInstance> = (
     doResize(m.width, m.height);
     link.join(opts.linkGroup, opts.linkChannels);
     if (data.columns.values) applyData();
+    if (takeDomain(opts)) render();
   }
 
   const instance: HeatmapInstance = {
@@ -1796,6 +1848,12 @@ const createUntitled: PlotomicsFactory<HeatmapOptions, HeatmapInstance> = (
       applyData();
     },
     setOptions(next) {
+      // A range from a stack moves the view, and nothing else.
+      if (onlyDomain(next)) {
+        opts = mergeOptions(opts, next);
+        if (takeDomain(next)) render(true);
+        return;
+      }
       const prev = opts;
       opts = mergeOptions(opts, next);
       theme = resolveTheme(opts.theme);
@@ -1823,6 +1881,7 @@ const createUntitled: PlotomicsFactory<HeatmapOptions, HeatmapInstance> = (
         scaled = computeScaled();
         uploadMatrix();
       }
+      takeDomain(next);
       // The text size and the colour bar's values set the margins.
       fitBox();
       fitMargins();
@@ -1834,6 +1893,19 @@ const createUntitled: PlotomicsFactory<HeatmapOptions, HeatmapInstance> = (
     },
     resetView() {
       resetView();
+    },
+    plotArea() {
+      const area: PlotArea = {
+        left: plot.padding.left + margin.left,
+        top: plot.padding.top + margin.top,
+        width: innerW(),
+        height: innerH(),
+      };
+      if (shape.ncols > 0 && shape.nrows > 0) {
+        area.x = shareRange(viewX, viewW, shape.ncols);
+        area.y = shareRange(viewY, viewH, shape.nrows);
+      }
+      return area;
     },
     get selectedIndices() {
       return selected.slice();

@@ -19,7 +19,7 @@ for Python and Streamlit. Large numeric columns go to the browser as a single
 binary buffer instead of JSON, so several hundred thousand points stay
 interactive.
 
-The package has sixteen components, the same ones as the R and JavaScript
+The package has seventeen components, the same ones as the R and JavaScript
 packages.
 
 ## Installation
@@ -60,6 +60,31 @@ zooming in at 1/10,000 of it. Once the view moves, a **Reset view** button shows
 in the top right corner of the plot, and a double-click also brings the whole
 plot back. `bounded_view=False` turns the limits off on the volcano, embedding
 and network.
+
+### Stacking
+
+`stack_plots()` puts plots in one widget, lined up on a shared axis: one
+under the other on the x axis, or side by side on the y axis with
+`direction="horizontal"`. A zoom in one plot moves the others, the stack
+draws one legend, and the export holds the whole figure. `Heatmap`,
+`Clustermap`, `HiC`, `Lollipop`, `Track` and another stack can go in a
+stack. `Track` draws the bars, line or area that sit over or beside the
+other plots, such as library size over the columns of a heatmap or coverage
+over a Hi-C map.
+
+```python
+import numpy as np
+from plotomics import Heatmap, Track, stack_plots
+
+rng = np.random.default_rng(1)
+m = rng.normal(size=(40, 24))
+reads = rng.uniform(20, 40, 24)
+stack_plots(
+    Track(reads, group=["treated"] * 12 + ["control"] * 12, y_label="reads (M)"),
+    Heatmap(m),
+    sizes=[1, 4],
+)
+```
 
 ### Shiny for Python
 

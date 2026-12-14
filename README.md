@@ -79,7 +79,7 @@ scanpy, and says when to use one of those instead.
 
 ## Components
 
-plotomics has sixteen components, and each one ships in all three
+plotomics has seventeen components, and each one ships in all three
 languages. Each language names them its own way: the R constructor is
 snake_case (`oncoplot()`), the Python class is PascalCase (`Oncoplot`) and the
 JS factory is `createOncoplot`.
@@ -107,6 +107,7 @@ exercised at that size, but the number is neither a benchmark nor a ceiling.
 | Gene treemap | Treemap of gene sets and pathway composition | canvas 2-D + `d3-hierarchy` (squarified layout) | 60k leaves |
 | Network graph | Force-directed PPI, co-expression and regulatory graphs | `sigma` v3 (WebGL) + `graphology` + `graphology-layout-forceatlas2` | 5k nodes |
 | Hi-C contact matrix | Hi-C / Micro-C contact maps | `regl` (WebGL) with a level-of-detail pyramid, no tile server | 1024 × 1024 ≈ 1M bins |
+| Signal track | Bars, a line or an area along the columns of a matrix or a genome range: library size, a score per gene, read coverage | canvas 2-D, one minimum and maximum per pixel column, + SVG axes | 1M points, 5,000 bars |
 | Genome viewer (igv.js) | Track browser: BAM, BigWig, VCF, BED, refGene | `igv.js`, streams and tiles internally | whole genome, server-streamed |
 
 `clustermap` and `heatmap` look alike but are built differently: the first is
@@ -239,6 +240,78 @@ fit <- survival::survfit(survival::Surv(time, status) ~ sex,
 km(fit, title = "Overall survival", subtitle = "Lung cancer, by sex",
    caption = "Source: survival::lung")
 ```
+
+### Stacking
+
+`stack_plots()` in R and Python and `createStack()` in JavaScript put plots
+in one figure, lined up on a shared axis. A vertical stack, the default, puts
+the plots one under the other and lines up their x axes. A horizontal stack
+puts them side by side and lines up their y axes. A zoom or a pan in one plot
+moves the others, a double-click resets all of them, the stack draws one
+legend for all its plots, and the PNG and SVG exports hold the whole figure.
+`sizes` gives the share of each plot and `gap` the space between two plots,
+in px.
+
+The heatmap, clustermap, Hi-C map, lollipop plot and track can go in a
+stack, and so can another stack. The track draws bars, a line or an area.
+Over a heatmap it gives a value per column. Beside a heatmap, with
+`orientation = "vertical"` in a horizontal stack, it gives a value per row.
+Over a Hi-C map it shows coverage in genome coordinates, and over a
+clustermap it takes the order of the dendrogram leaves. A track over the
+columns and one beside the rows is a horizontal stack inside a vertical one.
+
+```r
+m <- matrix(rnorm(40 * 24), 40, 24,
+            dimnames = list(paste0("gene", 1:40), paste0("S", 1:24)))
+reads <- setNames(runif(24, 20, 40), colnames(m))
+stack_plots(
+  track(reads, group = rep(c("treated", "control"), each = 12),
+        y_label = "reads (M)"),
+  bioheatmap(m),
+  sizes = c(1, 4)
+)
+```
+
+```python
+import numpy as np
+from plotomics import Heatmap, Track, stack_plots
+
+rng = np.random.default_rng(1)
+m = rng.normal(size=(40, 24))
+reads = rng.uniform(20, 40, 24)
+stack_plots(
+    Track(reads, group=["treated"] * 12 + ["control"] * 12, y_label="reads (M)"),
+    Heatmap(m),
+    sizes=[1, 4],
+)
+```
+
+```js
+import { createStack } from "plotomics/core";
+import { createHeatmap } from "plotomics/heatmap";
+import { createTrack } from "plotomics/track";
+
+const nrows = 40;
+const ncols = 24;
+const values = Float32Array.from({ length: nrows * ncols }, () => Math.random() * 4 - 2);
+const reads = Array.from({ length: ncols }, () => 20 + Math.random() * 20);
+const group = reads.map((_, j) => (j < 12 ? "treated" : "control"));
+
+const stack = createStack(document.getElementById("plot"), {
+  sizes: [1, 4],
+  plots: [
+    (el) =>
+      createTrack(el, {
+        data: { columns: { y: reads, group } },
+        options: { yLabel: "reads (M)" },
+      }),
+    (el) => createHeatmap(el, { data: { columns: { values }, meta: { nrows, ncols } } }),
+  ],
+});
+```
+
+In Shiny, `stackOutput()` and `renderStack()` show a stack. In Python the
+stack is an anywidget, as the plots are.
 
 ## Examples
 

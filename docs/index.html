@@ -359,7 +359,7 @@
       </p>
       <p class="lead">
         The same figure works in a Jupyter notebook, a Shiny app, the RStudio Viewer, Quarto or a
-        plain web page. <a href="#try">Try seven of the components live</a> below, or see all 16
+        plain web page. <a href="#try">Try seven of the components live</a> below, or see all 17
         in the <a href="#gallery">gallery</a>.
       </p>
     </section>
@@ -603,7 +603,7 @@ createVolcano(el, { data: { columns: { x, y } } });</code></pre>
   <section id="gallery" class="band" aria-labelledby="gallery-title">
     <div class="wrap wide">
       <h2 id="gallery-title">Gallery</h2>
-      <p>The gallery shows all 16 components, grouped as in the R reference. Each image is the
+      <p>The gallery shows all 17 components, grouped as in the R reference. Each image is the
         component's own export of synthetic data, and the links under it open its reference page in each
         language.</p>
 
@@ -828,6 +828,29 @@ createVolcano(el, { data: { columns: { x, y } } });</code></pre>
           </article>
         </div>
       </div>
+
+      <div class="gallery-group">
+        <h3>Stacked plots</h3>
+        <div class="cards">
+          <article class="card">
+            <img src="gallery/track.webp" width="800" height="600" loading="lazy" decoding="async" alt="Clustered heatmap in red and blue with a bar track above it: the mean of each sample as a bar, coloured by tissue, in the order of the column dendrogram." />
+            <div class="card-body">
+              <h4>Signal track</h4>
+              <p>Bars, a line or an area lined up with a heatmap, a clustermap or a Hi-C map, in one stack that zooms as one.</p>
+              <p class="refs">
+                <a href="https://www.samuelbharti.com/plotomics/r/reference/track.html">R <code>track()</code></a>
+                <a href="https://www.samuelbharti.com/plotomics/py/plotomics.html#Track">Python <code>Track</code></a>
+                <a href="https://www.samuelbharti.com/plotomics/js/variables/plotomics.createTrack.html">JS <code>createTrack</code></a>
+              </p>
+              <p class="refs">
+                <a href="https://www.samuelbharti.com/plotomics/r/reference/stack_plots.html">R <code>stack_plots()</code></a>
+                <a href="https://www.samuelbharti.com/plotomics/py/plotomics.html#stack_plots">Python <code>stack_plots</code></a>
+                <a href="https://www.samuelbharti.com/plotomics/js/variables/plotomics.createStack.html">JS <code>createStack</code></a>
+              </p>
+            </div>
+          </article>
+        </div>
+      </div>
     </div>
   </section>
 
@@ -878,7 +901,7 @@ createVolcano(el, { data: { columns: { x, y } } });</code></pre>
       </ul>
       <p>
         Against that, plotly is far more general, more mature and better documented. For a chart
-        that is not one of the 16 components, plotly is the better tool.
+        that is not one of the 17 components, plotly is the better tool.
       </p>
     </section>
 

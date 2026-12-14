@@ -8,7 +8,7 @@
 //
 //   node scripts/landing-thumbnails.mjs [name ...]
 //
-// With no names it draws all 16. Nothing here needs the network: the IGV
+// With no names it draws all 17. Nothing here needs the network: the IGV
 // demo reads the files in pkg-js/dev/fixtures.
 //
 // Playwright and esbuild come from pkg-js. The browser comes from
