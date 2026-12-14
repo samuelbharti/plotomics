@@ -6,21 +6,22 @@
  * tests run without a browser (see test/clustermap.test.ts). The factory in
  * `clustermap.ts` draws the results on a canvas and in SVG.
  *
- * Clustering is agglomerative nesting (AGNES) from `ml-hclust`. It builds the
- * full n×n distance matrix and merges the two closest clusters at each step, so
- * it takes O(n^2) memory and about O(n^3) time. Only axes of at most
- * MAX_CLUSTER_N leaves, small to moderate ones, are clustered automatically.
- * For a larger input, pass a precomputed `order` (or `linkage`) in `meta`.
+ * Clustering is agglomerative, with the nearest-neighbour chain method of
+ * `clustermap-hclust.ts`: it keeps the distances of every pair in one
+ * condensed array, so it takes O(n^2) memory and O(n^2) time. Only axes of
+ * at most MAX_CLUSTER_N leaves are clustered automatically. For a larger
+ * input, pass a precomputed `order` (or `linkage`) in `meta`.
  */
-import { agnes, type AgglomerationMethod, type Cluster } from "ml-hclust";
+import { condensedDistances, linkageTree } from "./clustermap-hclust.js";
 
 /**
  * Above this many rows/cols, refuse to auto-cluster (document precomputed
- * path). Clustering runs on the page's main thread and its time grows with
- * the cube of the leaves: 2000 leaves held the page for about 20 s, 1000
- * for about a second or two.
+ * path). Clustering runs on the page's main thread, and its time and
+ * memory grow with the square of the leaves: at this many leaves of 200
+ * values each, the distances take 36 MB and the clustering about a second
+ * (1000 leaves took 3 s before, with an O(n^3) method).
  */
-export const MAX_CLUSTER_N = 1000;
+export const MAX_CLUSTER_N = 3000;
 
 /** Distance between two rows or columns: euclidean, or 1 minus their
  * Pearson correlation. */
@@ -161,79 +162,34 @@ export function correlationDistance(
 }
 
 /**
- * Pairwise distances between `vectors`. A pair with no finite overlap gets
- * the largest finite distance in the matrix, so the clustering never sees a
- * NaN. (With average linkage such a row joins last; Ward's method can still
- * merge it earlier.)
+ * The rows (or with `byColumn`, the columns) of a row-major `nrows` x
+ * `ncols` buffer as one row-major float64 buffer, one vector after the
+ * other: all of them, or those of `members`, in that order. `d` is the
+ * length of each vector.
  */
-export function distanceMatrix(
-  vectors: number[][],
-  metric: Metric,
-): number[][] {
-  const n = vectors.length;
-  const fn = metric === "correlation" ? correlationDistance : euclidean;
-  const d: number[][] = Array.from({ length: n }, () =>
-    new Array<number>(n).fill(0),
-  );
-  let max = 0;
-  for (let i = 0; i < n; i += 1) {
-    for (let j = i + 1; j < n; j += 1) {
-      const v = fn(vectors[i] as number[], vectors[j] as number[]);
-      (d[i] as number[])[j] = v;
-      (d[j] as number[])[i] = v;
-      if (Number.isFinite(v) && v > max) max = v;
+export function axisVectors(
+  values: ArrayLike<number>,
+  nrows: number,
+  ncols: number,
+  byColumn: boolean,
+  members: readonly number[] | null = null,
+): { x: Float64Array; n: number; d: number } {
+  const total = byColumn ? ncols : nrows;
+  const d = byColumn ? nrows : ncols;
+  const n = members ? members.length : total;
+  const x = new Float64Array(n * d);
+  for (let k = 0; k < n; k += 1) {
+    const i = members ? (members[k] as number) : k;
+    const base = k * d;
+    if (byColumn) {
+      for (let r = 0; r < d; r += 1)
+        x[base + r] = values[r * ncols + i] as number;
+    } else {
+      const from = i * ncols;
+      for (let c = 0; c < d; c += 1) x[base + c] = values[from + c] as number;
     }
   }
-  const fill = max > 0 ? max : 1;
-  for (let i = 0; i < n; i += 1) {
-    const row = d[i] as number[];
-    for (let j = 0; j < n; j += 1) {
-      if (i !== j && !Number.isFinite(row[j] as number)) row[j] = fill;
-    }
-  }
-  return d;
-}
-
-// "ward" is Ward's method as scipy and R's ward.D2 compute it, which is
-// ml-hclust's "ward2". Its "ward" works on unsquared distances (R's ward.D).
-const METHOD_MAP: Record<Linkage, AgglomerationMethod> = {
-  average: "average",
-  complete: "complete",
-  ward: "ward2",
-};
-
-/**
- * Flatten an `ml-hclust` {@link Cluster} tree into a serializable
- * {@link Dendrogram}. Leaves keep their original index; internal nodes are
- * assigned ids `n, n+1, ...` in post-order so `left`/`right` always reference
- * an already-emitted node.
- */
-export function clusterToDendrogram(root: Cluster, n: number): Dendrogram {
-  const merges: Dendrogram["merges"] = [];
-  let nextInternal = n;
-  const idOf = new Map<Cluster, number>();
-
-  // Post-order: children before parents, so references resolve.
-  function visit(node: Cluster): number {
-    if (node.isLeaf || node.children.length === 0) {
-      idOf.set(node, node.index);
-      return node.index;
-    }
-    // AGNES is strictly binary; guard anyway by folding extra children left.
-    let leftId = visit(node.children[0] as Cluster);
-    for (let k = 1; k < node.children.length; k += 1) {
-      const rightId = visit(node.children[k] as Cluster);
-      const id = nextInternal;
-      nextInternal += 1;
-      merges.push({ left: leftId, right: rightId, height: node.height });
-      leftId = id;
-    }
-    idOf.set(node, leftId);
-    return leftId;
-  }
-  visit(root);
-
-  return { n, merges, order: root.indices() };
+  return { x, n, d };
 }
 
 export interface ClusterResult {
@@ -242,10 +198,35 @@ export interface ClusterResult {
 }
 
 /**
- * Cluster a set of `vectors` and return their leaf order + dendrogram.
- * Returns identity order (no dendrogram) when there are fewer than two
- * vectors, or when `n > MAX_CLUSTER_N` (too expensive — caller should pass a
- * precomputed order/linkage instead).
+ * Cluster `n` vectors of `d` values, packed one after the other in `x`
+ * (see {@link axisVectors}), and return their leaf order and dendrogram:
+ * the merges, heights and leaf order of R's `hclust()` (see
+ * `clustermap-hclust.ts`). Returns the identity order, with no dendrogram,
+ * for fewer than two vectors, or for more than MAX_CLUSTER_N (too
+ * expensive: the caller should pass a precomputed order or linkage).
+ */
+export function clusterPacked(
+  x: ArrayLike<number>,
+  n: number,
+  d: number,
+  metric: Metric,
+  linkage: Linkage,
+): ClusterResult {
+  if (n < 2 || n > MAX_CLUSTER_N) {
+    return { order: identityOrder(Math.max(0, n)), dendrogram: null };
+  }
+  const tree = linkageTree(condensedDistances(x, n, d, metric), n, linkage);
+  // A leaf order that is not a permutation would drop and repeat rows on
+  // screen; keep the input order then.
+  if (!isValidOrder(tree.order, n)) {
+    return { order: identityOrder(n), dendrogram: null };
+  }
+  return { order: tree.order, dendrogram: tree };
+}
+
+/**
+ * Cluster a set of `vectors`, each of the same length, and return their
+ * leaf order and dendrogram, as {@link clusterPacked} does.
  */
 export function clusterVectors(
   vectors: number[][],
@@ -253,20 +234,14 @@ export function clusterVectors(
   linkage: Linkage,
 ): ClusterResult {
   const n = vectors.length;
-  if (n < 2) return { order: identityOrder(n), dendrogram: null };
-  if (n > MAX_CLUSTER_N) return { order: identityOrder(n), dendrogram: null };
-
-  const root = agnes(distanceMatrix(vectors, metric), {
-    method: METHOD_MAP[linkage],
-    isDistanceMatrix: true,
+  if (n < 2 || n > MAX_CLUSTER_N)
+    return clusterPacked([], n, 0, metric, linkage);
+  const d = (vectors[0] as number[]).length;
+  const x = new Float64Array(n * d);
+  vectors.forEach((v, i) => {
+    for (let c = 0; c < d; c += 1) x[i * d + c] = v[c] as number;
   });
-  const order = root.indices();
-  // A leaf order that is not a permutation would drop and repeat rows on
-  // screen; keep the input order then.
-  if (!isValidOrder(order, n)) {
-    return { order: identityOrder(n), dendrogram: null };
-  }
-  return { order, dendrogram: clusterToDendrogram(root, n) };
+  return clusterPacked(x, n, d, metric, linkage);
 }
 
 /**

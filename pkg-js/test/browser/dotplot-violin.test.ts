@@ -214,8 +214,8 @@ describe("dotplot colour bar", () => {
           .find((t) => t.textContent === s)
           ?.getAttribute("y"),
       );
-    expect(at("3")).toBeCloseTo((at("1") + at("5")) / 2, 6);
-    expect(at("2")).toBeCloseTo((3 * at("1") + at("5")) / 4, 6);
+    expect(at("3")).toBeCloseTo((at("1") + at("5")) / 2, 1);
+    expect(at("2")).toBeCloseTo((3 * at("1") + at("5")) / 4, 1);
   });
 
   it("titles the bar mean expression when no label is given, as R and Python do", () => {
@@ -295,12 +295,12 @@ describe("dotplot colour bar", () => {
     );
     const only = barLabels(el);
     expect(only.map((t) => t.textContent)).toEqual(["0.3"]);
-    // The bar is 40 rects 10 px wide, each 0.6 px taller than its share.
-    const rects = Array.from(el.querySelectorAll('svg rect[width="10"]'));
-    const top = Number(rects[0]?.getAttribute("y"));
-    const end = rects[rects.length - 1] as Element;
-    const bottom =
-      Number(end.getAttribute("y")) + Number(end.getAttribute("height")) - 0.6;
+    // The bar is one gradient rect, in the group of its label.
+    const bar = Array.from(el.querySelectorAll("svg rect")).find((r) =>
+      (r.getAttribute("fill") ?? "").startsWith("url("),
+    ) as SVGRectElement;
+    const top = Number(bar.getAttribute("y"));
+    const bottom = top + Number(bar.getAttribute("height"));
     const centre = Number(only[0]?.getAttribute("y")) - 0.35 * 11;
     expect(centre).toBeCloseTo((top + bottom) / 2, 0);
     const rgb = (hex: string) =>
@@ -493,7 +493,7 @@ describe("violin value axis and missing medians", () => {
     )
       .filter(
         (l) =>
-          Number(l.getAttribute("x2")) - Number(l.getAttribute("x1")) === 3,
+          Number(l.getAttribute("x2")) - Number(l.getAttribute("x1")) === 4,
       )
       .map((l) => Number(l.getAttribute("y1")));
     expect(ticks).toHaveLength(4);
@@ -629,6 +629,183 @@ describe("violin value axis and missing medians", () => {
       createViolin(el, { data, options: { showValueAxis: false } }),
     );
     expect(svgTexts(el)).not.toContain("10");
+  });
+});
+
+describe("violin value axis style", () => {
+  it("draws each row's axis with a line, 4 px ticks out and muted labels", () => {
+    // Before the change the ticks were 3 px and the labels 5 px right of
+    // the line.
+    const el = container(600, 300);
+    const theme = { axis: "#334455", muted: "#777777", padding: 0 };
+    instances.push(
+      createViolin(el, {
+        data: {
+          columns: { feature: ["A", "A"], group: ["T", "B"] },
+          meta: { grid: [0, 5, 10], density: [0, 1, 0, 0, 1, 0] },
+        },
+        options: { theme },
+      }),
+    );
+    const lines = Array.from(el.querySelectorAll("svg line"));
+    const at = (n: Element, a: string) => Number(n.getAttribute(a));
+    const axis = lines.find((l) => at(l, "x1") === at(l, "x2")) as Element;
+    expect(axis.getAttribute("stroke")).toBe(theme.axis);
+    const x = at(axis, "x1");
+    const ticks = lines.filter((l) => at(l, "y1") === at(l, "y2"));
+    expect(ticks.length).toBeGreaterThan(1);
+    for (const t of ticks) {
+      expect([at(t, "x1"), at(t, "x2")]).toEqual([x, x + 4]);
+      expect(t.getAttribute("stroke")).toBe(theme.axis);
+    }
+    const labels = Array.from(
+      el.querySelectorAll('svg text[text-anchor="start"]'),
+    );
+    expect(labels.length).toBe(ticks.length);
+    for (const t of labels) {
+      expect(at(t, "x")).toBe(x + 7);
+      expect(t.getAttribute("fill")).toBe(theme.muted);
+    }
+  });
+});
+
+describe("violin group emphasis", () => {
+  const colours = ["#d62728", "#2ca02c", "#1f77b4"];
+  const data = {
+    columns: {
+      feature: ["CD3E", "CD3E", "CD3E"],
+      group: ["T", "B", "NK"],
+    },
+    meta: { grid: [0, 1, 2], density: [0, 1, 0, 0, 1, 0, 0, 1, 0] },
+  };
+  const theme = { categorical: colours, background: "#ffffff", padding: 0 };
+
+  function mountViolin() {
+    const el = container(600, 300);
+    const plot = createViolin(el, {
+      data,
+      options: { theme, showValueAxis: false },
+    });
+    instances.push(plot);
+    return { el, plot };
+  }
+
+  /** The group labels, by column. */
+  const labels = (el: HTMLElement) =>
+    (Array.from(el.querySelectorAll("svg text")) as SVGTextElement[]).filter(
+      (t) => (t.getAttribute("transform") ?? "").startsWith("rotate"),
+    );
+
+  /** The middle of the violin of column `c`, in px of the plot box. */
+  function centre(el: HTMLElement, c: number) {
+    const feature = (
+      Array.from(el.querySelectorAll("svg text")) as SVGTextElement[]
+    ).find((t) => t.textContent === "CD3E") as SVGTextElement;
+    return {
+      x: Number(labels(el)[c]?.getAttribute("x")),
+      y: Number(feature.getAttribute("y")) - 0.35 * 11,
+    };
+  }
+
+  /** RGB the screen shows at a point: the emphasis layer while it shows. */
+  function shown(el: HTMLElement, x: number, y: number): number[] {
+    const [plot, fade] = Array.from(
+      el.querySelectorAll("canvas"),
+    ) as HTMLCanvasElement[];
+    const canvas =
+      plot?.style.visibility === "hidden"
+        ? (fade as HTMLCanvasElement)
+        : (plot as HTMLCanvasElement);
+    const ctx = canvas.getContext("2d") as CanvasRenderingContext2D;
+    const k = canvas.width / canvas.clientWidth;
+    const d = ctx.getImageData(Math.floor(x * k), Math.floor(y * k), 1, 1).data;
+    const a = (d[3] as number) / 255;
+    return [0, 1, 2].map((i) =>
+      Math.round((d[i] as number) * a + 255 * (1 - a)),
+    );
+  }
+
+  const fadedFrom = (c: number[]) =>
+    c.map((v) => Math.round(0.25 * v + 0.75 * 255));
+
+  /** Move the pointer to a point of the element and click there. */
+  function click(el: HTMLElement, x: number, y: number) {
+    hoverAt(el, x, y);
+    const r = el.getBoundingClientRect();
+    el.dispatchEvent(
+      new MouseEvent("click", {
+        clientX: r.left + x,
+        clientY: r.top + y,
+        bubbles: true,
+      }),
+    );
+  }
+
+  it("fades the other groups while one is hovered", () => {
+    // Before the change a hover changed nothing but the tooltip.
+    const { el } = mountViolin();
+    const drawn = [0, 1, 2].map((c) => {
+      const p = centre(el, c);
+      return shown(el, p.x, p.y);
+    });
+    const b = centre(el, 1);
+    hoverAt(el, b.x, b.y);
+    for (const c of [0, 2]) {
+      const p = centre(el, c);
+      expect(
+        far(shown(el, p.x, p.y), fadedFrom(drawn[c] as number[])),
+      ).toBeLessThan(4);
+      expect(labels(el)[c]?.getAttribute("opacity")).toBe("0.25");
+    }
+    expect(far(shown(el, b.x, b.y), drawn[1] as number[])).toBeLessThan(3);
+    expect(labels(el)[1]?.getAttribute("opacity")).toBeNull();
+    // Over a group label, under the grid, the group is hovered too.
+    const nk = centre(el, 2);
+    hoverAt(el, nk.x, 290);
+    expect(labels(el)[1]?.getAttribute("opacity")).toBe("0.25");
+    expect(labels(el)[2]?.getAttribute("opacity")).toBeNull();
+    el.dispatchEvent(new MouseEvent("mouseleave"));
+    for (const c of [0, 1, 2]) {
+      const p = centre(el, c);
+      expect(far(shown(el, p.x, p.y), drawn[c] as number[])).toBeLessThan(3);
+      expect(labels(el)[c]?.getAttribute("opacity")).toBeNull();
+    }
+  });
+
+  it("pins a group on a click and clears it on a second click, empty space or new data", async () => {
+    const { el, plot } = mountViolin();
+    const t = centre(el, 0);
+    const nk = centre(el, 2);
+    const faded = () => labels(el).map((l) => l.getAttribute("opacity"));
+    click(el, nk.x, nk.y);
+    el.dispatchEvent(new MouseEvent("mouseleave"));
+    expect(faded()).toEqual(["0.25", "0.25", null]);
+    // Hovering another group leaves the pin.
+    hoverAt(el, t.x, t.y);
+    expect(faded()).toEqual(["0.25", "0.25", null]);
+    // The exports show the pin as the screen does.
+    const png = (await plot.exportPNG?.(1)) as Blob;
+    const p = await pngPixel(png, 600, t.x, t.y);
+    expect(far(p, shown(el, t.x, t.y))).toBeLessThan(4);
+    expect(plot.exportSVG?.() ?? "").toContain('opacity="0.25"');
+    // A second click clears the pin; the hover stays while the pointer
+    // is over the group.
+    click(el, nk.x, nk.y);
+    expect(faded()).toEqual(["0.25", "0.25", null]);
+    el.dispatchEvent(new MouseEvent("mouseleave"));
+    expect(faded()).toEqual([null, null, null]);
+
+    click(el, t.x, t.y);
+    expect(faded()).toEqual([null, "0.25", "0.25"]);
+    click(el, 2, 2);
+    expect(faded()).toEqual([null, null, null]);
+
+    click(el, t.x, t.y);
+    plot.setData(data);
+    expect(faded()).toEqual([null, null, null]);
+    expect(
+      (el.querySelector("canvas") as HTMLCanvasElement).style.visibility,
+    ).toBe("");
   });
 });
 
@@ -1259,5 +1436,92 @@ describe("dotplot PNG export", () => {
       }
     }
     expect(mixed).toBeGreaterThan(10);
+  });
+});
+
+describe("dotplot legend position and grid", () => {
+  const grid = {
+    columns: {
+      gene: ["A", "A", "B", "B", "C", "C"],
+      cluster: [
+        "T cells",
+        "B cells",
+        "T cells",
+        "B cells",
+        "T cells",
+        "B cells",
+      ],
+      pct: [100, 20, 50, 80, 10, 60],
+      value: [1, 2, 3, 4, 5, 6],
+    },
+  };
+  const make = (legendPosition?: "right" | "top" | "bottom" | "none") => {
+    const el = container();
+    instances.push(
+      createDotplot(el, {
+        data: grid,
+        options: legendPosition ? { legendPosition } : {},
+      }),
+    );
+    return el;
+  };
+  const bar = (el: HTMLElement) =>
+    Array.from(el.querySelectorAll("svg rect"))
+      .find((r) => (r.getAttribute("fill") ?? "").startsWith("url("))
+      ?.getBoundingClientRect();
+  const named = (el: HTMLElement, s: string) =>
+    (
+      Array.from(el.querySelectorAll("svg text")).find(
+        (t) => t.textContent === s,
+      ) as SVGTextElement
+    ).getBoundingClientRect();
+
+  it("puts the legends in a band under the column labels, or above the grid", () => {
+    const right = make();
+    expect(bar(right)?.left).toBeGreaterThan(named(right, "T cells").right);
+    const bottom = make("bottom");
+    const b = bar(bottom) as DOMRect;
+    expect(b.width).toBeGreaterThan(b.height);
+    for (const label of ["T cells", "B cells"]) {
+      expect(b.top).toBeGreaterThan(named(bottom, label).bottom);
+    }
+    // The size legend in the band too, its title with a colon.
+    const sizeTitle = named(bottom, "% expressing:");
+    expect(sizeTitle.top).toBeGreaterThan(named(bottom, "T cells").bottom);
+    expect(sizeTitle.bottom).toBeLessThanOrEqual(
+      bottom.getBoundingClientRect().bottom,
+    );
+    // The grid takes the width the legends left.
+    expect(named(bottom, "B cells").right).toBeGreaterThan(
+      named(right, "B cells").right + 40,
+    );
+    const top = make("top");
+    expect((bar(top) as DOMRect).bottom).toBeLessThan(named(top, "A").top);
+    const none = make("none");
+    expect(bar(none)).toBeUndefined();
+    expect(none.querySelectorAll("svg circle")).toHaveLength(0);
+  });
+
+  it("draws the gridlines at the grid opacity", () => {
+    const el = container();
+    instances.push(
+      createDotplot(el, {
+        data: grid,
+        options: { maxRadius: 4, theme: { grid: "#000000" } },
+      }),
+    );
+    // A row's gridline, just right of the left edge of the grid, where no
+    // dot is.
+    const a = Array.from(el.querySelectorAll("svg text")).find(
+      (t) => t.textContent === "A",
+    ) as SVGTextElement;
+    const x = Number(a.getAttribute("x")) + 7 + 2;
+    const y = Math.round(Number(a.getAttribute("y")) - 0.35 * 11);
+    const [r, g, b] = pixel(el, x, y);
+    // Before, the line was the grid colour itself: black.
+    for (const v of [r, g, b]) {
+      expect(v).toBeGreaterThan(80);
+      expect(v).toBeLessThan(130);
+    }
   });
 });

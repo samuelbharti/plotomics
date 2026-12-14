@@ -381,7 +381,10 @@ describe("embedding legend gutter", () => {
   /** The plot area and the legend box, relative to the widget. */
   function parts(el: HTMLElement) {
     const canvas = el.querySelector("canvas") as HTMLCanvasElement;
-    const box = el.querySelector('svg rect[rx="4"]');
+    // The colour bar sits in a box; the legend's entries sit in one group.
+    const box =
+      el.querySelector('svg rect[rx="4"]') ??
+      el.querySelector("[data-legend-key]")?.parentElement;
     return {
       plot: boxIn(el, canvas),
       legend: box ? boxIn(el, box) : null,

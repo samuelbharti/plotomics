@@ -74,6 +74,9 @@
 #'   of 10.
 #'   Its `categorical` entry is an ordered palette: the colours go to the
 #'   categories in order, and names on the colours are not matched to them.
+#'   It can also name a built-in palette, as for [km()]. The default gives up
+#'   to six categories the six hues of Paul Tol's bright scheme, and more
+#'   categories the 20-, 28- or 100-colour palette; a missing value is grey.
 #'   A colour given as a CSS custom property, such as
 #'   `background = "var(--bg)"`, takes the value the page gives it when the plot
 #'   draws. When the page later changes the property, the parts drawn on a
@@ -87,6 +90,17 @@
 #' @param link_key Name of the column of `data` whose values match marks
 #'   across linked plots, such as cell barcodes. `NULL` (the default) takes
 #'   the `label` column, or the row number when `data` has none.
+#' @param legend_position Where the legend of the categories goes: `"right"`,
+#'   the default, in a column right of the points; `"top"` or `"bottom"`, in
+#'   rows above or under them; `"none"`; or `"data"`, each category's name
+#'   on the plot at the centre of its points (the median of their `x` and `y`),
+#'   with a halo in the background colour. A category with under 0.2 percent
+#'   of the points gets no name, and a name that would overlap the name of a
+#'   category with more points moves aside, or is left out when there is no
+#'   room. The colour bar of a numeric `color` stays at the right for every
+#'   position but `"none"`. Hovering a legend entry or a point fades the
+#'   other categories, and a click on an entry keeps that until a second
+#'   click on it, a click on empty space or new data.
 #' @param title,subtitle,caption Optional text around the plot, each a
 #'   single string. The title goes at the top left in semibold, and the
 #'   subtitle under it in a muted colour, on up to two lines. The caption goes
@@ -130,6 +144,7 @@ embedding <- function(data,
                       element_id = NULL,
                       link_group = NULL,
                       link_key = NULL,
+                      legend_position = "right",
                       title = NULL,
                       subtitle = NULL,
                       caption = NULL) {
@@ -138,6 +153,15 @@ embedding <- function(data,
   }
   if (!all(c("x", "y") %in% names(data))) {
     stop("`data` must contain columns `x` and `y`.", call. = FALSE)
+  }
+  legend_positions <- c("right", "top", "bottom", "data", "none")
+  if (!is.character(legend_position) || length(legend_position) != 1L ||
+    !(legend_position %in% legend_positions)) {
+    stop(
+      "`legend_position` has to be one of \"right\", \"top\", \"bottom\", ",
+      "\"data\" or \"none\".",
+      call. = FALSE
+    )
   }
   color_mode <- match.arg(color_mode)
   colormap <- match.arg(colormap)
@@ -201,7 +225,8 @@ embedding <- function(data,
     showAxes = show_axes,
     showLegend = show_legend,
     highOnTop = high_on_top,
-    boundedView = bounded_view
+    boundedView = bounded_view,
+    legendPosition = legend_position
   )
   # Left out when NULL, so the browser takes them from the data.
   options$vmin <- vmin

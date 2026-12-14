@@ -54,12 +54,17 @@ import {
   serializeSVG,
   padSVG,
   compositePNG,
-  fitDomainTicks,
-  formatTicks,
   isFlatRange,
+  axisStyle,
+  fitText,
+  type LegendPosition,
+  type RampLegendBox,
+  layoutRampLegend,
+  drawRampLegend,
+  linearRampTicks,
 } from "../core/index.js";
 import { type TitleOptions, withTitles } from "../core/titles.js";
-import { guardDestroy } from "../core/dom.js";
+import { guardDestroy, uniqueId } from "../core/dom.js";
 import {
   canvasColour,
   hideUnreadableColours,
@@ -85,6 +90,13 @@ export interface DotplotOptions extends TitleOptions {
   /** Draw the colourbar and the size legend. */
   showLegend: boolean;
   /**
+   * Where the colour bar and the size legend go: "right" (the default), one
+   * under the other right of the grid; "top" or "bottom", side by side in a
+   * band above the grid or under its column labels; or "none", as
+   * `showLegend: false`. A band takes at most 30% of the height.
+   */
+  legendPosition: LegendPosition;
+  /**
    * Explicit `[min, max]` for the colour channel; `null` uses the data range.
    * With a diverging ramp the range taken from the data is symmetric about
    * 0, and an end given alone (the other not finite) is mirrored about 0.
@@ -99,6 +111,7 @@ export const defaultDotplotOptions: DotplotOptions = {
   sizeMax: 100,
   showGrid: true,
   showLegend: true,
+  legendPosition: "right",
   valueDomain: null,
   theme: {},
 };
@@ -111,12 +124,44 @@ const LEGEND_GAP = 18;
  * when the legends were not measured.
  */
 const LEGEND_RIGHT = 104;
+/** Gap between the colour bar and the size legend. */
+const KEY_GAP = 14;
+/** Gap between the colour bar and the size legend in a band. */
+const BAND_GAP = 20;
+/** Gap between a band and the grid or its labels. */
+const BAND_EDGE = 8;
+/** The largest share of the height that a legend band takes. */
+const MAX_BAND_SHARE = 0.3;
 /** Bounds of the left gutter; the upper one is for the default text size. */
 const MIN_LEFT = 52;
 const MAX_LEFT = 150;
 /** The largest share of the widget's width or height that a gutter takes. */
 const MAX_GUTTER_SHARE = 0.35;
 const DEFAULT_SIZES = textSizes(defaultTheme);
+
+/** A text of the size legend, at its baseline, in px from the legend's corner. */
+interface KeyText {
+  text: string;
+  x: number;
+  y: number;
+}
+
+/** The size legend laid out: its title and its dots. */
+interface SizeKey {
+  width: number;
+  height: number;
+  title: KeyText | null;
+  /** Each dot, `r` null for the open ring of a dot with no value. */
+  dots: { cx: number; cy: number; r: number | null; label: KeyText }[];
+}
+
+/** The legends as fitLayout placed them, each at its top left corner. */
+interface LegendPlan {
+  bar: RampLegendBox;
+  barAt: [number, number];
+  key: SizeKey;
+  keyAt: [number, number];
+}
 
 // ---------------------------------------------------------------------------
 // Pure helpers (unit-tested without a GPU; see test/dotplot.test.ts)
@@ -143,6 +188,8 @@ export interface DotplotText {
   colLabel?: number;
   /** The widest line of the two legends. */
   legend?: number;
+  /** Height of a legend band above the grid, and below its labels. */
+  band?: { top: number; bottom: number };
 }
 
 /**
@@ -169,8 +216,10 @@ export function layoutDotplot(
         Math.max(LEGEND_RIGHT, Math.floor(width * MAX_GUTTER_SHARE)),
       )
     : 20;
-  // Room above the first row for the top of its label when rows are tight.
-  const top = Math.max(12, Math.ceil(0.8 * size));
+  // Room above the first row for the top of its label when rows are tight,
+  // under a legend band.
+  const band = text.band ?? { top: 0, bottom: 0 };
+  const top = Math.max(12, Math.ceil(0.8 * size)) + Math.max(0, band.top);
   const colLabel = text.colLabel ?? guess;
   const bottom = Math.min(
     Math.ceil((colLabel + 0.3 * size) * Math.SQRT1_2) + 12,
@@ -195,7 +244,7 @@ export function layoutDotplot(
     left = Math.max(left, (reach - (width - right) * half) / (1 - half));
   }
   const plotW = Math.max(1, width - left - right);
-  const plotH = Math.max(1, height - top - bottom);
+  const plotH = Math.max(1, height - top - bottom - Math.max(0, band.bottom));
   return {
     left,
     top,
@@ -305,6 +354,9 @@ const createUntitled: PlotomicsFactory<DotplotOptions> = (el, initial) => {
   let width = 0;
   let height = 0;
   let layout = layoutDotplot(0, 0, 0, 0, opts, { sizes });
+  // The legends as fitLayout placed them; null when there are none.
+  let legend: LegendPlan | null = null;
+  const gradId = uniqueId("plotomics-dotplot-cb");
 
   el.style.position = el.style.position || "relative";
   const canvas = document.createElement("canvas");
@@ -393,65 +445,128 @@ const createUntitled: PlotomicsFactory<DotplotOptions> = (el, initial) => {
     }
     return lo > 0 ? `${s.slice(0, lo)}\u2026` : "";
   }
-  /**
-   * Where the colour bar sits beside a grid laid out as `l`: the baseline of
-   * its title, its top and its height. None of them depends on the right
-   * gutter, so the gutter can be sized from the bar's labels.
-   */
-  function barGeometry(l: DotplotLayout) {
-    const { label, axisTitle } = sizes;
-    const titleY = l.top + Math.round(0.8 * axisTitle);
-    // Room above the bar for the top half of a label centred on its top.
-    const barTop =
-      titleY + Math.round(0.3 * axisTitle) + 6 + Math.round(0.4 * label);
-    // Shorter when the widget is too short for it; a label centred on its
-    // bottom stays above the bottom of the widget.
-    const barH = Math.max(
-      2 * label,
-      Math.min(120, l.plotH * 0.4, height - 2 - 0.65 * label - barTop),
-    );
-    return { titleY, barTop, barH };
-  }
-  /**
-   * The colour bar's ticks: round values inside the domain, as many as a bar
-   * `barH` px tall holds a line and a half of text from each other.
-   */
-  function barTicks(barH: number): {
-    ticks: number[];
-    labels: string[];
-    flat: boolean;
-  } {
-    const [lo, hi] = domain();
-    const { ticks, step } = fitDomainTicks(lo, hi, barH, {
-      maxCount: 4,
-      minGapPx: 1.6 * sizes.label,
-      endGapPx: sizes.label + 2,
-    });
-    return {
-      ticks,
-      labels: formatTicks(ticks, step),
-      // A flat domain has one tick and no step.
-      flat: !(step > 0),
-    };
-  }
   /** The percentage drawn as the largest dot. */
   const sizeTop = () =>
     Number.isFinite(opts.sizeMax) && opts.sizeMax > 0 ? opts.sizeMax : 100;
   /** The size legend's percentages: the largest dot, a half and a quarter. */
   const sizeSteps = () => [1, 0.5, 0.25].map((f) => sizeTop() * f);
-  /** Width of the widest line of the two legends. */
-  function legendWidth(barLabels: string[]): number {
-    const { label, axisTitle } = sizes;
-    const entry = opts.maxRadius * 2 + 8;
-    return Math.max(
-      tw(valueTitle(), axisTitle),
-      tw(sizeTitle(), axisTitle),
-      14 + barLabels.reduce((m, s) => Math.max(m, tw(s, label)), 0),
-      ...sizeSteps().map((p) => entry + tw(`${formatValue(p)}%`, label)),
-      anyMissing() ? entry + tw("no value", label) : 0,
-    );
+  /**
+   * Where the legends go: "none" with `showLegend` off, and "right" for a
+   * position it does not know.
+   */
+  function legendPosition(): LegendPosition {
+    if (!opts.showLegend) return "none";
+    const p = opts.legendPosition;
+    return p === "top" || p === "bottom" || p === "none" ? p : "right";
   }
-
+  /** The colour bar, in a room `maxWidth` x `maxHeight` px. */
+  function colorbar(
+    position: LegendPosition,
+    maxWidth: number,
+    maxHeight: number,
+    length?: number,
+  ): RampLegendBox {
+    const [lo, hi] = domain();
+    return layoutRampLegend({
+      position,
+      color: ramp(opts.colormap),
+      ticks: linearRampTicks(lo, hi),
+      title: valueTitle(),
+      maxWidth,
+      maxHeight,
+      length,
+      theme,
+    });
+  }
+  /**
+   * The size legend: its title, a dot for each of `sizeSteps` and an open
+   * ring for a dot with no value, when there is one. Upright, one entry
+   * under the other below the title; flat, the title and its colon, then
+   * the entries on its line. An entry with no room is left out, and a
+   * legend with no room for one entry is empty: 0 x 0.
+   */
+  function sizeKey(
+    flat: boolean,
+    maxWidth: number,
+    maxHeight: number,
+    maxR: number,
+  ): SizeKey {
+    const size = sizes.label;
+    const asc = Math.ceil(1.08 * size);
+    const desc = Math.ceil(0.26 * size);
+    const swatchR = Math.max(4, maxR);
+    const entries: { p: number | null; text: string }[] = sizeSteps().map(
+      (p) => ({ p, text: `${formatValue(p)}%` }),
+    );
+    if (anyMissing()) entries.push({ p: null, text: "no value" });
+    const empty: SizeKey = { width: 0, height: 0, title: null, dots: [] };
+    const out: SizeKey = { width: 0, height: 0, title: null, dots: [] };
+    if (flat) {
+      const rowH = Math.max(2 * swatchR, asc + desc);
+      if (rowH > maxHeight) return empty;
+      const cy = rowH / 2;
+      const titleText = fitText(
+        `${sizeTitle()}:`,
+        maxWidth,
+        size,
+        theme.fontFamily,
+        "600",
+      );
+      let x = 0;
+      if (titleText) {
+        out.title = { text: titleText, x: 0, y: cy + 0.35 * size };
+        x = tw600(titleText) + 10;
+      }
+      for (const e of entries) {
+        const w = 2 * swatchR + 4 + tw(e.text, size);
+        if (x + w > maxWidth) break;
+        out.dots.push({
+          cx: x + swatchR,
+          cy,
+          r: e.p === null ? null : dotRadius(e.p, maxR, sizeTop()),
+          label: { text: e.text, x: x + 2 * swatchR + 4, y: cy + 0.35 * size },
+        });
+        out.width = x + w;
+        x += w + 12;
+      }
+      out.height = rowH;
+      return out.dots.length ? out : empty;
+    }
+    const titleText = fitText(
+      sizeTitle(),
+      maxWidth,
+      size,
+      theme.fontFamily,
+      "600",
+    );
+    let y = 0;
+    if (titleText) {
+      out.title = { text: titleText, x: 0, y: asc };
+      out.width = tw600(titleText);
+      y = asc + desc + 4;
+    }
+    const step = Math.max(2 * swatchR + 6, 1.5 * size);
+    let cy = y + Math.max(swatchR, 0.6 * size);
+    const labelX = 2 * swatchR + 8;
+    for (const e of entries) {
+      const bottom = cy + Math.max(swatchR, 0.65 * size);
+      if (bottom > maxHeight) break;
+      const text = fit(e.text, maxWidth - labelX, size);
+      out.dots.push({
+        cx: swatchR,
+        cy,
+        r: e.p === null ? null : dotRadius(e.p, maxR, sizeTop()),
+        label: { text, x: labelX, y: cy + 0.35 * size },
+      });
+      out.width = Math.max(out.width, labelX + tw(text, size));
+      out.height = bottom;
+      cy += step;
+    }
+    return out.dots.length ? out : empty;
+  }
+  /** Width of semibold text at the label size. */
+  const tw600 = (s: string) =>
+    textWidth(s, sizes.label, theme.fontFamily, "600");
   // ---- pointer ----
   const lastPointer = { x: 0, y: 0 };
   function cellAt(mx: number, my: number): number {
@@ -520,31 +635,110 @@ const createUntitled: PlotomicsFactory<DotplotOptions> = (el, initial) => {
     renderOverlay();
   }
 
-  /** Lay out the grid for the labels and legends at the widget's size. */
+  /**
+   * Lay out the grid for the labels and the legends at the widget's size,
+   * with the legends where `legendPosition` puts them.
+   */
   function fitLayout() {
     const g = genes();
     const c = clusters();
     const longest = (labels: string[]) =>
       labels.reduce((m, s) => Math.max(m, tw(nameText(s), sizes.label)), 0);
     const labels = { sizes, rowLabel: longest(g), colLabel: longest(c) };
-    // The colour bar's labels set the right gutter. The bar's height does
-    // not depend on that gutter, so it is read off a layout made without it.
-    let legend = 0;
-    if (opts.showLegend) {
-      const pre = layoutDotplot(
+    const position = legendPosition();
+    const grid = (right: boolean, more: DotplotText = {}) =>
+      layoutDotplot(
         width,
         height,
         g.length,
         c.length,
-        opts,
-        labels,
+        { showLegend: right },
+        {
+          ...labels,
+          ...more,
+        },
       );
-      legend = legendWidth(barTicks(barGeometry(pre).barH).labels);
+    const maxR = () => dotMaxRadius(opts.maxRadius, layout.cellW, layout.cellH);
+    legend = null;
+    if (position === "none") {
+      layout = grid(false);
+      return;
     }
-    layout = layoutDotplot(width, height, g.length, c.length, opts, {
-      ...labels,
-      legend,
+    if (position === "right") {
+      // The bar's length and the room under it do not depend on the right
+      // gutter, so they are read off a layout made without it.
+      layout = grid(true);
+      const room =
+        Math.max(LEGEND_RIGHT, Math.floor(width * MAX_GUTTER_SHARE)) -
+        LEGEND_GAP -
+        8;
+      const maxH = height - 2 - layout.top;
+      const bar = colorbar(
+        "right",
+        room,
+        maxH,
+        Math.min(120, Math.max(24, 0.4 * layout.plotH)),
+      );
+      const keyY = bar.height ? bar.height + KEY_GAP : 0;
+      let key = sizeKey(false, room, maxH - keyY, maxR());
+      layout = grid(true, { legend: Math.max(bar.width, key.width) });
+      // The dots of the key take the radius of the grid's dots.
+      key = sizeKey(false, room, maxH - keyY, maxR());
+      const lx = layout.left + layout.plotW + LEGEND_GAP;
+      legend = {
+        bar,
+        barAt: [lx, layout.top],
+        key,
+        keyAt: [lx, layout.top + keyY],
+      };
+      return;
+    }
+    // A band: the colour bar, and the size legend after it on its line, or
+    // on a line of its own when the first has no room left for all of it.
+    layout = grid(false);
+    const maxW = Math.max(0, width - layout.left - 20);
+    const maxH = Math.floor(height * MAX_BAND_SHARE) - BAND_EDGE;
+    const bar = colorbar(position, maxW, maxH);
+    const plan = (r: number) => {
+      const after = bar.width ? bar.width + BAND_GAP : 0;
+      const whole = sizeKey(true, Number.POSITIVE_INFINITY, maxH, r).width;
+      let key = sizeKey(
+        true,
+        after + whole <= maxW ? maxW - after : 0,
+        maxH,
+        r,
+      );
+      // The key's line through the middle of the bar.
+      const mid = bar.height ? bar.bar.y + bar.bar.height / 2 : key.height / 2;
+      let barY = Math.max(0, key.height / 2 - mid);
+      let keyAt: [number, number] = [after, Math.max(0, mid - key.height / 2)];
+      if (!key.width && bar.width) {
+        barY = 0;
+        key = sizeKey(true, maxW, maxH - bar.height - 6, r);
+        keyAt = [0, bar.height + 6];
+      }
+      const h = Math.max(
+        bar.height ? barY + bar.height : 0,
+        key.height ? keyAt[1] + key.height : 0,
+      );
+      return { key, keyAt, barY, h };
+    };
+    let band = plan(maxR());
+    if (!band.h) return;
+    layout = grid(false, {
+      band: {
+        top: position === "top" ? band.h + BAND_EDGE : 0,
+        bottom: position === "bottom" ? band.h + BAND_EDGE : 0,
+      },
     });
+    band = plan(maxR());
+    const y0 = position === "top" ? 0 : height - band.h;
+    legend = {
+      bar,
+      barAt: [layout.left, y0 + band.barY],
+      key: band.key,
+      keyAt: [layout.left + band.keyAt[0], y0 + band.keyAt[1]],
+    };
   }
 
   /**
@@ -561,10 +755,16 @@ const createUntitled: PlotomicsFactory<DotplotOptions> = (el, initial) => {
     }
     if (!g.length || !c.length) return;
 
-    // Gridlines first, so the dots are drawn over them. A grid colour that
-    // paints nothing, such as "none", draws no line.
-    if (opts.showGrid && setCanvasColour(ctx, "strokeStyle", theme.grid, el)) {
-      ctx.lineWidth = 1;
+    // Gridlines first, so the dots are drawn over them, in the axis look's
+    // grid colour, width and opacity. A grid colour that paints nothing,
+    // such as "none", draws no line.
+    const ax = axisStyle(theme);
+    if (
+      opts.showGrid &&
+      setCanvasColour(ctx, "strokeStyle", ax.gridColor, el)
+    ) {
+      ctx.lineWidth = ax.gridWidth;
+      ctx.globalAlpha = ax.gridOpacity;
       ctx.beginPath();
       for (let r = 0; r < g.length; r += 1) {
         // On a half pixel, so the 1 px line fills one row of pixels.
@@ -573,6 +773,7 @@ const createUntitled: PlotomicsFactory<DotplotOptions> = (el, initial) => {
         ctx.lineTo(layout.left + layout.plotW, y);
       }
       ctx.stroke();
+      ctx.globalAlpha = 1;
     }
 
     const [lo, hi] = domain();
@@ -641,7 +842,7 @@ const createUntitled: PlotomicsFactory<DotplotOptions> = (el, initial) => {
 
     // Row labels, thinned when the rows are tighter than the type, and cut
     // to the gutter. A missing name reads "NA".
-    const { label, axisTitle } = sizes;
+    const { label } = sizes;
     const rowStep = Math.max(1, Math.ceil(label / layout.cellH));
     for (let r = 0; r < g.length; r += rowStep) {
       svg.appendChild(
@@ -680,132 +881,59 @@ const createUntitled: PlotomicsFactory<DotplotOptions> = (el, initial) => {
       svg.appendChild(t);
     }
 
-    if (!opts.showLegend) return;
-    const lx = layout.left + layout.plotW + LEGEND_GAP;
-    // Room for a legend line before the right edge of the widget, and the
-    // lowest a legend line may reach.
-    const room = width - lx - 8;
-    const lowest = height - 2;
-
-    // Colourbar, built from the same ramp the dots use, under its title, and
-    // shorter when the widget is too short for it.
-    const paint = ramp(opts.colormap);
-    const [lo, hi] = domain();
-    const { titleY, barTop, barH } = barGeometry(layout);
-    const steps = 40;
-    for (let i = 0; i < steps; i += 1) {
-      const rect = document.createElementNS(SVG_NS, "rect");
-      rect.setAttribute("x", String(lx));
-      rect.setAttribute("y", String(barTop + (i / steps) * barH));
-      rect.setAttribute("width", "10");
-      rect.setAttribute("height", String(barH / steps + 0.6));
-      // Top of the bar is the high end, which is how a colourbar reads.
-      rect.setAttribute("fill", paint(1 - i / steps));
-      svg.appendChild(rect);
+    if (!legend) return;
+    const { bar, key } = legend;
+    if (bar.width && bar.height) {
+      drawRampLegend(svg, bar, {
+        x: legend.barAt[0],
+        y: legend.barAt[1],
+        id: gradId,
+      });
     }
-    svg.appendChild(
-      text(
-        lx,
-        titleY,
-        fit(valueTitle(), room, axisTitle),
-        theme.muted,
-        "start",
-        axisTitle,
-      ),
-    );
-    // Round values inside the domain, each centred on its place along the
-    // bar, by a short tick.
-    const bar = barTicks(barH);
-    bar.ticks.forEach((v, i) => {
-      const y = barTop + (bar.flat ? 0.5 : (hi - v) / (hi - lo)) * barH;
-      svg.appendChild(line(lx + 10, y, lx + 13, y, theme.muted));
-      svg.appendChild(
-        text(
-          lx + 14,
-          y + 0.35 * label,
-          fit(bar.labels[i] ?? "", room - 14, label),
-          theme.muted,
-          "start",
-          label,
-        ),
-      );
-    });
+    if (key.width && key.height) drawSizeKey(key, ...legend.keyAt);
+  }
 
-    // Size legend. Radii come from dotRadius, so the swatches are the same
-    // scale the dots use, and never below 0.
-    const maxR = dotMaxRadius(opts.maxRadius, layout.cellW, layout.cellH);
-    // Below the baseline of a label centred on the bottom of the bar.
-    const sizeTitleY =
-      barTop +
-      barH +
-      Math.round(0.35 * label) +
-      Math.round(0.3 * label + 10 + 0.8 * axisTitle);
-    // The size legend, or each of its entries, is left out when it would
-    // run past the bottom of the widget; entries are cut to the width. The
-    // swatch column is as wide as the largest swatch, and the 4 px ring.
-    if (sizeTitleY + 0.3 * axisTitle > lowest) return;
-    const swatchR = Math.max(4, maxR);
-    const entryX = lx + swatchR * 2 + 8;
-    const entryRoom = room - swatchR * 2 - 8;
-    const fits = (y: number) => y + Math.max(swatchR, 0.65 * label) <= lowest;
-    svg.appendChild(
-      text(
-        lx,
-        sizeTitleY,
-        fit(sizeTitle(), room, axisTitle),
+  /**
+   * Draw the size legend with its top left corner at `x`, `y`: the title in
+   * semibold muted text, as the colour bar's, and the dots and their labels
+   * in the muted colour. Its radii come from dotRadius, so the dots are on
+   * the scale the grid's dots use.
+   */
+  function drawSizeKey(key: SizeKey, x: number, y: number) {
+    const g = document.createElementNS(SVG_NS, "g");
+    g.setAttribute("transform", `translate(${x} ${y})`);
+    const size = sizes.label;
+    if (key.title) {
+      const t = text(
+        key.title.x,
+        key.title.y,
+        key.title.text,
         theme.muted,
         "start",
-        axisTitle,
-      ),
-    );
-    let sy =
-      sizeTitleY +
-      Math.round(0.3 * axisTitle) +
-      2 +
-      Math.max(swatchR, 0.6 * label);
-    const entryStep = Math.max(swatchR * 2 + 6, 1.5 * label);
-    for (const p of sizeSteps()) {
-      if (!fits(sy)) return;
-      const r = dotRadius(p, maxR, sizeTop());
+        size,
+      );
+      t.setAttribute("font-weight", "600");
+      g.appendChild(t);
+    }
+    for (const d of key.dots) {
       const circ = document.createElementNS(SVG_NS, "circle");
-      circ.setAttribute("cx", String(lx + swatchR));
-      circ.setAttribute("cy", String(sy));
-      circ.setAttribute("r", String(r));
-      circ.setAttribute("fill", theme.muted);
-      svg.appendChild(circ);
-      svg.appendChild(
-        text(
-          entryX,
-          sy + 0.35 * label,
-          fit(`${formatValue(p)}%`, entryRoom, label),
-          theme.muted,
-          "start",
-          label,
-        ),
-      );
-      sy += entryStep;
-    }
-
-    // An open ring marks a dot with no value, when there is one.
-    if (anyMissing() && fits(sy)) {
-      const ring = document.createElementNS(SVG_NS, "circle");
-      ring.setAttribute("cx", String(lx + swatchR));
-      ring.setAttribute("cy", String(sy));
-      ring.setAttribute("r", "4");
-      ring.setAttribute("fill", "none");
-      ring.setAttribute("stroke", theme.muted);
-      svg.appendChild(ring);
-      svg.appendChild(
-        text(
-          entryX,
-          sy + 0.35 * label,
-          fit("no value", entryRoom, label),
-          theme.muted,
-          "start",
-          label,
-        ),
+      circ.setAttribute("cx", String(d.cx));
+      circ.setAttribute("cy", String(d.cy));
+      if (d.r === null) {
+        // An open ring marks a dot with no value.
+        circ.setAttribute("r", "4");
+        circ.setAttribute("fill", "none");
+        circ.setAttribute("stroke", theme.muted);
+      } else {
+        circ.setAttribute("r", String(Math.max(0, d.r)));
+        circ.setAttribute("fill", theme.muted);
+      }
+      g.appendChild(circ);
+      g.appendChild(
+        text(d.label.x, d.label.y, d.label.text, theme.muted, "start", size),
       );
     }
+    svg.appendChild(g);
   }
 
   // ---- SVG helpers ----
@@ -826,22 +954,6 @@ const createUntitled: PlotomicsFactory<DotplotOptions> = (el, initial) => {
     t.setAttribute("font-size", String(size));
     t.textContent = content;
     return t;
-  }
-  function line(
-    x1: number,
-    y1: number,
-    x2: number,
-    y2: number,
-    stroke: string,
-  ) {
-    const l = document.createElementNS(SVG_NS, "line");
-    l.setAttribute("x1", String(x1));
-    l.setAttribute("y1", String(y1));
-    l.setAttribute("x2", String(x2));
-    l.setAttribute("y2", String(y2));
-    l.setAttribute("stroke", stroke);
-    l.setAttribute("stroke-width", "1");
-    return l;
   }
 
   function doResize(w: number, h: number) {

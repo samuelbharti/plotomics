@@ -14,6 +14,12 @@
  * per cell is out of the question. SVG carries only the gene labels, axis text
  * and the legend, by the library's rendering rules.
  *
+ * The legend goes where `legendPosition` puts it. Hovering a class in it
+ * fades the cells of the other classes, and a click on a class, or on a
+ * cell, keeps its class picked out. The fade puts back a copy of the grid
+ * as drawn under its altered cells and draws only those cells again, so it
+ * stays quick on a grid of tens of thousands of cells.
+ *
  * The component renders and does no analysis. It draws `meta.genes` and
  * `meta.samples` in exactly the order given, and uses the `tmb` and `freq`
  * columns as they come, without deriving them again. Ordering an oncoplot (memo
@@ -60,6 +66,18 @@ import {
   fitZeroTicks,
   formatTicks,
   formatValue,
+  type LegendBox,
+  type LegendItem,
+  type LegendHandle,
+  type LegendPosition,
+  type LegendSpec,
+  layoutLegend,
+  drawLegend,
+  createEmphasis,
+  fromLegend,
+  FADED_OPACITY,
+  addHalo,
+  axisStyle,
 } from "../core/index.js";
 import { type TitleOptions, withTitles } from "../core/titles.js";
 import { guardDestroy } from "../core/dom.js";
@@ -98,6 +116,18 @@ export interface OncoplotOptions extends TitleOptions {
   showAnnotations: boolean;
   /** Draw the alteration-class legend. */
   showLegend: boolean;
+  /**
+   * Where the legend goes: "bottom" (the default), in rows under the sample
+   * count; "top", in rows above the burden bars; "right", in a column right
+   * of the frequency bars; or "none". It lists the alteration classes, then
+   * the levels of each annotation strip after the strip's name. Above or
+   * below the plot it takes at most a fifth of the height, and at the right
+   * at most a quarter of the width; entries past the room are counted in a
+   * "+N more" entry. Hovering a class fades the cells of the other classes.
+   * A click on a class, or on a cell, keeps its class picked out until a
+   * second click on it or a click on empty space.
+   */
+  legendPosition: LegendPosition;
   /** Fill for a gene x sample cell with no alteration. */
   emptyColor: string;
   burdenColor: string;
@@ -134,6 +164,7 @@ export const defaultOncoplotOptions: OncoplotOptions = {
   showFrequency: true,
   showAnnotations: true,
   showLegend: true,
+  legendPosition: "bottom",
   emptyColor: "#EFE9DC",
   burdenColor: "#0E7175",
   frequencyColor: "#ED773C",
@@ -180,10 +211,22 @@ const DESCENT = 0.26;
 /** Text sizes of the default theme, for a layout computed without a theme. */
 const DEFAULT_SIZES = textSizes(defaultTheme);
 
-/** Swatch size and the gaps around a legend entry. */
-const SWATCH = 9;
-const SWATCH_GAP = 4;
-const ENTRY_GAP = 14;
+/**
+ * Room a legend under the plot takes besides its own height: 13 px between
+ * it and the sample count, and 3 px under it.
+ */
+const LEGEND_BOTTOM_ROOM = 16;
+const LEGEND_BOTTOM_FOOT = 3;
+/** Space between a legend above the plot and the burden bars, in px. */
+const LEGEND_TOP_GAP = 6;
+/** Space between the frequency bars and a legend at the right, in px. */
+const LEGEND_RIGHT_GAP = 12;
+/** Widest a legend at the right gets, as a share of the width. */
+const LEGEND_RIGHT_SHARE = 0.25;
+/** Space between two legends one under the other at the right, in px. */
+const LEGEND_STACK_GAP = 8;
+/** Largest share of the height a legend above or below the plot takes. */
+const LEGEND_ROW_SHARE = 0.2;
 /** The class for a gene and sample altered in two or more different ways. */
 const MULTI_HIT = "Multi-hit";
 const MULTI_HIT_COLOR = "#3A3A3A";
@@ -339,8 +382,6 @@ function oncoText(s: TextSizes) {
     bottomAxis: Math.ceil(countY + DESCENT * s.axisTitle) + 2,
     /** Height of one legend row. */
     legendRowH: Math.round(s.label + 4),
-    /** Gap from the bottom of the element to the last legend baseline. */
-    legendFoot: Math.ceil(DESCENT * s.label) + 3,
   };
 }
 
@@ -373,6 +414,15 @@ export interface OncoplotLayout {
   slackH: number;
   /** Height of the sample names under the strips (0 when not drawn). */
   sampleLabelH: number;
+}
+
+/** The size of the legend {@link layoutOncoplot} keeps room for. */
+export interface OncoplotLegendSize {
+  /** Where the legend goes; "none" takes no room. */
+  position: LegendPosition;
+  /** Its width and height in px; a legend of 0 x 0 takes no room. */
+  width: number;
+  height: number;
 }
 
 /**
@@ -563,6 +613,11 @@ export function defaultClassColors(
  * geometry can be asserted without a canvas. The cells stop at `maxCellWidth`
  * and `maxCellHeight`, or at the defaults when those are left out, so a small
  * grid ends short of the room it has.
+ *
+ * With `legend`, the legend takes the room of its size where it goes: under
+ * the sample count, above the burden bars, or right of the frequency bars,
+ * and `legendRows` is not read. Without it, `legendRows` rows of legend go
+ * under the sample count.
  */
 export function layoutOncoplot(
   width: number,
@@ -582,20 +637,35 @@ export function layoutOncoplot(
   sizes: TextSizes = DEFAULT_SIZES,
   /** Height of the sample names under the strips; none when omitted. */
   sampleLabelH = 0,
+  /** The size of the legend and where it goes; see above. */
+  legend?: OncoplotLegendSize,
 ): OncoplotLayout {
   const t = oncoText(sizes);
   const burdenH = opts.showBurden ? burdenPanelHeight(height, sizes) : 0;
   const freqW = opts.showFrequency ? 96 : 0;
   const annCount = opts.showAnnotations ? nAnnotations : 0;
   const annH = annCount > 0 ? ANN_GAP + annCount * t.annRowH : 0;
-  const legendH = opts.showLegend
-    ? 16 + Math.max(1, legendRows) * t.legendRowH
-    : 0;
+  const shown =
+    opts.showLegend && legend && legend.width > 0 && legend.height > 0
+      ? legend
+      : null;
+  let legendH = 0;
+  if (legend) {
+    if (shown?.position === "bottom") {
+      legendH = LEGEND_BOTTOM_ROOM + shown.height;
+    }
+  } else if (opts.showLegend) {
+    legendH = 16 + Math.max(1, legendRows) * t.legendRowH;
+  }
+  const legendTop =
+    shown?.position === "top" ? shown.height + LEGEND_TOP_GAP : 0;
+  const legendRight =
+    shown?.position === "right" ? shown.width + LEGEND_RIGHT_GAP : 0;
   const bottomAxis = t.bottomAxis;
 
   const left = geneLabelW;
-  const top = burdenH;
-  const fullW = Math.max(1, width - left - freqW - 8);
+  const top = legendTop + burdenH;
+  const fullW = Math.max(1, width - left - freqW - 8 - legendRight);
   const fullH = Math.max(
     1,
     height - top - annH - sampleLabelH - legendH - bottomAxis,
@@ -707,70 +777,79 @@ export function visibleRowLabels(
   return out;
 }
 
-/** One legend entry: a swatch and its text, or a heading with no swatch. */
-export interface LegendEntry {
-  label: string;
-  color: string | null;
+/** A legend placed by {@link stackLegends}. */
+export interface StackedLegend {
+  /** The legend, laid out by `layoutLegend`. */
+  box: LegendBox;
+  /** Its top edge, in px from the top of the block. */
+  y: number;
+  /** The position of its spec in the list given. */
+  index: number;
 }
 
 /**
- * Lay legend entries out in rows no wider than `maxWidth`. A group of entries
- * (the alteration classes, or one annotation's levels) starts a new row.
- * Returns each entry's x and its row number; `width` measures a label.
+ * Lay out `specs`, each a legend of its own, such as the alteration classes
+ * and then the levels of each annotation strip, one under the other in a
+ * block `maxWidth` px wide and `maxHeight` px tall, with `gap` px between
+ * two of them. Each is laid out by `layoutLegend` in the room the ones
+ * before it leave, so the last one placed counts the entries past the
+ * room in its "+N more" entry. A legend with no room, or whose labels the
+ * width cannot show, is left out, and its entries are counted in that
+ * "+N more" entry too, when the last legend has room for it. Returns the
+ * legends placed and the size of the block, 0 x 0 for none.
  */
-export function wrapLegend(
-  groups: LegendEntry[][],
+export function stackLegends(
+  specs: readonly Omit<LegendSpec, "maxWidth" | "maxHeight">[],
   maxWidth: number,
-  width: (s: string) => number,
-  /**
-   * Most rows to use. Entries past the last row are left out, and a
-   * "+N more" note ends the last row, so a strip with hundreds of levels
-   * cannot push the grid out of the element.
-   */
-  maxRows = Number.POSITIVE_INFINITY,
-): { entry: LegendEntry; x: number; row: number }[] {
-  const out: { entry: LegendEntry; x: number; row: number }[] = [];
-  const entryW = (e: LegendEntry) =>
-    (e.color ? SWATCH + SWATCH_GAP : 0) + width(e.label);
-  let row = -1;
-  let total = 0;
-  for (const group of groups) total += group.length;
-  for (const group of groups) {
-    if (!group.length) continue;
-    row += 1;
-    let x = 0;
-    for (const entry of group) {
-      const w = entryW(entry);
-      if (x > 0 && x + w > maxWidth) {
-        row += 1;
-        x = 0;
-      }
-      if (row >= maxRows) break;
-      out.push({ entry, x, row });
-      x += w + ENTRY_GAP;
+  maxHeight: number,
+  gap: number,
+): { legends: StackedLegend[]; width: number; height: number } {
+  const legends: StackedLegend[] = [];
+  let width = 0;
+  let height = 0;
+  // The entries of the legends left out, the entry for missing values
+  // included.
+  const left: LegendItem[] = [];
+  const leaveOut = (spec: (typeof specs)[number]) => {
+    left.push(...spec.items);
+    if (spec.missing) left.push(spec.missing);
+  };
+  specs.forEach((spec, index) => {
+    const y = legends.length ? height + gap : 0;
+    const room = maxHeight - y;
+    if (!(room > 0) || !(maxWidth > 0)) {
+      leaveOut(spec);
+      return;
     }
-    if (row >= maxRows) break;
-  }
-  if (out.length < total) {
-    // Make room on the last row for the note, dropping entries from its end.
-    const last = Math.min(row, maxRows - 1);
-    const note = (n: number): LegendEntry => ({
-      label: `+${n} more`,
-      color: null,
+    const box = layoutLegend({ ...spec, maxWidth, maxHeight: room });
+    if (!(box.width > 0) || !(box.height > 0)) {
+      leaveOut(spec);
+      return;
+    }
+    legends.push({ box, y, index });
+    width = Math.max(width, box.width);
+    height = y + box.height;
+  });
+  const last = legends[legends.length - 1];
+  const spec = last ? specs[last.index] : undefined;
+  if (last && spec && left.length) {
+    // The last legend lists its own entries, as many as fit, and counts
+    // the rest with those left out.
+    const own = spec.items.length;
+    const box = layoutLegend({
+      ...spec,
+      items: [...spec.items, ...left],
+      max: Math.min(spec.max ?? own, own),
+      maxWidth,
+      maxHeight: maxHeight - last.y,
     });
-    for (;;) {
-      const tail = out[out.length - 1];
-      const end = tail && tail.row === last ? tail.x + entryW(tail.entry) : 0;
-      const x = end > 0 ? end + ENTRY_GAP : 0;
-      const n = total - out.length;
-      if (x + entryW(note(n)) <= maxWidth || !tail || tail.row !== last) {
-        out.push({ entry: note(n), x, row: last });
-        break;
-      }
-      out.pop();
+    if (box.width > 0 && box.height > 0) {
+      last.box = box;
+      width = Math.max(0, ...legends.map((l) => l.box.width));
+      height = last.y + box.height;
     }
   }
-  return out;
+  return { legends, width, height };
 }
 
 /** Map a grid pixel back to a (row, col) cell, or null when outside the grid. */
@@ -806,6 +885,37 @@ const createUntitled: PlotomicsFactory<OncoplotOptions> = (el, initial) => {
   let width = 0;
   let height = 0;
   let layout = layoutOncoplot(0, 0, 1, 1, 0, opts);
+  /** The legends of the last render and the corner of their block. */
+  let legend: {
+    position: LegendPosition;
+    legends: StackedLegend[];
+    x: number;
+    y: number;
+  } | null = null;
+  /** The class legend drawn last; null with none. */
+  let legendShown: LegendHandle | null = null;
+  /**
+   * The class picked out from the legend or by a click on a cell, by its
+   * code as text, whose cells keep their colour while the others fade. A
+   * change draws the altered cells again over the copy of the grid under
+   * them and sets the legend's opacities, leaving the legend's elements in
+   * place, so the one under the pointer stays the same element. While
+   * `quiet`, as when new data clears it, nothing is drawn.
+   */
+  let quiet = false;
+  const emphasis = createEmphasis((active) => {
+    if (quiet) return;
+    paintCells();
+    legendShown?.setActive(active);
+  });
+  /**
+   * The grid as the last render drew it under its altered cells: the
+   * background and the empty cells, in device px, with the corner it goes
+   * back to on the canvas. Null before a render that drew a grid.
+   */
+  let gridBase: { canvas: HTMLCanvasElement; x: number; y: number } | null =
+    null;
+  const baseCanvas = document.createElement("canvas");
 
   el.style.position = el.style.position || "relative";
   const canvas = document.createElement("canvas");
@@ -865,31 +975,55 @@ const createUntitled: PlotomicsFactory<OncoplotOptions> = (el, initial) => {
     });
   }
 
-  /** The legend: the classes, then each shown annotation with its levels. */
-  function legendGroups(): LegendEntry[][] {
+  /**
+   * Where the legend goes: "none" with `showLegend` off, and "bottom" for
+   * a position it does not know.
+   */
+  function legendPosition(): LegendPosition {
+    if (!opts.showLegend) return "none";
+    const p = opts.legendPosition;
+    return p === "top" || p === "right" || p === "none" ? p : "bottom";
+  }
+  /**
+   * The legends, in square swatches: the classes, keyed by their codes,
+   * then each shown annotation strip, titled with its name.
+   */
+  function legendSpecs(
+    position: LegendPosition,
+  ): Omit<LegendSpec, "maxWidth" | "maxHeight">[] {
     const cols = classColors();
-    const groups: LegendEntry[][] = [
-      // A missing class (null) reads "NA", as a missing level does.
-      classes().map((c, i) => ({
-        label: c ?? "NA",
-        color: cols[i] ?? theme.foreground,
-      })),
+    const specs: Omit<LegendSpec, "maxWidth" | "maxHeight">[] = [
+      {
+        // A missing class (null) reads "NA", as a missing level does.
+        items: classes().map((c, i) => ({
+          key: String(i + 1),
+          label: c ?? "NA",
+          color: cols[i] ?? theme.foreground,
+        })),
+        position,
+        shape: "square",
+        theme,
+      },
     ];
     if (opts.showAnnotations) {
       const palettes = annPalettes();
       annotations().forEach((a, k) => {
         const pal = palettes[k] as string[];
         // A missing name or level (null) reads "NA".
-        groups.push([
-          { label: `${a.name ?? "NA"}:`, color: null },
-          ...a.levels.map((lv, i) => ({
+        specs.push({
+          items: a.levels.map((lv, i) => ({
+            key: `${k}:${i}`,
             label: lv ?? "NA",
             color: pal[i % pal.length] as string,
           })),
-        ]);
+          position,
+          title: a.name ?? "NA",
+          shape: "square",
+          theme,
+        });
       });
     }
-    return groups;
+    return specs;
   }
 
   function labelWidth(s: string): number {
@@ -981,28 +1115,54 @@ const createUntitled: PlotomicsFactory<OncoplotOptions> = (el, initial) => {
     const room = labelWidth(`${fmtPct(columnMax(freq))}%`) + 10;
     return layout.freqW - Math.max(44, Math.ceil(room));
   }
-  function legendLayout() {
-    // The legend gets at most a fifth of the height.
+  /**
+   * The legends laid out for `position`, one under the other. Above or
+   * below the plot they take rows as wide as the room right of the gene
+   * names, at most a fifth of the height; at the right, a column at most a
+   * quarter of the width, as tall as the room beside the grid.
+   */
+  function layoutLegends(position: LegendPosition) {
+    const specs = legendSpecs(position);
+    if (position === "right") {
+      const above = opts.showBurden ? burdenPanelHeight(height, sizes) : 0;
+      return stackLegends(
+        specs,
+        Math.floor(width * LEGEND_RIGHT_SHARE),
+        height - above,
+        LEGEND_STACK_GAP,
+      );
+    }
     const rowH = oncoText(sizes).legendRowH;
-    const maxRows = Math.max(1, Math.floor((height * 0.2) / rowH));
-    const maxW = Math.max(1, width - geneLabelWidth() - 8);
-    // An entry wider than a whole row is cut to fit it.
-    const groups = legendGroups().map((group) =>
-      group.map((e) => ({
-        ...e,
-        label: fit(e.label, e.color ? maxW - SWATCH - SWATCH_GAP : maxW),
-      })),
+    return stackLegends(
+      specs,
+      Math.max(1, width - geneLabelWidth() - 8),
+      Math.max(rowH, height * LEGEND_ROW_SHARE),
+      0,
     );
-    return wrapLegend(groups, maxW, labelWidth, maxRows);
   }
 
   // ---- pointer ----
   const lastPointer = { x: 0, y: 0 };
+  /** The code of the class of the cell under a point; 0 for none. */
+  function codeAt(px: number, py: number): number {
+    const hit = hitTest(px, py, layout, nrows(), ncols());
+    const codes = data.columns.codes as ArrayLike<number> | undefined;
+    if (!hit || !codes) return 0;
+    const code = codes[hit.row * ncols() + hit.col] as number;
+    return code > 0 && code <= classes().length ? code : 0;
+  }
   function onMove(e: MouseEvent) {
     lastPointer.x = e.clientX;
     lastPointer.y = e.clientY;
+    // The legend reports the entry under the pointer itself.
+    if (fromLegend(e)) {
+      tooltip.hide();
+      return;
+    }
     const { x: px, y: py } = plot.pointer(e.clientX, e.clientY);
     const hit = hitTest(px, py, layout, nrows(), ncols());
+    // A cell of a class can be clicked to pick its class out.
+    canvas.style.cursor = codeAt(px, py) > 0 ? "pointer" : "";
     if (!hit) {
       // An annotation strip: name the sample and its value there. A burden
       // or frequency bar: what the bar counts.
@@ -1137,8 +1297,19 @@ const createUntitled: PlotomicsFactory<OncoplotOptions> = (el, initial) => {
   function onLeave() {
     tooltip.hide();
   }
+  /**
+   * A click on a cell of a class picks its class out, as a click on the
+   * class in the legend does; a click on any other place clears it.
+   */
+  function onClick(e: MouseEvent) {
+    if (fromLegend(e)) return;
+    const { x, y } = plot.pointer(e.clientX, e.clientY);
+    const code = codeAt(x, y);
+    emphasis.click(code > 0 ? String(code) : null);
+  }
   el.addEventListener("mousemove", onMove);
   el.addEventListener("mouseleave", onLeave);
+  el.addEventListener("click", onClick);
 
   // ---- rendering ----
   function layoutCanvas() {
@@ -1160,13 +1331,15 @@ const createUntitled: PlotomicsFactory<OncoplotOptions> = (el, initial) => {
     if (setCanvasColour(ctx, "fillStyle", theme.background, el)) {
       ctx.fillRect(0, 0, width, height);
     }
+    gridBase = null;
 
     const R = nrows();
     const C = ncols();
-    const legend = opts.showLegend ? legendLayout() : [];
-    const legendRows = legend.length
-      ? (legend[legend.length - 1]?.row ?? 0) + 1
-      : 1;
+    const position = legendPosition();
+    const stacked = position === "none" ? null : layoutLegends(position);
+    const size: OncoplotLegendSize = stacked?.legends.length
+      ? { position, width: stacked.width, height: stacked.height }
+      : { position: "none", width: 0, height: 0 };
     const frame = (sampleH = 0) =>
       layoutOncoplot(
         width,
@@ -1176,22 +1349,41 @@ const createUntitled: PlotomicsFactory<OncoplotOptions> = (el, initial) => {
         annotations().length,
         opts,
         geneLabelWidth(),
-        legendRows,
+        1,
         sizes,
         sampleH,
+        size,
       );
     layout = frame();
     // Room for the sample names, when they are asked for and the cells are
     // wide enough. The cell width does not depend on it.
     const sampleH = sampleBand(layout.cellW);
     if (sampleH > 0) layout = frame(sampleH);
+    // The legend under the sample count moves up by the height a short grid
+    // leaves; one at the right starts level with the grid, right of the
+    // frequency bars.
+    legend =
+      stacked && size.position !== "none"
+        ? {
+            position,
+            legends: stacked.legends,
+            x:
+              position === "right"
+                ? layout.left + layout.gridW + layout.freqW + LEGEND_RIGHT_GAP
+                : layout.left,
+            y:
+              position === "top"
+                ? 0
+                : position === "right"
+                  ? layout.top
+                  : height - layout.slackH - LEGEND_BOTTOM_FOOT - size.height,
+          }
+        : null;
     if (R === 0 || C === 0) {
       renderOverlay();
       return;
     }
 
-    const codes = data.columns.codes as ArrayLike<number> | undefined;
-    const cols = classColors();
     const { left, top, cellW, cellH } = layout;
     const gapX = cellW * opts.cellGapX;
     const gapY = cellH * opts.cellGapY;
@@ -1215,19 +1407,6 @@ const createUntitled: PlotomicsFactory<OncoplotOptions> = (el, initial) => {
         }
       }
     }
-    if (codes) {
-      for (let r = 0; r < R; r += 1) {
-        const y = top + r * cellH + gapY / 2;
-        for (let c = 0; c < C; c += 1) {
-          const code = codes[r * C + c] as number;
-          if (!code) continue;
-          const fill = read(cols[code - 1] ?? theme.foreground);
-          if (!fill) continue;
-          ctx.fillStyle = fill;
-          ctx.fillRect(left + c * cellW + gapX / 2, y, w, h);
-        }
-      }
-    }
 
     // Top burden barplot, one bar per sample column, over a gridline at
     // each tick of its axis.
@@ -1236,9 +1415,11 @@ const createUntitled: PlotomicsFactory<OncoplotOptions> = (el, initial) => {
       const tmb = data.columns.tmb as ArrayLike<number>;
       const base = top - BURDEN_GAP;
       const scale = burden.length / burden.top;
+      const ax = axisStyle(theme);
       // A grid colour that paints nothing, such as "none", draws no line.
-      if (setCanvasColour(ctx, "strokeStyle", theme.grid, el)) {
-        ctx.lineWidth = 1;
+      if (setCanvasColour(ctx, "strokeStyle", ax.gridColor, el)) {
+        ctx.lineWidth = ax.gridWidth;
+        ctx.globalAlpha = ax.gridOpacity;
         ctx.beginPath();
         for (const v of burden.ticks) {
           // On a half pixel, so the 1 px line fills one row of pixels.
@@ -1247,6 +1428,7 @@ const createUntitled: PlotomicsFactory<OncoplotOptions> = (el, initial) => {
           ctx.lineTo(left + layout.gridW, y);
         }
         ctx.stroke();
+        ctx.globalAlpha = 1;
       }
       const fill = read(opts.burdenColor);
       if (fill) {
@@ -1296,7 +1478,114 @@ const createUntitled: PlotomicsFactory<OncoplotOptions> = (el, initial) => {
       }
     }
 
+    // A copy of the grid as drawn so far, so a fade puts it back and draws
+    // only the altered cells again; then those cells.
+    saveGridBase();
+    drawAltered(ctx);
+
     renderOverlay();
+  }
+
+  /**
+   * Copy the grid area of the canvas, as drawn so far, with 2 px around it
+   * for cells that reach past its edges, into `gridBase`.
+   */
+  function saveGridBase() {
+    const ratio = width > 0 ? canvas.width / width : 1;
+    const x0 = Math.max(0, Math.floor((layout.left - 2) * ratio));
+    const y0 = Math.max(0, Math.floor((layout.top - 2) * ratio));
+    const x1 = Math.min(
+      canvas.width,
+      Math.ceil((layout.left + layout.gridW + 2) * ratio),
+    );
+    const y1 = Math.min(
+      canvas.height,
+      Math.ceil((layout.top + layout.gridH + 2) * ratio),
+    );
+    const bctx = baseCanvas.getContext("2d");
+    if (!bctx || x1 <= x0 || y1 <= y0) return;
+    baseCanvas.width = x1 - x0;
+    baseCanvas.height = y1 - y0;
+    bctx.drawImage(canvas, x0, y0, x1 - x0, y1 - y0, 0, 0, x1 - x0, y1 - y0);
+    gridBase = { canvas: baseCanvas, x: x0, y: y0 };
+  }
+
+  /**
+   * Draw the altered cells over the grid. With no class picked out they go
+   * down in grid order. With one, the cells of the other classes go down
+   * first at {@link FADED_OPACITY}, over the empty cells under them, and
+   * the cells of that class last, over them.
+   */
+  function drawAltered(ctx: CanvasRenderingContext2D) {
+    const codes = data.columns.codes as ArrayLike<number> | undefined;
+    const R = nrows();
+    const C = ncols();
+    if (!codes || R === 0 || C === 0) return;
+    const read = canvasColours(el);
+    const cols = classColors();
+    const fills: (string | null)[] = [];
+    const fillOf = (code: number) => {
+      let f = fills[code];
+      if (f === undefined) {
+        f = read(cols[code - 1] ?? theme.foreground);
+        fills[code] = f;
+      }
+      return f;
+    };
+    const { left, top, cellW, cellH } = layout;
+    const gapX = cellW * opts.cellGapX;
+    const gapY = cellH * opts.cellGapY;
+    const w = Math.max(1, cellW - gapX);
+    const h = Math.max(1, cellH - gapY);
+    // The cells whose code `pick` takes, one fill style per run of a code.
+    const pass = (pick: (code: number) => boolean) => {
+      let last = -1;
+      let fill: string | null = null;
+      for (let r = 0; r < R; r += 1) {
+        const y = top + r * cellH + gapY / 2;
+        const row = r * C;
+        for (let c = 0; c < C; c += 1) {
+          const code = codes[row + c] as number;
+          if (!code || !pick(code)) continue;
+          if (code !== last) {
+            last = code;
+            fill = fillOf(code);
+            if (fill) ctx.fillStyle = fill;
+          }
+          if (!fill) continue;
+          ctx.fillRect(left + c * cellW + gapX / 2, y, w, h);
+        }
+      }
+    };
+    const active = emphasis.active === null ? 0 : Number(emphasis.active);
+    if (!(active > 0)) {
+      pass(() => true);
+      return;
+    }
+    ctx.globalAlpha = FADED_OPACITY;
+    pass((code) => code !== active);
+    ctx.globalAlpha = 1;
+    pass((code) => code === active);
+  }
+
+  /**
+   * Draw the altered cells again for the emphasis of now: put back the
+   * copy of the grid under them, then draw them over it.
+   */
+  function paintCells() {
+    const ctx = canvas.getContext("2d");
+    if (!ctx || !gridBase) return;
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(
+      gridBase.x,
+      gridBase.y,
+      gridBase.canvas.width,
+      gridBase.canvas.height,
+    );
+    ctx.drawImage(gridBase.canvas, gridBase.x, gridBase.y);
+    ctx.restore();
+    drawAltered(ctx);
   }
 
   /**
@@ -1339,7 +1628,9 @@ const createUntitled: PlotomicsFactory<OncoplotOptions> = (el, initial) => {
       );
     }
 
-    // Frequency values, printed past the end of each bar.
+    // Frequency values, printed past the end of each bar. On short rows a
+    // value reaches over the bars of the rows next to it, so each has a
+    // halo in the background colour.
     if (opts.showFrequency && layout.freqW > 0) {
       const freq = data.columns.freq as ArrayLike<number> | undefined;
       if (freq) {
@@ -1351,35 +1642,58 @@ const createUntitled: PlotomicsFactory<OncoplotOptions> = (el, initial) => {
           const v = (freq[r] as number) ?? 0;
           const y = top + r * cellH + cellH / 2 + mid;
           svg.appendChild(
-            text(
-              x0 + (v / max) * usable + 4,
-              y,
-              `${fmtPct(v)}%`,
-              theme.muted,
-              "start",
-              sizes.label,
+            addHalo(
+              text(
+                x0 + (v / max) * usable + 4,
+                y,
+                `${fmtPct(v)}%`,
+                theme.muted,
+                "start",
+                sizes.label,
+              ),
+              theme.background,
             ),
           );
         }
       }
     }
 
-    // Burden axis: round ticks from 0, and the title left of them, between
-    // the two ticks nearest the middle of the bars. The "0" is left out
-    // where it would touch the name of the first gene, on short rows.
+    // Burden axis: a line left of the bars, with a short tick out of it
+    // and a label at each round value from 0, and the title left of them,
+    // between the two ticks nearest the middle of the bars. The "0" is left
+    // out where it would touch the name of the first gene, on short rows;
+    // its tick stays. The gridlines are on the canvas, under the bars.
     const burden = burdenScale();
     if (burden && layout.burdenH > 0) {
       const base = top - BURDEN_GAP;
       const scale = burden.length / burden.top;
       const zero = R === 0 || burdenZeroFits(cellH, sizes);
+      const ax = axisStyle(theme);
+      // In the column of pixels left of the grid, so it never touches the
+      // first bar.
+      const axisX = Math.round(left) - 1.5;
+      svg.appendChild(
+        line(
+          axisX,
+          Math.round(base - burden.length),
+          axisX,
+          Math.round(base) + 1,
+          ax.domainColor,
+          ax.domainWidth,
+        ),
+      );
       burden.ticks.forEach((v, i) => {
+        const y = Math.round(base - v * scale) + 0.5;
+        svg.appendChild(
+          line(axisX - ax.tickLength, y, axisX, y, ax.tickColor, ax.tickWidth),
+        );
         if (v === 0 && !zero) return;
         svg.appendChild(
           text(
             left - 8,
             base - v * scale + mid,
             fit(burden.labels[i] ?? "", room),
-            theme.muted,
+            ax.labelColor,
             "end",
             sizes.label,
           ),
@@ -1467,46 +1781,29 @@ const createUntitled: PlotomicsFactory<OncoplotOptions> = (el, initial) => {
       ),
     );
 
-    if (opts.showLegend) renderLegend();
+    renderLegend();
   }
 
+  /**
+   * Draw the legends where the last render placed them. Hovering a class,
+   * or clicking it, picks it out; the levels of the strips only name
+   * their colours.
+   */
   function renderLegend() {
-    const items = legendLayout();
-    if (!items.length) return;
-    const rows = (items[items.length - 1]?.row ?? 0) + 1;
-    const tx = oncoText(sizes);
-    for (const { entry, x: dx, row } of items) {
-      const x = layout.left + dx;
-      // Under the sample count: up by the height a short grid leaves.
-      const y =
-        height -
-        layout.slackH -
-        tx.legendFoot -
-        (rows - 1 - row) * tx.legendRowH;
-      if (entry.color) {
-        const sw = document.createElementNS(SVG_NS, "rect");
-        sw.setAttribute("x", String(x));
-        sw.setAttribute("y", String(y - SWATCH));
-        sw.setAttribute("width", String(SWATCH));
-        sw.setAttribute("height", String(SWATCH));
-        sw.setAttribute("fill", entry.color);
-        svg.appendChild(sw);
-        svg.appendChild(
-          text(
-            x + SWATCH + SWATCH_GAP,
-            y,
-            entry.label,
-            theme.foreground,
-            "start",
-            sizes.label,
-          ),
-        );
-      } else {
-        // An annotation's name heads its levels.
-        const t = text(x, y, entry.label, theme.muted, "start", sizes.label);
-        t.setAttribute("font-weight", "600");
-        svg.appendChild(t);
+    legendShown = null;
+    if (!legend) return;
+    for (const { box, y, index } of legend.legends) {
+      const at = { x: legend.x, y: legend.y + y };
+      if (index > 0) {
+        drawLegend(svg, box, at);
+        continue;
       }
+      legendShown = drawLegend(svg, box, {
+        ...at,
+        active: emphasis.active,
+        onHover: (key) => emphasis.hover(key),
+        onClick: (key) => emphasis.click(key),
+      });
     }
   }
 
@@ -1531,6 +1828,23 @@ const createUntitled: PlotomicsFactory<OncoplotOptions> = (el, initial) => {
     t.textContent = content;
     return t;
   }
+  function line(
+    x1: number,
+    y1: number,
+    x2: number,
+    y2: number,
+    stroke: string,
+    strokeWidth: number,
+  ) {
+    const l = document.createElementNS(SVG_NS, "line");
+    l.setAttribute("x1", String(x1));
+    l.setAttribute("y1", String(y1));
+    l.setAttribute("x2", String(x2));
+    l.setAttribute("y2", String(y2));
+    l.setAttribute("stroke", stroke);
+    l.setAttribute("stroke-width", String(strokeWidth));
+    return l;
+  }
 
   function doResize(w: number, h: number) {
     fitBox(w, h);
@@ -1545,6 +1859,10 @@ const createUntitled: PlotomicsFactory<OncoplotOptions> = (el, initial) => {
 
   const instance: PlotomicsInstance<OncoplotOptions> = {
     setData(next) {
+      // New data starts with no class picked out.
+      quiet = true;
+      emphasis.clear();
+      quiet = false;
       data = next;
       render();
     },
@@ -1589,6 +1907,7 @@ const createUntitled: PlotomicsFactory<OncoplotOptions> = (el, initial) => {
       releaseContainer(el);
       el.removeEventListener("mousemove", onMove);
       el.removeEventListener("mouseleave", onLeave);
+      el.removeEventListener("click", onClick);
       tooltip.destroy();
       plot.remove();
     },

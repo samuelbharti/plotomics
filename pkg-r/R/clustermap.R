@@ -9,10 +9,11 @@
 #' drawing: each pixel shows the mean of the cells under it, so a lone outlier
 #' row still shows, fainter the more rows share its pixel.
 #'
-#' Clustering builds a full distance matrix, so its cost is at least `O(n^2)` in
-#' the number of rows or columns, and it runs in the browser while the page
-#' waits. `clustermap()` therefore clusters a dimension automatically only when
-#' it has at most 1000 leaves, and a warning says when a larger one keeps its
+#' Clustering builds a full distance matrix, so its time and memory grow with
+#' the square of the number of rows or columns, and it runs in the browser
+#' while the page waits: 3000 rows of 200 values take about a second.
+#' `clustermap()` therefore clusters a dimension automatically only when it has
+#' at most 3000 leaves, and a warning says when a larger one keeps its
 #' order. For a larger matrix, cluster it in R, for example with
 #' [stats::hclust()], and pass the result as `row_linkage` or `col_linkage`.
 #' The heatmap itself can draw much larger matrices.
@@ -77,15 +78,16 @@
 #'   into k groups, as [stats::cutree()] does: the dendrogram stays whole,
 #'   grey above the cut, and the branches of each group take a colour of the
 #'   theme's categorical palette. A cut needs a dendrogram on that axis: the
-#'   axis has to be clustered, with at most 1000 rows or columns, or have a
+#'   axis has to be clustered, with at most 3000 rows or columns, or have a
 #'   `row_linkage` or `col_linkage` with merges. Otherwise a vector with one
 #'   group label per row (or column), such as a column of
 #'   `row_annotations`: the rows are clustered inside each group, and each
 #'   group gets a dendrogram of its own, in its colour. The groups are
 #'   clustered smallest first, while together they take about as long as
-#'   1000 rows clustered at once: the time grows with the cube of a group's
-#'   size, so eight groups of 500 rows cost as much as one of 1000. A group
-#'   past that, or of more than 1000 rows, keeps its order, with a warning.
+#'   3000 rows clustered at once: the time grows with the square of a
+#'   group's size, so four groups of 1500 rows cost as much as one of 3000.
+#'   A group past that, or of more than 3000 rows, keeps its order, with a
+#'   warning.
 #'   A named vector is matched to the row (or column) names of `mat`. The
 #'   groups follow the levels of a factor, else the sorted values; a missing
 #'   label makes the group `"NA"`, drawn last. With a `row_linkage`, the rows
@@ -112,6 +114,13 @@
 #'   one, or unnamed colours in level order. For numbers, two or more
 #'   colours, from the low end of the ramp to the high end. R colour names
 #'   such as `"grey50"` are converted.
+#' @param legend_position Where the legend goes: the colour bar, the groups
+#'   of each split and an entry per annotation. `"right"`, the default, in
+#'   columns right of the heatmap, at most 45% of the width; `"top"` or
+#'   `"bottom"`, in rows above or below the plot, at most 30% of the height,
+#'   which gives the heatmap the full width; or `"none"`. A long list of
+#'   levels ends with a "+N more" line, and when even that leaves no room,
+#'   the groups go first.
 #' @param title,subtitle,caption Optional text around the plot, each a
 #'   single string. The title goes at the top left in semibold, and the
 #'   subtitle under it in a muted colour, on up to two lines. The caption goes
@@ -168,6 +177,7 @@ clustermap <- function(mat,
                        row_annotations = NULL,
                        col_annotations = NULL,
                        annotation_colors = NULL,
+                       legend_position = "right",
                        title = NULL,
                        subtitle = NULL,
                        caption = NULL) {
@@ -233,9 +243,10 @@ clustermap <- function(mat,
     col_split, nc, colnames(mat), "column", "col_split", cluster_cols,
     col_linkage
   )
-  # Clustering runs in the browser, where it holds the page; past 1000 leaves
-  # an axis keeps its order. A split by labels clusters each group alone,
-  # within about the time of 1000 leaves.
+  # Clustering runs in the browser, where it holds the page; past
+  # clustermap_max_leaves an axis keeps its order. A split by labels
+  # clusters each group alone, within about the time of that many leaves.
+  max_leaves <- clustermap_max_leaves
   for (axis in list(
     list("rows", nr, cluster_rows, row_linkage, "row_linkage", row_split),
     list("columns", nc, cluster_cols, col_linkage, "col_linkage", col_split)
@@ -247,16 +258,18 @@ clustermap <- function(mat,
         warning(sprintf(paste0(
           "The split has %d %s in groups that keep their order: the ",
           "browser clusters the groups smallest first, while together they ",
-          "take about as long as 1000 %s clustered at once, and none of ",
-          "more than 1000."
-        ), as.integer(left), axis[[1]], axis[[1]]), call. = FALSE)
+          "take about as long as %d %s clustered at once, and none of ",
+          "more than %d."
+        ), as.integer(left), axis[[1]], max_leaves, axis[[1]], max_leaves),
+        call. = FALSE)
       }
-    } else if (axis[[2]] > 1000L) {
+    } else if (axis[[2]] > max_leaves) {
       warning(sprintf(paste0(
-        "`mat` has %d %s, more than the 1000 that are clustered in the ",
+        "`mat` has %d %s, more than the %d that are clustered in the ",
         "browser, so the %s keep their order. To order them, pass ",
         "`stats::hclust()` of them as `%s`."
-      ), axis[[2]], axis[[1]], axis[[1]], axis[[5]]), call. = FALSE)
+      ), axis[[2]], axis[[1]], max_leaves, axis[[1]], axis[[5]]),
+      call. = FALSE)
     }
   }
   if (!is.null(annotation_colors) &&
@@ -321,6 +334,7 @@ clustermap <- function(mat,
   # z-scores and "viridis" otherwise.
   options$colormap <- colormap
   if (!is.null(theme)) options$theme <- theme
+  options$legendPosition <- bv_legend_position(legend_position)
 
   options <- bv_titles(options, title, subtitle, caption)
   plotomics_widget(
@@ -331,6 +345,12 @@ clustermap <- function(mat,
     array_meta = c("rowLabels", "colLabels")
   )
 }
+
+#' The most rows or columns the browser clusters on one axis
+#'
+#' `MAX_CLUSTER_N` in `clustermap-cluster.ts`.
+#' @noRd
+clustermap_max_leaves <- 3000L
 
 #' A split of one axis as the browser reads it
 #'
@@ -363,15 +383,15 @@ clustermap_split <- function(split, n, names, axis, arg, cluster, linkage) {
       ), call. = FALSE)
     }
     tree <- if (is.null(linkage)) {
-      isTRUE(cluster) && n <= 1000L
+      isTRUE(cluster) && n <= clustermap_max_leaves
     } else {
       is.list(linkage) && length(linkage$merges) > 0L
     }
     if (split > 1 && !tree) {
       stop(sprintf(paste0(
         "`%s` as a number cuts the %s dendrogram, and there is none: ",
-        "cluster the %ss (at most 1000), or pass a linkage with merges."
-      ), arg, axis, axis), call. = FALSE)
+        "cluster the %ss (at most %d), or pass a linkage with merges."
+      ), arg, axis, axis, clustermap_max_leaves), call. = FALSE)
     }
     return(as.integer(split))
   }
@@ -410,22 +430,22 @@ clustermap_split <- function(split, n, names, axis, arg, cluster, linkage) {
 #' Rows (or columns) of a split by labels that keep their order
 #'
 #' The browser clusters the groups of 2 to `max` members smallest first,
-#' while the sum of their sizes cubed stays within 1.25 times `max` cubed
-#' (`clusteredGroups()` in `clustermap-groups.ts`), so the groups hold the
-#' page about as long as one axis of `max` leaves at most. The other groups
-#' keep their order.
+#' while the sum of their sizes squared stays within 1.25 times `max`
+#' squared (`clusteredGroups()` in `clustermap-groups.ts`), so the groups
+#' hold the page about as long as one axis of `max` leaves at most. The
+#' other groups keep their order.
 #'
 #' @param values The label of each row (or column); `NA` is a group too.
 #' @param max The most leaves the browser clusters on an axis.
 #' @return How many rows (or columns) are in groups of two or more that
 #'   keep their order.
 #' @noRd
-clustermap_unclustered <- function(values, max = 1000) {
+clustermap_unclustered <- function(values, max = clustermap_max_leaves) {
   sizes <- as.vector(table(values, useNA = "ifany"))
   sizes <- sizes[sizes >= 2L]
   fits <- sort(sizes[sizes <= max])
   # A prefix of the sorted sizes fits, as cumsum only grows.
-  n_fit <- sum(cumsum(as.numeric(fits)^3) <= 1.25 * max^3)
+  n_fit <- sum(cumsum(as.numeric(fits)^2) <= 1.25 * as.numeric(max)^2)
   sum(sizes) - sum(fits[seq_len(n_fit)])
 }
 

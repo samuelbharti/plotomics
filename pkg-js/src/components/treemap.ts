@@ -14,7 +14,10 @@
  * is dark or white, whichever reads on its tile. A tooltip tracks the
  * pointer and gives a tile's value with its share of its parent and of the
  * total. Click a tile to zoom one level down, and click the breadcrumb to
- * zoom back out.
+ * zoom back out. A zoom moves over about 200 ms (see animate): the group
+ * grows to fill the plot as its tiles fade in, or shrinks back into its
+ * place, and the labels come back when it ends. Under reduced motion the
+ * zoom jumps to its end.
  *
  * Rows with no parent are the top of the tree: one such row is the root, and
  * several become the top-level groups under a root named by `rootLabel`. A
@@ -50,6 +53,9 @@ import {
   defaultTheme,
   formatValue,
   rgbToHex,
+  animate,
+  prefersReducedMotion,
+  type Transition,
 } from "../core/index.js";
 import { type TitleOptions, withTitles } from "../core/titles.js";
 import { guardDestroy, uniqueId } from "../core/dom.js";
@@ -433,6 +439,11 @@ const createUntitled: PlotomicsFactory<TreemapOptions> = (el, initial) => {
   // to pick a text colour that reads.
   let tintBase: RGB = [255, 255, 255];
   let fills = new Map<string, Fill | null>();
+  // The zoom on its way to a new focus, and copies of the tiles of the
+  // view it leaves and of the view it opens; null when no zoom moves.
+  let zoom: Transition | null = null;
+  let fromTiles: HTMLCanvasElement | null = null;
+  let toTiles: HTMLCanvasElement | null = null;
 
   /**
    * Assign palette colors to the top-level groups in the order of their rows
@@ -765,6 +776,8 @@ const createUntitled: PlotomicsFactory<TreemapOptions> = (el, initial) => {
 
   // ---- SVG overlay (labels + breadcrumb) ----
   function render() {
+    // A full draw shows the view as it is: a zoom on its way stops.
+    stopZoom();
     layoutCanvas();
     drawTiles();
     renderOverlay();
@@ -784,7 +797,9 @@ const createUntitled: PlotomicsFactory<TreemapOptions> = (el, initial) => {
     while (svg.firstChild) svg.removeChild(svg.firstChild);
     if (!width || !height) return;
     renderBreadcrumb();
-    renderLabels();
+    // While a zoom moves, the tiles move under the labels: they come back
+    // when it ends.
+    if (!zoom?.running) renderLabels();
     if (problem) {
       // Say in the plot why it is empty, cut to its width.
       svg.appendChild(
@@ -1129,6 +1144,11 @@ const createUntitled: PlotomicsFactory<TreemapOptions> = (el, initial) => {
   }
 
   const onMove = (e: MouseEvent) => {
+    // The tiles under the pointer are on their way while a zoom moves.
+    if (zoom?.running) {
+      tooltip.hide();
+      return;
+    }
     const { px, py } = localPoint(e);
     const leaf = leafAt(px, py);
     if (leaf) {
@@ -1162,10 +1182,150 @@ const createUntitled: PlotomicsFactory<TreemapOptions> = (el, initial) => {
   canvas.addEventListener("mouseleave", onLeave);
   canvas.addEventListener("click", onClick);
 
+  /**
+   * Zoom to `node`: one level down into a group, or back up to a group
+   * the view is in. The view moves there over about 200 ms, and jumps
+   * under reduced motion.
+   */
   function zoomTo(node: HierarchyNode<TreeRow>) {
+    // A zoom still on its way ends first, so the next starts from its end.
+    zoom?.finish();
+    const prev = focus;
     focus = node;
+    const into = prev ? node.ancestors().includes(prev) : false;
+    const out = prev ? prev.ancestors().includes(node) : false;
+    // The rect of the inner view (the group zoomed into, or the one left)
+    // in the layout of the outer view, from the layout that has it.
+    const inner = (into ? node : prev)?.data.id;
+    const rectIn = () => {
+      const g = layoutGroups.find((d) => d.data.id === inner);
+      return g ? ([g.x0, g.y0, g.x1, g.y1] as Rect) : null;
+    };
+    const before = into ? rectIn() : null;
+    if (
+      !prev ||
+      prev === node ||
+      !(into || out) ||
+      (into && !before) ||
+      !width ||
+      !height ||
+      prefersReducedMotion()
+    ) {
+      computeLayout();
+      render();
+      return;
+    }
+    const from = snapshot(fromTiles);
     computeLayout();
-    render();
+    const r = into ? before : rectIn();
+    if (!r || !(r[2] - r[0] >= 1 && r[3] - r[1] >= 1)) {
+      render();
+      return;
+    }
+    drawTiles();
+    const to = snapshot(toTiles);
+    fromTiles = from;
+    toTiles = to;
+    const full: Rect = [0, 0, plotW(), plotH()];
+    // Zooming in, the old view grows from the full plot to the group's
+    // rect and the new one fades in over it; zooming out, the new view
+    // grows back from the rect of the group left, and the old one fades.
+    const outer = into ? from : to;
+    const innerView = into ? to : from;
+    zoom = animate(
+      into ? full : r,
+      into ? r : full,
+      (view, t) =>
+        drawZoom(outer, innerView, r, view as Rect, into ? t : 1 - t),
+      {
+        onEnd: () => {
+          zoom = null;
+          releaseSnapshots();
+          renderOverlay();
+        },
+      },
+    );
+    // The breadcrumb follows at once; the labels wait for the end.
+    if (zoom.running) renderOverlay();
+  }
+
+  /** A copy of the tile canvas, in `reuse` when given. */
+  function snapshot(reuse: HTMLCanvasElement | null): HTMLCanvasElement {
+    const copy = reuse ?? document.createElement("canvas");
+    copy.width = canvas.width;
+    copy.height = canvas.height;
+    const ctx = copy.getContext("2d");
+    ctx?.clearRect(0, 0, copy.width, copy.height);
+    ctx?.drawImage(canvas, 0, 0);
+    return copy;
+  }
+
+  /** Free the memory of the copies a zoom drew from. */
+  function releaseSnapshots() {
+    for (const c of [fromTiles, toTiles]) {
+      if (!c) continue;
+      c.width = 0;
+      c.height = 0;
+    }
+    fromTiles = null;
+    toTiles = null;
+  }
+
+  /** Stop a zoom where it is, and free its copies. */
+  function stopZoom() {
+    zoom?.cancel();
+    zoom = null;
+    releaseSnapshots();
+  }
+
+  /**
+   * One frame of a zoom: the part `view` of the outer view fills the
+   * canvas, and the inner view sits where the rect `r` of the outer view
+   * shows, at opacity `alpha`. All in px of the plot area.
+   */
+  function drawZoom(
+    outer: HTMLCanvasElement,
+    inner: HTMLCanvasElement,
+    r: Rect,
+    view: Rect,
+    alpha: number,
+  ) {
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    const k = canvas.width / plotW();
+    const [vx, vy, vx1, vy1] = view;
+    const vw = Math.max(1e-6, vx1 - vx);
+    const vh = Math.max(1e-6, vy1 - vy);
+    const sx = plotW() / vw;
+    const sy = plotH() / vh;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(
+      outer,
+      vx * k,
+      vy * k,
+      vw * k,
+      vh * k,
+      0,
+      0,
+      canvas.width,
+      canvas.height,
+    );
+    if (alpha > 0) {
+      ctx.globalAlpha = Math.min(1, alpha);
+      ctx.drawImage(
+        inner,
+        0,
+        0,
+        inner.width,
+        inner.height,
+        (r[0] - vx) * sx * k,
+        (r[1] - vy) * sy * k,
+        (r[2] - r[0]) * sx * k,
+        (r[3] - r[1]) * sy * k,
+      );
+      ctx.globalAlpha = 1;
+    }
   }
 
   function doResize(w: number, h: number) {
@@ -1192,6 +1352,8 @@ const createUntitled: PlotomicsFactory<TreemapOptions> = (el, initial) => {
       opts = mergeOptions(opts, next);
       theme = resolveTheme(opts.theme);
       sizes = textSizes(theme);
+      // A new padding changes the plot box: the tree is laid out again,
+      // as on a resize, and built again only for a new root name.
       fitBox();
       // A new name for an added root rebuilds the tree; the focus is kept.
       if (opts.rootLabel !== label) {
@@ -1207,6 +1369,8 @@ const createUntitled: PlotomicsFactory<TreemapOptions> = (el, initial) => {
       doResize(w, h);
     },
     exportSVG() {
+      // A zoom on its way jumps to its end, so the export shows the view.
+      zoom?.finish();
       // Hybrid figure: rasterized tile layer + vector labels/breadcrumb.
       const out = svg.cloneNode(true) as SVGSVGElement;
       const img = document.createElementNS(SVG_NS, "image");
@@ -1221,6 +1385,7 @@ const createUntitled: PlotomicsFactory<TreemapOptions> = (el, initial) => {
       );
     },
     async exportPNG(scale = 2) {
+      zoom?.finish();
       // The tiles below the breadcrumb, with the labels over them.
       return compositePNG({
         width,
@@ -1236,6 +1401,7 @@ const createUntitled: PlotomicsFactory<TreemapOptions> = (el, initial) => {
       });
     },
     destroy() {
+      stopZoom();
       releaseContainer(el);
       canvas.removeEventListener("mousemove", onMove);
       canvas.removeEventListener("mouseleave", onLeave);
@@ -1253,6 +1419,9 @@ const createUntitled: PlotomicsFactory<TreemapOptions> = (el, initial) => {
 export const createTreemap = withTitles(createUntitled);
 
 // ---- small utilities ----
+/** A rectangle as [x0, y0, x1, y1], in px. */
+type Rect = [number, number, number, number];
+
 /** A fill of the canvas: its RGB bytes, and the hex to paint it with. */
 interface Fill {
   rgb: RGB;

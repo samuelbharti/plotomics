@@ -1,9 +1,32 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createClustermap } from "../../src/components/clustermap.js";
 import { createHeatmap } from "../../src/components/heatmap.js";
 import { createHic } from "../../src/components/hic.js";
 import { createLollipop } from "../../src/components/lollipop.js";
 import type { AxisView } from "../../src/core/stack.js";
+
+// The heatmap and the Hi-C map animate a reset of the view. Under reduced
+// motion the reset is instant, so a check can read the view right after it.
+const realMatchMedia = window.matchMedia.bind(window);
+beforeEach(() => {
+  vi.spyOn(window, "matchMedia").mockImplementation((query: string) =>
+    query.includes("prefers-reduced-motion")
+      ? ({
+          matches: true,
+          media: query,
+          onchange: null,
+          addListener: () => {},
+          removeListener: () => {},
+          addEventListener: () => {},
+          removeEventListener: () => {},
+          dispatchEvent: () => false,
+        } as MediaQueryList)
+      : realMatchMedia(query),
+  );
+});
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
 // What a stack asks of the plots it lines up: where each draws its data
 // (plotArea), a range given from outside (xDomain, yDomain), the range

@@ -81,6 +81,13 @@
 #'   when a few hotspots dwarf the rest. The log axis starts at 1, so a
 #'   variant seen once sits on the baseline; counts below 1, such as
 #'   frequencies, start it at the power of ten under the smallest count.
+#' @param legend_position Where the legend of the classes goes: `"bottom"`,
+#'   the default, in rows under the residue axis; `"top"`, in rows above the
+#'   plot; `"right"`, in a column right of the stems; or `"none"`. The key of
+#'   the modification sites comes last. Hovering a class in the legend fades
+#'   the heads, stems and labels of the other classes. A click on a class, in
+#'   the legend or on a head, keeps it picked out until a second click on it
+#'   or a click on empty space.
 #' @param title,subtitle,caption Optional text around the plot, each a
 #'   single string. The title goes at the top left in semibold, and the
 #'   subtitle under it in a muted colour, on up to two lines. The caption goes
@@ -122,6 +129,7 @@ lollipop <- function(variants,
                      element_id = NULL,
                      label_layout = "above",
                      y_scale = "linear",
+                     legend_position = "bottom",
                      title = NULL,
                      subtitle = NULL,
                      caption = NULL) {
@@ -140,6 +148,15 @@ lollipop <- function(variants,
   }
   bv_lollipop_choice(label_layout, "label_layout", c("above", "beside"))
   bv_lollipop_choice(y_scale, "y_scale", c("linear", "sqrt", "log"))
+  legend_positions <- c("top", "bottom", "right", "none")
+  if (!is.character(legend_position) || base::length(legend_position) != 1L ||
+    !(legend_position %in% legend_positions)) {
+    stop(
+      "`legend_position` has to be one of \"top\", \"bottom\", \"right\" ",
+      "or \"none\".",
+      call. = FALSE
+    )
+  }
 
   position <- bv_require_numeric(variants$position, "position")
   count <- bv_require_numeric(variants$count, "count")
@@ -250,7 +267,8 @@ lollipop <- function(variants,
     backboneColor = bv_colour(backbone_color),
     stemColor = bv_colour(stem_color),
     labelLayout = label_layout,
-    yScale = y_scale
+    yScale = y_scale,
+    legendPosition = legend_position
   )
   if (!is.null(theme)) options$theme <- theme
 

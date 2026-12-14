@@ -4,6 +4,7 @@ import { createLollipop } from "../../src/components/lollipop.js";
 import { PLOTS } from "./plots.js";
 import {
   DEFAULT_PADDING,
+  GRID_OPACITY,
   OKABE_ITO,
   TOL_BRIGHT,
   PALETTE_20,
@@ -784,7 +785,8 @@ describe("lollipop in a browser", () => {
     expect(acrossGrid(el).some((p) => far(p, white) > 12)).toBe(true);
     plot.setOptions({ theme: { grid: "none" } });
     for (const p of acrossGrid(el)) expect(p).toEqual(white);
-    // A var() grid colour takes the custom property of the plot element.
+    // A var() grid colour takes the custom property of the plot element,
+    // drawn at the grid opacity over the white background.
     const styled = container(800, 440);
     styled.style.setProperty("--lollipop-grid", "#ff00ff");
     instances.push(
@@ -793,9 +795,8 @@ describe("lollipop in a browser", () => {
         options: { theme: { grid: "var(--lollipop-grid)" } },
       }),
     );
-    expect(acrossGrid(styled).some((p) => far(p, [255, 0, 255]) < 12)).toBe(
-      true,
-    );
+    const faint = [255, Math.round(255 * (1 - GRID_OPACITY)), 255];
+    expect(acrossGrid(styled).some((p) => far(p, faint) < 12)).toBe(true);
   });
 
   it("uses the given domain colours, with names that read on each", () => {
@@ -1972,5 +1973,273 @@ describe("lollipop count axis scales", () => {
     expect(yTicks(other).map((t) => t.textContent)).toEqual(
       yTicks(linear).map((t) => t.textContent),
     );
+  });
+});
+
+/** Fixed class colours, so no check reads a colour of the default palette. */
+const CLASS_PALETTE = ["#1b9e77", "#d95f02", "#7570b3"];
+
+/** The keyed entries of the legend, in drawing order. */
+function legendEntries(el: HTMLElement): SVGGElement[] {
+  return Array.from(el.querySelectorAll("[data-legend-key]")) as SVGGElement[];
+}
+
+/** A colour as [r, g, b], from "#rrggbb". */
+function rgb(hex: string): number[] {
+  return [1, 3, 5].map((k) => Number.parseInt(hex.slice(k, k + 2), 16));
+}
+
+/** Two hotspots of two classes, labelled, and one modification site. */
+const TWO_CLASSES = {
+  columns: {
+    position: [100, 300],
+    count: [20, 20],
+    class: ["Missense", "Nonsense"],
+    label: ["R100H", "R300*"],
+  },
+  meta: {
+    length: 400,
+    classes: ["Missense", "Nonsense"],
+    labelIndex: [0, 1],
+    ptms: [{ position: 200, type: "Phospho" }],
+  },
+};
+
+function twoClasses(
+  options: Record<string, unknown> = {},
+  width = 900,
+  height = 440,
+) {
+  const el = container(width, height);
+  const plot = createLollipop(el, {
+    data: TWO_CLASSES,
+    options: { theme: { categorical: CLASS_PALETTE }, ...options },
+  });
+  instances.push(plot);
+  return { el, plot };
+}
+
+/** The centre of each head, left to right, from the count written in it. */
+function headCentres(el: HTMLElement): { x: number; y: number }[] {
+  return headCounts(el)
+    .map((t) => ({
+      x: Number(t.getAttribute("x")),
+      y:
+        Number(t.getAttribute("y")) -
+        0.35 * Number(t.getAttribute("font-size")),
+    }))
+    .sort((a, b) => a.x - b.x);
+}
+
+/** How dark the stem is a little under a head: the ink across 5 px. */
+function stemInk(el: HTMLElement, head: { x: number; y: number }): number {
+  let ink = 0;
+  for (let dx = -2; dx <= 2; dx += 1) {
+    ink += 255 - Math.min(...pixel(el, head.x + dx, head.y + 30));
+  }
+  return ink;
+}
+
+describe("lollipop legend positions", () => {
+  /** The box of the legend group. */
+  const legendBox = (el: HTMLElement) =>
+    (
+      (legendEntries(el)[0] as SVGGElement).parentElement as Element
+    ).getBoundingClientRect();
+  const textBox = (el: HTMLElement, label: string) =>
+    (
+      svgTexts(el).find((t) => t.textContent === label) as SVGTextElement
+    ).getBoundingClientRect();
+
+  it("draws the classes with round swatches and the site key last, under the axis by default", () => {
+    const { el } = twoClasses();
+    const entries = legendEntries(el);
+    expect(entries.map((g) => g.getAttribute("data-legend-key"))).toEqual([
+      "0",
+      "1",
+      "ptm",
+    ]);
+    entries.slice(0, 2).forEach((g, k) => {
+      const swatch = g.querySelector("circle");
+      expect(swatch?.getAttribute("fill")).toBe(CLASS_PALETTE[k]);
+    });
+    // The site key shows the mark of a site, a tick over a dot.
+    const key = entries[2] as SVGGElement;
+    expect(key.textContent).toBe("PTM: Phospho");
+    const mark = key.querySelector("g");
+    expect(mark?.querySelector("line")).not.toBeNull();
+    expect(mark?.querySelector("circle")?.getAttribute("r")).toBe("2");
+    // Under the residue axis title.
+    expect(legendBox(el).top).toBeGreaterThan(
+      textBox(el, "amino-acid position").bottom,
+    );
+  });
+
+  it("puts the legend above the plot, at the right, or nowhere", () => {
+    const top = twoClasses({ legendPosition: "top" }).el;
+    const box = legendBox(top);
+    for (const t of svgTexts(top)) {
+      if (t.closest("[data-legend-key]")) continue;
+      expect(box.bottom).toBeLessThanOrEqual(t.getBoundingClientRect().top);
+    }
+
+    const right = twoClasses({ legendPosition: "right" }).el;
+    const side = legendBox(right);
+    expect(side.left).toBeGreaterThan(textBox(right, "400").right);
+    expect(side.right).toBeLessThanOrEqual(
+      right.getBoundingClientRect().right + 0.5,
+    );
+    // At the right the entries go one under the other.
+    const ys = legendEntries(right).map((g) => g.getBoundingClientRect().top);
+    expect(ys[1]).toBeGreaterThan(ys[0] as number);
+    expect(ys[2]).toBeGreaterThan(ys[1] as number);
+
+    const none = twoClasses({ legendPosition: "none" }).el;
+    expect(legendEntries(none)).toEqual([]);
+    expect(svgTexts(none).some((t) => t.textContent?.startsWith("PTM"))).toBe(
+      false,
+    );
+  });
+});
+
+describe("lollipop class emphasis", () => {
+  const faded = (el: HTMLElement) =>
+    legendEntries(el).filter((g) => g.getAttribute("opacity") === "0.25")
+      .length;
+  const label = (el: HTMLElement, s: string) =>
+    svgTexts(el).find((t) => t.textContent === s) as SVGTextElement;
+  const click = (el: HTMLElement, x: number, y: number) => {
+    const r = (
+      el.querySelector("svg") as SVGSVGElement
+    ).getBoundingClientRect();
+    el.dispatchEvent(
+      new MouseEvent("click", {
+        clientX: r.left + x,
+        clientY: r.top + y,
+        bubbles: true,
+      }),
+    );
+  };
+
+  it("fades the heads, stems and labels of the other classes while a class is hovered", () => {
+    const { el } = twoClasses();
+    const [missense, nonsense] = headCentres(el) as [
+      { x: number; y: number },
+      { x: number; y: number },
+    ];
+    const head = (h: { x: number; y: number }) => pixel(el, h.x, h.y);
+    // A hotspot's head in its class colour, a little lighter.
+    const kept = head(missense);
+    const shown = head(nonsense);
+    expect(far(kept, rgb(CLASS_PALETTE[0] as string))).toBeLessThan(30);
+    expect(far(shown, rgb(CLASS_PALETTE[1] as string))).toBeLessThan(30);
+    const stem = stemInk(el, nonsense);
+    expect(stem).toBeGreaterThan(100);
+
+    const [entry] = legendEntries(el) as [SVGGElement];
+    entry.dispatchEvent(new MouseEvent("mouseenter"));
+    expect(faded(el)).toBe(2);
+    expect(head(missense)).toEqual(kept);
+    // A quarter of the head's colour over the white background.
+    const want = shown.map((v) => Math.round(0.25 * v + 0.75 * 255));
+    head(nonsense).forEach((v, k) => {
+      expect(Math.abs(v - (want[k] as number))).toBeLessThanOrEqual(2);
+    });
+    expect(stemInk(el, nonsense)).toBeLessThan(0.5 * stem);
+    expect(label(el, "R300*").getAttribute("opacity")).toBe("0.25");
+    expect(label(el, "R100H").getAttribute("opacity")).toBeNull();
+
+    entry.dispatchEvent(new MouseEvent("mouseleave"));
+    expect(faded(el)).toBe(0);
+    expect(head(nonsense)).toEqual(shown);
+    expect(label(el, "R300*").getAttribute("opacity")).toBeNull();
+
+    // The site key picks out the site track: every head fades.
+    const key = legendEntries(el)[2] as SVGGElement;
+    key.dispatchEvent(new MouseEvent("mouseenter"));
+    expect(faded(el)).toBe(2);
+    expect(head(missense)).not.toEqual(kept);
+    key.dispatchEvent(new MouseEvent("mouseleave"));
+  });
+
+  it("pins a class on a click, in the legend or on a head, and clears it", () => {
+    const { el, plot } = twoClasses();
+    const [missense, nonsense] = headCentres(el) as [
+      { x: number; y: number },
+      { x: number; y: number },
+    ];
+    const shown = pixel(el, nonsense.x, nonsense.y);
+    const [first] = legendEntries(el) as [SVGGElement];
+    first.dispatchEvent(new MouseEvent("mouseenter"));
+    first.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    first.dispatchEvent(new MouseEvent("mouseleave"));
+    expect(faded(el)).toBe(2);
+    expect(pixel(el, nonsense.x, nonsense.y)).not.toEqual(shown);
+    // A click on empty space clears it.
+    click(el, 4, 4);
+    expect(faded(el)).toBe(0);
+    expect(pixel(el, nonsense.x, nonsense.y)).toEqual(shown);
+
+    // A click on the Nonsense head pins Nonsense.
+    click(el, nonsense.x, nonsense.y);
+    expect(faded(el)).toBe(2);
+    expect(legendEntries(el)[1]?.getAttribute("opacity")).toBeNull();
+    expect(label(el, "R100H").getAttribute("opacity")).toBe("0.25");
+    // A second click on it clears it.
+    click(el, nonsense.x, nonsense.y);
+    expect(faded(el)).toBe(0);
+
+    // New data clears a pin.
+    click(el, missense.x, missense.y);
+    expect(faded(el)).toBe(2);
+    plot.setData(TWO_CLASSES);
+    expect(faded(el)).toBe(0);
+    expect(pixel(el, nonsense.x, nonsense.y)).toEqual(shown);
+  });
+
+  it("keeps a pinned class through a resize and in the exports", async () => {
+    const { el, plot } = twoClasses();
+    const [missense] = headCentres(el) as [{ x: number; y: number }];
+    click(el, missense.x, missense.y);
+    plot.resize(860, 420);
+    expect(faded(el)).toBe(2);
+    expect(label(el, "R300*").getAttribute("opacity")).toBe("0.25");
+    const svg = plot.exportSVG?.() ?? "";
+    expect(svg).toContain('opacity="0.25"');
+    expect((await plot.exportPNG?.(1))?.type).toBe("image/png");
+  });
+});
+
+describe("lollipop count axis", () => {
+  it("draws the axis line and outward ticks in the axis colour, the numbers in the muted one", () => {
+    const { el } = twoClasses({
+      theme: {
+        categorical: CLASS_PALETTE,
+        axis: "#123456",
+        muted: "#654321",
+      },
+    });
+    const lines = Array.from(el.querySelectorAll("svg line"));
+    const n = (l: Element, a: string) => Number(l.getAttribute(a));
+    const axis = lines.find(
+      (l) => n(l, "x1") === n(l, "x2") && n(l, "y2") - n(l, "y1") > 20,
+    ) as Element;
+    expect(axis).toBeDefined();
+    expect(axis.getAttribute("stroke")).toBe("#123456");
+    const labels = yTicks(el);
+    expect(labels.length).toBeGreaterThan(1);
+    // Just left of the stems, right of the numbers.
+    for (const t of labels) {
+      expect(Number(t.getAttribute("x"))).toBeLessThan(n(axis, "x1"));
+      expect(t.getAttribute("fill")).toBe("#654321");
+    }
+    const ticks = lines.filter(
+      (l) => n(l, "y1") === n(l, "y2") && n(l, "x2") === n(axis, "x1"),
+    );
+    expect(ticks.length).toBe(labels.length);
+    for (const t of ticks) {
+      expect(n(t, "x2") - n(t, "x1")).toBe(4);
+      expect(t.getAttribute("stroke")).toBe("#123456");
+    }
   });
 });

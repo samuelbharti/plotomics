@@ -5,6 +5,7 @@ import { createSpatial } from "../../src/components/spatial.js";
 import { createTreemap } from "../../src/components/treemap.js";
 import { createVolcano } from "../../src/components/volcano.js";
 import {
+  MISSING_GREY,
   type PlotomicsInstance,
   type PlotomicsTheme,
   textSizes,
@@ -811,7 +812,7 @@ describe("review cases", () => {
       const el = container(width, height);
       const n = 240;
       const color = Array.from({ length: n }, (_, i) =>
-        i % 9 === 0 ? null : `cluster ${(i % 12) + 1}`,
+        i % 9 === 0 ? null : `cluster ${(i % 24) + 1}`,
       );
       instances.push(
         createEmbedding(el, {
@@ -830,9 +831,9 @@ describe("review cases", () => {
       const rows = svgTexts(el).map((t) => t.textContent);
       expect(rows[rows.length - 2]).toMatch(/^\+\d+ more$/);
       expect(rows[rows.length - 1]).toBe("NA");
-      const grey = Array.from(el.querySelectorAll("svg rect")).filter(
-        (r) => r.getAttribute("fill") === "#BDBDBD",
-      );
+      const grey = Array.from(
+        el.querySelectorAll("[data-legend-key] circle"),
+      ).filter((r) => r.getAttribute("fill") === MISSING_GREY);
       expect(grey.length).toBe(1);
       expect(outside(el)).toEqual([]);
     });

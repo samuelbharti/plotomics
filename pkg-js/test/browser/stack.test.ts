@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createClustermap } from "../../src/components/clustermap.js";
 import { createHeatmap } from "../../src/components/heatmap.js";
 import { createHic } from "../../src/components/hic.js";
@@ -13,6 +13,29 @@ import {
 } from "../../src/core/stack.js";
 import { anywidgetStack, createUmdStack } from "../../src/lib/stack-host.js";
 import { registerComponent } from "../../src/lib/umd.js";
+
+// The heatmap and the Hi-C map animate a reset of the view. Under reduced
+// motion the reset is instant, so a check can read the view right after it.
+const realMatchMedia = window.matchMedia.bind(window);
+beforeEach(() => {
+  vi.spyOn(window, "matchMedia").mockImplementation((query: string) =>
+    query.includes("prefers-reduced-motion")
+      ? ({
+          matches: true,
+          media: query,
+          onchange: null,
+          addListener: () => {},
+          removeListener: () => {},
+          addEventListener: () => {},
+          removeEventListener: () => {},
+          dispatchEvent: () => false,
+        } as MediaQueryList)
+      : realMatchMedia(query),
+  );
+});
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
 // Plots lined up on a shared axis: the plot areas line up, a zoom in one
 // moves the others, a track follows a clustermap's leaf order, the stack

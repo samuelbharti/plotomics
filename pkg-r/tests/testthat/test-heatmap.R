@@ -120,3 +120,19 @@ test_that("bioheatmap() names the columns of a data frame that are not numeric",
     fixed = TRUE
   )
 })
+
+test_that("bioheatmap() sends legend_position and checks it", {
+  expect_equal(bioheatmap(matrix(1:4, 2))$x$options$legendPosition, "right")
+  for (p in c("top", "bottom", "none")) {
+    expect_equal(bioheatmap(matrix(1:4, 2), legend_position = p)$x$options$legendPosition, p)
+  }
+  for (bad in list("left", NA_character_, c("top", "bottom"), 1)) {
+    expect_error(
+      bioheatmap(matrix(1:4, 2), legend_position = bad),
+      "`legend_position` has to be one of"
+    )
+  }
+  # Last before the titles.
+  args <- names(formals(bioheatmap))
+  expect_equal(args[match("title", args) - 1L], "legend_position")
+})
