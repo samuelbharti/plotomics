@@ -11,7 +11,9 @@ import {
   LINK_FADE,
   type PlotomicsInstance,
   darkTheme,
+  defaultTheme,
   deliverLink,
+  textSizes,
 } from "../../src/core/index.js";
 import {
   HOST_BACKGROUNDS,
@@ -47,11 +49,14 @@ const yTicks = (el: HTMLElement) =>
     .map((t) => Number(t.textContent))
     .filter((v) => Number.isFinite(v));
 
-/** The gene labels: 11 px text, placed left or right of a point. */
+/** The size of tick and gene labels at the default theme. */
+const LABEL = textSizes(defaultTheme).label;
+
+/** The gene labels: text at the label size, left or right of a point. */
 const geneLabels = (el: HTMLElement) =>
   Array.from(el.querySelectorAll("svg text")).filter(
     (t) =>
-      t.getAttribute("font-size") === "11" &&
+      t.getAttribute("font-size") === String(LABEL) &&
       /^G\d+$/.test(t.textContent ?? ""),
   ) as SVGTextElement[];
 
@@ -125,8 +130,10 @@ describe("volcano in a browser", () => {
       Array.from(el.children).find((c) => c.tagName === "DIV")?.textContent ??
       "";
     let found = false;
-    // Walk down from the top of the plot until the tooltip names p = 0.
-    for (let py = 16; py < 80 && !found; py += 2) {
+    // Walk down from the top of the plot area, the top of the canvas,
+    // until the tooltip names p = 0.
+    const top = Math.ceil(canvas.getBoundingClientRect().top - box.top);
+    for (let py = top; py < 80 && !found; py += 2) {
       canvas.dispatchEvent(
         new MouseEvent("mousemove", {
           clientX: box.left + px,
@@ -158,7 +165,7 @@ describe("volcano in a browser", () => {
 
     await expect.poll(() => geneLabels(el).length, poll).toBeGreaterThan(0);
     const boxes = geneLabels(el).map((t) => t.getBBox());
-    const plot = { left: 60, right: 600 - 18, top: 16, bottom: 400 - 46 };
+    const plot = { left: 71, right: 600 - 20, top: 18, bottom: 400 - 50 };
     for (const b of boxes) {
       expect(b.x).toBeGreaterThanOrEqual(plot.left - 0.5);
       expect(b.x + b.width).toBeLessThanOrEqual(plot.right + 0.5);
@@ -402,11 +409,11 @@ describe("volcano gridlines", () => {
     const xs = labels
       .filter((t) => t.getAttribute("text-anchor") === "middle")
       .map((t) => at(t, "x"));
-    // A y label's baseline is the rounded 0.35 of the 11 px label size below
+    // A y label's baseline is the rounded 0.35 of the label size below
     // its line.
     const ys = labels
       .filter((t) => t.getAttribute("text-anchor") === "end")
-      .map((t) => at(t, "y") - 4);
+      .map((t) => at(t, "y") - Math.round(0.35 * LABEL));
     const vertical = lines
       .filter((l) => at(l, "x1") === at(l, "x2"))
       .map((l) => at(l, "x1"));
@@ -828,11 +835,15 @@ describe("volcano p = 0 and the threshold line", () => {
       if ((a as number) < 128) continue;
       const y = Math.floor(i / 4 / c.width);
       // Up points are orange and down points blue; the others grey, on
-      // the white background.
+      // the white background. A grey has its three channels close, which
+      // the light soft edge of a blue point does not.
       const box =
         Math.abs((r as number) - (b as number)) > 60
           ? hit
-          : Math.abs((r as number) - (g as number)) < 20 && (r as number) < 230
+          : Math.abs((r as number) - (g as number)) < 20 &&
+              Math.abs((g as number) - (b as number)) < 20 &&
+              Math.abs((r as number) - (b as number)) < 20 &&
+              (r as number) < 230
             ? ns
             : null;
       if (!box) continue;

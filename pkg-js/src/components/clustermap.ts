@@ -262,8 +262,8 @@ const SVG_NS = "http://www.w3.org/2000/svg";
 // or when the axis is not clustered. The label caps are for the default
 // text size and scale with it.
 const DENDRO = 60; // px band for a dendrogram
-const MAX_ROW_LABEL = 140; // widest the row-label gutter gets, in px
-const MAX_COL_LABEL = 120; // tallest the column-label band gets, in px
+const MAX_ROW_LABEL = 165; // widest the row-label gutter gets, in px
+const MAX_COL_LABEL = 142; // tallest the column-label band gets, in px
 const COLORBAR_W = 78; // px on the right for the colour bar, at the least
 const MAX_LABEL_SHARE = 0.3; // a label gutter takes at most this share
 const MAX_COLORBAR_SHARE = 0.45; // and the colour bar gutter this one

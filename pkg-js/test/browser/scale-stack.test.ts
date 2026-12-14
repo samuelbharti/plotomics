@@ -254,12 +254,13 @@ describe("stacks at scale", () => {
     expect(width(tx)).toBeGreaterThan(width(hx));
     expect(heatmap.plotArea?.().x?.[0]).toBeCloseTo(tx[0], 6);
 
-    // A hover names the bar under the pointer.
+    // A hover names the bar under the pointer, here on a whole px.
     const ta = pageArea(track, c0);
+    const px = Math.round(ta.left + ta.width / 2);
     const tip = timed(name, "hover", () =>
-      hover(c0, ta.left + ta.width / 2, ta.top + ta.height - 1),
+      hover(c0, px, ta.top + ta.height - 1),
     );
-    const mid = Math.floor((tx[0] + tx[1]) / 2);
+    const mid = Math.floor(tx[0] + ((px - ta.left) / ta.width) * width(tx));
     expect(tip).toContain(`S${mid + 1}`);
     const next = timed(name, "hover, next bar", () =>
       hover(c0, ta.left + ta.width / 2 + 5, ta.top + ta.height - 1),

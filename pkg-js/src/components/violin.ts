@@ -92,7 +92,7 @@ export interface ViolinOptions extends TitleOptions {
   /**
    * The largest width of the widest violin, as a multiple of its row height. A
    * violin much wider than its row is tall reads as a flat band. The cap never
-   * makes a violin narrower than four times the label text size (44 px at the
+   * makes a violin narrower than four times the label text size (52 px at the
    * default font size), so the violins stay visible with many features. It
    * never makes one wider than `violinWidth` of its cell either. `null` or
    * `Infinity` turns the cap off, and any value other than a positive number
@@ -142,7 +142,7 @@ export const defaultViolinOptions: ViolinOptions = {
 const VALUE_AXIS_W = 44;
 /** Bounds of the left gutter; the upper one is for the default text size. */
 const MIN_LEFT = 50;
-const MAX_LEFT = 150;
+const MAX_LEFT = 177;
 /** The largest share of the widget's width or height that a gutter takes. */
 const MAX_GUTTER_SHARE = 0.35;
 /**
