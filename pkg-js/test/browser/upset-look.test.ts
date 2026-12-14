@@ -136,6 +136,56 @@ function tooltip(el: HTMLElement): string {
 
 const faded = (t: SVGTextElement) => t.getAttribute("opacity") === "0.3";
 
+describe("upset bar axis", () => {
+  it("draws a thin axis line, ticks pointing out and light gridlines", () => {
+    // Before the change the bar axis had labels and gridlines in the full
+    // grid colour, and no line or ticks.
+    const { el } = mount();
+    const g = geometry(el);
+    const lines = Array.from(el.querySelectorAll("svg line"));
+    const axis = lines.find(
+      (l) => l.getAttribute("x1") === l.getAttribute("x2"),
+    ) as SVGLineElement;
+    expect(axis).toBeDefined();
+    const ax = Number(axis.getAttribute("x1"));
+    expect(Math.abs(ax - (g.left - 0.5))).toBeLessThanOrEqual(0.5);
+    expect(axis.getAttribute("stroke")).toBe(light.axis);
+    expect(axis.getAttribute("stroke-width")).toBe("1");
+    // Each tick runs 4 px left of the line, level with its label.
+    const ticks = lines.filter(
+      (l) => l.getAttribute("y1") === l.getAttribute("y2"),
+    );
+    const labels = texts(el).filter(
+      (t) =>
+        t.getAttribute("text-anchor") === "end" &&
+        /^\d+$/.test(t.textContent ?? "") &&
+        Number(t.getAttribute("x")) < g.left,
+    );
+    expect(ticks.length).toBeGreaterThanOrEqual(labels.length);
+    expect(labels.length).toBeGreaterThan(1);
+    for (const t of ticks) {
+      expect(Number(t.getAttribute("x2"))).toBe(ax);
+      expect(Number(t.getAttribute("x1"))).toBe(ax - 4);
+    }
+    for (const t of labels) {
+      expect(t.getAttribute("fill")).toBe(light.muted);
+      expect(Math.abs(Number(t.getAttribute("x")) - (ax - 7.5))).toBeLessThan(
+        0.6,
+      );
+    }
+    // A gridline between two bars: the grid colour at 0.6 over white.
+    const plot = el.querySelector("canvas") as HTMLCanvasElement;
+    const top = labels
+      .map((t) => Number(t.getAttribute("y")) - 0.35 * 11)
+      .sort((a, b) => a - b)[0] as number;
+    const grid = [0, 1, 2].map((k) =>
+      Math.round(255 + 0.6 * ((hex("#dddddd")[k] as number) - 255)),
+    );
+    const x = g.left + 3 * g.colW + 1;
+    expect(far(px(plot, x, Math.round(top) + 0.5), grid)).toBeLessThan(3);
+  });
+});
+
 describe("upset colours", () => {
   it("draws bars, filled dots and their line in the axis colour, and empty dots lighter", () => {
     // Before the change they took the foreground and the grid colour.

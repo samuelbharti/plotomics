@@ -345,7 +345,12 @@ describe("grid colours that depend on the page", () => {
           options: { theme: { grid } },
         }),
       );
-      expect(far(profileGrid(el), [...colour])).toBeLessThanOrEqual(2);
+      // The profile draws its gridlines light, as KM does: the colour at
+      // GRID_OPACITY over the white background.
+      const light = colour.map((c) =>
+        Math.round(c * GRID_OPACITY + 255 * (1 - GRID_OPACITY)),
+      );
+      expect(far(profileGrid(el), light)).toBeLessThanOrEqual(2);
     });
 
     it(`draws a ${grid} KM gridline in the colour the page gives`, () => {
