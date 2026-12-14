@@ -89,35 +89,145 @@ describe("volcano missing values and p = 0", () => {
 
 describe("label placement", () => {
   const bounds = { left: 0, right: 200, top: 0, bottom: 100 };
+  type Spot = NonNullable<ReturnType<typeof placeLabels>[number]>;
+  const overlap = (a: Spot["box"], b: Spot["box"]) =>
+    a.left < b.right &&
+    b.left < a.right &&
+    a.top < b.bottom &&
+    b.top < a.bottom;
+  /** Whether a segment and a box share more than a point. */
+  const crosses = (l: NonNullable<Spot["leader"]>, b: Spot["box"]) => {
+    for (let t = 0.02; t < 0.98; t += 0.02) {
+      const x = l.x1 + (l.x2 - l.x1) * t;
+      const y = l.y1 + (l.y2 - l.y1) * t;
+      if (x > b.left && x < b.right && y > b.top && y < b.bottom) return true;
+    }
+    return false;
+  };
 
-  it("places labels so that no two overlap", () => {
-    // Five labels at one point: one per corner, then no room.
-    const items = Array.from({ length: 5 }, () => ({
+  it("never lets two labels, or a label and a labelled point, overlap", () => {
+    // Fifty genes crowded into two corners, as at the top of a strong
+    // result: before the change the labels could only take the four
+    // corners of their points, and most were left out.
+    let s = 7;
+    const rand = () => {
+      s = (s * 1103515245 + 12345) % 2147483648;
+      return s / 2147483648;
+    };
+    const wide = { left: 0, right: 600, top: 0, bottom: 400 };
+    const items = Array.from({ length: 50 }, (_, k) => ({
+      x: (k % 2 ? 40 : 520) + rand() * 40,
+      y: 30 + rand() * 60,
+      r: 2,
+      width: 30 + rand() * 30,
+    }));
+    const spots = placeLabels(items, wide, 11);
+    const placed = spots.filter((p): p is Spot => p !== null);
+    expect(placed.length).toBeGreaterThanOrEqual(20);
+    for (const [i, a] of placed.entries()) {
+      expect(a.box.left).toBeGreaterThanOrEqual(wide.left);
+      expect(a.box.right).toBeLessThanOrEqual(wide.right);
+      expect(a.box.top).toBeGreaterThanOrEqual(wide.top);
+      expect(a.box.bottom).toBeLessThanOrEqual(wide.bottom);
+      for (const b of placed.slice(i + 1))
+        expect(overlap(a.box, b.box)).toBe(false);
+      // No label covers a labelled point, its own included.
+      for (const it of items) {
+        const dx = it.x - Math.min(Math.max(it.x, a.box.left), a.box.right);
+        const dy = it.y - Math.min(Math.max(it.y, a.box.top), a.box.bottom);
+        expect(dx * dx + dy * dy).toBeGreaterThanOrEqual(it.r * it.r);
+      }
+      // A leader line crosses no other label.
+      if (a.leader) {
+        for (const b of placed)
+          if (b !== a) expect(crosses(a.leader, b.box)).toBe(false);
+      }
+    }
+  });
+
+  it("puts a label next to its point when there is room, with no leader", () => {
+    const [spot] = placeLabels(
+      [{ x: 100, y: 50, width: 40, r: 1.5 }],
+      bounds,
+      11,
+    );
+    expect(spot?.anchor).toBe("start");
+    expect(spot?.leader).toBeNull();
+    expect(spot?.box.left).toBeGreaterThan(100);
+    expect(spot?.box.bottom).toBeLessThan(50);
+  });
+
+  it("sets a label further out with a leader line when the places next to its point are taken", () => {
+    // Twelve labels at one point: the first take the places next to it,
+    // and once those are taken the next go out a ring, each with a leader
+    // line from the point to the label. A leader line crosses no label, so
+    // the rest have no place.
+    const items = Array.from({ length: 12 }, () => ({
       x: 100,
       y: 50,
-      width: 40,
+      width: 20,
     }));
     const spots = placeLabels(items, bounds, 11);
-    expect(spots.filter(Boolean)).toHaveLength(4);
-    expect(spots[4]).toBeNull();
+    // The four corners next to the point, then a ring out to the right,
+    // left, top and bottom, which a leader line reaches past the corners.
+    expect(spots.slice(0, 4).every((p) => p && p.leader === null)).toBe(true);
+    const far = spots.filter((p) => p?.leader);
+    expect(far).toHaveLength(4);
+    for (const p of far) {
+      const l = p?.leader as NonNullable<Spot["leader"]>;
+      const box = (p as Spot).box;
+      // The line starts at the point and ends on the label.
+      expect(Math.hypot(l.x1 - 100, l.y1 - 50)).toBeLessThan(2);
+      expect(l.x2).toBeGreaterThanOrEqual(box.left);
+      expect(l.x2).toBeLessThanOrEqual(box.right);
+      expect(l.y2).toBeGreaterThanOrEqual(box.top);
+      expect(l.y2).toBeLessThanOrEqual(box.bottom);
+    }
+  });
+
+  it("keeps the most significant labels when they do not all fit", () => {
+    // Forty labels around one point of a small plot: the first ones, the
+    // most significant, are placed and the last are left out.
+    const small = { left: 0, right: 120, top: 0, bottom: 60 };
+    const items = Array.from({ length: 40 }, () => ({
+      x: 60,
+      y: 30,
+      width: 30,
+    }));
+    const spots = placeLabels(items, small, 11);
+    const first = spots.findIndex((p) => p === null);
+    expect(first).toBeGreaterThan(0);
+    expect(spots.slice(first).every((p) => p === null)).toBe(true);
+  });
+
+  it("places the same labels the same way each time", () => {
+    const items = Array.from({ length: 20 }, (_, k) => ({
+      x: 90 + (k % 5) * 4,
+      y: 40 + Math.floor(k / 5) * 3,
+      width: 25 + k,
+    }));
+    expect(placeLabels(items, bounds, 11)).toEqual(
+      placeLabels(items, bounds, 11),
+    );
   });
 
   it("flips a label to the left of a point near the right edge", () => {
     const [spot] = placeLabels([{ x: 190, y: 50, width: 40 }], bounds, 11);
     expect(spot?.anchor).toBe("end");
-    expect(spot?.x).toBe(186);
+    expect(spot?.box.right).toBeLessThan(190);
+    expect(spot?.leader).toBeNull();
   });
 
   it("keeps labels clear of a box already taken, such as the reset button", () => {
-    // The button over the right of the point takes its first corner, so
+    // The button over the right of the point takes its places there, so
     // the label goes to its left.
     const button = { left: 100, right: 130, top: 30, bottom: 60 };
     const [spot] = placeLabels([{ x: 100, y: 50, width: 20 }], bounds, 11, [
       button,
     ]);
     expect(spot?.anchor).toBe("end");
-    expect(spot?.x).toBe(96);
-    // With every corner taken there is no label.
+    expect(spot?.box.right).toBeLessThanOrEqual(100);
+    // With every place taken there is no label.
     const all = { left: 0, right: 200, top: 0, bottom: 100 };
     expect(
       placeLabels([{ x: 100, y: 50, width: 20 }], bounds, 11, [all]),
@@ -233,16 +343,20 @@ describe("volcano labels to place", () => {
 describe("volcano forced labels", () => {
   const bounds = { left: 0, right: 200, top: 0, bottom: 100 };
 
-  it("draws a forced label over the others when no corner is free", () => {
-    const items = Array.from({ length: 5 }, (_, k) => ({
+  it("draws a forced label next to its point when no place is free", () => {
+    // A plot only as tall as two lines: nine labels fill the places there,
+    // and the tenth, asked for by name, goes over them next to its point.
+    const low = { left: 0, right: 200, top: 30, bottom: 70 };
+    const items = Array.from({ length: 10 }, (_, k) => ({
       x: 100,
       y: 50,
-      width: 40,
-      force: k === 4,
+      width: 60,
+      force: k === 9,
     }));
-    const spots = placeLabels(items, bounds, 11);
-    expect(spots.filter(Boolean)).toHaveLength(5);
-    expect(spots[4]).toEqual({ x: 104, y: 46, anchor: "start" });
+    const spots = placeLabels(items, low, 11);
+    expect(spots[9]).not.toBeNull();
+    expect(spots[9]?.leader).toBeNull();
+    expect(spots.slice(0, 9).some((p) => p === null)).toBe(true);
   });
 
   it("keeps a forced label inside the plot when it can", () => {
@@ -252,6 +366,8 @@ describe("volcano forced labels", () => {
       11,
       [bounds],
     );
-    expect(spot).toEqual({ x: 186, y: 46, anchor: "end" });
+    expect(spot?.anchor).toBe("end");
+    expect(spot?.box.left).toBeGreaterThanOrEqual(0);
+    expect(spot?.box.right).toBeLessThanOrEqual(190);
   });
 });

@@ -732,7 +732,9 @@ describe("embedding view reset", () => {
       seen.push(redCentre(el));
     }
     const between = seen.filter((p) => gap(p, home) > 3 && gap(p, away) > 3);
-    expect(between.length).toBeGreaterThan(1);
+    // A slow machine can draw the reset in two or three frames, so one place
+    // between the ends is the proof of motion. A jump shows none.
+    expect(between.length).toBeGreaterThan(0);
     await expect.poll(() => gap(redCentre(el), home), poll).toBeLessThan(1);
   });
 

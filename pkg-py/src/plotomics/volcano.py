@@ -24,6 +24,10 @@ from .link import _link_scatter
 class Volcano(PlotomicsWidget):
     """GPU-accelerated volcano plot for differential-expression results.
 
+    Up to 100,000 genes, each point has a thin outline in the theme
+    background colour, so points that overlap stay distinct. Past that the
+    points have no outline, as it slows drawing.
+
     Parameters
     ----------
     data:
@@ -47,7 +51,12 @@ class Volcano(PlotomicsWidget):
         labels every up- and down-regulated gene, as in ``Lollipop`` and as
         ``Inf`` does in R. ``0`` labels none, and so does NaN, as ``NA`` does
         in R. The up and down genes take turns for room, most significant
-        first, so neither side loses all its labels.
+        first, so neither side loses all its labels. Each label goes next to
+        its point, or a little further out with a leader line, inside the
+        plot and clear of the other labels and the labelled points. When the
+        labels do not all fit, the most significant keep theirs: a label with
+        no free place near its point is left out. The labels are placed again
+        after each pan and zoom.
     select_labels:
         Optional gene names (one string or a list of them) to label whatever
         their p-value, fold change and ``label_top_n``, matched against the
@@ -88,6 +97,13 @@ class Volcano(PlotomicsWidget):
         Name of the data column whose values match marks across linked
         plots, such as gene names. ``None`` (the default) takes the ``label``
         column, or the row number when the data has none.
+    legend_position:
+        Where the legend of the up, down and not significant classes goes:
+        ``"none"``, the default, draws none; ``"right"``, in a column right of
+        the plot; ``"top"``, in a row above it; or ``"bottom"``, in a row under
+        it. Hovering a legend entry fades the genes of the other classes and
+        their labels. A click keeps one class picked out until a second click
+        on it or a click on empty space.
     title, subtitle, caption:
         Optional text around the plot, each a single string. The title goes
         at the top left in semibold, and the subtitle under it in a muted
@@ -137,6 +153,7 @@ class Volcano(PlotomicsWidget):
         height: int = 480,
         link_group: str | None = None,
         link_key: str | None = None,
+        legend_position: str = "none",
         title: str | None = None,
         subtitle: str | None = None,
         caption: str | None = None,
@@ -148,6 +165,15 @@ class Volcano(PlotomicsWidget):
             raise ValueError("`data` must provide `x` and `y` columns.")
 
         bounded_view = _require_flag(bounded_view, "bounded_view")
+        if not isinstance(legend_position, str) or legend_position not in (
+            "top",
+            "bottom",
+            "right",
+            "none",
+        ):
+            raise ValueError(
+                '`legend_position` has to be one of "top", "bottom", "right" or "none".'
+            )
         x_arr = _to_float32(x, "x")
         y_arr = _to_float32(y, "y")
         if x_arr.size == 0:
@@ -189,6 +215,7 @@ class Volcano(PlotomicsWidget):
             "labelTopN": top_n,
             "showThresholdLines": show_threshold_lines,
             "boundedView": bounded_view,
+            "legendPosition": legend_position,
         }
         if chosen is not None:
             options["selectLabels"] = chosen

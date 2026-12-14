@@ -6,13 +6,20 @@
  * coordinates are not given, a bounded run of graphology-layout-forceatlas2
  * lays the graph out; otherwise the given x/y are used as they are. Categorical
  * node groups take colors from the shared `plotomics/core` palette. Hovering a
- * node highlights it and its neighbors and shows a tooltip, and zoom and pan
- * are sigma's built-in camera controls. Unless `boundedView` is false, zooming
- * out stops at the view of the whole graph, a pan stops at its edges and
- * zooming in stops at 1/10,000 of its range. A double-click or the reset button
- * in the top right corner goes back to the whole graph (see core/view.ts). When
- * the nodes have groups, a legend of the groups sits in a gutter on the right,
- * so it never covers a node.
+ * node fades the rest of the graph, draws the node, its neighbors and their
+ * edges at full colour and shows a tooltip, and zoom and pan are sigma's
+ * built-in camera controls. Unless `boundedView` is false, zooming out stops
+ * at the view of the whole graph, a pan stops at its edges and zooming in
+ * stops at 1/10,000 of its range. A double-click or the reset button in the
+ * top right corner goes back to the whole graph (see core/view.ts). When the
+ * nodes have groups, a legend of the groups sits where `legendPosition` puts
+ * it, beside the graph, so it never covers a node. Hovering an entry fades
+ * the other groups in the same way.
+ *
+ * A hover or an emphasis leaves sigma's graph as it is: its canvases fade by
+ * their CSS opacity, and the nodes and edges kept at full colour are drawn
+ * on a canvas of their own, between sigma's labels and its hover layers, so
+ * a pointer move does not process the whole graph again.
  *
  * The file follows the volcano reference: pure helpers (in `network-core.ts`,
  * unit-tested without a GPU) plus a factory that returns a PlotomicsInstance.
@@ -48,11 +55,6 @@ import {
   createPlotBox,
   type Tooltip,
   measure,
-  textWidth,
-  fitText,
-  fitLegend,
-  legendCandidates,
-  legendLabelsFit,
   serializeSVG,
   padSVG,
   compositePNG,
@@ -60,6 +62,14 @@ import {
   categoricalColors,
   MIN_VIEW_SHARE,
   createResetButton,
+  type LegendBox,
+  type LegendHandle,
+  type LegendPosition,
+  FADED_OPACITY,
+  HALO_WIDTH,
+  createEmphasis,
+  drawLegend,
+  layoutLegend,
 } from "../core/index.js";
 import { type TitleOptions, withTitles } from "../core/titles.js";
 import { guardDestroy } from "../core/dom.js";
@@ -153,9 +163,19 @@ export interface NetworkOptions extends TitleOptions {
    * `B -> A` are kept as distinct edges; when false (default) the graph is
    * undirected and a reciprocal pair collapses to one line. */
   directed: boolean;
-  /** Draw a legend of the node groups, in a gutter on the right, when the
-   * nodes have groups. */
+  /** Draw a legend of the node groups, where `legendPosition` puts it,
+   * when the nodes have groups. */
   showLegend: boolean;
+  /**
+   * Where the legend of the node groups goes: "right" (the default), in a
+   * column right of the graph; "top" or "bottom", in rows above or under
+   * it; or "none", which draws no legend, as `showLegend: false` does. A
+   * legend at the right takes at most 35% of the width, and one above or
+   * below at most a fifth of the height. Hovering an entry fades the nodes,
+   * edges and labels of the other groups; a click pins the group, and a
+   * second click, or a click on empty space, clears it, as new data does.
+   */
+  legendPosition: LegendPosition;
   theme: Partial<PlotomicsTheme>;
   /** Called with a node id when a node is clicked, or `null` when the empty
    * canvas is clicked. In a Shiny app the runtime injects a handler that pushes
@@ -191,6 +211,7 @@ export const defaultNetworkOptions: NetworkOptions = {
   palette: null,
   directed: false,
   showLegend: true,
+  legendPosition: "right",
   theme: {},
   onSelect: null,
   boundedView: true,
@@ -219,10 +240,16 @@ function atHome(state: typeof HOME): boolean {
 }
 /** Cap on legend rows before the rest go into a "+N more" line. */
 const LEGEND_MAX = 14;
-/** The largest share of the widget's width that the legend gutter takes. */
+/** The largest share of the widget's width that a legend at the right takes. */
 const MAX_LEGEND_SHARE = 0.35;
-/** Space left and right of the legend, in px. */
+/** Space left and right of a legend at the right, in px. */
 const LEGEND_PAD = 8;
+/** Space between the graph and a legend above or below it, in px. */
+const LEGEND_GAP = 8;
+/** The largest share of the height that a legend above or below takes. */
+const LEGEND_ROW_SHARE = 0.2;
+/** The legend key of the nodes with no group. */
+const MISSING_KEY = "";
 /** Share of the theme foreground in the default edge colour. */
 const EDGE_MIX = 0.2;
 /**
@@ -233,16 +260,20 @@ const EDGE_MIX = 0.2;
 const SIGMA_HEX = /^#(?:[0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/i;
 /** Room sigma keeps by default between the node centres and its edges. */
 const STAGE_PADDING = 30;
-/** Sigma's canvases, bottom first. A hovered node is redrawn on hoverNodes
- * above the label box that hovers paints. */
+/** Sigma's canvases, bottom first, with the focus canvas of a hover or an
+ * emphasis over the labels. A hovered node is redrawn on hoverNodes above
+ * the label box that hovers paints. */
 const LAYER_ORDER = [
   "edges",
   "edgeLabels",
   "nodes",
   "labels",
+  "focus",
   "hovers",
   "hoverNodes",
 ];
+/** Sigma's canvases a hover or an emphasis fades. */
+const FADED_LAYERS = new Set(["edges", "edgeLabels", "nodes", "labels"]);
 
 /**
  * The colours sigma draws a hover with, as hex or rgba(), the only forms
@@ -254,9 +285,11 @@ const LAYER_ORDER = [
  * - `box`: the box behind a hovered label. It is the theme background when
  *   the label reads on it (a contrast of 4.5 or more), else white behind a
  *   dark label and near black behind a light one.
- * - `dim`: the nodes a hover fades. It is the grid colour, or, for a grid
- *   colour that paints nothing, the background with 15% of the label
- *   colour mixed in, or the label colour at 20% over no background.
+ * - `dim`: a quiet colour for faded nodes. It is the grid colour, or, for
+ *   a grid colour that paints nothing, the background with 15% of the
+ *   label colour mixed in, or the label colour at 20% over no background.
+ *   The plot itself fades by opacity; `dim` is for a page that draws a
+ *   fade of its own.
  */
 export function hoverColours(
   theme: Pick<PlotomicsTheme, "foreground" | "background" | "grid">,
@@ -323,12 +356,6 @@ export function edgeColour(
     );
   }
   return `rgba(${fg[0]}, ${fg[1]}, ${fg[2]}, ${EDGE_MIX})`;
-}
-
-/** A legend row: a group and its colour, or the "+N more" line (no colour). */
-interface LegendRow {
-  label: string;
-  color: string | null;
 }
 
 type LabelArgs = Parameters<NodeLabelDrawingFunction>;
@@ -510,13 +537,17 @@ class FrameLabels {
     return this.left.has(key);
   }
 
+  /** Whether the frame before drew the label of `key`. */
+  wasShown(key: string): boolean {
+    return this.shown.has(key);
+  }
+
   /**
-   * Draw the labels that keep clear of each other, and forget them all.
-   * With `remember`, the next frame lets them go first. A hover hides the
-   * labels of the nodes it fades, so a frame drawn under a hover is not
-   * remembered: the labels before it come back after it.
+   * Draw the labels that keep clear of each other, each over a halo of
+   * `halo`, the background (none for null), and forget them all. With
+   * `remember`, the next frame lets them go first.
    */
-  draw(remember: boolean, renderer: Sigma | null): void {
+  draw(remember: boolean, renderer: Sigma | null, halo: string | null): void {
     const context = this.context;
     const drawn = new Set<string>();
     // Sigma builds its grid again in the frame, before it asks for labels.
@@ -526,6 +557,7 @@ class FrameLabels {
       for (const i of clearLabels(this.labels)) {
         const label = this.labels[i] as FrameLabel;
         context.font = label.font;
+        drawHaloText(context, label.text, label.x, label.baseline, halo);
         context.fillStyle = label.color;
         context.fillText(label.text, label.x, label.baseline);
         drawn.add(label.key);
@@ -539,6 +571,26 @@ class FrameLabels {
     }
     this.labels = [];
   }
+}
+
+/**
+ * The halo of a label on a canvas: a stroke in `halo`, the background, as
+ * wide as the SVG halos of the other plots, under the letters the caller
+ * fills next. Nothing for a null halo.
+ */
+function drawHaloText(
+  context: CanvasRenderingContext2D,
+  text: string,
+  x: number,
+  y: number,
+  halo: string | null,
+): void {
+  if (!halo) return;
+  context.strokeStyle = halo;
+  context.lineWidth = HALO_WIDTH;
+  context.lineJoin = "round";
+  context.miterLimit = 2;
+  context.strokeText(text, x, y);
 }
 
 /**
@@ -611,7 +663,7 @@ const createUntitled: PlotomicsFactory<NetworkOptions, NetworkInstance> = (
   // left as it is.
   const host = document.createElement("div");
   host.style.cssText = "position:absolute;left:0;top:0;overflow:hidden;";
-  // The legend, over the gutter right of the graph.
+  // The legend, beside the graph.
   const svg = document.createElementNS(SVG_NS, "svg") as SVGSVGElement;
   svg.style.cssText =
     "position:absolute;inset:0;pointer-events:none;overflow:visible;";
@@ -628,7 +680,7 @@ const createUntitled: PlotomicsFactory<NetworkOptions, NetworkInstance> = (
     ({ width, height } = plot.fit(w, h, theme));
   }
   const tooltip: Tooltip = createTooltip(el, theme);
-  // Over the graph, in its top right corner, clear of the legend gutter.
+  // Over the graph, in its top right corner, clear of the legend.
   // A wheel over it zooms the graph, through sigma's mouse layer.
   const resetButton = createResetButton(
     plot.box,
@@ -639,9 +691,21 @@ const createUntitled: PlotomicsFactory<NetworkOptions, NetworkInstance> = (
 
   let width = 0;
   let height = 0;
-  /** Width of the legend gutter, 0 when there is no legend. */
-  let gutter = 0;
+  /** The graph's part of the plot box: all of it less the legend's room. */
+  let area = { top: 0, width: 0, height: 0 };
   let legend: GroupLegendEntry[] = [];
+  /** The legend laid out for the plot box of now; null for none. */
+  let legendBox: LegendBox | null = null;
+  /** The legend drawn last; null for none. */
+  let legendShown: LegendHandle | null = null;
+  /**
+   * The group emphasized from the legend: its nodes and the edges between
+   * them keep their colour, and the rest of the graph fades.
+   */
+  const emphasis = createEmphasis((active) => {
+    legendShown?.setActive(active);
+    drawFocus();
+  });
 
   let graph: Graph = new Graph();
   let renderer: Sigma | null = null;
@@ -656,6 +720,24 @@ const createUntitled: PlotomicsFactory<NetworkOptions, NetworkInstance> = (
   let hoverEdge = "#000000";
   let hovered: string | null = null;
   let neighborSet: Set<string> = new Set();
+  /** The colour of the label halos: the background as a canvas reads it. */
+  let halo: string | null = null;
+  /**
+   * The canvas a hover or an emphasis draws the nodes and edges it keeps
+   * on, over sigma's labels and under its hover layers.
+   */
+  const focus = document.createElement("canvas");
+  focus.className = "plotomics-focus";
+  focus.style.cssText = "position:absolute;left:0;top:0;pointer-events:none;";
+  /** Whether sigma's canvases are faded now. */
+  let faded = false;
+  /** The nodes of the group emphasized, and the edges between them. */
+  let members: {
+    graph: Graph;
+    key: string;
+    nodes: string[];
+    edges: string[];
+  } | null = null;
 
   const lastPointer = { x: 0, y: 0 };
   const onMove = (e: MouseEvent) => {
@@ -803,6 +885,7 @@ const createUntitled: PlotomicsFactory<NetworkOptions, NetworkInstance> = (
     );
     drawnColours = colours;
     hover = hoverColours(theme, el);
+    halo = plainColour(theme.background, el);
     hoverEdge = sigmaColour(opts.defaultNodeColor);
     renderer?.setSetting(
       "defaultNodeColor",
@@ -881,6 +964,7 @@ const createUntitled: PlotomicsFactory<NetworkOptions, NetworkInstance> = (
     // and those of the first frame are drawn once the listeners are on.
     frameLabels.clear();
     hover = hoverColours(theme, el);
+    halo = plainColour(theme.background, el);
     hoverEdge = sigmaColour(opts.defaultNodeColor);
     renderer = new Sigma(graph, host, {
       ...styleSettings(),
@@ -906,22 +990,6 @@ const createUntitled: PlotomicsFactory<NetworkOptions, NetworkInstance> = (
             edgeProgramClasses: { arrow: EdgeArrowProgram },
           }
         : {}),
-      // Dim non-neighbors on hover; leave everything at full color otherwise.
-      nodeReducer: (node, attrs) => {
-        if (!hovered) return attrs;
-        if (node === hovered || neighborSet.has(node)) {
-          return { ...attrs, zIndex: 1 };
-        }
-        return { ...attrs, color: hover.dim, label: "", zIndex: 0 };
-      },
-      edgeReducer: (edge, attrs) => {
-        if (!hovered) return attrs;
-        const [s, t] = graph.extremities(edge);
-        if (s === hovered || t === hovered) {
-          return { ...attrs, color: hoverEdge, zIndex: 1 };
-        }
-        return { ...attrs, hidden: true };
-      },
     });
 
     applyBounds();
@@ -940,19 +1008,29 @@ const createUntitled: PlotomicsFactory<NetworkOptions, NetworkInstance> = (
     renderer.on("doubleClickStage", onDoubleClick);
     renderer.on("doubleClickNode", onDoubleClick);
 
+    // The focus canvas goes over sigma's labels, under its hover layers.
+    renderer.getCanvases().hovers?.before(focus);
+    faded = false;
     renderer.on("beforeRender", () => frameLabels.clear());
-    renderer.on("afterRender", () => frameLabels.draw(!hovered, renderer));
-    frameLabels.draw(!hovered, renderer);
+    renderer.on("afterRender", () => {
+      frameLabels.draw(true, renderer, halo);
+      drawFocus();
+    });
+    frameLabels.draw(true, renderer, halo);
+    drawFocus();
+    // A hover draws the node's neighbours and their edges on the focus
+    // canvas, and fades sigma's canvases, so sigma processes no node or
+    // edge again; sigma draws the node itself on its hover layers.
     renderer.on("enterNode", ({ node }) => {
       hovered = node;
       neighborSet = new Set(graph.neighbors(node));
-      renderer?.refresh({ skipIndexation: true });
+      drawFocus();
       showTip(node);
     });
     renderer.on("leaveNode", () => {
       hovered = null;
       neighborSet = new Set();
-      renderer?.refresh({ skipIndexation: true });
+      drawFocus();
       tooltip.hide();
     });
     // Clicking a node reports its id through onSelect. In Shiny the runtime
@@ -961,9 +1039,11 @@ const createUntitled: PlotomicsFactory<NetworkOptions, NetworkInstance> = (
     renderer.on("clickNode", ({ node }) => {
       opts.onSelect?.(node);
     });
-    // Clicking the empty canvas clears the selection.
+    // Clicking the empty canvas clears the selection, and a group pinned
+    // from the legend.
     renderer.on("clickStage", () => {
       opts.onSelect?.(null);
+      emphasis.click(null);
     });
   }
 
@@ -1036,107 +1116,252 @@ const createUntitled: PlotomicsFactory<NetworkOptions, NetworkInstance> = (
     );
   }
 
-  /** Side of a legend swatch: 9 px next to the default 11 px labels. */
-  function swatchSize(): number {
-    return Math.round((textSizes(theme).label * 9) / 11);
+  /** Where the legend goes now: "none" for none, or one it does not know. */
+  function legendPosition(): LegendPosition {
+    const p = opts.legendPosition;
+    if (!opts.showLegend) return "none";
+    return p === "right" || p === "top" || p === "bottom" ? p : "none";
   }
 
   /**
-   * The legend rows and the width of their gutter. The rows are those the
-   * height holds (see fitLegend), and the gutter is the widest row with its
-   * swatch and padding, at most a share of the widget, with longer labels
-   * cut. No rows and no gutter when there are no groups, when not one row
-   * fits, or when the widest gutter cannot show a few characters of every
-   * label the legend can show at some height. That last check does not
-   * depend on the height, so a taller widget never loses the legend.
+   * The legend of the node groups, laid out for the plot box of now, or
+   * null for none: with no groups, with no room for one entry, or when
+   * the width cannot show a few characters of every name (see
+   * layoutLegend). At the right it takes at most MAX_LEGEND_SHARE of the
+   * width, and above or below at most LEGEND_ROW_SHARE of the height.
    */
-  function legendLayout(): { rows: LegendRow[]; gutter: number } {
-    const none = { rows: [], gutter: 0 };
-    if (!opts.showLegend || legend.length === 0) return none;
-    const fs = textSizes(theme).label;
-    const rowH = Math.round(fs * 1.3);
-    const y0 = Math.round(fs + 5);
-    const groups = legend.filter((e) => !e.missing);
+  function layoutGroupLegend(): LegendBox | null {
+    const position = legendPosition();
+    if (position === "none" || legend.length === 0) return null;
+    if (!(width > 0 && height > 0)) return null;
+    const right = position === "right";
     const tail = legend.find((e) => e.missing);
-    const sw = swatchSize();
-    const cap = Math.floor(width * MAX_LEGEND_SHARE);
-    const candidates = legendCandidates(
-      groups.map((e) => e.label),
-      tail !== undefined,
-      LEGEND_MAX,
-    );
-    const widest = cap - 2 * LEGEND_PAD - sw - 5;
-    if (!legendLabelsFit(candidates, widest, fs, theme.fontFamily)) return none;
-    // Rows whose baseline is 6 px or more above the bottom, so the text
-    // ends inside the widget.
-    const fit = fitLegend(
-      groups.length,
-      tail !== undefined,
-      Math.floor((height - 6 - y0) / rowH) + 1,
-      LEGEND_MAX,
-    );
-    const rows: LegendRow[] = groups
-      .slice(0, fit.shown)
-      .map((e) => ({ label: e.label, color: e.color }));
-    if (fit.more) rows.push({ label: `+${fit.more} more`, color: null });
-    if (fit.missing && tail)
-      rows.push({ label: tail.label, color: tail.color });
-    if (rows.length === 0) return none;
-    const longest = rows.reduce(
-      (mx, r) => Math.max(mx, textWidth(r.label, fs, theme.fontFamily)),
-      0,
-    );
-    const want = LEGEND_PAD + sw + 5 + Math.ceil(longest) + LEGEND_PAD;
-    return { rows, gutter: Math.min(want, cap) };
+    const box = layoutLegend({
+      items: legend
+        .filter((e) => !e.missing)
+        .map((e) => ({ key: e.label, label: e.label, color: e.color })),
+      missing: tail
+        ? { key: MISSING_KEY, label: tail.label, color: tail.color }
+        : null,
+      max: LEGEND_MAX,
+      position,
+      shape: "circle",
+      maxWidth: right
+        ? Math.floor(width * MAX_LEGEND_SHARE) - 2 * LEGEND_PAD
+        : width,
+      maxHeight: right
+        ? height - LEGEND_PAD / 2
+        : Math.floor(height * LEGEND_ROW_SHARE),
+      theme,
+    });
+    return box.width > 0 && box.height > 0 ? box : null;
   }
 
-  /** Size the graph to the widget less the legend gutter, and draw the legend. */
+  /**
+   * Lay the legend out, size the graph to the plot box less the legend's
+   * room, and draw the legend.
+   */
   function layout() {
-    const { rows, gutter: g } = legendLayout();
-    gutter = g;
-    host.style.width = `${Math.max(0, width - gutter)}px`;
-    host.style.height = `${height}px`;
+    legendBox = layoutGroupLegend();
+    const box = legendBox;
+    let top = 0;
+    let w = width;
+    let h = height;
+    if (box?.position === "right") w = width - box.width - 2 * LEGEND_PAD;
+    else if (box?.position === "top") {
+      top = box.height + LEGEND_GAP;
+      h = height - top;
+    } else if (box?.position === "bottom") h = height - box.height - LEGEND_GAP;
+    area = { top, width: Math.max(0, w), height: Math.max(0, h) };
+    host.style.top = `${area.top}px`;
+    host.style.width = `${area.width}px`;
+    host.style.height = `${area.height}px`;
     svg.setAttribute("width", String(width));
     svg.setAttribute("height", String(height));
-    drawLegend(rows);
+    drawGroupLegend();
     resetButton.place(
-      { left: 0, top: 0, width: Math.max(0, width - gutter), height },
+      { left: 0, top: area.top, width: area.width, height: area.height },
       theme,
     );
   }
 
-  function drawLegend(rows: LegendRow[]) {
+  /** Draw the legend where its position puts it; with none, take it away. */
+  function drawGroupLegend() {
+    legendShown?.element.remove();
+    legendShown = null;
     while (svg.firstChild) svg.removeChild(svg.firstChild);
-    if (rows.length === 0) return;
-    const fs = textSizes(theme).label;
-    const sw = swatchSize();
-    const rowH = Math.round(fs * 1.3);
-    const x0 = width - gutter + LEGEND_PAD;
-    const room = gutter - 2 * LEGEND_PAD - sw - 5;
-    let y = Math.round(fs + 5);
-    for (const row of rows) {
-      if (row.color) {
-        const r = document.createElementNS(SVG_NS, "rect");
-        r.setAttribute("x", String(x0));
-        r.setAttribute("y", String(y - Math.round(fs * 0.35 + sw / 2)));
-        r.setAttribute("width", String(sw));
-        r.setAttribute("height", String(sw));
-        r.setAttribute("rx", "2");
-        r.setAttribute("fill", row.color);
-        svg.appendChild(r);
-      }
-      const t = document.createElementNS(SVG_NS, "text");
-      t.setAttribute("x", String(x0 + sw + 5));
-      t.setAttribute("y", String(y));
-      t.setAttribute("fill", row.color ? theme.foreground : theme.muted);
-      t.setAttribute("text-anchor", "start");
-      t.setAttribute("font-family", theme.fontFamily);
-      t.setAttribute("font-size", String(fs));
-      t.textContent = fitText(row.label, room, fs, theme.fontFamily);
-      svg.appendChild(t);
-      y += rowH;
-    }
+    const box = legendBox;
+    if (!box) return;
+    const x = box.position === "right" ? width - LEGEND_PAD - box.width : 0;
+    const y =
+      box.position === "right"
+        ? LEGEND_PAD / 2
+        : box.position === "top"
+          ? 0
+          : height - box.height;
+    legendShown = drawLegend(svg, box, {
+      x,
+      y,
+      active: emphasis.active,
+      onHover: (key) => emphasis.hover(key),
+      onClick: (key) => emphasis.click(key),
+    });
     hideUnreadableColours(el, theme, svg);
+  }
+
+  /** The legend key of a node's group: MISSING_KEY for none. */
+  function groupKey(group: unknown): string {
+    return group === undefined || group === null || group === ""
+      ? MISSING_KEY
+      : String(group);
+  }
+
+  /**
+   * Clear an emphasis whose group the legend no longer has, after new
+   * data or options.
+   */
+  function keepEmphasis() {
+    members = null;
+    const active = emphasis.active;
+    if (active === null) return;
+    const keys = legend.map((e) => (e.missing ? MISSING_KEY : e.label));
+    if (!legendBox || !keys.includes(active)) emphasis.clear();
+  }
+
+  /**
+   * What a hover or an emphasis keeps at full colour: for a hover, the
+   * neighbours of the node and its edges, in the hover edge colour (sigma
+   * draws the node itself on its hover layers); for an emphasis, the nodes
+   * of the group and the edges between them. Null for neither.
+   */
+  function focusItems(): {
+    nodes: string[];
+    edges: string[];
+    edgeColour: string | null;
+  } | null {
+    if (hovered !== null && graph.hasNode(hovered)) {
+      return {
+        nodes: [...neighborSet],
+        edges: graph.edges(hovered),
+        edgeColour: hoverEdge,
+      };
+    }
+    const key = emphasis.active;
+    if (key === null) return null;
+    if (!members || members.graph !== graph || members.key !== key) {
+      const nodes: string[] = [];
+      graph.forEachNode((node, attrs) => {
+        if (groupKey(attrs.group) === key) nodes.push(node);
+      });
+      const inGroup = new Set(nodes);
+      const edges: string[] = [];
+      graph.forEachEdge((edge, _attrs, source, target) => {
+        if (inGroup.has(source) && inGroup.has(target)) edges.push(edge);
+      });
+      members = { graph, key, nodes, edges };
+    }
+    return { nodes: members.nodes, edges: members.edges, edgeColour: null };
+  }
+
+  /** Fade sigma's canvases, or show them in full again. */
+  function fadeSigma(on: boolean) {
+    if (on === faded || !renderer) return;
+    faded = on;
+    const canvases = renderer.getCanvases();
+    for (const id of FADED_LAYERS) {
+      const c = canvases[id];
+      if (c) c.style.opacity = on ? String(FADED_OPACITY) : "";
+    }
+  }
+
+  /**
+   * Draw what a hover or an emphasis keeps (see focusItems) on the focus
+   * canvas, over sigma's faded canvases: the edges, then the nodes, then
+   * the labels of the nodes sigma labels at this zoom, each over a halo,
+   * with no label over another. With neither, clear it and show sigma's
+   * canvases in full. Sigma draws nothing again for it.
+   */
+  function drawFocus() {
+    const r = renderer;
+    const items = r ? focusItems() : null;
+    fadeSigma(items !== null);
+    if (!r) return;
+    const { width: w, height: h } = r.getDimensions();
+    const ratio = window.devicePixelRatio || 1;
+    const cw = Math.max(1, Math.round(w * ratio));
+    const ch = Math.max(1, Math.round(h * ratio));
+    if (focus.width !== cw || focus.height !== ch) {
+      focus.width = cw;
+      focus.height = ch;
+      focus.style.width = `${w}px`;
+      focus.style.height = `${h}px`;
+    }
+    const ctx = focus.getContext("2d");
+    if (!ctx) return;
+    ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+    ctx.clearRect(0, 0, w, h);
+    if (!items) return;
+    const settings = r.getSettings();
+    const at = (node: string) => {
+      const d = r.getNodeDisplayData(node);
+      if (!d || d.hidden) return null;
+      const p = r.framedGraphToViewport(d);
+      return { ...d, key: node, x: p.x, y: p.y, size: r.scaleSize(d.size) };
+    };
+    // The edges, as sigma draws them: straight, with an arrowhead at the
+    // target in a directed graph.
+    const thin = settings.minEdgeThickness ?? 1;
+    for (const edge of items.edges) {
+      const e = r.getEdgeDisplayData(edge);
+      if (!e || e.hidden) continue;
+      const a = at(graph.source(edge));
+      const b = at(graph.target(edge));
+      if (!a || !b) continue;
+      const lw = Math.max(thin, r.scaleSize(e.size));
+      const colour = items.edgeColour ?? e.color;
+      ctx.strokeStyle = colour;
+      ctx.lineWidth = lw;
+      ctx.beginPath();
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(b.x, b.y);
+      ctx.stroke();
+      if (opts.directed) drawArrowHead(ctx, a, b, lw, colour);
+    }
+    const nodes = items.nodes
+      .map(at)
+      .filter((d): d is NonNullable<ReturnType<typeof at>> => d !== null);
+    for (const d of nodes) {
+      ctx.fillStyle = d.color;
+      ctx.beginPath();
+      ctx.arc(d.x, d.y, d.size, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    // The labels sigma would draw at this zoom, larger nodes first.
+    const labels: (LabelCandidate & {
+      text: string;
+      x: number;
+      baseline: number;
+    })[] = [];
+    for (const d of nodes) {
+      if (!d.label || d.size < settings.labelRenderedSizeThreshold) continue;
+      if (d.x < 0 || d.x > w || d.y < 0 || d.y > h) continue;
+      const place = labelPlace(ctx, d, settings, frameLabels.wasLeft(d.key));
+      labels.push({
+        box: place.box,
+        size: d.size,
+        shown: frameLabels.wasShown(d.key),
+        text: d.label,
+        x: place.x,
+        baseline: place.baseline,
+      });
+    }
+    ctx.font = `${settings.labelWeight} ${settings.labelSize}px ${settings.labelFont}`;
+    for (const i of clearLabels(labels)) {
+      const label = labels[i] as (typeof labels)[number];
+      drawHaloText(ctx, label.text, label.x, label.baseline, halo);
+      ctx.fillStyle = settings.labelColor.color ?? "#000";
+      ctx.fillText(label.text, label.x, label.baseline);
+    }
   }
 
   function showTip(node: string) {
@@ -1166,6 +1391,7 @@ const createUntitled: PlotomicsFactory<NetworkOptions, NetworkInstance> = (
     reportDropped(built.dropped);
     // Sigma reads the size of its container when it is created.
     layout();
+    keepEmphasis();
     makeRenderer();
   }
 
@@ -1196,9 +1422,11 @@ const createUntitled: PlotomicsFactory<NetworkOptions, NetworkInstance> = (
     drawnColours = readColours();
     if (report) reportDropped(built.dropped);
     hover = hoverColours(theme, el);
+    halo = plainColour(theme.background, el);
     hoverEdge = sigmaColour(opts.defaultNodeColor);
-    // The legend gutter can change width, and the graph's room with it.
+    // The legend can change size, and the graph's room with it.
     layout();
+    keepEmphasis();
     renderer.setSettings(styleSettings());
     renderer.setGraph(graph);
     renderer.resize();
@@ -1217,16 +1445,30 @@ const createUntitled: PlotomicsFactory<NetworkOptions, NetworkInstance> = (
     setData(next) {
       const prev = data;
       data = next;
+      // New data starts with no group picked out.
+      emphasis.clear();
       // Data that places the nodes alike, as a Shiny app that draws the
       // plot again sends, keeps the layout and the view.
       if (renderer && sameLayoutData(prev, next)) restyle(true);
       else applyData();
     },
     setOptions(next) {
+      const before = opts;
       const prev: LayoutOptions = { ...opts };
       opts = mergeOptions(opts, next);
       theme = resolveTheme(opts.theme);
       fitBox();
+      // New padding, as a title block that grows sends, or a new place for
+      // the legend, only moves the graph: as a resize does, with no new
+      // graph and no layout.
+      if (renderer && placementOnly(before, opts)) {
+        layout();
+        keepEmphasis();
+        renderer.resize();
+        applyBounds();
+        renderer.refresh();
+        return;
+      }
       // Only an option that moves the nodes lays the graph out again; any
       // other restyles it in place, and the view stays.
       if (layoutChanged(data, prev, opts)) applyData();
@@ -1258,9 +1500,9 @@ const createUntitled: PlotomicsFactory<NetworkOptions, NetworkInstance> = (
       out.removeAttribute("style");
       const img = document.createElementNS(SVG_NS, "image");
       img.setAttribute("x", "0");
-      img.setAttribute("y", "0");
-      img.setAttribute("width", String(width - gutter));
-      img.setAttribute("height", String(height));
+      img.setAttribute("y", String(area.top));
+      img.setAttribute("width", String(area.width));
+      img.setAttribute("height", String(area.height));
       img.setAttributeNS(XLINK_NS, "xlink:href", canvas.toDataURL("image/png"));
       out.insertBefore(img, out.firstChild);
       // The theme padding goes around the plot, with the background under
@@ -1284,9 +1526,9 @@ const createUntitled: PlotomicsFactory<NetworkOptions, NetworkInstance> = (
         layers: layers.map((canvas) => ({
           canvas,
           x: 0,
-          y: 0,
-          width: width - gutter,
-          height,
+          y: area.top,
+          width: area.width,
+          height: area.height,
         })),
         overlay: svg.firstChild ? svg : null,
       });
@@ -1297,6 +1539,7 @@ const createUntitled: PlotomicsFactory<NetworkOptions, NetworkInstance> = (
       tooltip.destroy();
       renderer?.kill();
       renderer = null;
+      focus.remove();
       plot.remove();
     },
   };
@@ -1320,10 +1563,19 @@ const createUntitled: PlotomicsFactory<NetworkOptions, NetworkInstance> = (
     } catch {
       return null;
     }
-    const canvases = renderer.getCanvases();
-    const layers = LAYER_ORDER.map((k) => canvases[k]).filter(
-      (c): c is HTMLCanvasElement => !!c,
-    );
+    // A hover or an emphasis fades sigma's canvases by their CSS opacity,
+    // which a copy does not keep, so the export takes faded copies, and
+    // the focus canvas over them.
+    const canvases: Record<string, HTMLCanvasElement | undefined> = {
+      ...renderer.getCanvases(),
+      focus,
+    };
+    const layers: HTMLCanvasElement[] = [];
+    for (const id of LAYER_ORDER) {
+      const c = canvases[id];
+      if (!c || (id === "focus" && !faded)) continue;
+      layers.push(faded && FADED_LAYERS.has(id) ? fadedCopy(c) : c);
+    }
     return layers.length ? layers : null;
   }
 
@@ -1352,6 +1604,72 @@ const createUntitled: PlotomicsFactory<NetworkOptions, NetworkInstance> = (
 export const createNetwork = withTitles(createUntitled);
 
 // ---- small utilities ----
+
+/**
+ * Whether options `b` differ from `a` only in the theme padding and the
+ * place of the legend, which move the graph but leave it as it is.
+ */
+function placementOnly(a: NetworkOptions, b: NetworkOptions): boolean {
+  const free = new Set(["theme", "legendPosition", "showLegend"]);
+  const keys = new Set([...Object.keys(a), ...Object.keys(b)]) as Set<
+    keyof NetworkOptions
+  >;
+  for (const k of keys) {
+    if (!free.has(k) && !Object.is(a[k], b[k])) return false;
+  }
+  const ta = a.theme as Record<string, unknown>;
+  const tb = b.theme as Record<string, unknown>;
+  for (const k of new Set([...Object.keys(ta), ...Object.keys(tb)])) {
+    if (k !== "padding" && !Object.is(ta[k], tb[k])) return false;
+  }
+  return true;
+}
+
+/** A copy of a canvas at the opacity of a fade, for an export. */
+function fadedCopy(c: HTMLCanvasElement): HTMLCanvasElement {
+  const out = document.createElement("canvas");
+  out.width = c.width;
+  out.height = c.height;
+  const ctx = out.getContext("2d");
+  if (ctx) {
+    ctx.globalAlpha = FADED_OPACITY;
+    ctx.drawImage(c, 0, 0);
+  }
+  return out;
+}
+
+/**
+ * An arrowhead at the end of the edge from `a` to `b` that touches node
+ * `b`, for an edge `width` px wide, as sigma's arrow edges have.
+ */
+function drawArrowHead(
+  ctx: CanvasRenderingContext2D,
+  a: { x: number; y: number },
+  b: { x: number; y: number; size: number },
+  width: number,
+  colour: string,
+): void {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const len = Math.hypot(dx, dy);
+  if (!(len > 0)) return;
+  const ux = dx / len;
+  const uy = dy / len;
+  const head = Math.max(6, 2.5 * width);
+  const half = Math.max(2.5, width);
+  const tipX = b.x - ux * b.size;
+  const tipY = b.y - uy * b.size;
+  const baseX = tipX - ux * head;
+  const baseY = tipY - uy * head;
+  ctx.fillStyle = colour;
+  ctx.beginPath();
+  ctx.moveTo(tipX, tipY);
+  ctx.lineTo(baseX - uy * half, baseY + ux * half);
+  ctx.lineTo(baseX + uy * half, baseY - ux * half);
+  ctx.closePath();
+  ctx.fill();
+}
+
 function escapeHtml(s: string): string {
   return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }

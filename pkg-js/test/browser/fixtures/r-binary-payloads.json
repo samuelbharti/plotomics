@@ -650,7 +650,8 @@
         "yLabel": "-log10 p-value",
         "showThresholdLines": true,
         "labelTopN": 5,
-        "boundedView": true
+        "boundedView": true,
+        "legendPosition": "none"
       }
     },
     "binary": {
@@ -712,7 +713,8 @@
         "yLabel": "-log10 p-value",
         "showThresholdLines": true,
         "labelTopN": 5,
-        "boundedView": true
+        "boundedView": true,
+        "legendPosition": "none"
       },
       "buffer": "AAAYPwAA1L8AACA+AADIPgAA2L4AAMB/AAAQvwAAED4AAHQ/AABwPwAAZD8AAEC+AABkPwAA6j8AAHS/AADMPwAAmD4AAPC+AAC2PwAAqD4AAJC+AAAsvwAA6L4AACC+AABkvwAAgL0AAIi+AAD4PgAAuL4AANC/AADQvgAAIL4AAJi/AAC6PwAAED4AADA/AABQvgAAlr8AAFi/AADUvwAASD8AAMB/AAAMPwAAwH8AAFFAAACaPwAAjj8AAFlAAAAwPgAAoD0AADJAAABnQAAAAD0AAJY/AICBQAAAoUAAAHhAAABQPwAANUAAAJ9AAABQQAAAuD4AABlAAAAkQAAAHkAAgIlAAAAgQACAikAAACxAAACMPwCA0UAAAII/AABYQAAAvkAAAMA+AAAhQAAA4D4AAGtAAABHQAAAIUA=",
       "schema": {
@@ -1504,7 +1506,8 @@
         "defaultNodeSize": 4,
         "directed": false,
         "showLegend": true,
-        "boundedView": true
+        "boundedView": true,
+        "legendPosition": "right"
       }
     },
     "binary": {
@@ -1594,7 +1597,8 @@
         "defaultNodeSize": 4,
         "directed": false,
         "showLegend": true,
-        "boundedView": true
+        "boundedView": true,
+        "legendPosition": "right"
       },
       "buffer": "AADYPgAAwL0AALA+AACAvQAAxD8AALS/AADgPgAAkD8AAIi+AACUvwAAVD8AAKi+AAAwPgAAVL8AAAg/AADIvgAA4D4AADC/AABUvwAAeD8AABFAAABkPwAA4j8AAIg+AAAeQQBAHkEAgIRAAIDmQAAAHUEAAP9AAAAJQAAApEAAALxAAADcQACA8EAAAAZAAADyPwAAHUAAABdAAADYPgAAcD4AAKA/AABAPgAAMD8AAMw/AADgPwAAnj8AAAQ/AAAsPwAATD8AADRAAADmPwAA7j8AAPg/AAAMQAAADUA=",
       "schema": {
