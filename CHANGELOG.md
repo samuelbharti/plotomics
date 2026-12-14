@@ -228,11 +228,14 @@ be behind the tag.
 ### Changed
 
 - Chart text takes its size from the theme font size (`theme$fontSize` in R,
-  `theme["fontSize"]` in Python, `theme.fontSize` in JavaScript). At the
-  default of 12, labels are 11 px, axis and legend titles 13 px and plot titles
-  14 px; text was fixed at 7 to 13 px, mostly 9 px, and the font size changed
-  nothing. Layouts measure their labels, end long ones with an ellipsis, and
-  thin or shrink dense ones, so text stays inside the widget. (#112)
+  `theme["fontSize"]` in Python, `theme.fontSize` in JavaScript), now 14 by
+  default. At 14, labels are 13 px, axis and legend titles 15 px, plot titles
+  18 px, subtitles 14 px, captions 12 px and dense labels such as counts 11 px;
+  any other font size scales them all by the same ratio. Text was fixed at 7 to
+  13 px, mostly 9 px, and the font size changed nothing. Layouts measure their
+  labels, end long ones with an ellipsis, and thin or shrink dense ones, so text
+  stays inside the widget. JavaScript exports `DEFAULT_FONT_SIZE` from
+  `plotomics/core`. (#112, #266)
 - The default categorical palette is Paul Tol's bright palette, where it was
   Okabe-Ito. Up to 6 groups take its six hues, and its grey is kept for missing
   values. Past 6 groups the plots switch to scanpy's 20-colour cluster palette,

@@ -11,11 +11,12 @@
   the Python and JavaScript packages too, because gosling.js holds React
   below 19. For Gosling figures, use gosling.js or the `gosling` package on
   PyPI.
-* Chart text takes its size from `theme$fontSize`. At the default of 12,
-  labels are 11 px, axis and legend titles 13 px and plot titles 14 px; text
-  was fixed at 7 to 13 px, mostly 9 px. Layouts measure their labels, end long
-  ones with an ellipsis, and thin or shrink dense ones, so text stays inside
-  the widget.
+* Chart text takes its size from `theme$fontSize`, now 14 by default. At 14,
+  labels are 13 px, axis and legend titles 15 px, plot titles 18 px, subtitles
+  14 px, captions 12 px and dense labels such as counts 11 px; any other font
+  size scales them all by the same ratio. Text was fixed at 7 to 13 px, mostly
+  9 px. Layouts measure their labels, end long ones with an ellipsis, and thin
+  or shrink dense ones, so text stays inside the widget.
 * The default palette is Paul Tol's bright palette, where it was Okabe-Ito. Up
   to 6 groups take its six hues, and its grey is kept for missing values. Past
   6 groups the plots switch to scanpy's 20-colour cluster palette, past 20 to a
