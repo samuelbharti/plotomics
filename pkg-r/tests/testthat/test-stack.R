@@ -45,6 +45,23 @@ test_that("stack_plots() loads the script of each plot it holds", {
   expect_length(inner$data$meta$plots, 2L)
 })
 
+test_that("a saved plot copies the bundles it draws with and no others", {
+  copied <- function(w) {
+    deps <- htmltools::renderTags(w)$dependencies
+    ours <- Filter(function(d) startsWith(d$name, "plotomics-"), deps)
+    dir <- tempfile("deps")
+    on.exit(unlink(dir, recursive = TRUE))
+    dir.create(dir)
+    for (d in ours) htmltools::copyDependencyToDir(d, dir)
+    sort(basename(list.files(dir, recursive = TRUE)))
+  }
+  expect_identical(copied(bioheatmap(m)), "heatmap.js")
+  expect_identical(
+    copied(stack_plots(track(1:4), bioheatmap(m))),
+    c("heatmap.js", "stack.js", "track.js")
+  )
+})
+
 test_that("stack_plots() takes its height and sizes from the plots", {
   s <- stack_plots(track(1:4), bioheatmap(m))
   # 240 for the track, 480 for the heatmap, and the gap.

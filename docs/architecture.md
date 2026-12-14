@@ -102,7 +102,9 @@ at which precision. See
 and emits one self-contained bundle per component per target. `scripts/sync-assets.mjs`
 copies them into `pkg-r/inst/htmlwidgets/lib/plotomics/` and
 `pkg-py/src/plotomics/static/`. These synced folders are tracked in git, and
-`pnpm dist` regenerates them (CI does too).
+`pnpm dist` regenerates them (CI does too). Each R widget's dependency sets
+`all_files: false`, so a page or a saved widget gets only the bundle that
+widget loads, not the whole folder.
 
 ## Rendering strategy per component
 

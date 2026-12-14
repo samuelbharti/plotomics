@@ -214,7 +214,8 @@ stack_plot_height <- function(w) {
   plotomics_height(class(w)[1])
 }
 
-#' The script of a plot's component, which the stack draws it with
+#' The script of a plot's component, which the stack draws it with. Only
+#' that script is copied, as in the widget YAML files.
 #' @noRd
 stack_bundle <- function(name) {
   htmltools::htmlDependency(
@@ -222,7 +223,8 @@ stack_bundle <- function(name) {
     version = "0.0.0",
     src = "htmlwidgets/lib/plotomics",
     package = "plotomics",
-    script = paste0(name, ".js")
+    script = paste0(name, ".js"),
+    all_files = FALSE
   )
 }
 

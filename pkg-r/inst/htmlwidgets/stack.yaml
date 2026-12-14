@@ -3,3 +3,4 @@ dependencies:
     version: 0.0.0
     src: htmlwidgets/lib/plotomics
     script: stack.js
+    all_files: false
