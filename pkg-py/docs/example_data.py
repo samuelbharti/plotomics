@@ -40,6 +40,9 @@ FILES = {
 MAFTOOLS = "https://raw.githubusercontent.com/PoisonAlien/maftools/master/inst/extdata/"
 # Where scanpy keeps the files it downloads for the single-cell page.
 SCANPY_DIR = Path(os.environ.get("PLOTOMICS_SCANPY_DATA", DOCS / ".cache" / "scanpy"))
+# scanpy makes this folder without its parents, and a fresh checkout has no
+# .cache folder, so it is made here.
+SCANPY_DIR.mkdir(parents=True, exist_ok=True)
 
 
 @cache
