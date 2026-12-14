@@ -140,7 +140,8 @@ plot.resetView();
 
 `plotomics/core` exports the pieces that every component is built on: the
 component interface (`PlotomicsFactory`, `PlotomicsInstance`), theming
-(`defaultTheme`, `darkTheme`, `TOL_BRIGHT`, `OKABE_ITO`, `PALETTE_20`), the
+(`defaultTheme`, `darkTheme`, `TOL_BRIGHT`, `OKABE_ITO`, `PALETTE_20`,
+`PALETTE_28`, `PALETTE_100`, and `MISSING_GREY` for missing values), the
 title, subtitle and caption of every plot (`withTitles`), a legend
 (`layoutLegend`, `drawLegend`), colour ramps and palettes (`viridis`, `rdbu`,
 `ltc`, `ltcdiv`, `categoricalColors`, `categoricalScale`), the binary column

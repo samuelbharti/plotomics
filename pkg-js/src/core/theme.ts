@@ -20,9 +20,13 @@ export interface PlotomicsTheme {
   fontSize: number;
   /**
    * Categorical palette. The default is {@link TOL_BRIGHT}, Paul Tol's
-   * bright palette (7 colours, colour-blind safe); past 7 categories the
-   * components switch to {@link PALETTE_20}, and so they do past the 8
-   * colours of {@link OKABE_ITO}, the default before 0.3.0. Any other
+   * bright palette, which is colour-blind safe. The plots take its six hues
+   * for up to 6 categories and keep its grey, {@link MISSING_GREY}, for
+   * missing values, as a category drawn in grey reads as missing. Past 6
+   * categories they switch to {@link PALETTE_20}, past 20 to
+   * {@link PALETTE_28} and past 28 to {@link PALETTE_100}, so up to 100
+   * categories take 100 different colours. {@link OKABE_ITO}, the default
+   * before 0.3.0, gives way to the same sets past its 8 colours. Any other
    * palette set here is used as given, its colours repeating past its end.
    * It is an ordered list: the first colour goes to the first group,
    * category or class in the plot's order, the second to the second, and so
@@ -58,11 +62,13 @@ export const DEFAULT_PADDING = 10;
 
 /**
  * Paul Tol's bright palette, 7 colours, in his order: blue, red, green,
- * yellow, cyan, purple and grey. It is the default categorical palette.
- * Under simulated deuteranopia and protanopia its closest two colours
- * differ more than those of Okabe-Ito, and its colours are less
- * saturated, so large areas, such as treemap tiles, read calmer. Every
- * colour has a contrast of 3:1 or more on the dark theme background.
+ * yellow, cyan, purple and grey. It is the default categorical palette, of
+ * which the plots take the six hues: the grey is {@link MISSING_GREY}, the
+ * colour of missing values. Under simulated deuteranopia and protanopia
+ * its closest two colours differ more than those of Okabe-Ito, and its
+ * colours are less saturated, so large areas, such as treemap tiles, read
+ * calmer. Every colour has a contrast of 3:1 or more on the dark theme
+ * background.
  */
 export const TOL_BRIGHT = [
   "#4477AA", // blue
@@ -73,6 +79,13 @@ export const TOL_BRIGHT = [
   "#AA3377", // purple
   "#BBBBBB", // grey
 ];
+
+/**
+ * The grey of missing values, and of an "other" group that gathers the
+ * rest: the last colour of {@link TOL_BRIGHT}, which Paul Tol keeps for
+ * bad data. No colour of the default palettes is close to it.
+ */
+export const MISSING_GREY = "#BBBBBB";
 
 /**
  * Paul Tol's muted palette, 9 colours, in his order. Two of its colours,
@@ -146,13 +159,137 @@ export const PALETTE_20 = [
   "#8c6d31",
 ];
 
+/**
+ * 100 colours for many groups, the first 100 of the Glasbey palette
+ * "glasbey_bw_minc_20_maxl_70" ("glasbey_dark") of colorcet
+ * (github.com/holoviz/colorcet, licence CC BY 4.0). A Glasbey palette adds
+ * each colour as the one most distinct from those before it, so the first
+ * colours of the list stay distinct however many are taken. This one holds no
+ * colour of chroma under 20, so no grey, which would read as a missing
+ * value, and none of lightness over 70, so none too pale to see on white.
+ * The smallest CIEDE2000 difference between two neighbours in the list is
+ * 10.3, and from any colour to {@link MISSING_GREY} 11.0.
+ */
+export const PALETTE_100 = [
+  "#d70000",
+  "#8c3cff",
+  "#028800",
+  "#00acc7",
+  "#e7a500",
+  "#ff7fd1",
+  "#6c004f",
+  "#583b00",
+  "#005759",
+  "#15e18d",
+  "#0000dd",
+  "#a2766a",
+  "#bcb7ff",
+  "#c004b9",
+  "#645473",
+  "#790000",
+  "#0774d8",
+  "#739b7d",
+  "#ff7852",
+  "#004b00",
+  "#8f7b01",
+  "#f3007b",
+  "#8fba00",
+  "#a67bb8",
+  "#5a02a3",
+  "#e3afaf",
+  "#a03a52",
+  "#a2c8c8",
+  "#9e4b00",
+  "#546745",
+  "#bbc389",
+  "#5f7b88",
+  "#60383c",
+  "#8388ff",
+  "#390000",
+  "#e353ff",
+  "#305382",
+  "#7fcaff",
+  "#c5668f",
+  "#00816a",
+  "#929eb7",
+  "#cc7407",
+  "#7f2b8e",
+  "#00bea4",
+  "#2db152",
+  "#4e33ff",
+  "#00e500",
+  "#ff00ce",
+  "#c85848",
+  "#e59cff",
+  "#1da1ff",
+  "#6e70ab",
+  "#c89a69",
+  "#78573b",
+  "#04dae6",
+  "#c1a3c4",
+  "#ff6a8a",
+  "#bb00fe",
+  "#925380",
+  "#9f0274",
+  "#94a150",
+  "#374425",
+  "#af6dff",
+  "#596d00",
+  "#ff3147",
+  "#838057",
+  "#006d2e",
+  "#8956af",
+  "#5a4aa3",
+  "#773516",
+  "#86c39a",
+  "#5f1123",
+  "#d58581",
+  "#a42918",
+  "#0088b1",
+  "#cb0044",
+  "#ffa056",
+  "#eb4e00",
+  "#6c9700",
+  "#538649",
+  "#755a00",
+  "#c8c440",
+  "#92d370",
+  "#4b9894",
+  "#4d230d",
+  "#61345c",
+  "#8400cf",
+  "#8b0031",
+  "#9f6e32",
+  "#ac8499",
+  "#c63189",
+  "#025438",
+  "#086b84",
+  "#87a8ec",
+  "#6466ef",
+  "#c45dba",
+  "#019f70",
+  "#815159",
+  "#836f8c",
+  "#b3c0da",
+];
+
+/**
+ * 28 colours, the first 28 of {@link PALETTE_100}, for 21 to 28 groups:
+ * a 29th group keeps the colours of the first 28. The smallest CIEDE2000
+ * difference between two neighbours in the list is 22.2, and from any
+ * colour to {@link MISSING_GREY} 13.5.
+ */
+export const PALETTE_28 = PALETTE_100.slice(0, 28);
+
 /** The name of a built-in categorical palette. */
 export type PaletteName =
   | "tol-bright"
   | "tol-muted"
   | "okabe-ito"
   | "tableau-10"
-  | "palette-20";
+  | "palette-20"
+  | "palette-28"
+  | "palette-100";
 
 /** The built-in categorical palettes by name. */
 export const PALETTES: Readonly<Record<PaletteName, readonly string[]>> = {
@@ -161,6 +298,8 @@ export const PALETTES: Readonly<Record<PaletteName, readonly string[]>> = {
   "okabe-ito": OKABE_ITO,
   "tableau-10": TABLEAU_10,
   "palette-20": PALETTE_20,
+  "palette-28": PALETTE_28,
+  "palette-100": PALETTE_100,
 };
 
 /**

@@ -135,7 +135,11 @@ class Spatial(PlotomicsWidget):
         ``top``, ``right``, ``bottom`` and ``left``. A side left out keeps the
         default of 10.
         Its ``categorical`` entry is an ordered palette: a list of colours that
-        go to the categories in order. Colours are not matched by name.
+        go to the categories in order. Colours are not matched by name. It
+        can also name a built-in palette, as for :class:`~plotomics.Km`. The
+        default gives up to six categories the six hues of Paul Tol's bright
+        scheme, and more categories the 20-, 28- or 100-colour palette; a
+        missing value is grey.
         A colour given as a CSS custom property, such as
         ``"background": "var(--bg)"``, takes the value the page gives it when
         the plot draws. When the page later changes the property, the parts
@@ -151,6 +155,19 @@ class Spatial(PlotomicsWidget):
         Name of the data column whose values match marks across linked
         plots, such as cell barcodes. ``None`` (the default) takes the ``label``
         column, or the row number when the data has none.
+    legend_position:
+        Where the legend of the categories goes: ``"right"``, the default, in
+        a column right of the tissue; ``"top"`` or ``"bottom"``, in rows above
+        or under them; ``"none"``; or ``"data"``, each category's name
+        on the tissue at the centre of its spots (the median of their ``x`` and
+        ``y``), with a halo in the background colour. A category with under
+        0.2 percent of the spots gets no name, and a name that would overlap
+        the name of a category with more spots moves aside, or is left out
+        when there is no room. The colour bar of a numeric ``color`` stays at
+        the right for every position but ``"none"``. Hovering a legend entry
+        or a spot fades the other categories, and a click on an entry
+        keeps that until a second click on it, a click on empty space or new
+        data.
 
     Notes
     -----
@@ -219,6 +236,7 @@ class Spatial(PlotomicsWidget):
         height: int = 560,
         link_group: str | None = None,
         link_key: str | None = None,
+        legend_position: str = "right",
         title: str | None = None,
         subtitle: str | None = None,
         caption: str | None = None,
@@ -248,6 +266,11 @@ class Spatial(PlotomicsWidget):
         }
         diameter = None if spot_diameter is None else _spot_diameter(spot_diameter)
         _check_choice(colormap, "colormap", ("viridis", "rdbu", "ltc", "ltcdiv"))
+        if legend_position not in ("right", "top", "bottom", "data", "none"):
+            raise ValueError(
+                '`legend_position` has to be one of "right", "top", "bottom", '
+                '"data" or "none".'
+            )
         if color_mode not in ("auto", "categorical", "continuous"):
             raise ValueError(
                 "`color_mode` must be 'auto', 'categorical' or 'continuous'."
@@ -331,6 +354,7 @@ class Spatial(PlotomicsWidget):
             "imageOpacity": image_opacity,
             "showImage": show_image,
             "showLegend": show_legend,
+            "legendPosition": legend_position,
         }
         # Left out when None, so the browser takes them from the data.
         options.update({k: v for k, v in limits.items() if v is not None})
