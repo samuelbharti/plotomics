@@ -734,8 +734,9 @@ const createUntitled: PlotomicsFactory<KmOptions> = (el, initial) => {
   /**
    * What the data, and for the axis floor the options, come to: the
    * strata, their curves and the ends of the axes. A hover reads them on
-   * every move, so they are worked out once per setData() or setOptions()
-   * and not again for each move. Each is left out until asked for.
+   * every move, so they are worked out once per setData() and not again
+   * for each move; setOptions() drops only the axis floor, the one that
+   * reads the options. Each is left out until asked for.
    */
   let known: {
     groups?: string[];
@@ -1696,7 +1697,9 @@ const createUntitled: PlotomicsFactory<KmOptions> = (el, initial) => {
     },
     setOptions(next) {
       opts = mergeOptions(opts, next);
-      known = {};
+      // The strata, the curves and the time axis come from the data alone,
+      // so new padding or colours do not work them out again.
+      known.yMin = undefined;
       theme = resolveTheme(opts.theme);
       sizes = textSizes(theme);
       // A new padding changes the plot box.

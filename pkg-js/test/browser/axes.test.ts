@@ -112,6 +112,47 @@ describe("profile axis, title and bar labels", () => {
   });
 });
 
+describe("profile axis style", () => {
+  it("draws the y axis with a line, 4 px ticks pointing out and muted labels", () => {
+    // Before the change the profile had tick labels and gridlines only.
+    const theme = { axis: "#334455", muted: "#777777", padding: 0 };
+    const el = container();
+    instances.push(
+      createProfile(el, {
+        data: { columns: { value: [10, 2, 7, 4] } },
+        options: { theme },
+      }),
+    );
+    const lines = Array.from(el.querySelectorAll("svg line"));
+    const at = (n: Element, a: string) => Number(n.getAttribute(a));
+    const axis = lines.find((l) => at(l, "x1") === at(l, "x2")) as Element;
+    expect(axis).toBeDefined();
+    expect(axis.getAttribute("stroke")).toBe(theme.axis);
+    expect(axis.getAttribute("stroke-width")).toBe("1");
+    const x = at(axis, "x1");
+    const ticks = lines.filter((l) => at(l, "y1") === at(l, "y2"));
+    const labels = texts(el).filter(
+      (t) =>
+        t.getAttribute("text-anchor") === "end" &&
+        /^\d+$/.test(t.textContent ?? ""),
+    );
+    expect(labels.length).toBeGreaterThan(1);
+    expect(ticks).toHaveLength(labels.length);
+    for (const t of ticks) {
+      expect([at(t, "x1"), at(t, "x2")]).toEqual([x - 4, x]);
+    }
+    // Each label ends 3.5 px left of its tick, in the muted colour, and
+    // the axis line runs from the top tick to the bottom one.
+    const ys = ticks.map((t) => at(t, "y1"));
+    expect(Math.abs(at(axis, "y1") - Math.min(...ys))).toBeLessThanOrEqual(1);
+    expect(Math.abs(at(axis, "y2") - Math.max(...ys))).toBeLessThanOrEqual(1);
+    for (const t of labels) {
+      expect(at(t, "x")).toBeCloseTo(x - 7.5, 6);
+      expect(t.getAttribute("fill")).toBe(theme.muted);
+    }
+  });
+});
+
 describe("ticks on short or narrow plots", () => {
   /** Smallest gap between the baselines of right-aligned tick labels. */
   function minGap(el: HTMLElement): number {

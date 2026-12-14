@@ -343,3 +343,13 @@ def test_lollipop_matches_class_colours_by_name():
         Lollipop(data, length=20, class_colors={"a": "#00ff00", "c": "#000000"})
     w = Lollipop(data, length=20, class_colors=["#111111", "#222222"])
     assert w.data["meta"]["classColors"] == ["#111111", "#222222"]
+
+
+def test_legend_position_goes_to_the_browser():
+    assert Lollipop(make_data(), length=393).options["legendPosition"] == "bottom"
+    for p in ("top", "right", "none"):
+        w = Lollipop(make_data(), length=393, legend_position=p)
+        assert w.options["legendPosition"] == p
+    for bad in ("left", ["top"], None, 1):
+        with pytest.raises(ValueError, match="`legend_position` has to be one of"):
+            Lollipop(make_data(), length=393, legend_position=bad)

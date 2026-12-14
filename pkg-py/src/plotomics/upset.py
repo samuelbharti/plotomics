@@ -61,7 +61,11 @@ class Upset(PlotomicsWidget):
     bar_fraction:
         Fraction of the height given to the intersection bars. Values below
         0.2 or above 0.8 count as 0.2 or 0.8, so neither the bars nor the
-        matrix vanish.
+        matrix vanish. When the matrix rows would be too short for the set
+        names at the label size, as with many sets, the bars give the matrix
+        some of their height, down to a quarter of the plot. In a 520 px
+        widget the names of 30 sets keep a readable size; for more sets, see
+        ``max_sets`` in :func:`upset_intersections`.
     show_set_sizes:
         Draw the per-set total bars. Without ``set_sizes`` the panel is left
         out either way.
@@ -228,7 +232,9 @@ def _membership(membership: Any) -> np.ndarray:
     return (~np.isnan(raw) & (raw != 0)).astype(int)
 
 
-def upset_intersections(m: Any, max_n: int | None = 40) -> dict[str, Any]:
+def upset_intersections(
+    m: Any, max_n: int | None = 40, max_sets: int | None = None
+) -> dict[str, Any]:
     """Exclusive set intersections from a membership table.
 
     Counts the elements that belong to exactly each combination of sets seen
@@ -247,6 +253,14 @@ def upset_intersections(m: Any, max_n: int | None = 40) -> dict[str, Any]:
         Keep only the ``max_n`` largest intersections, 40 by default: about
         as many as :class:`Upset` draws with readable columns at its default
         size. A warning says how many were left out. ``None`` keeps all.
+    max_sets:
+        Keep only the ``max_sets`` largest sets, in the order of their
+        columns, and count the intersections over them alone: an element in
+        a kept set and a set left out counts in the intersection of its kept
+        sets, and an element in no kept set is left out. A tie in size keeps
+        the earlier column. A warning says how many sets were left out.
+        ``None``, the default, keeps every set. :class:`Upset` keeps the set
+        names readable for about 30 sets in a 520 px widget.
 
     Returns
     -------
@@ -267,14 +281,13 @@ def upset_intersections(m: Any, max_n: int | None = 40) -> dict[str, Any]:
     ...       membership=r["membership"], set_sizes=r["set_sizes"],
     ...       total=r["total"])
     """
-    if max_n is not None and (
-        isinstance(max_n, (bool, np.bool_))
-        or not isinstance(max_n, numbers.Real)
-        or not max_n >= 1
-        or float(max_n) != int(max_n)
-    ):
+    if max_n is not None and not _whole_count(max_n):
         raise ValueError(
             "`max_n` has to be None or a single positive whole number."
+        )
+    if max_sets is not None and not _whole_count(max_sets):
+        raise ValueError(
+            "`max_sets` has to be None or a single positive whole number."
         )
     if isinstance(m, np.ndarray):
         raise ValueError(
@@ -296,6 +309,17 @@ def upset_intersections(m: Any, max_n: int | None = 40) -> dict[str, Any]:
     mat = np.column_stack(cols)
     sets = [str(name) for name in names]
     total = int(mat.shape[0])
+    if max_sets is not None and len(sets) > max_sets:
+        # The largest sets, in column order; the stable sort keeps the
+        # earlier column of a tie.
+        keep = np.sort(np.argsort(-mat.sum(axis=0), kind="stable")[: int(max_sets)])
+        warnings.warn(
+            f"Kept the {int(max_sets)} largest of {len(sets)} sets. Set "
+            "`max_sets` to a larger number, or to None, to keep more.",
+            stacklevel=2,
+        )
+        mat = mat[:, keep]
+        sets = [sets[k] for k in keep]
     set_sizes = mat.sum(axis=0).astype(np.int64)
 
     hit = mat[mat.any(axis=1)]
@@ -326,6 +350,17 @@ def upset_intersections(m: Any, max_n: int | None = 40) -> dict[str, Any]:
         "set_sizes": set_sizes,
         "total": total,
     }
+
+
+def _whole_count(value: Any) -> bool:
+    """Whether ``value`` is a single whole number of 1 or more, not a bool."""
+    return (
+        not isinstance(value, (bool, np.bool_))
+        and isinstance(value, numbers.Real)
+        and bool(np.isfinite(value))
+        and value >= 1
+        and float(value) == int(value)
+    )
 
 
 def _in_set(values: Any, name: str) -> np.ndarray:

@@ -16,7 +16,7 @@
 
 ```
                     ┌───────────────────────────┐
-   R (htmlwidgets)  │  window.plotomics.htmlwidget  │  JSON columns
+   R (htmlwidgets)  │  window.plotomics.htmlwidget  │  JSON + base64 columns
                     └─────────────┬─────────────-┘
                                   │  registerComponent()
       ┌───────────────────────────▼───────────────────────────┐
@@ -84,11 +84,15 @@ Each host supplies it instead:
 | Path | Numeric columns | String columns / metadata |
 |---|---|---|
 | Python → JS | binary buffer + `schema` (`decodeColumns` → typed arrays, zero-copy) | `data.columns` / `data.meta` (JSON) |
-| R → JS | JSON arrays (`data.columns`) | `data.columns` / `data.meta` (JSON) |
+| R → JS | vectors of 1,000 values or more: base64 `buffer` + `schema` (`decodeHtmlwidgetData` → typed arrays); shorter ones as JSON arrays | `data.columns` / `data.meta` (JSON); a text column with many repeats as numbered levels in the buffer |
 
 Both paths end in the same `PlotomicsData`. The binary path exists because a
 million floats as JSON is ~20 MB of text to parse, while a `Float32Array`
-buffer holds them in 4 MB, delivered as a `DataView`. See
+buffer holds them in 4 MB, delivered as a `DataView`. htmlwidgets sends one
+JSON document, so R writes its bytes as base64 text in it, a third larger than
+the bytes and about a quarter of the size of JSON numbers; see
+`bv_binary_payload()` in `pkg-r/R/utils.R` for which vectors go as binary and
+at which precision. See
 `pkg-js/src/core/transport.ts` and
 `pkg-py/src/plotomics/_base.py::pack_columns`.
 
