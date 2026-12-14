@@ -15,6 +15,10 @@
 #' between colouring by cluster and by a gene's expression. The legend sits in a
 #' gutter to the right of the image, so it never covers the tissue.
 #'
+#' A drag draws a lasso round spots and selects them, a click selects the spot
+#' under the pointer, and a click on no spot or a double-click clears the
+#' selection. Selected spots keep their colours and the others fade.
+#'
 #' @section Scale:
 #' Spots are drawn one at a time on a 2-D canvas, which suits a Visium-scale
 #' slide of a few thousand spots. The widget does not suit Xenium or CosMx-scale
@@ -84,6 +88,12 @@
 #'   resize the widget or render it again.
 #' @param width,height Widget dimensions (any valid CSS size).
 #' @param element_id Optional explicit DOM id.
+#' @param link_group Name of a link group: a selection or hover in this plot
+#'   then shows in the other plots of the group, as [link_plots()] describes.
+#'   `NULL` (the default) links the plot to none.
+#' @param link_key Name of the column of `data` whose values match marks
+#'   across linked plots, such as cell barcodes. `NULL` (the default) takes
+#'   the `label` column, or the row number when `data` has none.
 #' @param title,subtitle,caption Optional text around the plot, each a
 #'   single string. The title goes at the top left in semibold, and the
 #'   subtitle under it in a muted colour, on up to two lines. The caption goes
@@ -131,6 +141,8 @@ spatial <- function(data,
                     width = NULL,
                     height = NULL,
                     element_id = NULL,
+                    link_group = NULL,
+                    link_key = NULL,
                     title = NULL,
                     subtitle = NULL,
                     caption = NULL) {
@@ -267,6 +279,12 @@ spatial <- function(data,
   options$vmax <- vmax
   options$vcenter <- vcenter
   if (!is.null(theme)) options$theme <- theme
+  keys <- bv_link_key_column(data, link_key)
+  if (!is.null(keys)) {
+    columns$key <- keys
+    options$linkKey <- "key"
+  }
+  options$linkGroup <- bv_link_group(link_group)
 
   options <- bv_titles(options, title, subtitle, caption)
   plotomics_widget(
@@ -356,6 +374,15 @@ bv_base64 <- function(bytes) {
 #'
 #' Output and render functions that put a [spatial()] widget in a Shiny app or
 #' an interactive R Markdown or Quarto document.
+#'
+#' In a Shiny app, the selected spots go back to the server as
+#' `input$<output_id>_selected`: a 0-based integer vector of their rows in
+#' `data`. A drag draws a lasso round spots, and a click selects the spot
+#' under the pointer. For example, `spatialOutput("tissue")` fills
+#' `input$tissue_selected`. The value updates after every selection and is
+#' `NULL` until the first one. A double-click clears the selection. A
+#' selection the plot takes from its link group (see [link_plots()]) goes
+#' there too.
 #'
 #' @param output_id Output variable to read from.
 #' @param width,height Element size, passed to

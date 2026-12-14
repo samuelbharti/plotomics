@@ -17,6 +17,8 @@ bioheatmap(
   width = NULL,
   height = NULL,
   element_id = NULL,
+  link_group = NULL,
+  link_key = NULL,
   title = NULL,
   subtitle = NULL,
   caption = NULL
@@ -34,6 +36,8 @@ heatmap_plotomics(
   width = NULL,
   height = NULL,
   element_id = NULL,
+  link_group = NULL,
+  link_key = NULL,
   title = NULL,
   subtitle = NULL,
   caption = NULL
@@ -84,6 +88,14 @@ resize the widget or render it again.}
 
 \item{element_id}{Optional explicit DOM id.}
 
+\item{link_group}{Name of a link group: a selection or hover in this plot
+then shows in the other plots of the group, as \code{\link[=link_plots]{link_plots()}} describes.
+\code{NULL} (the default) links the plot to none.}
+
+\item{link_key}{What the heatmap matches with the marks of linked plots:
+\code{"row"} (the default when \code{NULL}) its rows, by their row names, or
+\code{"column"} its columns, by their column names.}
+
 \item{title, subtitle, caption}{Optional text around the plot, each a
 single string. The title goes at the top left in semibold, and the
 subtitle under it in a muted colour, on up to two lines. The caption goes
@@ -111,6 +123,10 @@ rows or columns than the GPU's texture limit is averaged in blocks of two or
 more rows (or columns) to fit. When the view is zoomed in far enough that
 each row and column in it has a pixel of its own, it shows every row and
 column once it stops moving.
+
+A click on a row label selects that row, and a click with Shift, Ctrl or
+Cmd held adds it to the selection or takes it out. The rows not selected
+fade. With \code{link_key = "column"} the column labels select columns.
 
 The function is exported as \code{bioheatmap()}, with the alias
 \code{heatmap_plotomics()}, so that it does not mask \code{\link[stats:heatmap]{stats::heatmap()}}.

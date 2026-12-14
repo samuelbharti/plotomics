@@ -160,6 +160,32 @@ export {
 } from "./ticks.js";
 
 export {
+  type LinkChannel,
+  type LinkView,
+  type LinkEvent,
+  type LinkMessage,
+  type LinkPort,
+  type LinkablePlot,
+  type LinkedPlots,
+  type LinkKeys,
+  type LinkShape,
+  type LinkLayer,
+  LINK_CHANNELS,
+  DEFAULT_LINK_CHANNELS,
+  LINK_FADE,
+  linkChannels,
+  createLinkPort,
+  isLinkMessage,
+  deliverLink,
+  linkPlots,
+  linkKeys,
+  linkKeyColumn,
+  sameKeys,
+  sameView,
+  createLinkLayer,
+} from "./link.js";
+
+export {
   type TitleOptions,
   type TitleTexts,
   type TitleLine,

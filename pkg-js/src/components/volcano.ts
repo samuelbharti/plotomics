@@ -15,6 +15,11 @@
  * Pan and zoom stay inside the data unless `boundedView` is false, and a
  * double-click or the reset button in the top right corner of the plot area
  * goes back to the view of all the data (see core/view.ts).
+ *
+ * A click on a point, or a lasso drawn with Shift held, selects genes: they
+ * keep their colours and the others fade. With a `linkGroup` the plot shares
+ * its selection and hover with the other plots of that group, which match
+ * genes by `linkKey` (see core/link.ts).
  */
 import {
   type PlotomicsData,
@@ -51,10 +56,21 @@ import {
   afterQuiet,
   fitText,
   formatValue,
+  type LinkChannel,
+  type LinkKeys,
+  type LinkMessage,
+  type LinkShape,
+  DEFAULT_LINK_CHANNELS,
+  LINK_FADE,
+  createLinkLayer,
+  createLinkPort,
+  linkKeyColumn,
+  linkKeys,
 } from "../core/index.js";
 import { type TitleOptions, withTitles } from "../core/titles.js";
 import { guardDestroy } from "../core/dom.js";
 import { fitAxisTicks } from "../core/ticks.js";
+import { pointIndex, whenIdle } from "../core/link.js";
 import {
   hideUnreadableColours,
   scatterBackground,
@@ -94,11 +110,36 @@ export interface VolcanoOptions extends TitleOptions {
   /**
    * Called with the data rows (0-based) of the points selected, by a click
    * on a point or a lasso drawn with Shift held, and with `[]` when the
-   * selection is cleared, as a double-click does. In a Shiny app the
+   * selection is cleared, as a double-click does. It is also called when
+   * the plot shows a selection from its link group. In a Shiny app the
    * selection goes to `input$<outputId>_selected`, and in Python to the
    * `selected` trait.
    */
   onSelect: ((indices: number[]) => void) | null;
+  /**
+   * The link group of the plot. Plots in one group share a selection and a
+   * hover: genes selected here keep their colour in the other plots and
+   * the rest fade, and the gene hovered here is outlined there (see
+   * `linkPlots`). `null` (the default) links the plot to none.
+   */
+  linkGroup: string | null;
+  /**
+   * The data column that holds the key of each gene, which the plots of a
+   * link group match genes by. `null` (the default) takes the `label`
+   * column, or the row number when there is none.
+   */
+  linkKey: string | null;
+  /**
+   * What the plot shares with its link group: `"select"` and `"hover"`,
+   * both by default.
+   */
+  linkChannels: LinkChannel[];
+  /**
+   * Called with each link message the plot sends to its group: the
+   * selections and hovers its user makes. The Python binding passes them
+   * on through the kernel. JavaScript only.
+   */
+  onLink: ((message: LinkMessage) => void) | null;
   /**
    * Keep pan and zoom inside the data: zooming out stops at the view that
    * shows all of it, a pan stops at its edges, and zooming in stops at
@@ -112,7 +153,10 @@ export interface VolcanoOptions extends TitleOptions {
 
 /** The handle {@link createVolcano} returns. */
 export interface VolcanoInstance extends PlotomicsInstance<VolcanoOptions> {
-  /** Data rows (0-based) of the selected points; empty when there are none. */
+  /**
+   * Data rows (0-based) of the selected points, selected here or in the
+   * link group; empty when there are none.
+   */
   readonly selectedIndices: number[];
   /**
    * Go back to the home view, the one that shows all the data, as a
@@ -134,11 +178,17 @@ export const defaultVolcanoOptions: VolcanoOptions = {
   labelTopN: 10,
   selectLabels: null,
   onSelect: null,
+  linkGroup: null,
+  linkKey: null,
+  linkChannels: [...DEFAULT_LINK_CHANNELS],
+  onLink: null,
   boundedView: true,
   theme: {},
 };
 
 const SVG_NS = "http://www.w3.org/2000/svg";
+/** The most points a hover from the link group outlines. */
+const MAX_RINGS = 64;
 
 /**
  * Margins around the plot area. They hold the tick labels and the axis
@@ -608,6 +658,13 @@ const createUntitled: PlotomicsFactory<VolcanoOptions, VolcanoInstance> = (
   let fittedKey = "";
   // Data rows of the selected points.
   let selected: number[] = [];
+  // Linked plots (see core/link.ts). The keys of the selection the link
+  // group shares, as last sent or received; null when it has none.
+  let groupKeys: string[] | null = null;
+  // The key the group hovers, which the plot outlines, and the key this
+  // plot sent last as hovered.
+  let hoverKey: string | null = null;
+  let sentHover: string | null = null;
 
   const xScale = scaleLinear().domain(xDomain);
   const yScale = scaleLinear().domain(yDomain);
@@ -650,6 +707,11 @@ const createUntitled: PlotomicsFactory<VolcanoOptions, VolcanoInstance> = (
     opacity: opts.opacity,
     backgroundColor: scatterBackground(theme, el),
     lassoInitiator: false,
+    // A selection, made here or in a linked plot, keeps the colours of its
+    // points (see pointColorActive) and fades the others.
+    opacityInactiveScale: LINK_FADE,
+    pointOutlineWidth: 0,
+    pointSizeSelected: 0,
   });
   // The camera stays inside the view of all the data, the one the last
   // fit made, unless boundedView is false.
@@ -680,17 +742,25 @@ const createUntitled: PlotomicsFactory<VolcanoOptions, VolcanoInstance> = (
   scatterplot.subscribe("pointOver", (i: number) => {
     // A drag pans the view or draws a lasso: no tooltip until it ends.
     if (pressed) forgetHover();
-    else showTip(i);
+    else {
+      showTip(i);
+      shareHover(pts.rows[i] ?? null);
+    }
   });
-  scatterplot.subscribe("pointOut", () => tooltip.hide());
+  scatterplot.subscribe("pointOut", () => {
+    tooltip.hide();
+    shareHover(null);
+  });
   scatterplot.subscribe("select", ({ points }: { points: number[] }) => {
     // Report data rows, not the scatterplot's point numbers.
     selected = points.map((k) => pts.rows[k] ?? k);
     opts.onSelect?.(selected.slice());
+    shareSelection();
   });
   scatterplot.subscribe("deselect", () => {
     selected = [];
     opts.onSelect?.([]);
+    shareSelection();
   });
   scatterplot.subscribe("view", () => {
     // A view published after destroy() has no camera to read.
@@ -715,11 +785,151 @@ const createUntitled: PlotomicsFactory<VolcanoOptions, VolcanoInstance> = (
   function forgetHover() {
     tooltip.hide();
     scatterplot.hover(-1, { preventEvent: true });
+    shareHover(null);
   }
 
   // The points drawn last, in drawn order. regl-scatterplot reports drawn
   // indices, and rows with a missing value are not drawn, so map back here.
   let pts: VolcanoPoints = preparePoints([], []);
+  // The points of the last finished draw: what the scatterplot shows, which
+  // a selection or hover from the link group is mapped onto.
+  let shownPts: VolcanoPoints = pts;
+
+  // ---- linked plots ----
+  const link = createLinkPort({
+    receive(message) {
+      if (message.channel === "select") {
+        groupKeys = message.keys.length ? message.keys : null;
+        showGroupSelection();
+      } else if (message.channel === "hover") {
+        hoverKey = message.key;
+        drawHover();
+      }
+    },
+    sent: (message) => opts.onLink?.(message),
+  });
+  // The outline of the gene the group hovers, over the other layers.
+  const linkLayer = createLinkLayer(plot.box);
+
+  // The keys of the rows, kept for the data and the key column.
+  let keyCache: {
+    data: PlotomicsData;
+    linkKey: string | null;
+    keys: LinkKeys;
+  } | null = null;
+  function keys(): LinkKeys {
+    if (
+      !keyCache ||
+      keyCache.data !== data ||
+      keyCache.linkKey !== opts.linkKey
+    ) {
+      const n = data.columns.x?.length ?? 0;
+      keyCache = {
+        data,
+        linkKey: opts.linkKey,
+        keys: linkKeys(linkKeyColumn(data, opts.linkKey, "volcano"), n),
+      };
+    }
+    return keyCache.keys;
+  }
+  // The drawn point of each data row, for the points shown.
+  let pointOf: { pts: VolcanoPoints; points: Int32Array } | null = null;
+  function pointOfRow(row: number): number | undefined {
+    if (!pointOf || pointOf.pts !== shownPts) {
+      const n = data.columns.x?.length ?? 0;
+      pointOf = { pts: shownPts, points: pointIndex(shownPts.rows, n) };
+    }
+    const k = pointOf.points[row] ?? -1;
+    return k < 0 ? undefined : k;
+  }
+
+  // In a link group, the rows of each key are found while the page is idle,
+  // so the first hover or selection from the group does not wait for them.
+  let cancelWarm: (() => void) | null = null;
+  function warmKeys() {
+    if (cancelWarm || link.group === null) return;
+    cancelWarm = whenIdle(() => {
+      cancelWarm = null;
+      if (!destroyed && link.group !== null) keys().rowsOf([]);
+    });
+  }
+
+  /** Send the selection made here to the link group, as keys. */
+  function shareSelection() {
+    if (!link.has("select")) return;
+    const k = keys();
+    const sent: string[] = [];
+    for (const row of selected) {
+      const key = k.keyOf(row);
+      if (key !== null) sent.push(key);
+    }
+    // A plot with nothing selected and no group selection has nothing to
+    // clear.
+    if (!sent.length && groupKeys === null) return;
+    groupKeys = sent.length ? sent : null;
+    link.send({ channel: "select", keys: sent });
+  }
+
+  /** Send the gene hovered here to the link group, by its key. */
+  function shareHover(row: number | null) {
+    if (!link.has("hover")) return;
+    const key = row === null ? null : keys().keyOf(row);
+    if (key === sentHover) return;
+    sentHover = key;
+    link.send({ channel: "hover", key });
+  }
+
+  /**
+   * Show the group's selection as the plot's own: the genes with its keys
+   * keep their colours, the others fade, and `onSelect` hears the rows.
+   * Waits for the points to be drawn.
+   */
+  function showGroupSelection() {
+    if (destroyed || shownPts.rows.length === 0) return;
+    const rows = groupKeys ? keys().rowsOf(groupKeys) : [];
+    const points: number[] = [];
+    const next: number[] = [];
+    for (const row of rows) {
+      const k = pointOfRow(row);
+      if (k === undefined) continue;
+      points.push(k);
+      next.push(row);
+    }
+    if (points.length) scatterplot.select(points, { preventEvent: true });
+    else scatterplot.deselect({ preventEvent: true });
+    const same =
+      next.length === selected.length &&
+      next.every((r, i) => r === selected[i]);
+    if (!same) {
+      selected = next;
+      opts.onSelect?.(selected.slice());
+    }
+  }
+
+  /** Outline the genes of the key the group hovers. */
+  function drawHover() {
+    const shapes: LinkShape[] = [];
+    if (hoverKey !== null && shownPts.rows.length) {
+      const r = Math.max(4, opts.pointSize / 2 + 3);
+      for (const row of keys().rowsOf([hoverKey])) {
+        if (shapes.length >= MAX_RINGS) break;
+        const k = pointOfRow(row);
+        if (k === undefined) continue;
+        const px = pxX(shownPts.x[k] as number);
+        const py = pxY(shownPts.yDraw[k] as number);
+        if (
+          !(px >= margin.left && px <= margin.left + innerW()) ||
+          !(py >= margin.top && py <= margin.top + innerH())
+        ) {
+          continue;
+        }
+        shapes.push({ x: px, y: py, r });
+      }
+    }
+    linkLayer.draw(shapes, theme.foreground, theme.background);
+  }
+  const onLeave = () => shareHover(null);
+  el.addEventListener("mouseleave", onLeave);
 
   function showTip(i: number) {
     const row = pts.rows[i];
@@ -956,6 +1166,7 @@ const createUntitled: PlotomicsFactory<VolcanoOptions, VolcanoInstance> = (
       layer.setAttribute("width", String(width));
       layer.setAttribute("height", String(height));
     }
+    linkLayer.size(width, height);
     placeReset();
     areaMoved();
   }
@@ -1023,6 +1234,7 @@ const createUntitled: PlotomicsFactory<VolcanoOptions, VolcanoInstance> = (
       atHome = true;
       resetButton.show(false);
       fittedKey = "";
+      shownPts = pts;
       renderOverlay();
       return false;
     }
@@ -1075,6 +1287,13 @@ const createUntitled: PlotomicsFactory<VolcanoOptions, VolcanoInstance> = (
     // Colours go in just before the points they belong to.
     applyColors();
     await scatterplot.draw(points);
+    if (destroyed) return false;
+    shownPts = pts;
+    // A selection from the link group names keys, so it holds for new
+    // data too.
+    if (groupKeys) showGroupSelection();
+    drawHover();
+    warmKeys();
     return fit;
   }
 
@@ -1090,9 +1309,13 @@ const createUntitled: PlotomicsFactory<VolcanoOptions, VolcanoInstance> = (
   }
 
   function applyColors() {
+    const colours = pointColours();
     scatterplot.set({
       colorBy: "category",
-      pointColor: pointColours(),
+      pointColor: colours,
+      // One colour per category, as for pointColor: regl-scatterplot
+      // reads a list here too, though its types name one colour.
+      pointColorActive: colours as never,
       pointSize: opts.pointSize,
       opacity: opts.opacity,
       backgroundColor: scatterBackground(theme, el),
@@ -1108,6 +1331,8 @@ const createUntitled: PlotomicsFactory<VolcanoOptions, VolcanoInstance> = (
   function renderOverlay(...args: Parameters<typeof drawOverlay>) {
     drawOverlay(...args);
     hideUnreadableColours(el, theme, under, svg);
+    // The outline of a hover from the link group follows the view.
+    drawHover();
   }
 
   function drawOverlay() {
@@ -1398,6 +1623,7 @@ const createUntitled: PlotomicsFactory<VolcanoOptions, VolcanoInstance> = (
     cameraBounds.update();
     const m = measure(el);
     doResize(m.width, m.height);
+    link.join(opts.linkGroup, opts.linkChannels);
     if (data.columns.x) applyData();
   }
 
@@ -1420,6 +1646,10 @@ const createUntitled: PlotomicsFactory<VolcanoOptions, VolcanoInstance> = (
       const prevOpts = opts;
       opts = mergeOptions(opts, next);
       theme = resolveTheme(opts.theme);
+      // Another link group shares another selection.
+      if (opts.linkGroup !== prevOpts.linkGroup) groupKeys = null;
+      link.join(opts.linkGroup, opts.linkChannels);
+      if (shownPts.rows.length) warmKeys();
       const prev = margin;
       const prevBase = baseMargin;
       const [prevW, prevH] = [width, height];
@@ -1465,9 +1695,11 @@ const createUntitled: PlotomicsFactory<VolcanoOptions, VolcanoInstance> = (
       // view. The view, the hover and the selection stay. The overlay and
       // the reset button keep var() as given, so they follow the page.
       if (pts.rows.length > 0) {
+        const colours = pointColours();
         void scatterplot.set({
           backgroundColor: scatterBackground(theme, el),
-          pointColor: pointColours(),
+          pointColor: colours,
+          pointColorActive: colours as never,
         });
       }
       if (w === outerW && h === outerH) return;
@@ -1526,10 +1758,14 @@ const createUntitled: PlotomicsFactory<VolcanoOptions, VolcanoInstance> = (
       destroyed = true;
       loop.stop();
       refitAfterResize.cancel();
+      link.leave();
+      cancelWarm?.();
       el.removeEventListener("mousemove", onMove);
+      el.removeEventListener("mouseleave", onLeave);
       canvas.removeEventListener("dblclick", onDblClick);
       tooltip.destroy();
       scatterplot.destroy();
+      linkLayer.remove();
       plot.remove();
     },
   };

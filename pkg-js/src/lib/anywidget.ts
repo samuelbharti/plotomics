@@ -1,8 +1,11 @@
 import {
+  type LinkMessage,
   type PlotomicsFactory,
   autoResize,
+  deliverLink,
   downloadBlob,
 } from "../core/index.js";
+import { linkPage } from "../core/link.js";
 import { decodeModelData } from "./decode-model.js";
 import { dropsOptionKeys } from "./rerender.js";
 
@@ -17,6 +20,9 @@ import { dropsOptionKeys } from "./rerender.js";
  *   - `schema`  Dict  : BufferSchema describing `buffer` (optional)
  *   - `options` Dict  : component options
  *   - `_height` Int   : initial height hint in CSS px
+ *   - `_link_out`, `_link_in` : link messages to and from the kernel, which
+ *     Python's `link_plots()` passes between the widgets of a link group
+ *   - `_link_pages` List : the pages the widget is shown in
  */
 export function makeAnywidget<O>(factory: PlotomicsFactory<O>) {
   return {
@@ -39,10 +45,34 @@ export function makeAnywidget<O>(factory: PlotomicsFactory<O>) {
         model.set("selected", indices);
         model.save_changes();
       };
+      // JS -> Python: each link message the plot sends, for Python's
+      // link_plots() to pass on to the other widgets of the group, which
+      // may sit in other output frames. Python -> JS: a message from
+      // another widget goes to the plots of the group in this page; a plot
+      // that has seen it already does not take it again. `_link_pages`
+      // names the pages the widget is shown in, so the kernel passes a
+      // message on only to widgets shown in a page that has not had it.
+      const page = linkPage();
+      const pages = model.get("_link_pages");
+      if (Array.isArray(pages) && !pages.includes(page)) {
+        model.set("_link_pages", [...pages, page]);
+        model.save_changes();
+      }
+      const relay = linkRelay(model);
+      const onLink = (message: LinkMessage) => relay.send(message);
+      const onLinkIn = () => {
+        const group = (model.get("options") as { linkGroup?: unknown } | null)
+          ?.linkGroup;
+        if (typeof group === "string" && group) {
+          deliverLink(model.get("_link_in"), group);
+        }
+      };
+      model.on("change:_link_in", onLinkIn);
       const readOptions = () =>
         ({
           ...((model.get("options") as Partial<O>) ?? {}),
           onSelect,
+          onLink,
         }) as Partial<O>;
 
       let inst = factory(host, { data: readData(), options: readOptions() });
@@ -146,8 +176,52 @@ export function makeAnywidget<O>(factory: PlotomicsFactory<O>) {
         model.off("change:schema", onData);
         model.off("change:options", onOptions);
         model.off("msg:custom", onMsg);
+        model.off("change:_link_in", onLinkIn);
+        relay.stop();
         inst.destroy();
       };
+    },
+  };
+}
+
+/** How long hovers and views wait to go to the kernel, in ms. */
+const RELAY_MS = 40;
+
+/**
+ * Pass link messages to the kernel through the `_link_out` trait, each with
+ * the name of the page it comes from. A selection goes at once. Hovers and
+ * views come at the rate of the pointer, so each waits up to
+ * {@link RELAY_MS} ms and only the latest of each goes.
+ */
+export function linkRelay(model: AnyModel): {
+  send(message: LinkMessage): void;
+  stop(): void;
+} {
+  const waiting = new Map<string, LinkMessage>();
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  const page = linkPage();
+  const out = (message: LinkMessage) => {
+    model.set("_link_out", { ...message, page });
+    model.save_changes();
+  };
+  return {
+    send(message) {
+      if (message.channel === "select") {
+        out(message);
+        return;
+      }
+      waiting.set(message.channel, message);
+      if (timer !== null) return;
+      timer = setTimeout(() => {
+        timer = null;
+        for (const m of waiting.values()) out(m);
+        waiting.clear();
+      }, RELAY_MS);
+    },
+    stop() {
+      if (timer !== null) clearTimeout(timer);
+      timer = null;
+      waiting.clear();
     },
   };
 }

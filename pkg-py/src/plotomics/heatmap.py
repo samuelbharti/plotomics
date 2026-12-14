@@ -15,6 +15,7 @@ from ._base import (
     _titles,
     pack_columns,
 )
+from .link import _heatmap_link_key, _link_group
 
 _COLORMAPS = ("viridis", "rdbu", "ltc", "ltcdiv")
 
@@ -34,6 +35,12 @@ class Heatmap(PlotomicsWidget):
     or more rows (or columns) to fit. When the view is zoomed in far enough
     that each row and column in it has a pixel of its own, it shows every row
     and column once it stops moving.
+
+    A click on a row label selects that row, and a click with Shift, Ctrl or
+    Cmd held adds it to the selection or takes it out. The rows not selected
+    fade, and ``widget.selected`` holds the 0-based rows selected, also for a
+    selection the plot takes from its link group. With
+    ``link_key="column"`` the column labels select columns.
 
     In R this plot is ``bioheatmap()``, with the alias
     ``heatmap_plotomics()``. A function named ``heatmap()`` would mask
@@ -84,6 +91,14 @@ class Heatmap(PlotomicsWidget):
         update them, resize the widget or display it again.
     height:
         Initial widget height in CSS pixels.
+    link_group:
+        Name of a link group: a selection or hover in this plot then shows in
+        the other plots of the group, as :func:`~plotomics.link_plots`
+        describes. ``None`` (the default) links the plot to none.
+    link_key:
+        What the heatmap matches with the marks of linked plots: ``"row"``
+        (the default when ``None``) its rows, by their labels, or
+        ``"column"`` its columns, by their labels.
     title, subtitle, caption:
         Optional text around the plot, each a single string. The title goes
         at the top left in semibold, and the subtitle under it in a muted
@@ -115,6 +130,8 @@ class Heatmap(PlotomicsWidget):
         col_labels: list[str] | None = None,
         theme: dict | None = None,
         height: int = 480,
+        link_group: str | None = None,
+        link_key: str | None = None,
         title: str | None = None,
         subtitle: str | None = None,
         caption: str | None = None,
@@ -122,6 +139,8 @@ class Heatmap(PlotomicsWidget):
     ) -> None:
         if colormap is not None:
             _check_choice(colormap, "colormap", _COLORMAPS)
+        link_group = _link_group(link_group)
+        link_key = _heatmap_link_key(link_key)
 
         # A DataFrame gives its labels; a nested list or array gives none.
         arr, inferred_rows, inferred_cols = _as_matrix(matrix)
@@ -162,6 +181,10 @@ class Heatmap(PlotomicsWidget):
         }
         if theme is not None:
             options["theme"] = theme
+        if link_group is not None:
+            options["linkGroup"] = link_group
+        if link_key is not None:
+            options["linkKey"] = link_key
 
         super().__init__(
             buffer=buffer,

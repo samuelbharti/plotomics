@@ -28,6 +28,8 @@ spatial(
   width = NULL,
   height = NULL,
   element_id = NULL,
+  link_group = NULL,
+  link_key = NULL,
   title = NULL,
   subtitle = NULL,
   caption = NULL
@@ -112,6 +114,14 @@ resize the widget or render it again.}
 
 \item{element_id}{Optional explicit DOM id.}
 
+\item{link_group}{Name of a link group: a selection or hover in this plot
+then shows in the other plots of the group, as \code{\link[=link_plots]{link_plots()}} describes.
+\code{NULL} (the default) links the plot to none.}
+
+\item{link_key}{Name of the column of \code{data} whose values match marks
+across linked plots, such as cell barcodes. \code{NULL} (the default) takes
+the \code{label} column, or the row number when \code{data} has none.}
+
 \item{title, subtitle, caption}{Optional text around the plot, each a
 single string. The title goes at the top left in semibold, and the
 subtitle under it in a muted colour, on up to two lines. The caption goes
@@ -138,6 +148,10 @@ display.
 (continuous, sequential ramp with a colourbar), so one view can switch
 between colouring by cluster and by a gene's expression. The legend sits in a
 gutter to the right of the image, so it never covers the tissue.
+
+A drag draws a lasso round spots and selects them, a click selects the spot
+under the pointer, and a click on no spot or a double-click clears the
+selection. Selected spots keep their colours and the others fade.
 }
 \section{Scale}{
 

@@ -49,6 +49,12 @@
 #'   resize the widget or render it again.
 #' @param width,height Widget dimensions (any valid CSS size).
 #' @param element_id Optional explicit DOM id.
+#' @param link_group Name of a link group: a selection or hover in this plot
+#'   then shows in the other plots of the group, as [link_plots()] describes.
+#'   `NULL` (the default) links the plot to none.
+#' @param link_key Name of the column of `data` whose values match marks
+#'   across linked plots, such as gene names. `NULL` (the default) takes
+#'   the `label` column, or the row number when `data` has none.
 #' @param title,subtitle,caption Optional text around the plot, each a
 #'   single string. The title goes at the top left in semibold, and the
 #'   subtitle under it in a muted colour, on up to two lines. The caption goes
@@ -81,6 +87,8 @@ volcano <- function(data,
                     width = NULL,
                     height = NULL,
                     element_id = NULL,
+                    link_group = NULL,
+                    link_key = NULL,
                     title = NULL,
                     subtitle = NULL,
                     caption = NULL) {
@@ -137,6 +145,12 @@ volcano <- function(data,
   if (!is.null(select_labels)) options$selectLabels <- select_labels
   if (!is.null(colors)) options$colors <- bv_colour(colors)
   if (!is.null(theme)) options$theme <- theme
+  keys <- bv_link_key_column(data, link_key)
+  if (!is.null(keys)) {
+    columns$key <- keys
+    options$linkKey <- "key"
+  }
+  options$linkGroup <- bv_link_group(link_group)
 
   options <- bv_titles(options, title, subtitle, caption)
   plotomics_widget(
@@ -193,7 +207,9 @@ bv_select_labels <- function(select_labels, label) {
 #' `data`. A click on a point selects it, and a drag with Shift held draws a
 #' lasso. For example, `volcanoOutput("volcano")` fills
 #' `input$volcano_selected`. The value updates after every selection and is
-#' `NULL` until the first one. A double-click clears the selection.
+#' `NULL` until the first one. A double-click clears the selection. A
+#' selection the plot takes from its link group (see [link_plots()]) goes
+#' there too.
 #'
 #' @param output_id Output variable to read from.
 #' @param width,height Element size, passed to

@@ -79,6 +79,11 @@ reference:
   contents:
   - hic
   - igv
+- title: Linked plots
+  desc: >
+    A selection, hover or zoom in one plot shows in the others.
+  contents:
+  - link_plots
 - title: Data helpers
   desc: >
     Precompute the inputs the widgets consume. The widgets draw, they do not

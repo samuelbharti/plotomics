@@ -374,10 +374,17 @@ class PlotomicsWidget(anywidget.AnyWidget):
     selected = traitlets.Any(default_value=[]).tag(sync=True)
     """The latest selection in the browser.
 
-    A list of point indices for a selection in an Embedding or a Volcano, or
-    the id of the clicked node (a string), or None, in a Network. Observe it with
+    A list of point indices for a selection in an Embedding or a Volcano, of
+    spot rows in a Spatial map or of rows (or columns) in a Heatmap, or the id
+    of the clicked node (a string), or None, in a Network. Observe it with
     ``widget.observe(fn, names="selected")``.
     """
+    # JS -> Python and Python -> JS: the link messages of a plot in a link
+    # group, which link_plots() passes from one widget to the others, and
+    # the pages (browser frames) the widget is shown in.
+    _link_out = traitlets.Any(None).tag(sync=True)
+    _link_in = traitlets.Any(None).tag(sync=True)
+    _link_pages = traitlets.List(traitlets.Unicode()).tag(sync=True)
     @traitlets.validate("options")
     def _validate_options(self, proposal: Any) -> dict[str, Any]:
         return _json_plain(_check_theme_padding(proposal["value"]))

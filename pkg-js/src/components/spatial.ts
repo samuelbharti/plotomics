@@ -19,6 +19,14 @@
  * between colouring spots by cluster and by a gene's expression. The legend
  * sits in a gutter right of the image, so it never covers the tissue.
  *
+ * A drag draws a lasso around spots and selects them, a click selects the
+ * spot under the pointer, and a click on no spot or a double-click clears the
+ * selection. Selected spots keep their colours and the others fade; the
+ * `onSelect` option and the `selectedIndices` of the returned instance give
+ * the selected rows. With a `linkGroup` the plot shares its selection and
+ * hover with the other plots of that group, which match spots by `linkKey`
+ * (see core/link.ts).
+ *
  * ## Data
  * - `columns.x`, `columns.y`  `number[]`  spot centres (required); times
  *                                          `meta.scaleFactor` they are image
@@ -74,6 +82,16 @@ import {
   formatTicks,
   formatValue,
   isFlatRange,
+  type LinkChannel,
+  type LinkKeys,
+  type LinkMessage,
+  type LinkShape,
+  DEFAULT_LINK_CHANNELS,
+  LINK_FADE,
+  createLinkLayer,
+  createLinkPort,
+  linkKeyColumn,
+  linkKeys,
 } from "../core/index.js";
 import { type TitleOptions, withTitles } from "../core/titles.js";
 import {
@@ -122,7 +140,49 @@ export interface SpatialOptions extends TitleOptions {
   imageOpacity: number;
   /** Draw the discrete legend or the continuous colourbar. */
   showLegend: boolean;
+  /**
+   * Called with the spots selected, as 0-based data rows: a drag draws a
+   * lasso around spots, a click selects the spot under the pointer, and a
+   * click on no spot or a double-click clears the selection, with `[]`. It
+   * is also called when the plot shows a selection from its link group. In
+   * a Shiny app the selection goes to `input$<outputId>_selected`, and in
+   * Python to the `selected` trait.
+   */
+  onSelect: ((indices: number[]) => void) | null;
+  /**
+   * The link group of the plot. Plots in one group share a selection and a
+   * hover: a lasso in an embedding of the same cells fades the spots it
+   * leaves out (see `linkPlots`). `null` (the default) links the plot to
+   * none.
+   */
+  linkGroup: string | null;
+  /**
+   * The data column that holds the key of each spot, such as a barcode,
+   * which the plots of a link group match spots by. `null` (the default)
+   * takes the `label` column, or the row number when there is none.
+   */
+  linkKey: string | null;
+  /**
+   * What the plot shares with its link group: `"select"` and `"hover"`,
+   * both by default.
+   */
+  linkChannels: LinkChannel[];
+  /**
+   * Called with each link message the plot sends to its group: the
+   * selections and hovers its user makes. The Python binding passes them
+   * on through the kernel. JavaScript only.
+   */
+  onLink: ((message: LinkMessage) => void) | null;
   theme: Partial<PlotomicsTheme>;
+}
+
+/** The handle {@link createSpatial} returns. */
+export interface SpatialInstance extends PlotomicsInstance<SpatialOptions> {
+  /**
+   * Data rows (0-based) of the selected spots, selected here or in the
+   * link group; empty when there are none.
+   */
+  readonly selectedIndices: number[];
 }
 
 export const defaultSpatialOptions: SpatialOptions = {
@@ -137,6 +197,11 @@ export const defaultSpatialOptions: SpatialOptions = {
   showImage: true,
   imageOpacity: 1,
   showLegend: true,
+  onSelect: null,
+  linkGroup: null,
+  linkKey: null,
+  linkChannels: [...DEFAULT_LINK_CHANNELS],
+  onLink: null,
   theme: {},
 };
 
@@ -167,6 +232,10 @@ function naRowHeight(fs: number): number {
  * spacing to derive one from: a single spot, or all at one place.
  */
 const FALLBACK_SPOT_DIAMETER = 4;
+/** The most spots a hover from the link group outlines. */
+const MAX_RINGS = 64;
+/** A drag shorter than this, in px, is a click, not a lasso. */
+const LASSO_MIN = 4;
 
 // ---------------------------------------------------------------------------
 // Pure helpers (unit-tested without a GPU; see test/spatial.test.ts)
@@ -459,6 +528,29 @@ function finiteExtent(col: ArrayLike<number>): [number, number] | null {
 }
 
 /** Min/max of a numeric column, ignoring non-finite entries. */
+/**
+ * Whether the point (x, y) lies inside `polygon`, a list of corners in
+ * order, by the even-odd rule. A polygon of fewer than three corners holds
+ * no point.
+ */
+export function insidePolygon(
+  x: number,
+  y: number,
+  polygon: readonly (readonly [number, number])[],
+): boolean {
+  const n = polygon.length;
+  if (n < 3) return false;
+  let inside = false;
+  for (let i = 0, j = n - 1; i < n; j = i, i += 1) {
+    const [xi, yi] = polygon[i] as readonly [number, number];
+    const [xj, yj] = polygon[j] as readonly [number, number];
+    if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) {
+      inside = !inside;
+    }
+  }
+  return inside;
+}
+
 export function numericExtent(col: ArrayLike<number>): [number, number] {
   const e = finiteExtent(col);
   if (!e) return [0, 1];
@@ -661,7 +753,10 @@ export function spotExtent(
 // Factory
 // ---------------------------------------------------------------------------
 
-const createUntitled: PlotomicsFactory<SpatialOptions> = (el, initial) => {
+const createUntitled: PlotomicsFactory<SpatialOptions, SpatialInstance> = (
+  el,
+  initial,
+) => {
   let opts: SpatialOptions = mergeOptions(
     defaultSpatialOptions,
     initial.options,
@@ -701,6 +796,25 @@ const createUntitled: PlotomicsFactory<SpatialOptions> = (el, initial) => {
   }
   plot.box.append(canvas, svg);
   const tooltip: Tooltip = createTooltip(el, theme);
+  // The lasso being drawn, over the spots.
+  const lassoLayer = document.createElementNS(SVG_NS, "svg") as SVGSVGElement;
+  lassoLayer.style.cssText =
+    "position:absolute;inset:0;pointer-events:none;overflow:visible;";
+  plot.box.appendChild(lassoLayer);
+  // The outline of the spot the link group hovers.
+  const linkLayer = createLinkLayer(plot.box);
+
+  // ---- selection ----
+  // Data rows of the selected spots, and the same as a set; null with none.
+  let selected: number[] = [];
+  let selectedSet: Set<number> | null = null;
+  // Linked plots (see core/link.ts). The keys of the selection the link
+  // group shares, as last sent or received; null when it has none.
+  let groupKeys: string[] | null = null;
+  // The key the group hovers, which the plot outlines, and the key this
+  // plot sent last as hovered.
+  let hoverKey: string | null = null;
+  let sentHover: string | null = null;
 
   // ---- accessors ----
   const xs = () => (data.columns.x as ArrayLike<number>) ?? [];
@@ -849,10 +963,8 @@ const createUntitled: PlotomicsFactory<SpatialOptions> = (el, initial) => {
 
   // ---- pointer ----
   const lastPointer = { x: 0, y: 0 };
-  function onMove(e: MouseEvent) {
-    lastPointer.x = e.clientX;
-    lastPointer.y = e.clientY;
-    const { x: mx, y: my } = plot.pointer(e.clientX, e.clientY);
+  /** The spot under the point (mx, my) of the plot box, or -1. */
+  function spotUnder(mx: number, my: number): number {
     const x = xs();
     const r = spotRadius(spotD() * scaleFactor(), fit.scale, opts.spotScale);
     const hitR = Math.max(r, 3);
@@ -867,6 +979,16 @@ const createUntitled: PlotomicsFactory<SpatialOptions> = (el, initial) => {
         best = i;
       }
     }
+    return best;
+  }
+  function onMove(e: MouseEvent) {
+    lastPointer.x = e.clientX;
+    lastPointer.y = e.clientY;
+    // A lasso under way has no tooltip.
+    if (lasso) return;
+    const { x: mx, y: my } = plot.pointer(e.clientX, e.clientY);
+    const best = spotUnder(mx, my);
+    shareHover(best < 0 ? null : best);
     if (best < 0) {
       tooltip.hide();
       return;
@@ -888,9 +1010,176 @@ const createUntitled: PlotomicsFactory<SpatialOptions> = (el, initial) => {
   }
   function onLeave() {
     tooltip.hide();
+    shareHover(null);
   }
   el.addEventListener("mousemove", onMove);
   el.addEventListener("mouseleave", onLeave);
+
+  // A drag draws a lasso, in plot box px; a press and release in place is
+  // a click.
+  let lasso: [number, number][] | null = null;
+  function onDown(e: MouseEvent) {
+    if (e.button !== 0 || !xs().length) return;
+    const p = plot.pointer(e.clientX, e.clientY);
+    lasso = [[p.x, p.y]];
+    // No text selection while dragging.
+    e.preventDefault();
+    tooltip.hide();
+  }
+  function onDrag(e: MouseEvent) {
+    if (!lasso) return;
+    const p = plot.pointer(e.clientX, e.clientY);
+    const last = lasso[lasso.length - 1] as [number, number];
+    if (Math.hypot(p.x - last[0], p.y - last[1]) < 2) return;
+    lasso.push([p.x, p.y]);
+    drawLasso();
+  }
+  function onUp(e: MouseEvent) {
+    if (!lasso) return;
+    const polygon = lasso;
+    lasso = null;
+    drawLasso();
+    const xsOf = polygon.map((p) => p[0]);
+    const ysOf = polygon.map((p) => p[1]);
+    const spread = Math.max(
+      Math.max(...xsOf) - Math.min(...xsOf),
+      Math.max(...ysOf) - Math.min(...ysOf),
+    );
+    if (polygon.length >= 3 && spread >= LASSO_MIN) {
+      const rows: number[] = [];
+      for (let i = 0; i < xs().length; i += 1) {
+        const at = spotAt(i);
+        if (at && insidePolygon(at[0], at[1], polygon)) rows.push(i);
+      }
+      select(rows, true);
+      return;
+    }
+    const p = plot.pointer(e.clientX, e.clientY);
+    const hit = spotUnder(p.x, p.y);
+    select(hit < 0 ? [] : [hit], true);
+  }
+  // A double-click clears the selection.
+  const onDblClick = () => select([], true);
+  el.addEventListener("mousedown", onDown);
+  window.addEventListener("mousemove", onDrag);
+  window.addEventListener("mouseup", onUp);
+  el.addEventListener("dblclick", onDblClick);
+
+  /** Draw the lasso under way, or clear it. */
+  function drawLasso() {
+    while (lassoLayer.firstChild) lassoLayer.removeChild(lassoLayer.firstChild);
+    if (!lasso || lasso.length < 2) return;
+    const path = document.createElementNS(SVG_NS, "path");
+    path.setAttribute(
+      "d",
+      `M${lasso.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join("L")}Z`,
+    );
+    path.setAttribute("fill", theme.foreground);
+    path.setAttribute("fill-opacity", "0.08");
+    path.setAttribute("stroke", theme.foreground);
+    path.setAttribute("stroke-width", "1.5");
+    path.setAttribute("stroke-dasharray", "4 3");
+    lassoLayer.appendChild(path);
+  }
+
+  /**
+   * Make `rows` the selection: draw it and tell `onSelect`. `share` sends
+   * it to the link group, as a selection the user made here.
+   */
+  function select(rows: number[], share: boolean) {
+    const same =
+      rows.length === selected.length &&
+      rows.every((r, i) => r === selected[i]);
+    if (same) return;
+    selected = rows;
+    selectedSet = rows.length ? new Set(rows) : null;
+    render();
+    opts.onSelect?.(rows.slice());
+    if (share) shareSelection();
+  }
+
+  // ---- linked plots ----
+  const link = createLinkPort({
+    receive(message) {
+      if (message.channel === "select") {
+        groupKeys = message.keys.length ? message.keys : null;
+        showGroupSelection();
+      } else if (message.channel === "hover") {
+        hoverKey = message.key;
+        drawHover();
+      }
+    },
+    sent: (message) => opts.onLink?.(message),
+  });
+
+  // The keys of the rows, kept for the data and the key column.
+  let keyCache: {
+    data: PlotomicsData;
+    linkKey: string | null;
+    keys: LinkKeys;
+  } | null = null;
+  function keys(): LinkKeys {
+    if (
+      !keyCache ||
+      keyCache.data !== data ||
+      keyCache.linkKey !== opts.linkKey
+    ) {
+      keyCache = {
+        data,
+        linkKey: opts.linkKey,
+        keys: linkKeys(
+          linkKeyColumn(data, opts.linkKey, "spatial"),
+          xs().length,
+        ),
+      };
+    }
+    return keyCache.keys;
+  }
+
+  /** Send the selection made here to the link group, as keys. */
+  function shareSelection() {
+    if (!link.has("select")) return;
+    const k = keys();
+    const sent: string[] = [];
+    for (const row of selected) {
+      const key = k.keyOf(row);
+      if (key !== null) sent.push(key);
+    }
+    // A plot with nothing selected and no group selection has nothing to
+    // clear.
+    if (!sent.length && groupKeys === null) return;
+    groupKeys = sent.length ? sent : null;
+    link.send({ channel: "select", keys: sent });
+  }
+
+  /** Send the spot hovered here to the link group, by its key. */
+  function shareHover(row: number | null) {
+    if (!link.has("hover")) return;
+    const key = row === null ? null : keys().keyOf(row);
+    if (key === sentHover) return;
+    sentHover = key;
+    link.send({ channel: "hover", key });
+  }
+
+  /** Show the group's selection as the plot's own. */
+  function showGroupSelection() {
+    select(groupKeys ? keys().rowsOf(groupKeys) : [], false);
+  }
+
+  /** Outline the spots of the key the group hovers. */
+  function drawHover() {
+    const shapes: LinkShape[] = [];
+    if (hoverKey !== null && xs().length) {
+      const r =
+        spotRadius(spotD() * scaleFactor(), fit.scale, opts.spotScale) + 3;
+      for (const row of keys().rowsOf([hoverKey])) {
+        if (shapes.length >= MAX_RINGS) break;
+        const at = spotAt(row);
+        if (at) shapes.push({ x: at[0], y: at[1], r: Math.max(5, r) });
+      }
+    }
+    linkLayer.draw(shapes, theme.foreground, theme.background);
+  }
 
   // ---- rendering ----
   function layoutCanvas() {
@@ -901,6 +1190,9 @@ const createUntitled: PlotomicsFactory<SpatialOptions> = (el, initial) => {
     canvas.height = Math.round(height * ratio);
     svg.setAttribute("width", String(width));
     svg.setAttribute("height", String(height));
+    lassoLayer.setAttribute("width", String(width));
+    lassoLayer.setAttribute("height", String(height));
+    linkLayer.size(width, height);
     const ctx = canvas.getContext("2d");
     if (ctx) ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
   }
@@ -985,24 +1277,33 @@ const createUntitled: PlotomicsFactory<SpatialOptions> = (el, initial) => {
 
     if (!x.length) {
       renderOverlay(null);
+      if (target === canvas) drawHover();
       return;
     }
     const r = spotRadius(spotD() * scaleFactor(), fit.scale, opts.spotScale);
 
-    ctx.globalAlpha = opts.spotOpacity;
+    // With a selection the other spots fade, and the selected ones are
+    // drawn after them, on top, at the full spot opacity.
+    const chosen = selectedSet;
+    const later: [number, string | null][] = [];
+    ctx.globalAlpha = chosen ? opts.spotOpacity * LINK_FADE : opts.spotOpacity;
     // Each palette and theme colour as the canvas reads it, var() and
     // currentColor included; null for one that paints nothing, whose spots
     // are left out. The ramp gives hex, read as it is.
     const read = canvasColours(el);
     // A spot with a missing coordinate is not drawn; one with a missing colour
     // value is drawn grey and keyed "NA".
-    const dot = (i: number, fill: string | null) => {
+    const paint = (i: number, fill: string | null) => {
       const at = spotAt(i);
       if (!at || !fill) return;
       ctx.fillStyle = fill;
       ctx.beginPath();
       ctx.arc(at[0], at[1], r, 0, Math.PI * 2);
       ctx.fill();
+    };
+    const dot = (i: number, fill: string | null) => {
+      if (chosen?.has(i)) later.push([i, fill]);
+      else paint(i, fill);
     };
     if (legendState?.kind === "categorical" && col) {
       const cols = legendState.colors;
@@ -1044,9 +1345,13 @@ const createUntitled: PlotomicsFactory<SpatialOptions> = (el, initial) => {
       const fill = read(theme.foreground);
       for (let i = 0; i < x.length; i += 1) dot(i, fill);
     }
+    ctx.globalAlpha = opts.spotOpacity;
+    for (const [i, fill] of later) paint(i, fill);
     ctx.globalAlpha = 1;
 
     renderOverlay(layout);
+    // The outline of a hover from the link group follows the spots.
+    if (target === canvas) drawHover();
   }
 
   type CategoricalLegend = {
@@ -1370,6 +1675,7 @@ const createUntitled: PlotomicsFactory<SpatialOptions> = (el, initial) => {
     const m = measure(el);
     fitBox(m.width, m.height);
     layoutCanvas();
+    link.join(opts.linkGroup, opts.linkChannels);
     ensureImage();
     render();
   }
@@ -1398,21 +1704,45 @@ const createUntitled: PlotomicsFactory<SpatialOptions> = (el, initial) => {
     }
   }
 
-  const instance: PlotomicsInstance<SpatialOptions> = {
+  const instance: SpatialInstance = {
     setData(next) {
+      const prevData = data;
       data = next;
+      // A selection names rows of the old data; drop it and say so, so
+      // Shiny's input and Python's trait do not keep stale rows. A Shiny
+      // re-render sends the same spots again, and then it still holds. A
+      // selection from the link group names keys, so it holds for new
+      // data too.
+      if (selected.length && !sameSpots(prevData, next)) {
+        selected = [];
+        selectedSet = null;
+        opts.onSelect?.([]);
+      }
+      if (groupKeys) {
+        const rows = keys().rowsOf(groupKeys);
+        selected = rows;
+        selectedSet = rows.length ? new Set(rows) : null;
+        opts.onSelect?.(rows.slice());
+      }
       ensureImage();
       render();
     },
     setOptions(next) {
+      const prev = opts;
       opts = mergeOptions(opts, next);
       theme = resolveTheme(opts.theme);
       sizes = textSizes(theme);
+      // Another link group shares another selection.
+      if (opts.linkGroup !== prev.linkGroup) groupKeys = null;
+      link.join(opts.linkGroup, opts.linkChannels);
       // A new padding changes the plot box.
       doResize(outerW, outerH);
     },
     resize(w, h) {
       doResize(w, h);
+    },
+    get selectedIndices() {
+      return selected.slice();
     },
     exportSVG() {
       const source = exportCanvas();
@@ -1443,8 +1773,13 @@ const createUntitled: PlotomicsFactory<SpatialOptions> = (el, initial) => {
     },
     destroy() {
       releaseContainer(el);
+      link.leave();
       el.removeEventListener("mousemove", onMove);
       el.removeEventListener("mouseleave", onLeave);
+      el.removeEventListener("mousedown", onDown);
+      el.removeEventListener("dblclick", onDblClick);
+      window.removeEventListener("mousemove", onDrag);
+      window.removeEventListener("mouseup", onUp);
       tooltip.destroy();
       image = null;
       plot.remove();
@@ -1468,6 +1803,19 @@ const TAINTED =
   "spots and legend without the image.";
 
 // ---- small utilities ----
+/** Whether two payloads hold the same x and y values, row for row. */
+function sameSpots(a: PlotomicsData, b: PlotomicsData): boolean {
+  const same = (p?: ArrayLike<unknown>, q?: ArrayLike<unknown>) => {
+    if (!p || !q || p.length !== q.length) return false;
+    for (let i = 0; i < p.length; i += 1) {
+      const x = p[i];
+      const y = q[i];
+      if (x !== y && !(Number.isNaN(x) && Number.isNaN(y))) return false;
+    }
+    return true;
+  };
+  return same(a.columns.x, b.columns.x) && same(a.columns.y, b.columns.y);
+}
 /** A URL short enough for a message: a long one, such as a data URL, is cut. */
 function shortUrl(url: string): string {
   return url.length > 80 ? `${url.slice(0, 60)}...` : url;
