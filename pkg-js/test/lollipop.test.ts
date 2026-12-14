@@ -2,14 +2,18 @@ import { describe, it, expect } from "vitest";
 import {
   DOMAIN_PALETTE,
   countTicks,
+  domainOrder,
   domainTextColor,
   headRadius,
   layoutLollipop,
   placeLabels,
+  ptmKeyText,
+  ptmsAt,
   residueTicks,
   shortDomain,
   stackVariants,
   topLabelIndex,
+  visibleSpans,
   wrapRows,
 } from "../src/components/lollipop.js";
 import { OKABE_ITO, PALETTE_20, textSizes } from "../src/core/theme.js";
@@ -574,5 +578,73 @@ describe("lollipop domain names", () => {
     const start = performance.now();
     expect(shortDomain(name)).toBe(name);
     expect(performance.now() - start).toBeLessThan(100);
+  });
+});
+
+describe("lollipop variants with a missing position", () => {
+  it("stands such a variant on no stem", () => {
+    // R sends NA as null; Python sends NaN.
+    const s = stackVariants(
+      [null as unknown as number, 50, Number.NaN, 50, Number.POSITIVE_INFINITY],
+      [9, 4, 7, 2, 8],
+    );
+    expect(s.order).toEqual([1, 3]);
+    expect(s.base).toEqual([0, 0, 0, 4, 0]);
+    expect(s.top).toEqual([0, 4, 0, 6, 0]);
+  });
+});
+
+describe("lollipop domain order", () => {
+  it("draws the longest domain first, so a nested one stays on top", () => {
+    const outer = { start: 10, end: 100 };
+    const inner = { start: 40, end: 70 };
+    expect(domainOrder([outer, inner])).toEqual([0, 1]);
+    expect(domainOrder([inner, outer])).toEqual([1, 0]);
+    // Equal lengths keep their order.
+    expect(
+      domainOrder([
+        { start: 1, end: 5 },
+        { start: 10, end: 14 },
+      ]),
+    ).toEqual([0, 1]);
+  });
+
+  it("finds the parts of a domain that the domains over it leave in view", () => {
+    expect(visibleSpans(10, 100, [[40, 70]])).toEqual([
+      [10, 40],
+      [70, 100],
+    ]);
+    // Widest first.
+    expect(visibleSpans(10, 100, [[15, 90]])).toEqual([
+      [90, 100],
+      [10, 15],
+    ]);
+    expect(visibleSpans(10, 100, [[0, 120]])).toEqual([]);
+    expect(visibleSpans(10, 100, [])).toEqual([[10, 100]]);
+    // A domain that only overlaps one end.
+    expect(visibleSpans(10, 100, [[80, 130]])).toEqual([[10, 80]]);
+  });
+});
+
+describe("lollipop modification sites", () => {
+  const ptms = [
+    { position: 5, type: "Phosphorylation" },
+    { position: 9, type: "Acetylation" },
+    { position: 5, type: "Acetylation" },
+    { position: 12, type: null },
+    { position: Number.NaN, type: "Methylation" },
+  ];
+  it("names each type once in the legend key, a missing one NA", () => {
+    expect(ptmKeyText(ptms)).toBe(
+      "PTM: Phosphorylation, Acetylation, NA, Methylation",
+    );
+    expect(ptmKeyText([])).toBe("PTM");
+  });
+  it("finds the sites at the nearest residue within reach", () => {
+    const toX = (r: number) => r * 10;
+    expect(ptmsAt(ptms, 52, toX)).toEqual([ptms[0], ptms[2]]);
+    expect(ptmsAt(ptms, 88, toX)).toEqual([ptms[1]]);
+    expect(ptmsAt(ptms, 75, toX)).toEqual([]);
+    expect(ptmsAt(ptms, 75, toX, 25)).toEqual([ptms[1]]);
   });
 });

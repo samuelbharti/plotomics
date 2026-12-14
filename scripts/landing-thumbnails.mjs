@@ -1,9 +1,10 @@
 // Draws the gallery thumbnails of the landing page into docs/gallery/, one
 // WebP per component. Each component is rendered with seeded demo data in
 // headless Chromium and exported with its own exportPNG, so a thumbnail
-// shows what the component draws, axes and legends included. igv.js exports
-// SVG only, so its thumbnail is its exportSVG drawn to a canvas. The data
-// and the per-component setup are in docs/landing/gallery.ts.
+// shows what the component draws, axes and legends included. The IGV
+// thumbnail is its exportSVG drawn to a canvas, once a track name in the SVG
+// shows that igv.js has loaded the tracks. The data and the per-component
+// setup are in docs/landing/gallery.ts.
 //
 //   node scripts/landing-thumbnails.mjs [name ...]
 //

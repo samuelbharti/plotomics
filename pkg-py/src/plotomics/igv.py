@@ -18,7 +18,8 @@ class IGV(PlotomicsWidget):
     Pass either a full igv.js ``config`` or the convenience arguments
     ``genome``, ``locus`` and ``tracks``, which build a config when ``config``
     is ``None``. In both cases, a later change to ``options["locus"]`` or
-    ``options["tracks"]`` applies to the live browser.
+    ``options["tracks"]`` applies to the live browser. ``export("svg")`` and
+    ``export("png")`` save the view igv.js shows, with the padding around it.
 
     Parameters
     ----------
@@ -27,7 +28,8 @@ class IGV(PlotomicsWidget):
         ``"mm10"``). Used when ``config`` is ``None``. ``None`` sends no
         genome, so igv.js starts with no reference loaded, as ``genome: null``
         does in JavaScript. For an assembly igv.js does not know, pass a
-        ``config`` with a ``reference``.
+        ``config`` with a ``reference``. Tracks need a genome, so ``None``
+        with ``tracks`` and no ``config`` raises an error, as in R.
     locus:
         Optional initial locus, e.g. ``"chr8:127,736,588-127,739,371"``, or a
         gene symbol.
@@ -81,6 +83,14 @@ class IGV(PlotomicsWidget):
             raise ValueError("`genome` needs to be one string, or None for no genome.")
         if locus is not None and not isinstance(locus, str):
             raise ValueError("`locus` needs to be one string.")
+        # igv.js places tracks on a genome; with none it never finishes
+        # loading.
+        if config is None and genome is None and tracks:
+            raise ValueError(
+                '`genome` has to be given with `tracks`, such as "hg38". For '
+                "an assembly igv.js does not know, pass a `config` with a "
+                "`reference`."
+            )
 
         options: dict[str, Any] = {}
         if config is not None:

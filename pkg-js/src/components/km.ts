@@ -23,6 +23,8 @@
  * - `columns.lower`  `number[]`  lower confidence limit; omit to skip the band
  * - `columns.upper`  `number[]`  upper confidence limit
  * - `columns.group`  `string[]`  stratum per point; omit for a single curve
+ * - `columns.risk`   `number[]`  number at risk just before each step time,
+ *   for the tooltip; omit to leave it out
  * - `meta.groups`       `string[]`  stratum order; defaults to order of appearance
  * - `meta.groupColors`  `string[]`  one colour per stratum
  * - `meta.censorTime`   `number[]`  censoring tick times
@@ -33,7 +35,10 @@
  * - `meta.pLabel`       `string`    e.g. "log-rank p = 0.02", drawn in the corner
  *
  * A row whose time or survival is missing (null or NaN) or infinite is left
- * out, so the step before it runs on to the next row.
+ * out, so the step before it runs on to the next row. A stratum whose first
+ * row comes after time 0 starts at 100% at time 0, with its band at 100%
+ * there, as a Kaplan-Meier curve does. A missing risk count (null or NaN)
+ * reads "NA" in the table.
  */
 import {
   type PlotomicsData,
@@ -91,8 +96,18 @@ export interface KmOptions {
   yFromZero: boolean;
   /** Curve stroke width in pixels. */
   lineWidth: number;
+  /**
+   * The time axis title. The tooltip names the time with it, as in
+   * "months: 12".
+   */
   xLabel: string;
   yLabel: string;
+  /**
+   * A title for the stratum legend, drawn in bold before its first entry,
+   * such as the name of the variable the strata come from. Empty, the
+   * default, draws none.
+   */
+  legendTitle: string;
   theme: Partial<PlotomicsTheme>;
 }
 
@@ -105,6 +120,7 @@ export const defaultKmOptions: KmOptions = {
   lineWidth: 2,
   xLabel: "time",
   yLabel: "overall survival",
+  legendTitle: "",
   theme: {},
 };
 
@@ -444,6 +460,14 @@ export function groupSlices(
     if (start >= 0) out.push({ group: g, start, end });
   }
   return out;
+}
+
+/**
+ * The text of a count in the number-at-risk table: the number, or "NA" for
+ * a missing one (null, as R's JSON sends NA, or NaN).
+ */
+export function riskCountText(n: number | null | undefined): string {
+  return typeof n === "number" && Number.isFinite(n) ? String(n) : "NA";
 }
 
 /**
@@ -850,7 +874,7 @@ export const createKm: PlotomicsFactory<KmOptions> = (el, initial) => {
     const last = ticks[ticks.length - 1];
     if (last === undefined) return 0;
     let w = labelWidth(timeLabel(last, decimals));
-    const counts = data.meta?.riskCounts as number[] | undefined;
+    const counts = data.meta?.riskCounts as (number | null)[] | undefined;
     const riskTimes = data.meta?.riskTimes as number[] | undefined;
     if (opts.showRiskTable && counts && riskTimes) {
       const n = groups().length;
@@ -859,7 +883,10 @@ export const createKm: PlotomicsFactory<KmOptions> = (el, initial) => {
         for (let g = 0; g < n; g += 1) {
           const c = counts[g * riskTimes.length + j];
           if (c === undefined) continue;
-          w = Math.max(w, textWidth(String(c), sizes.small, theme.fontFamily));
+          w = Math.max(
+            w,
+            textWidth(riskCountText(c), sizes.small, theme.fontFamily),
+          );
         }
       }
     }
@@ -874,7 +901,7 @@ export const createKm: PlotomicsFactory<KmOptions> = (el, initial) => {
     ticks: number[],
     decimals: number,
     tmax: number,
-    table: { counts: number[]; riskTimes: number[] } | null,
+    table: { counts: (number | null)[]; riskTimes: number[] } | null,
   ): number[] {
     const n = groups().length;
     const widths = ticks.map((t) => {
@@ -883,7 +910,10 @@ export const createKm: PlotomicsFactory<KmOptions> = (el, initial) => {
       for (let g = 0; table && j >= 0 && g < n; g += 1) {
         const c = table.counts[g * table.riskTimes.length + j];
         if (c === undefined) continue;
-        w = Math.max(w, textWidth(String(c), sizes.small, theme.fontFamily));
+        w = Math.max(
+          w,
+          textWidth(riskCountText(c), sizes.small, theme.fontFamily),
+        );
       }
       return w;
     });
@@ -892,6 +922,50 @@ export const createKm: PlotomicsFactory<KmOptions> = (el, initial) => {
   }
   function hasRiskCounts(): boolean {
     return Boolean(data.meta?.riskCounts && data.meta?.riskTimes);
+  }
+  /** Whether the legend is drawn with a title before its first entry. */
+  function legendTitled(): boolean {
+    return (
+      opts.showLegend &&
+      groups().length > 1 &&
+      typeof opts.legendTitle === "string" &&
+      opts.legendTitle !== ""
+    );
+  }
+  /**
+   * Each stratum's curve: its points in time order, from 100% at time 0
+   * when its first row comes later, as a Kaplan-Meier curve starts there,
+   * and with a flat step out to the end of follow-up when that runs past
+   * its last row. The band is 100% at the added start. The plot and the
+   * tooltip both read these points, so they agree.
+   */
+  function curves(): Curve[] {
+    const tArr = times();
+    const sArr = survs();
+    const lower = lowers();
+    const upper = uppers();
+    return strata().map((sl) => {
+      const rows = sl.rows;
+      const t = pick(tArr, rows);
+      const s = pick(sArr, rows);
+      const lo = lower ? pick(lower, rows) : null;
+      const up = upper ? pick(upper, rows) : null;
+      if ((t[0] as number) > 0) {
+        t.unshift(0);
+        s.unshift(1);
+        lo?.unshift(1);
+        up?.unshift(1);
+      }
+      const last = t[t.length - 1] as number;
+      const end = curveEnd(sl.group, last);
+      if (end > last) {
+        t.push(end);
+        s.push(s[s.length - 1] as number);
+        lo?.push(lo[lo.length - 1] as number);
+        up?.push(up[up.length - 1] as number);
+      }
+      return { group: sl.group, rows, t, s, lo, up };
+    });
   }
 
   // ---- scales ----
@@ -918,44 +992,56 @@ export const createKm: PlotomicsFactory<KmOptions> = (el, initial) => {
       return;
     }
     const tmax = maxTime();
-    const lo = yMin();
     const t =
       ((mx - layout.left) / (width - layout.left - layout.right)) * tmax;
     const tArr = times();
-    const sArr = survs();
+    const risk = data.columns.risk as ArrayLike<number | null> | undefined;
+    const pct = (v: number) => (100 * v).toFixed(0);
     // Per stratum, the estimate in force at time t is the last step at or
     // before it. That is what the curve is showing at the cursor.
     const rows: string[] = [];
     const gl = groups();
-    for (const sl of strata()) {
-      let idx = -1;
-      for (const i of sl.rows) {
-        if ((tArr[i] as number) <= t) idx = i;
+    for (const c of curves()) {
+      let k = -1;
+      for (let i = 0; i < c.t.length; i += 1) {
+        if ((c.t[i] as number) <= t) k = i;
         else break;
       }
-      if (idx < 0) continue;
-      // Past the end of the curve there is no estimate to show.
-      const last = sl.rows[sl.rows.length - 1] as number;
-      if (t > curveEnd(sl.group, tArr[last] as number)) continue;
+      // Before the start or past the end of the curve there is no estimate
+      // to show.
+      if (k < 0 || t > (c.t[c.t.length - 1] as number)) continue;
       // A stratum whose colour paints nothing has no curve to describe.
-      const gi = gl.indexOf(sl.group);
+      const gi = gl.indexOf(c.group);
       const col = gi >= 0 ? shownColours[gi] : shownForeground;
       if (!col) continue;
-      rows.push(
-        `<span style="color:${col}">&#9632;</span> ${esc(sl.group)} ` +
-          `<b>${(100 * (sArr[idx] as number)).toFixed(0)}%</b>`,
-      );
+      let row =
+        `<span style="color:${col}">&#9632;</span> ${esc(c.group)} ` +
+        `<b>${pct(c.s[k] as number)}%</b>`;
+      const l = c.lo?.[k];
+      const u = c.up?.[k];
+      if (Number.isFinite(l) && Number.isFinite(u)) {
+        row += `, CI ${pct(l as number)}-${pct(u as number)}%`;
+      }
+      // The number at risk at t is that of the first row at or after t, as
+      // the risk table counts it.
+      if (risk) {
+        const r = c.rows.find((i) => (tArr[i] as number) >= t);
+        const n = r === undefined ? undefined : risk[r];
+        if (typeof n === "number" && Number.isFinite(n)) {
+          row += `, ${riskCountText(n)} at risk`;
+        }
+      }
+      rows.push(row);
     }
     if (!rows.length) {
       tooltip.hide();
       return;
     }
     tooltip.show(
-      `<b>${formatTime(t)} ${esc(opts.xLabel)}</b><br/>${rows.join("<br/>")}`,
+      `<b>${esc(opts.xLabel)}: ${formatTime(t)}</b><br/>${rows.join("<br/>")}`,
       lastPointer.x,
       lastPointer.y,
     );
-    void lo;
   }
   function onLeave() {
     tooltip.hide();
@@ -980,8 +1066,12 @@ export const createKm: PlotomicsFactory<KmOptions> = (el, initial) => {
     const ctx = canvas.getContext("2d");
     if (!ctx || !width || !height) return;
     const gl = groups();
-    // The legend names the strata when there is more than one.
+    // The legend names the strata when there is more than one, after its
+    // title when it has one.
     const legend = opts.showLegend && gl.length > 1;
+    const titleWidth = legendTitled()
+      ? [textWidth(opts.legendTitle, sizes.label, theme.fontFamily, "600")]
+      : [];
     layout = layoutKm(
       width,
       height,
@@ -992,7 +1082,9 @@ export const createKm: PlotomicsFactory<KmOptions> = (el, initial) => {
       sizes,
       labelWidth("100%"),
       endWidth(maxTime()),
-      legend ? gl.map((g) => SWATCH + SWATCH_GAP + labelWidth(g)) : [],
+      legend
+        ? [...titleWidth, ...gl.map((g) => SWATCH + SWATCH_GAP + labelWidth(g))]
+        : [],
       legend ? labelWidth(`+${gl.length - 1} more`) : 0,
     );
     ctx.clearRect(0, 0, width, height);
@@ -1032,7 +1124,6 @@ export const createKm: PlotomicsFactory<KmOptions> = (el, initial) => {
     shownForeground = colourOf(-1);
     const lower = lowers();
     const upper = uppers();
-    const sArr = survs();
 
     // A band or a curve that reaches below the axis floor stops at the axis.
     // The other edges leave room for a full stroke and censoring tick, since
@@ -1049,22 +1140,7 @@ export const createKm: PlotomicsFactory<KmOptions> = (el, initial) => {
     );
     ctx.clip();
 
-    // Each stratum's points in time order, with a flat step added out to the
-    // end of follow-up when it runs past the last given point.
-    const series = strata().map((sl) => {
-      const rows = sl.rows;
-      const t = pick(tArr, rows);
-      const end = curveEnd(sl.group, t[t.length - 1] as number);
-      const extend = <T>(v: T[]) =>
-        end > (t[t.length - 1] as number) ? [...v, v[v.length - 1] as T] : v;
-      return {
-        group: sl.group,
-        t: extend(t).map((x, k) => (k === t.length ? end : x)),
-        s: extend(pick(sArr, rows)),
-        lo: lower ? extend(pick(lower, rows)) : null,
-        up: upper ? extend(pick(upper, rows)) : null,
-      };
-    });
+    const series = curves();
 
     // Confidence bands first, so the curves read on top of them. A point
     // with a missing bound (null, as R's JSON sends NA, or NaN) leaves a gap
@@ -1232,7 +1308,7 @@ export const createKm: PlotomicsFactory<KmOptions> = (el, initial) => {
       ),
     );
     const { ticks, decimals } = timeAxis(tmax);
-    const counts = data.meta?.riskCounts as number[] | undefined;
+    const counts = data.meta?.riskCounts as (number | null)[] | undefined;
     const riskTimes = data.meta?.riskTimes as number[] | undefined;
     const table =
       layout.table && counts && riskTimes ? { counts, riskTimes } : null;
@@ -1311,7 +1387,7 @@ export const createKm: PlotomicsFactory<KmOptions> = (el, initial) => {
             text(
               sx(t, tmax),
               y + midline(sizes.small),
-              String(n),
+              riskCountText(n),
               theme.muted,
               "middle",
               sizes.small,
@@ -1322,7 +1398,9 @@ export const createKm: PlotomicsFactory<KmOptions> = (el, initial) => {
     }
 
     // Legend, in the band above the panel, where it covers no curve. The
-    // strata past the rows it holds are counted in a "+N more" note.
+    // strata past the rows it holds are counted in a "+N more" note. A
+    // title comes first, as entry 0.
+    const titled = legendTitled();
     for (const e of layout.legend) {
       if (e.index < 0) {
         svg.appendChild(
@@ -1337,18 +1415,32 @@ export const createKm: PlotomicsFactory<KmOptions> = (el, initial) => {
         );
         continue;
       }
+      if (titled && e.index === 0) {
+        const name = fitText(
+          opts.legendTitle,
+          e.width,
+          sizes.label,
+          theme.fontFamily,
+          "600",
+        );
+        const t = text(e.x, e.y, name, theme.muted, "start", sizes.label);
+        t.setAttribute("font-weight", "600");
+        svg.appendChild(t);
+        continue;
+      }
+      const gi = titled ? e.index - 1 : e.index;
       const sw = document.createElementNS(SVG_NS, "rect");
       sw.setAttribute("x", String(e.x));
       sw.setAttribute("y", String(e.y - midline(sizes.label) - SWATCH / 2));
       sw.setAttribute("width", String(SWATCH));
       sw.setAttribute("height", String(SWATCH));
-      sw.setAttribute("fill", cols[e.index] ?? theme.foreground);
+      sw.setAttribute("fill", cols[gi] ?? theme.foreground);
       svg.appendChild(sw);
       svg.appendChild(
         text(
           e.x + SWATCH + SWATCH_GAP,
           e.y,
-          fit(gl[e.index] ?? "", e.width - SWATCH - SWATCH_GAP),
+          fit(gl[gi] ?? "", e.width - SWATCH - SWATCH_GAP),
           theme.foreground,
           "start",
           sizes.label,
@@ -1489,6 +1581,16 @@ export const createKm: PlotomicsFactory<KmOptions> = (el, initial) => {
 };
 
 // ---- small utilities ----
+/** A stratum's curve, as the plot draws it (see curves in createKm). */
+interface Curve {
+  group: string;
+  /** The stratum's rows in the data, in time order. */
+  rows: number[];
+  t: number[];
+  s: number[];
+  lo: number[] | null;
+  up: number[] | null;
+}
 /** The values of a column at the given rows, as a plain array. */
 function pick(col: ArrayLike<number>, rows: readonly number[]): number[] {
   return rows.map((r) => col[r] as number);

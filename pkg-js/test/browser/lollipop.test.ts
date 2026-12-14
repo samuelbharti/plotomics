@@ -1315,3 +1315,208 @@ describe("lollipop labels at small sizes", () => {
     }
   });
 });
+
+describe("lollipop variants with a missing position", () => {
+  // R sends NA as null; Python sends NaN.
+  for (const [what, missingPos] of [
+    ["null", null],
+    ["NaN", Number.NaN],
+  ] as const) {
+    it(`leaves out a variant at a ${what} position, and it sets no axis`, () => {
+      const el = container(900, 440);
+      instances.push(
+        createLollipop(el, {
+          data: {
+            columns: {
+              position: [missingPos as unknown as number, 50, 50, 120],
+              count: [9, 4, 2, 3],
+              label: ["p.?", "A50B", "A50C", "C120D"],
+            },
+            meta: { length: 200, labelIndex: [0, 1, 2, 3] },
+          },
+        }),
+      );
+      // The tallest stem is the 6 samples at residue 50; the 9 of the
+      // variant with no position set the axis before.
+      const top = Math.max(...yTicks(el).map((t) => Number(t.textContent)));
+      expect(top).toBeGreaterThanOrEqual(6);
+      expect(top).toBeLessThan(9);
+      expect(svgTexts(el).some((t) => t.textContent === "p.?")).toBe(false);
+      // Nothing is drawn left of residue 1, where it stood.
+      let tip = "";
+      for (let y = 20; y < 380; y += 2) tip += hoverAt(el, 50, y);
+      expect(tip).not.toContain("p.?");
+    });
+  }
+
+  it("labels the most recurrent variants that are drawn", () => {
+    const el = container(900, 440);
+    instances.push(
+      createLollipop(el, {
+        data: {
+          columns: {
+            position: [Number.NaN, 50, 120],
+            count: [9, 4, 3],
+            label: ["p.?", "A50B", "C120D"],
+          },
+          meta: { length: 200 },
+        },
+        options: { labelTopN: 2 },
+      }),
+    );
+    const shown = svgTexts(el)
+      .map((t) => t.textContent ?? "")
+      .filter((s) => ["p.?", "A50B", "C120D"].includes(s))
+      .sort();
+    expect(shown).toEqual(["A50B", "C120D"]);
+  });
+});
+
+describe("lollipop with a missing class", () => {
+  it("names it NA in the legend and the tooltip, and colours its head", () => {
+    const el = container(900, 440);
+    instances.push(
+      createLollipop(el, {
+        data: {
+          columns: {
+            position: [100, 300],
+            count: [5, 5],
+            class: ["Missense", null as unknown as string],
+            label: ["A100B", "C300D"],
+          },
+          meta: {
+            length: 393,
+            classes: ["Missense", null as unknown as string],
+            classColors: ["#ff0000", "#0000ff"],
+            labelIndex: [],
+          },
+        },
+      }),
+    );
+    expect(svgTexts(el).some((t) => t.textContent === "NA")).toBe(true);
+    const x = 52 + ((300 - 1) / (393 - 1)) * (BOX_W - 52 - 16);
+    let headY = -1;
+    for (let y = 0; y < 440 && headY < 0; y += 1) {
+      if (isBlue(pixel(el, x, y))) headY = y + 3;
+    }
+    // The head took the foreground colour before.
+    expect(headY).toBeGreaterThan(0);
+    expect(hoverAt(el, x, headY)).toContain("NA");
+  });
+});
+
+describe("lollipop nested domains", () => {
+  const outer = { name: "Outer", start: 10, end: 100 };
+  const inner = { name: "Inner", start: 40, end: 70 };
+  for (const [what, domains] of [
+    ["outer first", [outer, inner]],
+    ["inner first", [inner, outer]],
+  ] as const) {
+    it(`keeps both names clear and in view, ${what}`, () => {
+      const el = container(800, 300);
+      instances.push(
+        createLollipop(el, {
+          data: {
+            columns: { position: [30, 90], count: [3, 2] },
+            meta: {
+              length: 120,
+              domains: [...domains],
+              domainColors: domains.map((d) =>
+                d === inner ? "#0000ff" : "#ff0000",
+              ),
+            },
+          },
+        }),
+      );
+      const name = (s: string) =>
+        svgTexts(el).find((t) => t.textContent === s) as SVGTextElement;
+      const o = name("Outer");
+      const i = name("Inner");
+      expect(o).toBeDefined();
+      expect(i).toBeDefined();
+      expect(
+        overlaps(o.getBoundingClientRect(), i.getBoundingClientRect()),
+      ).toBe(false);
+      // The inner domain is drawn over the outer one in either order.
+      const ix = Number(i.getAttribute("x"));
+      const iy = Number(i.getAttribute("y")) - 3;
+      expect(isBlue(pixel(el, ix - 20, iy))).toBe(true);
+      // The tooltip names the domain the pointer is on.
+      expect(hoverAt(el, ix, iy)).toContain("Inner");
+      expect(hoverAt(el, Number(o.getAttribute("x")), iy)).toContain("Outer");
+    });
+  }
+});
+
+describe("lollipop modification sites", () => {
+  const ptms = [
+    { position: 50, type: "Phosphorylation" },
+    { position: 50, type: "Acetylation" },
+    { position: 150, type: null },
+  ];
+  function make(el: HTMLElement) {
+    const lp = createLollipop(el, {
+      data: {
+        columns: {
+          position: [30, 90],
+          count: [3, 2],
+          class: ["Missense", "Missense"],
+        },
+        meta: { length: 200, classes: ["Missense"], ptms },
+      },
+    });
+    instances.push(lp);
+    return lp;
+  }
+  /** The axis line's y, and the x of a residue, from the residue ticks. */
+  function axis(el: HTMLElement) {
+    const tick = Array.from(el.querySelectorAll("svg line")).find(
+      (l) => Number(l.getAttribute("y2")) - Number(l.getAttribute("y1")) === 4,
+    ) as SVGLineElement;
+    const at = (s: string) =>
+      Number(
+        svgTexts(el)
+          .find(
+            (t) =>
+              t.textContent === s && t.getAttribute("text-anchor") === "middle",
+          )
+          ?.getAttribute("x"),
+      );
+    const x1 = at("1");
+    const xn = at("200");
+    return {
+      axisY: Number(tick.getAttribute("y1")),
+      px: (r: number) => x1 + ((r - 1) / 199) * (xn - x1),
+    };
+  }
+
+  it("names the types and the residue of the site under the pointer", () => {
+    const el = container(800, 300);
+    make(el);
+    const a = axis(el);
+    const tip = hoverAt(el, a.px(50) + 2, a.axisY - 7);
+    expect(tip).toContain("Phosphorylation, Acetylation");
+    expect(tip).toContain("residue 50");
+    // A site with no type reads NA.
+    expect(hoverAt(el, a.px(150), a.axisY - 7)).toContain("NA");
+    // Between the sites there is nothing to show.
+    expect(hoverAt(el, a.px(100), a.axisY - 7)).toBe("");
+  });
+
+  it("ends the legend with a key naming the types", () => {
+    const el = container(800, 300);
+    const lp = make(el);
+    const key = svgTexts(el).find((t) => t.textContent?.startsWith("PTM"));
+    expect(key?.textContent).toBe("PTM: Phosphorylation, Acetylation, NA");
+    const cls = svgTexts(el).find((t) => t.textContent === "Missense");
+    expect(key?.getAttribute("y")).toBe(cls?.getAttribute("y"));
+    expect(Number(key?.getAttribute("x"))).toBeGreaterThan(
+      Number(cls?.getAttribute("x")),
+    );
+    // Without the track there is no key, and no tooltip over it.
+    lp.setOptions({ showPtms: false });
+    expect(svgTexts(el).some((t) => t.textContent?.startsWith("PTM"))).toBe(
+      false,
+    );
+  });
+});

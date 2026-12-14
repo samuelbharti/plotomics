@@ -27,7 +27,8 @@
  * - `columns.freq`   `number[]`  per-gene percent altered for the right barplot
  * - `meta.nrows` / `meta.ncols`  grid dimensions (required)
  * - `meta.genes` / `meta.samples`  row / column labels, in display order
- * - `meta.classes`      `string[]`  legend levels; code k maps to classes[k-1]
+ * - `meta.classes`      `string[]`  legend levels; code k maps to classes[k-1];
+ *                                   a missing class (null) reads "NA"
  * - `meta.classColors`  `string[]`  one hex per class; without it, see
  *                                   {@link defaultClassColors}
  * - `meta.annotations`  `{ name, levels, codes, colors }[]`  clinical strips
@@ -58,6 +59,7 @@ import {
   OKABE_ITO,
   fitZeroTicks,
   formatTicks,
+  formatValue,
 } from "../core/index.js";
 import { guardDestroy } from "../core/dom.js";
 import {
@@ -107,6 +109,14 @@ export interface OncoplotOptions {
   xLabel: string;
   /** Label for the burden axis. */
   burdenLabel: string;
+  /**
+   * Write each sample's name under its column, below the annotation
+   * strips. The names are drawn only when the cells are wide enough: every
+   * name when a cell is as wide as the label size and 2 px, every second,
+   * third or fourth name when the cells are a little narrower, and none past
+   * that. Off by default.
+   */
+  showSampleLabels: boolean;
   theme: Partial<PlotomicsTheme>;
 }
 
@@ -128,6 +138,7 @@ export const defaultOncoplotOptions: OncoplotOptions = {
   frequencyColor: "#ED773C",
   xLabel: "samples",
   burdenLabel: "alterations",
+  showSampleLabels: false,
   theme: {},
 };
 
@@ -155,6 +166,10 @@ const GENE_LABEL_W = 96;
 const BURDEN_GAP = 6;
 /** Gap between the burden axis title and its tick labels. */
 const TITLE_GAP = 6;
+/** Gap between the strips, or the grid, and the sample names under them. */
+const SAMPLE_GAP = 4;
+/** Height of the capital letters of a text, as a share of its size. */
+const CAP = 0.72;
 /**
  * Room a line of text takes above and below its baseline, as a share of its
  * size. This covers the font box of the common system fonts.
@@ -249,6 +264,22 @@ const CLASS_COLOR_NAMES: [string, string[]][] = [
   ],
   ["#92C5DE", ["shallow deletion", "loss", "hetloss"]],
   ["#E7298A", ["fusion", "structural variant", "sv"]],
+  // The classes of a MAF that change no protein, as an unfiltered MAF has
+  // them, and their VEP names.
+  ["#7F7F7F", ["silent", "synonymous", "synonymous variant"]],
+  [
+    "#01665E",
+    ["3'utr", "3' utr", "3 prime utr", "3 prime utr variant", "3utr"],
+  ],
+  [
+    "#4FB3A6",
+    ["5'utr", "5' utr", "5 prime utr", "5 prime utr variant", "5utr"],
+  ],
+  ["#B2DF8A", ["intron", "intronic", "intron variant"]],
+  ["#FFD92F", ["rna", "non coding transcript exon variant"]],
+  ["#7570B3", ["igr", "intergenic", "intergenic region", "intergenic variant"]],
+  ["#73731F", ["3'flank", "3' flank", "downstream gene variant"]],
+  ["#B5B55A", ["5'flank", "5' flank", "upstream gene variant"]],
 ];
 const CLASS_COLORS = new Map<string, string>(
   CLASS_COLOR_NAMES.flatMap(([color, names]) =>
@@ -339,6 +370,8 @@ export interface OncoplotLayout {
    * The legend moves up by it, to sit under the sample count.
    */
   slackH: number;
+  /** Height of the sample names under the strips (0 when not drawn). */
+  sampleLabelH: number;
 }
 
 /**
@@ -419,16 +452,83 @@ export function fixedClassColor(
     : undefined;
 }
 
+/** Whether a class is Multi-hit, in any spelling, such as maftools' "Multi_Hit". */
+function isMultiHit(name: string | null | undefined): boolean {
+  return typeof name === "string" && classKey(name) === "multi hit";
+}
+
+/** A hex colour as OKLab, or null for any other value. */
+function oklab(hex: string): [number, number, number] | null {
+  const m = /^#([0-9a-f]{6})$/i.exec(hex.trim())?.[1];
+  if (!m) return null;
+  const [r, g, b] = [0, 2, 4].map((i) => {
+    const s = Number.parseInt(m.slice(i, i + 2), 16) / 255;
+    return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+  }) as [number, number, number];
+  const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
+  const mm = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
+  const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+  return [
+    0.2104542553 * l + 0.793617785 * mm - 0.0040720468 * s,
+    1.9779984951 * l - 2.428592205 * mm + 0.4505937099 * s,
+    0.0259040371 * l + 0.7827717662 * mm - 0.808675766 * s,
+  ];
+}
+
+/**
+ * How different two hex colours look: the distance between them in OKLab,
+ * where 0.02 is about the least difference people see. Infinity when
+ * either is not a six-digit hex colour.
+ */
+export function colorDistance(a: string, b: string): number {
+  const p = oklab(a);
+  const q = oklab(b);
+  if (!p || !q) return Number.POSITIVE_INFINITY;
+  return Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]);
+}
+
+/**
+ * Two class colours closer than this read as one colour. The closest two
+ * fixed colours, the vermillion of nonsense mutations and the tan of
+ * in-frame insertions, differ by this much.
+ */
+const NEAR_COLOR = 0.08;
+
+let spareColors: string[] | null = null;
+/**
+ * The colours for classes with no fixed colour, in the order they take
+ * them: those of Okabe-Ito and then of PALETTE_20 at least NEAR_COLOR from
+ * every fixed colour and from each other first, and then the others but
+ * the fixed colours themselves, so a class past the distinct ones takes a
+ * colour close to another before any colour repeats.
+ */
+export function spareClassColors(): string[] {
+  if (spareColors) return [...spareColors];
+  const fixed = CLASS_COLOR_NAMES.map(([color]) => color);
+  const far: string[] = [];
+  const near: string[] = [];
+  for (const c of [...OKABE_ITO, ...PALETTE_20]) {
+    if (fixed.some((f) => f.toLowerCase() === c.toLowerCase())) continue;
+    const clear = [...fixed, ...far].every(
+      (f) => colorDistance(c, f) >= NEAR_COLOR,
+    );
+    (clear ? far : near).push(c);
+  }
+  spareColors = [...far, ...near];
+  return [...spareColors];
+}
+
 /**
  * Colors for the alteration classes, when the data gives none.
  *
  * With no `palette`, each common class (see {@link fixedClassColor}) takes its
  * fixed color, so it keeps it from plot to plot. Every other class, and a
- * second class with the same fixed color, takes the next color of Okabe-Ito
- * and then of PALETTE_20 that is not a fixed color.
+ * second class with the same fixed color, takes the next spare color (see
+ * {@link spareClassColors}), which no fixed color is close to.
  *
  * A `palette`, the theme's `categorical`, goes to the classes in order.
- * "Multi-hit" is then dark grey and takes no color of it.
+ * "Multi-hit", in any spelling, such as maftools' "Multi_Hit", is then dark
+ * grey and takes no color of it.
  */
 export function defaultClassColors(
   classes: readonly (string | null)[],
@@ -437,19 +537,14 @@ export function defaultClassColors(
   if (palette?.length) {
     const pal = categoricalColors(
       palette,
-      classes.filter((c) => c !== MULTI_HIT).length,
+      classes.filter((c) => !isMultiHit(c)).length,
     );
     let k = 0;
     return classes.map((c) =>
-      c === MULTI_HIT ? MULTI_HIT_COLOR : (pal[k++] as string),
+      isMultiHit(c) ? MULTI_HIT_COLOR : (pal[k++] as string),
     );
   }
-  const fixed = new Set(
-    CLASS_COLOR_NAMES.map(([color]) => color.toLowerCase()),
-  );
-  const spare = [...OKABE_ITO, ...PALETTE_20].filter(
-    (c) => !fixed.has(c.toLowerCase()),
-  );
+  const spare = spareClassColors();
   const used = new Set<string>();
   let k = 0;
   return classes.map((c) => {
@@ -484,6 +579,8 @@ export function layoutOncoplot(
   legendRows = 1,
   /** Text sizes; those of the default theme when omitted. */
   sizes: TextSizes = DEFAULT_SIZES,
+  /** Height of the sample names under the strips; none when omitted. */
+  sampleLabelH = 0,
 ): OncoplotLayout {
   const t = oncoText(sizes);
   const burdenH = opts.showBurden ? burdenPanelHeight(height, sizes) : 0;
@@ -498,7 +595,10 @@ export function layoutOncoplot(
   const left = geneLabelW;
   const top = burdenH;
   const fullW = Math.max(1, width - left - freqW - 8);
-  const fullH = Math.max(1, height - top - annH - legendH - bottomAxis);
+  const fullH = Math.max(
+    1,
+    height - top - annH - sampleLabelH - legendH - bottomAxis,
+  );
   // A few samples or genes would stretch each cell into a block, so the
   // cells stop at their caps and the grid ends short of the room it has.
   const capW = cellCap(opts.maxCellWidth, MAX_CELL_W);
@@ -518,7 +618,60 @@ export function layoutOncoplot(
     cellW: gridW / Math.max(1, ncols),
     cellH: gridH / Math.max(1, nrows),
     slackH: fullH - gridH,
+    sampleLabelH,
   };
+}
+
+/**
+ * Which sample names to draw under columns `cellPx` wide: every one when a
+ * cell is at least `minPx` wide, every k-th one when the cells are a little
+ * narrower, and none past every 4th, where a name would no longer say which
+ * column it names. The rule the heatmap labels its columns by. Returns k,
+ * or 0 for none.
+ */
+export function sampleLabelEvery(
+  cellPx: number,
+  minPx = DEFAULT_SIZES.label + 2,
+): number {
+  if (!(cellPx > 0)) return 0;
+  const k = Math.ceil(minPx / cellPx - 1e-9);
+  return k <= 4 ? Math.max(1, k) : 0;
+}
+
+/**
+ * Whether the "0" of the burden axis, just above the grid, keeps clear of
+ * the name of the first gene, centred on rows `cellH` px tall. Below about
+ * 10 px rows at the default text size the two touch, and the "0" is left
+ * out; its gridline stays.
+ */
+export function burdenZeroFits(
+  cellH: number,
+  sizes: TextSizes = DEFAULT_SIZES,
+): boolean {
+  // The digits sit on their baseline and the capitals of the gene name
+  // reach CAP of the size above its own; 3 px stay between them.
+  return cellH / 2 + BURDEN_GAP - CAP * sizes.label >= 3;
+}
+
+/**
+ * The y of the middle of the burden axis title, given the y of each tick
+ * label, bottom first, and the middle of the panel: halfway between the two
+ * ticks nearest the middle, the upper pair on a tie, so the title never
+ * sits level with a tick label and reads as one with it, such as
+ * "alterations 5". With fewer than two ticks, the middle of the panel.
+ */
+export function burdenTitleY(tickYs: readonly number[], mid: number): number {
+  let best = mid;
+  let bestD = Number.POSITIVE_INFINITY;
+  for (let i = 0; i + 1 < tickYs.length; i += 1) {
+    const y = ((tickYs[i] as number) + (tickYs[i + 1] as number)) / 2;
+    const d = Math.abs(y - mid);
+    if (d < bestD - 1e-9 || (Math.abs(d - bestD) <= 1e-9 && y < best)) {
+      best = y;
+      bestD = d;
+    }
+  }
+  return best;
 }
 
 /**
@@ -681,7 +834,7 @@ export const createOncoplot: PlotomicsFactory<OncoplotOptions> = (
   const ncols = () => (data.meta?.ncols as number) ?? 0;
   const genes = () => (data.meta?.genes as string[]) ?? [];
   const samples = () => (data.meta?.samples as string[]) ?? [];
-  const classes = () => (data.meta?.classes as string[]) ?? [];
+  const classes = () => (data.meta?.classes as (string | null)[]) ?? [];
   const annotations = () =>
     (data.meta?.annotations as OncoplotAnnotation[]) ?? [];
   function classColors(): string[] {
@@ -714,8 +867,9 @@ export const createOncoplot: PlotomicsFactory<OncoplotOptions> = (
   function legendGroups(): LegendEntry[][] {
     const cols = classColors();
     const groups: LegendEntry[][] = [
+      // A missing class (null) reads "NA", as a missing level does.
       classes().map((c, i) => ({
-        label: c,
+        label: c ?? "NA",
         color: cols[i] ?? theme.foreground,
       })),
     ];
@@ -805,6 +959,19 @@ export const createOncoplot: PlotomicsFactory<OncoplotOptions> = (
     return { ...axis, labels, labelW };
   }
   /**
+   * Height of the sample names under the strips for cells `cellW` px wide:
+   * the longest name and the gaps around it, at most a fifth of the height;
+   * 0 when the names are not drawn.
+   */
+  function sampleBand(cellW: number): number {
+    if (!opts.showSampleLabels || ncols() === 0) return 0;
+    if (!sampleLabelEvery(cellW, sizes.label + 2)) return 0;
+    let w = 0;
+    for (const s of samples()) w = Math.max(w, labelWidth(s ?? ""));
+    if (!(w > 0)) return 0;
+    return Math.min(Math.ceil(w) + SAMPLE_GAP + 2, Math.floor(height * 0.2));
+  }
+  /**
    * Length of the longest frequency bar, leaving room after it for its
    * value.
    */
@@ -835,14 +1002,18 @@ export const createOncoplot: PlotomicsFactory<OncoplotOptions> = (
     const { x: px, y: py } = plot.pointer(e.clientX, e.clientY);
     const hit = hitTest(px, py, layout, nrows(), ncols());
     if (!hit) {
-      // An annotation strip: name the sample and its value there.
+      // An annotation strip: name the sample and its value there. A burden
+      // or frequency bar: what the bar counts.
       const ann = annotationAt(px, py);
+      const bar = ann ? null : barTip(px, py);
       if (ann) {
         tooltip.show(
           `<b>${esc(ann.sample)}</b><br/>${esc(ann.name)}: ${esc(ann.value)}`,
           lastPointer.x,
           lastPointer.y,
         );
+      } else if (bar) {
+        tooltip.show(bar, lastPointer.x, lastPointer.y);
       } else {
         tooltip.hide();
       }
@@ -850,7 +1021,14 @@ export const createOncoplot: PlotomicsFactory<OncoplotOptions> = (
     }
     const codes = data.columns.codes as ArrayLike<number> | undefined;
     const code = codes ? (codes[hit.row * ncols() + hit.col] as number) : 0;
-    const cls = code > 0 ? (classes()[code - 1] ?? "altered") : "no alteration";
+    // A missing class (null) reads "NA", as in the legend.
+    const named = code > 0 ? classes()[code - 1] : undefined;
+    const cls =
+      code > 0
+        ? named === null
+          ? "NA"
+          : (named ?? "altered")
+        : "no alteration";
     const g = genes()[hit.row] ?? `row ${hit.row}`;
     const s = samples()[hit.col] ?? `col ${hit.col}`;
     tooltip.show(
@@ -858,6 +1036,76 @@ export const createOncoplot: PlotomicsFactory<OncoplotOptions> = (
       lastPointer.x,
       lastPointer.y,
     );
+  }
+  /** The unit of a count of samples: "samples", or "sample" for one. */
+  function sampleUnit(n: number): string {
+    return n === 1 && opts.xLabel === defaultOncoplotOptions.xLabel
+      ? "sample"
+      : opts.xLabel;
+  }
+  /**
+   * The tooltip of the burden bar or the frequency bar under a point, as
+   * HTML, or null. Over the burden panel, the sample, its burden and the
+   * altered cells of its column by class; over the frequency bars, the
+   * gene and the samples altered in it.
+   */
+  function barTip(px: number, py: number): string | null {
+    const R = nrows();
+    const C = ncols();
+    const codes = data.columns.codes as ArrayLike<number> | undefined;
+    const cx = px - layout.left;
+    if (
+      layout.burdenH > 0 &&
+      py >= layout.top - layout.burdenH &&
+      py < layout.top &&
+      cx >= 0 &&
+      cx < layout.gridW
+    ) {
+      const tmb = data.columns.tmb as ArrayLike<number> | undefined;
+      const col = Math.floor(cx / layout.cellW);
+      if (!tmb || col < 0 || col >= C) return null;
+      const lines = [
+        `<b>${esc(samples()[col] ?? `col ${col}`)}</b>`,
+        `${esc(opts.burdenLabel)}: ${esc(formatValue(tmb[col] as number))}`,
+      ];
+      if (codes) {
+        const byClass = new Map<number, number>();
+        for (let r = 0; r < R; r += 1) {
+          const code = codes[r * C + col] as number;
+          if (code > 0) byClass.set(code, (byClass.get(code) ?? 0) + 1);
+        }
+        const cls = classes();
+        for (const [code, n] of [...byClass].sort((a, b) => a[0] - b[0])) {
+          const name = cls[code - 1];
+          const label = name === null ? "NA" : (name ?? "altered");
+          lines.push(`${esc(label)}: ${n}`);
+        }
+      }
+      return lines.join("<br/>");
+    }
+    const fx = px - (layout.left + layout.gridW);
+    const cy = py - layout.top;
+    if (
+      layout.freqW > 0 &&
+      fx >= 0 &&
+      fx <= layout.freqW &&
+      cy >= 0 &&
+      cy < layout.gridH
+    ) {
+      const row = Math.floor(cy / layout.cellH);
+      if (row < 0 || row >= R || !codes) return null;
+      let n = 0;
+      for (let c = 0; c < C; c += 1)
+        if ((codes[row * C + c] as number) > 0) n += 1;
+      const freq = data.columns.freq as ArrayLike<number> | undefined;
+      const pct = freq ? (freq[row] as number) : (100 * n) / Math.max(1, C);
+      return (
+        `<b>${esc(genes()[row] ?? `row ${row}`)}</b><br/>` +
+        `${n} of ${C.toLocaleString()} ${esc(sampleUnit(C))} altered ` +
+        `(${esc(formatValue(pct))}%)`
+      );
+    }
+    return null;
   }
   /** The annotation cell under a point, if any. */
   function annotationAt(
@@ -917,17 +1165,24 @@ export const createOncoplot: PlotomicsFactory<OncoplotOptions> = (
     const legendRows = legend.length
       ? (legend[legend.length - 1]?.row ?? 0) + 1
       : 1;
-    layout = layoutOncoplot(
-      width,
-      height,
-      R,
-      C,
-      annotations().length,
-      opts,
-      geneLabelWidth(),
-      legendRows,
-      sizes,
-    );
+    const frame = (sampleH = 0) =>
+      layoutOncoplot(
+        width,
+        height,
+        R,
+        C,
+        annotations().length,
+        opts,
+        geneLabelWidth(),
+        legendRows,
+        sizes,
+        sampleH,
+      );
+    layout = frame();
+    // Room for the sample names, when they are asked for and the cells are
+    // wide enough. The cell width does not depend on it.
+    const sampleH = sampleBand(layout.cellW);
+    if (sampleH > 0) layout = frame(sampleH);
     if (R === 0 || C === 0) {
       renderOverlay();
       return;
@@ -1107,13 +1362,16 @@ export const createOncoplot: PlotomicsFactory<OncoplotOptions> = (
       }
     }
 
-    // Burden axis: round ticks from 0, and the title left of them, level
-    // with the middle of the bars.
+    // Burden axis: round ticks from 0, and the title left of them, between
+    // the two ticks nearest the middle of the bars. The "0" is left out
+    // where it would touch the name of the first gene, on short rows.
     const burden = burdenScale();
     if (burden && layout.burdenH > 0) {
       const base = top - BURDEN_GAP;
       const scale = burden.length / burden.top;
+      const zero = R === 0 || burdenZeroFits(cellH, sizes);
       burden.ticks.forEach((v, i) => {
+        if (v === 0 && !zero) return;
         svg.appendChild(
           text(
             left - 8,
@@ -1127,10 +1385,14 @@ export const createOncoplot: PlotomicsFactory<OncoplotOptions> = (
       });
       const titleRight = left - 8 - burden.labelW - TITLE_GAP;
       if (titleRight > 2) {
+        const titleY = burdenTitleY(
+          burden.ticks.map((v) => base - v * scale),
+          base - burden.length / 2,
+        );
         svg.appendChild(
           text(
             titleRight,
-            base - burden.length / 2 + midline(sizes.axisTitle),
+            titleY + midline(sizes.axisTitle),
             fit(opts.burdenLabel, titleRight - 2, sizes.axisTitle),
             theme.muted,
             "end",
@@ -1160,17 +1422,38 @@ export const createOncoplot: PlotomicsFactory<OncoplotOptions> = (
       }
     }
 
+    // Sample names under the strips, each centred on its column and read
+    // from the bottom up, as the heatmap writes its column names.
+    if (layout.sampleLabelH > 0) {
+      const every = sampleLabelEvery(layout.cellW, sizes.label + 2);
+      const y = top + layout.gridH + layout.annH + SAMPLE_GAP;
+      const room = layout.sampleLabelH - SAMPLE_GAP - 2;
+      const names = samples();
+      for (let c = 0; every > 0 && c < C; c += every) {
+        // The letters of a name turned on its side lie left of its
+        // baseline, so the baseline sits right of the middle of the column.
+        const x = left + (c + 0.5) * layout.cellW + midline(sizes.label);
+        const t = text(
+          x,
+          y,
+          fit(names[c] ?? "", room),
+          theme.foreground,
+          "end",
+          sizes.label,
+        );
+        t.setAttribute("transform", `rotate(-90 ${x} ${y})`);
+        svg.appendChild(t);
+      }
+    }
+
     // Sample count under the grid. The default label is plural, so one
     // sample reads "1 sample"; a label the caller set is written as given.
     const countCx = left + layout.gridW / 2;
-    const unit =
-      C === 1 && opts.xLabel === defaultOncoplotOptions.xLabel
-        ? "sample"
-        : opts.xLabel;
+    const unit = sampleUnit(C);
     svg.appendChild(
       text(
         countCx,
-        top + layout.gridH + layout.annH + tx.countY,
+        top + layout.gridH + layout.annH + layout.sampleLabelH + tx.countY,
         fit(
           `${C.toLocaleString()} ${unit}`,
           2 * Math.min(countCx, width - countCx) - 4,

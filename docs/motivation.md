@@ -50,8 +50,7 @@ figures are drawn by the same code.
    ready to use.
 3. The output is ready for publication, not a screenshot. Axes, guides, labels
    and legends are a vector overlay, and components implement `exportSVG` and
-   `exportPNG` (the igv.js viewer exports SVG only). The figure you explore is
-   the figure you submit.
+   `exportPNG`. The figure you explore is the figure you submit.
 4. The components run where you already work. The same object renders in
    Jupyter, JupyterLab, marimo, Colab, VS Code, Shiny for Python, Streamlit,
    the RStudio Viewer, R Markdown, Quarto, classic Shiny, and a plain web page.

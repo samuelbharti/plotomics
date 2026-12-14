@@ -2,13 +2,18 @@ import { describe, it, expect } from "vitest";
 import {
   burdenAxis,
   burdenPanelHeight,
+  burdenTitleY,
+  burdenZeroFits,
   cellCap,
   classKey,
+  colorDistance,
   columnMax,
   defaultClassColors,
   fixedClassColor,
   hitTest,
   layoutOncoplot,
+  sampleLabelEvery,
+  spareClassColors,
   visibleRowLabels,
   wrapLegend,
 } from "../src/components/oncoplot.js";
@@ -357,5 +362,178 @@ describe("oncoplot class colours", () => {
         ["#ff00ff", "#00ffff"],
       ),
     ).toEqual(["#ff00ff", "#3A3A3A", "#00ffff"]);
+  });
+});
+
+describe("oncoplot spare and non-coding class colours", () => {
+  const FIXED = [
+    "Missense_Mutation",
+    "Nonsense_Mutation",
+    "Frame_Shift_Del",
+    "Frame_Shift_Ins",
+    "Splice_Site",
+    "In_Frame_Del",
+    "In_Frame_Ins",
+    "Nonstop_Mutation",
+    "Translation_Start_Site",
+    "Multi-hit",
+    "Amplification",
+    "Gain",
+    "Deep_Deletion",
+    "Shallow_Deletion",
+    "Fusion",
+    "Silent",
+    "3'UTR",
+    "5'UTR",
+    "Intron",
+    "RNA",
+    "IGR",
+    "3'Flank",
+    "5'Flank",
+  ];
+
+  it("measures how different two colours look", () => {
+    expect(colorDistance("#0072B2", "#0072b2")).toBe(0);
+    expect(colorDistance("#000000", "#ffffff")).toBeCloseTo(1, 3);
+    expect(colorDistance("#0072B2", "#1f77b4")).toBeLessThan(0.05);
+    expect(colorDistance("red", "#ff0000")).toBe(Number.POSITIVE_INFINITY);
+  });
+
+  it("gives every class of an unfiltered MAF a colour of its own", () => {
+    // The classes of the TCGA LAML MAF, most frequent first. Silent and
+    // IGR both took the Okabe-Ito blue, and IGR a blue close to it, before.
+    const laml = [
+      "Missense_Mutation",
+      "Silent",
+      "Nonsense_Mutation",
+      "Splice_Site",
+      "Frame_Shift_Ins",
+      "Frame_Shift_Del",
+      "In_Frame_Ins",
+      "RNA",
+      "In_Frame_Del",
+      "Intron",
+      "IGR",
+      "5'Flank",
+      "Multi-hit",
+    ];
+    const colours = defaultClassColors(laml);
+    for (let i = 0; i < colours.length; i += 1) {
+      expect(fixedClassColor(laml[i])).toBe(colours[i]);
+      for (let j = i + 1; j < colours.length; j += 1) {
+        expect(
+          colorDistance(colours[i] as string, colours[j] as string),
+        ).toBeGreaterThanOrEqual(0.08);
+      }
+    }
+    // VEP names take the colours of the MAF names.
+    expect(fixedClassColor("synonymous_variant")).toBe(
+      fixedClassColor("Silent"),
+    );
+    expect(fixedClassColor("3_prime_UTR_variant")).toBe(
+      fixedClassColor("3'UTR"),
+    );
+    expect(fixedClassColor("intergenic_variant")).toBe(fixedClassColor("IGR"));
+    expect(fixedClassColor("upstream_gene_variant")).toBe(
+      fixedClassColor("5'Flank"),
+    );
+  });
+
+  it("keeps the fixed colours clear of each other", () => {
+    const colours = FIXED.map((c) => fixedClassColor(c) as string);
+    for (let i = 0; i < colours.length; i += 1) {
+      for (let j = i + 1; j < colours.length; j += 1) {
+        expect(
+          colorDistance(colours[i] as string, colours[j] as string),
+        ).toBeGreaterThanOrEqual(0.08);
+      }
+    }
+  });
+
+  it("gives other classes colours no fixed colour is close to", () => {
+    // #0072B2 and #1f77b4, close to the deep deletion blue and to each
+    // other, and #279e68, close to the missense green, were spares before.
+    const colours = defaultClassColors([
+      ...FIXED,
+      "Odd",
+      "Rare",
+      "Other",
+      "New",
+    ]);
+    const fixed = colours.slice(0, FIXED.length);
+    const spare = colours.slice(FIXED.length);
+    for (const s of spare) {
+      for (const f of [...fixed, ...spare.filter((x) => x !== s)]) {
+        expect(colorDistance(s, f)).toBeGreaterThanOrEqual(0.08);
+      }
+    }
+    // Past the distinct spares, the others follow before any repeats.
+    const many = spareClassColors();
+    expect(new Set(many).size).toBe(many.length);
+    expect(many.length).toBeGreaterThan(spare.length);
+    expect(many.map((c) => c.toLowerCase())).not.toContain("#e69f00");
+  });
+
+  it("keeps maftools' Multi_Hit grey with a theme palette", () => {
+    expect(
+      defaultClassColors(
+        ["Missense_Mutation", "Multi_Hit", "Nonsense_Mutation"],
+        ["#ff00ff", "#00ffff"],
+      ),
+    ).toEqual(["#ff00ff", "#3A3A3A", "#00ffff"]);
+  });
+});
+
+describe("oncoplot burden axis text", () => {
+  it("leaves out the 0 where it would touch the first gene name", () => {
+    expect(burdenZeroFits(12)).toBe(true);
+    expect(burdenZeroFits(10)).toBe(true);
+    expect(burdenZeroFits(9)).toBe(false);
+    expect(burdenZeroFits(3)).toBe(false);
+    // Larger text needs taller rows.
+    expect(burdenZeroFits(12, textSizes({ fontSize: 20 }))).toBe(false);
+  });
+
+  it("puts the title between two ticks, never level with one", () => {
+    // Ticks at 100 (0), 70 (5) and 40 (10), bottom first; the middle is 70.
+    expect(burdenTitleY([100, 70, 40], 70)).toBe(55);
+    // Two ticks: halfway between them.
+    expect(burdenTitleY([100, 40], 70)).toBe(70);
+    // Four ticks: the pair around the middle.
+    expect(burdenTitleY([100, 80, 60, 40], 70)).toBe(70);
+    expect(burdenTitleY([100], 70)).toBe(70);
+    expect(burdenTitleY([], 70)).toBe(70);
+  });
+});
+
+describe("oncoplot sample names", () => {
+  it("labels every k-th sample by the cell width, and none when too narrow", () => {
+    expect(sampleLabelEvery(20)).toBe(1);
+    expect(sampleLabelEvery(13)).toBe(1);
+    expect(sampleLabelEvery(7)).toBe(2);
+    expect(sampleLabelEvery(3.25)).toBe(4);
+    expect(sampleLabelEvery(3)).toBe(0);
+    expect(sampleLabelEvery(0)).toBe(0);
+  });
+
+  it("takes the room of the names from the grid", () => {
+    const opts = { ...OPTS, maxCellHeight: null };
+    const without = layoutOncoplot(1000, 600, 20, 30, 1, opts);
+    const withNames = layoutOncoplot(
+      1000,
+      600,
+      20,
+      30,
+      1,
+      opts,
+      96,
+      1,
+      undefined,
+      60,
+    );
+    expect(without.sampleLabelH).toBe(0);
+    expect(withNames.sampleLabelH).toBe(60);
+    expect(withNames.gridH).toBeCloseTo(without.gridH - 60);
+    expect(withNames.cellW).toBe(without.cellW);
   });
 });

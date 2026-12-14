@@ -293,3 +293,28 @@ def test_lollipop_says_how_to_pass_a_single_domain():
     assert w.data["meta"]["domains"] == [
         {"name": "Kinase", "start": 10.0, "end": 90.0}
     ]
+
+
+def test_lollipop_labels_a_variant_with_no_position_last():
+    data = {"position": [np.nan, 50, 120], "count": [9, 4, 3], "label": ["p.?", "A50B", "C120D"]}
+    with pytest.warns(UserWarning):
+        w = Lollipop(data, length=200, label_top_n=2)
+    # The 9 of the variant with no position took a label it never drew.
+    assert w.data["meta"]["labelIndex"] == [1, 2]
+
+
+def test_lollipop_matches_class_colours_by_name():
+    data = {"position": [5, 9], "count": [2, 3], "class": ["a", "b"]}
+    w = Lollipop(data, length=20, class_colors={"b": "#000000", "a": "#00ff00"})
+    assert w.data["meta"]["classes"] == ["a", "b"]
+    # The keys were sent as the colours before.
+    assert w.data["meta"]["classColors"] == ["#00ff00", "#000000"]
+    pd = pytest.importorskip("pandas")
+    w = Lollipop(
+        data, length=20, class_colors=pd.Series({"b": "#000000", "a": "#00ff00"})
+    )
+    assert w.data["meta"]["classColors"] == ["#00ff00", "#000000"]
+    with pytest.raises(ValueError, match=r"`class_colors` has no colour for class\(es\): b"):
+        Lollipop(data, length=20, class_colors={"a": "#00ff00", "c": "#000000"})
+    w = Lollipop(data, length=20, class_colors=["#111111", "#222222"])
+    assert w.data["meta"]["classColors"] == ["#111111", "#222222"]

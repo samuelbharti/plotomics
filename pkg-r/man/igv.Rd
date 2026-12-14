@@ -18,7 +18,8 @@ igv(
 \item{genome}{Genome identifier understood by igv.js (e.g. \code{"hg38"},
 \code{"hg19"}, \code{"mm10"}). Used when \code{config} is \code{NULL}. \code{NULL} sends no
 genome, so igv.js starts with no reference loaded; pass a \code{config} with
-a \code{reference} for an assembly igv.js does not know.}
+a \code{reference} for an assembly igv.js does not know. Tracks need a
+genome, so \code{NULL} with \code{tracks} and no \code{config} stops with an error.}
 
 \item{locus}{Optional initial locus, e.g.
 \code{"chr8:127,736,588-127,739,371"}, or a gene symbol. Used when \code{config}

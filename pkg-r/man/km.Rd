@@ -23,13 +23,17 @@ km(
   width = NULL,
   height = NULL,
   element_id = NULL,
-  censor = NULL
+  censor = NULL,
+  legend_title = NULL
 )
 }
 \arguments{
 \item{data}{Either a \code{survival::survfit} object, or a data frame with numeric
-\code{time} and \code{surv} columns and optional \code{lower}, \code{upper} and \code{group}
-columns. Within a stratum, the rows need to be in ascending time order. A
+\code{time} and \code{surv} columns and optional \code{lower}, \code{upper}, \code{group} and
+\code{n_risk} columns. \code{n_risk} is the number at risk just before each row's
+time; the tooltip shows it, and a \code{survfit} gives it. A stratum whose
+first row comes after time 0 starts at 100\% at time 0, as a Kaplan-Meier
+curve does. Within a stratum, the rows need to be in ascending time order. A
 row with a missing \code{time} or \code{surv} (\code{NA} or \code{NaN}) is left out with a
 warning, so the step before it runs on to the next row. An infinite \code{time}
 is not drawn, and a missing or infinite \code{lower} or \code{upper} leaves a gap in
@@ -42,17 +46,22 @@ name survfit gives is kept. A \code{survfit} of a Cox model with several
 (\code{"1"}, \code{"2"}, ... unless set).}
 
 \item{groups}{Character vector fixing the stratum order and colour
-assignment. Defaults to order of appearance.}
+assignment. Defaults to the levels of a factor \code{group} column that have
+rows, or else to order of appearance.}
 
 \item{group_colors}{One hex colour per stratum. \code{NULL} uses the component's
-categorical palette.}
+categorical palette. Named colours go to the stratum of that name, in any
+order, and each stratum needs one. Unnamed colours go to the strata in
+order; for a factor \code{group} column they may also be one per level, and
+then the colours of levels with no rows are not used.}
 
 \item{risk_times}{Numeric vector of times for the at-risk table, also used as
 the x-axis ticks. \code{NULL} picks an even grid across the follow-up.}
 
 \item{risk_counts}{Integer matrix, strata x \code{risk_times}. It is computed
 automatically from a \code{survfit} object. With a data frame, the table needs
-both \code{risk_counts} and \code{risk_times}.}
+both \code{risk_counts} and \code{risk_times}. A missing count (\code{NA}) reads "NA" in
+the table.}
 
 \item{p_label}{Optional annotation drawn inside the panel, e.g.
 \code{"log-rank p = 0.02"}. The widget does not compute it: pass what your test
@@ -91,8 +100,12 @@ resize the widget or render it again.}
 as Python's \code{Km(censor=)} takes. The column names need to match exactly.
 With a \code{survfit} object, the ticks are read off the fit unless \code{censor} is
 given. A tick with a missing or infinite \code{time} or \code{surv} has no place on
-the plot and is left out with a warning, as in Python. \code{censor} is the last
-argument, so the arguments before it keep their positions.}
+the plot and is left out with a warning, as in Python. \code{censor} comes
+after the arguments of earlier releases, so those keep their positions.}
+
+\item{legend_title}{Optional title for the stratum legend, drawn in bold
+before its first entry, such as the name of the variable the strata come
+from. \code{NULL}, the default, draws none.}
 }
 \value{
 An \code{htmlwidget} object.

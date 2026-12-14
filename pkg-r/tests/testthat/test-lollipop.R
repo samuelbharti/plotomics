@@ -183,3 +183,29 @@ test_that("lollipop() forwards the head-size, label and colour options", {
   expect_equal(w$x$options$backboneColor, "#111111")
   expect_equal(w$x$options$stemColor, "#222222")
 })
+
+test_that("a variant with a missing position is labelled last", {
+  v <- data.frame(
+    position = c(NA, 50, 120), count = c(9, 4, 3),
+    label = c("p.?", "A50B", "C120D")
+  )
+  w <- suppressWarnings(lollipop(v, length = 200, label_top_n = 2))
+  # The 9 of the variant with no position took a label it never drew.
+  expect_equal(as.integer(w$x$data$meta$labelIndex), c(1L, 2L))
+})
+
+test_that("class colours given by name go to the class of that name", {
+  v <- data.frame(position = c(5, 9), count = c(2, 3), class = c("a", "b"))
+  w <- lollipop(v, length = 20, class_colors = c(b = "#000000", a = "#00ff00"))
+  # Classes are most frequent first, then by name: a, b.
+  expect_equal(as.character(w$x$data$meta$classes), c("a", "b"))
+  expect_equal(as.character(w$x$data$meta$classColors), c("#00ff00", "#000000"))
+  expect_error(
+    lollipop(v, length = 20, class_colors = c(a = "#00ff00", c = "#000000")),
+    "`class_colors` has no colour for class(es): b",
+    fixed = TRUE
+  )
+  # Unnamed colours keep their order.
+  w <- lollipop(v, length = 20, class_colors = c("#111111", "#222222"))
+  expect_equal(as.character(w$x$data$meta$classColors), c("#111111", "#222222"))
+})

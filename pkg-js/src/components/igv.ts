@@ -12,7 +12,11 @@
  * stored options, and once it is live the stored options apply in full (locus
  * and tracks). A change to `genome` or `config` builds a new browser. destroy()
  * removes the browser and clears the element, also when it races a browser that
- * is still pending.
+ * is still pending. A browser that igv.js cannot start leaves a message in its
+ * place, with the reason igv.js gave.
+ *
+ * igv.js draws no canvas a PNG could copy, so exportPNG draws the SVG view
+ * igv.js gives onto a canvas, with the padding around it.
  */
 import {
   type PlotPadding,
@@ -20,6 +24,7 @@ import {
   type PlotomicsFactory,
   type PlotomicsInstance,
   clearElement,
+  compositePNG,
   defaultTheme,
   padSVG,
   serializeSVG,
@@ -84,6 +89,35 @@ function padIgvSVG(svgText: string, pad: PlotPadding): string {
       defaultTheme.background,
     ),
   );
+}
+
+const SVG_NS = "http://www.w3.org/2000/svg";
+
+/**
+ * The SVG of igv.js as an element `width` x `height` px, for a PNG. It is
+ * nested in an <svg> of its size, so a view box of its own keeps its
+ * scale. Null for text that is not an SVG of a known size.
+ */
+function igvSVGElement(
+  svgText: string,
+): { svg: SVGSVGElement; width: number; height: number } | null {
+  const doc = new DOMParser().parseFromString(svgText, "image/svg+xml");
+  const inner = doc.documentElement;
+  const width = Number.parseFloat(inner.getAttribute("width") ?? "");
+  const height = Number.parseFloat(inner.getAttribute("height") ?? "");
+  if (
+    inner.localName !== "svg" ||
+    !(width > 0) ||
+    !(height > 0) ||
+    doc.querySelector("parsererror")
+  ) {
+    return null;
+  }
+  const svg = document.createElementNS(SVG_NS, "svg") as SVGSVGElement;
+  svg.setAttribute("width", String(width));
+  svg.setAttribute("height", String(height));
+  svg.appendChild(document.importNode(inner, true));
+  return { svg, width, height };
 }
 
 // ---------------------------------------------------------------------------
@@ -151,7 +185,30 @@ export const createIgv: PlotomicsFactory<IgvOptions> = (el, initial) => {
       .catch((err) => {
         // Surface the failure without breaking the host page.
         console.error("plotomics igv: failed to create browser", err);
+        if (destroyed || gen !== generation) return;
+        showFailure(err);
       });
+  }
+
+  /**
+   * Put a message where the browser would be: igv.js leaves its spinner
+   * turning when it cannot start.
+   */
+  function showFailure(err: unknown) {
+    clearElement(host);
+    const note = document.createElement("div");
+    note.setAttribute("role", "alert");
+    note.style.cssText =
+      "display:flex;align-items:center;justify-content:center;" +
+      "box-sizing:border-box;height:100%;padding:12px;text-align:center;" +
+      `color:${defaultTheme.muted};font-family:${defaultTheme.fontFamily};` +
+      "font-size:13px;";
+    const reason =
+      err instanceof Error ? err.message : err == null ? "" : String(err);
+    note.textContent = reason
+      ? `IGV could not start: ${reason}`
+      : "IGV could not start.";
+    host.appendChild(note);
   }
 
   /** Bring the live browser to the stored locus and tracks. */
@@ -223,6 +280,24 @@ export const createIgv: PlotomicsFactory<IgvOptions> = (el, initial) => {
       // host keeps goes around it, as in the other plots' exports.
       if (!browser) return null;
       return padIgvSVG(browser.toSVG(), pad);
+    },
+    async exportPNG(scale = 2) {
+      // The SVG view of igv.js drawn onto a canvas, with the padding the
+      // host keeps around it, as in the other plots' PNGs. Null until the
+      // browser is live.
+      if (!browser) return null;
+      const view = igvSVGElement(browser.toSVG());
+      if (!view) return null;
+      return compositePNG({
+        width: view.width,
+        height: view.height,
+        scale,
+        padding: pad,
+        background: defaultTheme.background,
+        element: el,
+        layers: [],
+        overlay: view.svg,
+      });
     },
     destroy() {
       destroyed = true;

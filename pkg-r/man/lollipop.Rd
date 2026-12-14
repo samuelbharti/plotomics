@@ -31,9 +31,10 @@ lollipop(
 }
 \arguments{
 \item{variants}{A data frame with columns \code{position} (amino-acid position,
-1-based) and \code{count} (recurrence, zero or more; a variant with a missing
-count is not drawn). Optional \code{class} (variant class) and \code{label} (e.g.
-\code{"R175H"}) columns set the colour and the text labels.}
+1-based) and \code{count} (recurrence, zero or more). A variant with a
+missing position or count is not drawn, and is labelled last. Optional
+\code{class} (variant class) and \code{label} (e.g. \code{"R175H"}) columns set the
+colour and the text labels.}
 
 \item{length}{Protein length in residues.}
 
@@ -43,13 +44,16 @@ count is not drawn). Optional \code{class} (variant class) and \code{label} (e.g
 \code{start} and \code{end}.}
 
 \item{ptms}{Optional data frame of modification sites with columns
-\code{position} and \code{type}.}
+\code{position} and \code{type}. The legend ends with a key that names the types,
+and the tooltip over a site names its type and residue.}
 
 \item{classes}{Character vector fixing the legend order and colour
 assignment. Defaults to the classes present, most frequent first, with
 equal counts by name in code point order, as in Python.}
 
-\item{class_colors, domain_colors}{Character vectors of hex colours. \code{NULL}
+\item{class_colors, domain_colors}{Character vectors of hex colours. Colours
+named by class go to the class of that name, whatever their order, and
+every class needs one; unnamed colours go to the classes in order. \code{NULL}
 gives the classes the categorical palette of the theme. The domains never
 take that palette: \code{NULL} gives them a muted palette of their own that
 the default class colours do not use, \verb{#9F95C3}, \verb{#B2C28C}, \verb{#84B2C0},

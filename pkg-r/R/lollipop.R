@@ -12,19 +12,23 @@
 #' variants stays responsive. Labels, axis and legend are a vector overlay.
 #'
 #' @param variants A data frame with columns `position` (amino-acid position,
-#'   1-based) and `count` (recurrence, zero or more; a variant with a missing
-#'   count is not drawn). Optional `class` (variant class) and `label` (e.g.
-#'   `"R175H"`) columns set the colour and the text labels.
+#'   1-based) and `count` (recurrence, zero or more). A variant with a
+#'   missing position or count is not drawn, and is labelled last. Optional
+#'   `class` (variant class) and `label` (e.g. `"R175H"`) columns set the
+#'   colour and the text labels.
 #' @param length Protein length in residues.
 #' @param gene,uniprot Identifiers shown on the axis title.
 #' @param domains Optional data frame of domain rectangles with columns `name`,
 #'   `start` and `end`.
 #' @param ptms Optional data frame of modification sites with columns
-#'   `position` and `type`.
+#'   `position` and `type`. The legend ends with a key that names the types,
+#'   and the tooltip over a site names its type and residue.
 #' @param classes Character vector fixing the legend order and colour
 #'   assignment. Defaults to the classes present, most frequent first, with
 #'   equal counts by name in code point order, as in Python.
-#' @param class_colors,domain_colors Character vectors of hex colours. `NULL`
+#' @param class_colors,domain_colors Character vectors of hex colours. Colours
+#'   named by class go to the class of that name, whatever their order, and
+#'   every class needs one; unnamed colours go to the classes in order. `NULL`
 #'   gives the classes the categorical palette of the theme. The domains never
 #'   take that palette: `NULL` gives them a muted palette of their own that
 #'   the default class colours do not use, `#9F95C3`, `#B2C28C`, `#84B2C0`,
@@ -132,7 +136,12 @@ lollipop <- function(variants,
         paste(unknown, collapse = ", ")
       ), call. = FALSE)
     }
-    if (!is.null(class_colors) &&
+    if (!is.null(class_colors) && !is.null(names(class_colors))) {
+      # Named colours go to the class of that name, as in Python.
+      class_colors <- bv_level_colors(
+        class_colors, classes, "`class_colors`", "class(es)"
+      )
+    } else if (!is.null(class_colors) &&
           base::length(class_colors) != base::length(classes)) {
       stop("`class_colors` must have one entry per class.", call. = FALSE)
     }
@@ -193,7 +202,10 @@ lollipop <- function(variants,
   # empty: the browser labels the top 12 when it gets no list at all.
   if (!is.null(lab)) {
     n_top <- max(0, min(label_top_n, base::length(count)))
-    top <- order(-count)[seq_len(n_top)]
+    # A variant with no position is not drawn, so it ranks last, as one
+    # with no count does.
+    rank <- ifelse(is.finite(position), count, NA_real_)
+    top <- order(-rank)[seq_len(n_top)]
     meta$labelIndex <- I(as.integer(sort(top) - 1L))
   }
 

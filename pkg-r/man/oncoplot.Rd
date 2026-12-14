@@ -28,7 +28,8 @@ oncoplot(
   height = NULL,
   element_id = NULL,
   max_cell_width = 48,
-  max_cell_height = 32
+  max_cell_height = 32,
+  show_sample_labels = FALSE
 )
 }
 \arguments{
@@ -39,7 +40,8 @@ left out before anything is counted, so it adds no sample column, gene row
 or class.}
 
 \item{genes}{Character vector of genes, top row first. Defaults to the genes
-present in \code{alterations}, the gene altered in the most samples first.}
+present in \code{alterations}, the gene altered in the most samples first.
+With \code{samples} given, only those samples count.}
 
 \item{samples}{Character vector of samples, left column first. Defaults to
 the memo-sorted order of the samples present in \code{alterations}. The
@@ -55,7 +57,10 @@ with two or more different classes is drawn as \code{"Multi-hit"}, in dark grey,
 which is added to the classes when it occurs.}
 
 \item{class_colors}{Character vector of hex colours, one per entry of
-\code{classes}. \code{NULL} gives each common class a fixed colour, so a class keeps
+\code{classes}. Colours named by class go to the class of that name, whatever
+their order, and every class needs one but \code{"Multi-hit"}, which keeps
+its dark grey unless named. Unnamed colours go to the classes in order.
+\code{NULL} gives each common class a fixed colour, so a class keeps
 its colour from plot to plot. The common classes are those of MAF files
 (\code{Missense_Mutation}, \code{Nonsense_Mutation}, \code{Frame_Shift_Del},
 \code{Frame_Shift_Ins}, \code{Splice_Site}, \code{In_Frame_Del}, \code{In_Frame_Ins},
@@ -73,8 +78,9 @@ with \code{name} (character scalar), \code{values} and an optional \code{colors}
 \code{values} is a vector named by sample id, matched to the columns by name.
 An unnamed vector is read in the order of \code{samples}, so it needs
 \code{samples} to be given. The levels of a strip, in legend order, are the
-levels of a factor, unused ones included, and otherwise the distinct
-values in code point order, as in Python. Named \code{colors} go to the level
+levels of a factor, unused ones included, the distinct numbers in
+increasing order for numeric values, so 10 comes after 2, and otherwise
+the distinct values in code point order, as in Python. Named \code{colors} go to the level
 of the same name, whatever their order, and every level needs one.
 Unnamed \code{colors} go to the levels in that order.}
 
@@ -117,6 +123,12 @@ in px. Without a cap, a few samples or genes would stretch each cell into
 a large block. The grid then ends short of the widget, and the frequency
 bars, the strips, the sample count and the legend follow it. \code{NULL} or
 \code{Inf} turns a cap off.}
+
+\item{show_sample_labels}{Write each sample's name under its column,
+below the annotation strips. The names are drawn only when the cells are
+wide enough: every name when a cell is as wide as the text is tall and
+2 px, every second, third or fourth name when the cells are a little
+narrower, and none past that. Off by default.}
 }
 \value{
 An \code{htmlwidget} object.
