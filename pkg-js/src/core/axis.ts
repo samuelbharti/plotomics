@@ -1,9 +1,11 @@
 /**
  * The look of a plot's axes, shared by the plots that draw one: a thin
  * domain line, short ticks pointing out of the plot, tick labels in the
- * muted colour and light gridlines.
+ * muted colour and light gridlines. Also where an axis title turned a
+ * quarter turn goes along its axis.
  */
 
+import { fitText, textWidth } from "./dom.js";
 import type { PlotomicsTheme } from "./theme.js";
 
 /** The look of an axis, from {@link axisStyle}. */
@@ -67,5 +69,48 @@ export function axisStyle(
     gridWidth: 1,
     gridColor: theme.grid,
     gridOpacity: GRID_OPACITY,
+  };
+}
+
+/** Where {@link placeAxisTitle} puts an axis title, and the text it shows. */
+export interface AxisTitlePlace {
+  /** The title, whole, or cut with an ellipsis to the room it has. */
+  text: string;
+  /** The middle of the title along its axis, in px. */
+  at: number;
+}
+
+/** Space in px between a turned axis title and each end of its room. */
+const AXIS_TITLE_GAP = 2;
+
+/**
+ * Where an axis title turned a quarter turn goes along its axis, and the
+ * text it shows there. `start` and `end` bound its room along the axis: the
+ * free stretch of the column the title takes beside the axis, between the
+ * nearest things drawn in that column before and after it, such as a
+ * subtitle or a legend above the plot and an x title or a table under it.
+ *
+ * The title is centred on `centre`, the middle of the plot area, when it
+ * stays 2 px inside its room there. A longer title
+ * moves along the axis as little as keeps it inside, so it takes the room
+ * that sits on one side of the plot area only. Only a title longer than
+ * the whole room is cut, with an ellipsis, to fit in it.
+ * `size` and `fontFamily` measure the text as `textWidth` does.
+ */
+export function placeAxisTitle(
+  text: string,
+  centre: number,
+  start: number,
+  end: number,
+  size: number,
+  fontFamily: string,
+): AxisTitlePlace {
+  const lo = start + AXIS_TITLE_GAP;
+  const hi = end - AXIS_TITLE_GAP;
+  const shown = fitText(text, Math.max(0, hi - lo), size, fontFamily);
+  const half = textWidth(shown, size, fontFamily) / 2;
+  return {
+    text: shown,
+    at: Math.min(Math.max(centre, lo + half), Math.max(lo + half, hi - half)),
   };
 }
