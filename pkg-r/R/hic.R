@@ -77,14 +77,16 @@
 #'   data. The plot takes the height they leave, and the PNG and SVG exports
 #'   keep them. `NULL` or `NA`, the default, draws none.
 #' @return An `htmlwidget` object.
+#' @example man-roxygen/ex-hic.R
 #' @examples
+#'
 #' set.seed(1)
-#' n <- 200
-#' # distance-decay background contact matrix
-#' d <- abs(outer(seq_len(n), seq_len(n), `-`))
-#' m <- 1000 / (d + 1)^1.2 + matrix(runif(n * n), n, n)
-#' m <- (m + t(m)) / 2 # symmetrize
-#' hic(m, bin_size = 10000, chrom = "chr1")
+#' region <- generate_hic(200)
+#' hic(region$contacts,
+#'   bin_size = 10000, chrom = "chr1",
+#'   title = "Chromatin contacts in domains",
+#'   subtitle = "generated data, 2 Mb in 200 bins of 10 kb"
+#' )
 #' @export
 hic <- function(mat,
                 n = NULL,

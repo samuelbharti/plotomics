@@ -54,18 +54,26 @@
 #' @inheritParams hic
 #' @return An `htmlwidget` object.
 #' @seealso [stack_plots()] to line a track up with other plots.
+#' @example man-roxygen/ex-signal.R
 #' @examples
+#'
 #' set.seed(1)
-#' # Library size per sample, as bars coloured by condition.
-#' reads <- setNames(runif(12, 20, 40), paste0("S", 1:12))
+#' # Library size per sample, as bars coloured by condition. Library sizes
+#' # vary about log-normally around their median.
+#' reads <- setNames(round(rlnorm(12, log(30), 0.25), 1), paste0("S", 1:12))
 #' track(reads, group = rep(c("treated", "control"), each = 6),
-#'   y_label = "reads (M)", legend_title = "condition"
+#'   y_label = "reads (M)", legend_title = "condition",
+#'   title = "Library size per sample",
+#'   subtitle = "generated data, 12 samples"
 #' )
 #'
-#' # Coverage along a chromosome, as an area.
-#' pos <- seq(1e6, 2e6, by = 100)
-#' track(20 + 10 * sin(pos / 5e4) + rnorm(length(pos)),
-#'   x = pos, type = "area", y_label = "coverage"
+#' # ChIP-seq coverage along a chromosome, as an area.
+#' pos <- seq(1e6, 2e6, by = 50)
+#' coverage <- generate_signal(pos, peaks = sample(pos, 30))
+#' track(coverage,
+#'   x = pos, type = "area", y_label = "reads per 50 bp",
+#'   title = "ChIP-seq peaks along 1 Mb",
+#'   subtitle = "generated data, 30 peaks in 20,001 bins of 50 bp"
 #' )
 #' @export
 track <- function(values,

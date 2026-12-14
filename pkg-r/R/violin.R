@@ -66,9 +66,29 @@
 #'   data. The plot takes the height they leave, and the PNG and SVG exports
 #'   keep them. `NULL` or `NA`, the default, draws none.
 #' @return An `htmlwidget` object.
+#' @example man-roxygen/ex-cells.R
 #' @examples
-#' d <- violin_density(list(`CD3D|T` = rnorm(50, 2), `CD3D|B` = rnorm(50, 0)))
-#' violin(d$data, grid = d$grid, density = d$density, median = d$median)
+#'
+#' set.seed(1)
+#' cells <- generate_cells(3000)
+#' genes <- c("SLC17A7", "GAD1", "AQP4", "PDGFRA", "MBP", "CX3CR1")
+#' # One set of values per violin, named "gene|cell type".
+#' values <- list()
+#' for (gene in genes) {
+#'   by_type <- split(cells[[gene]], cells$cell_type)
+#'   names(by_type) <- paste(gene, names(by_type), sep = "|")
+#'   values <- c(values, by_type)
+#' }
+#' d <- violin_density(values)
+#' # Most cells of the other types have none of a marker, and their peak at
+#' # zero is tall. Scaled each to its own widest point, the violins of the
+#' # types that express the gene keep their shape.
+#' violin(d$data,
+#'   grid = d$grid, density = d$density, median = d$median,
+#'   scale_per_violin = TRUE,
+#'   title = "Marker genes by cell type",
+#'   subtitle = "generated data, log-normalised counts of 3,000 cells"
+#' )
 #' @export
 violin <- function(data,
                    grid,
@@ -225,14 +245,33 @@ violin <- function(data,
 #'   a matrix with one row of `n` points per feature, in the order the
 #'   features first appear; else `NULL`), `density` (violins x `n`, each
 #'   violin on the grid of its feature) and `median`.
+#' @example man-roxygen/ex-cells.R
 #' @examples
-#' violin_density(list(`A|x` = rnorm(20), `A|y` = rnorm(20, 3)))
 #'
-#' # A feature with large values keeps its own range.
-#' d <- violin_density(list(`A|x` = rnorm(50), `B|x` = rnorm(50, 100, 10)),
-#'                     per_feature_grid = TRUE)
-#' violin(d$data, grid = d$grid, grids = d$grids, density = d$density,
-#'        median = d$median)
+#' set.seed(1)
+#' cells <- generate_cells(3000)
+#' # Two violins of MBP: low in OPC, high in Oligo.
+#' str(violin_density(list(
+#'   "MBP|OPC" = cells$MBP[cells$cell_type == "OPC"],
+#'   "MBP|Oligo" = cells$MBP[cells$cell_type == "Oligo"]
+#' )))
+#'
+#' # A feature with large values keeps its own range: UMI counts run into
+#' # the thousands, and log-normalised MBP up to about 5.
+#' by_class <- function(v, feature) {
+#'   v <- split(v, cells$class)
+#'   setNames(v, paste(feature, names(v), sep = "|"))
+#' }
+#' d <- violin_density(
+#'   c(by_class(cells$n_umi, "UMIs"), by_class(cells$MBP, "MBP")),
+#'   per_feature_grid = TRUE
+#' )
+#' violin(d$data,
+#'   grid = d$grid, grids = d$grids, density = d$density,
+#'   median = d$median, scale_per_violin = TRUE,
+#'   title = "UMIs per cell and MBP expression by class",
+#'   subtitle = "generated data, 3,000 cells in 3 classes"
+#' )
 #' @export
 violin_density <- function(values, n = 64L, adjust = 1,
                            per_feature_grid = FALSE) {

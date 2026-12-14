@@ -108,17 +108,29 @@
 #'   data. The plot takes the height they leave, and the PNG and SVG exports
 #'   keep them. `NULL` or `NA`, the default, draws none.
 #' @return An `htmlwidget` object.
+#' @example man-roxygen/ex-cells.R
 #' @examples
+#'
 #' set.seed(1)
-#' n <- 5000
-#' k <- sample(0:5, n, replace = TRUE)
+#' cells <- generate_cells(3000)
 #' df <- data.frame(
-#'   x = rnorm(n) + k * 4,
-#'   y = rnorm(n) + (k %% 2) * 4,
-#'   color = paste0("cluster ", k + 1),
-#'   label = paste0("cell", seq_len(n))
+#'   x = cells$x,
+#'   y = cells$y,
+#'   color = cells$cell_type,
+#'   label = cells$barcode
 #' )
-#' embedding(df)
+#' embedding(df,
+#'   title = "Cell types of a cortex sample",
+#'   subtitle = "generated data, 3,000 cells in 12 types"
+#' )
+#'
+#' # A numeric colour draws a colour ramp: here MBP, a gene of the
+#' # oligodendrocytes, which rises along the path from OPC to Oligo.
+#' df$color <- cells$MBP
+#' embedding(df,
+#'   title = "MBP expression",
+#'   subtitle = "generated data, log-normalised counts of 3,000 cells"
+#' )
 #' @export
 embedding <- function(data,
                       point_size = 3,

@@ -34,7 +34,11 @@ needs no install step.
 
 ## Data and controls
 
-The app generates each dataset once at startup. The controls change only the
+The app generates each dataset once at startup, with the generators that the
+examples of the help pages use, from `pkg-r/man-roxygen/`. The data are
+shaped like real omics data: a DESeq2-like test of 20,000 genes, 8,000 cells
+in 12 cell types, gene modules over a time course, and a gene network with
+hubs. No gene, cell or sample in them is real. The controls change only the
 widget options, so every `render*` rebuilds its widget from fixed data (server
 to client reactivity). The components this app does not show (`clustermap`,
 `dotplot`, `violin`, `spatial`, `oncoplot`, `lollipop`, `km`, `bioprofile`,

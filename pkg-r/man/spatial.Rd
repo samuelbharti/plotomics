@@ -180,19 +180,79 @@ together with a million single cells.
 }
 
 \examples{
-# The image here is a drawn stand-in, built as a data URI so the example
-# needs no file. A real slide passes the path or URL of its image.
-svg <- paste0(
-  "<svg xmlns='http://www.w3.org/2000/svg' width='300' height='300'>",
-  "<rect width='300' height='300' fill='#F4ECF0'/>",
-  "<ellipse cx='150' cy='130' rx='115' ry='95' fill='#D9A9C4'/>",
-  "</svg>"
-)
-tissue <- paste0("data:image/svg+xml,", utils::URLencode(svg, reserved = TRUE))
+# Generated spatial transcriptomics spots on a section of cortex, laid out
+# as on a Visium slide: spots 55 um wide, on a hexagonal grid with 100 um
+# from one spot centre to the next, kept where they fall on the tissue. The
+# section is not real. Its top edge is the surface of the brain, and the
+# layers run along it: L1 to L6, then the white matter (WM). The
+# coordinates are pixels of a 600 x 600 image, at 0.1 px per um. MBP, a
+# gene of the white matter, rises from L6 into the WM. The image is a drawn
+# stand-in for the histology: the outline of the tissue, as an SVG data
+# URI, so the example needs no file.
+generate_spots <- function() {
+  top <- function(x) 95 + 35 * sin(x / 95 + 0.5) + 12 * sin(x / 31)
+  bottom <- function(x) 535 - 25 * sin(x / 70)
+  # The grid: every other row shifted by half a spot.
+  row <- rep(0:68, each = 60)
+  x <- 10 * (rep(0:59, times = 69) + (row \%\% 2) / 2) + 5
+  y <- 8.66 * row + 5
+  keep <- x > 40 & x < 560 & y > top(x) & y < bottom(x)
+  x <- x[keep]
+  y <- y[keep]
+  # Depth under the surface in px, a little ragged, gives the layer.
+  depth <- y - top(x) + rnorm(length(x), sd = 5)
+  layer <- cut(depth, c(-Inf, 30, 120, 155, 220, 290, Inf),
+               labels = c("L1", "L2/3", "L4", "L5", "L6", "WM"))
+  n_umi <- round(rlnorm(length(x), log(6000), 0.4))
+  rate <- 1 + 44 / (1 + exp(-(depth - 290) / 15))
+  counts <- rnbinom(length(x), mu = rate * n_umi / 1e4, size = 3)
+  spots <- data.frame(
+    barcode = sprintf("spot\%04d", seq_along(x)),
+    x = x,
+    y = y,
+    layer = layer,
+    n_umi = n_umi,
+    MBP = round(log1p(counts / n_umi * 1e4), 3)
+  )
+  edge <- seq(40, 560, by = 5)
+  path <- paste0(
+    "M", paste(edge, round(top(edge)), collapse = " L"),
+    " L", paste(rev(edge), round(bottom(rev(edge))), collapse = " L"), " Z"
+  )
+  svg <- paste0(
+    "<svg xmlns='http://www.w3.org/2000/svg' width='600' height='600'>",
+    "<rect width='600' height='600' fill='#F4ECF0'/>",
+    "<path d='", path, "' fill='#D9A9C4'/></svg>"
+  )
+  image <- paste0("data:image/svg+xml,", URLencode(svg, reserved = TRUE))
+  list(spots = spots, image = image)
+}
+
+set.seed(1)
+section <- generate_spots()
+spots <- section$spots
 df <- data.frame(
-  x = c(100, 150, 200), y = c(120, 160, 90),
-  color = c("Cluster 1", "Cluster 2", "Cluster 1")
+  x = spots$x,
+  y = spots$y,
+  color = spots$layer,
+  label = spots$barcode
 )
-spatial(df, image = tissue, img_width = 300, img_height = 300,
-        spot_diameter = 8)
+# section$image is a drawn stand-in for the histology. A real slide
+# passes the path or URL of its image. Spots 55 um wide at 0.1 px per um
+# are 5.5 px wide.
+spatial(df,
+  image = section$image, img_width = 600, img_height = 600,
+  spot_diameter = 5.5,
+  title = "Layers of a cortex section",
+  subtitle = "generated data, 2,618 spots on a Visium-like grid"
+)
+
+# The same spots coloured by MBP, a gene of the white matter.
+df$color <- spots$MBP
+spatial(df,
+  image = section$image, img_width = 600, img_height = 600,
+  spot_diameter = 5.5,
+  title = "MBP expression",
+  subtitle = "generated data, log-normalised counts of 2,618 spots"
+)
 }
