@@ -17,7 +17,11 @@
  * `color` is either categorical (strings, with a discrete legend) or continuous
  * (numbers, with a sequential ramp and a colourbar), so one page can switch
  * between colouring spots by cluster and by a gene's expression. The legend
- * sits in a gutter right of the image, so it never covers the tissue.
+ * sits in a gutter right of the image, or in a band above or below it, so
+ * it never covers the tissue; `legendPosition: "data"` names each level on
+ * the tissue instead, at the centre of its spots. Hovering a legend entry,
+ * or a spot, fades the spots of the other levels, and a click on an entry
+ * keeps that.
  *
  * A drag draws a lasso around spots and selects them, a click selects the
  * spot under the pointer, and a click on no spot or a double-click clears the
@@ -66,9 +70,6 @@ import {
   releaseContainer,
   textWidth,
   fitText,
-  fitLegend,
-  legendCandidates,
-  legendLabelsFit,
   dpr,
   serializeSVG,
   padSVG,
@@ -92,6 +93,22 @@ import {
   createLinkPort,
   linkKeyColumn,
   linkKeys,
+  MISSING_GREY,
+  type LegendBox,
+  type LegendHandle,
+  type LegendSpec,
+  layoutLegend,
+  drawLegend,
+  createEmphasis,
+  fromLegend,
+  FADED_OPACITY,
+  type DataLegendPosition,
+  type DataLabelHandle,
+  type GroupCentre,
+  DATA_LABEL_MIN_SHARE,
+  groupCentres,
+  placeDataLabels,
+  drawDataLabels,
 } from "../core/index.js";
 import { type TitleOptions, withTitles } from "../core/titles.js";
 import {
@@ -140,6 +157,22 @@ export interface SpatialOptions extends TitleOptions {
   imageOpacity: number;
   /** Draw the discrete legend or the continuous colourbar. */
   showLegend: boolean;
+  /**
+   * Where the legend of the levels goes: in a gutter `"right"` of the
+   * image (the default), in a band at the `"top"` or `"bottom"`, nowhere
+   * (`"none"`), or `"data"`: each level's name on the tissue, at the
+   * centre of its spots (the median of their x and y), with a halo in the
+   * background colour. A level with under 0.2 percent of the spots gets no
+   * name, and a name that would overlap the name of a level with more
+   * spots moves aside, or is left out when there is no room. The colour
+   * bar of continuous values stays right of the image for every position
+   * but `"none"`.
+   *
+   * Hovering a legend entry or a spot fades the spots of the other levels
+   * to {@link FADED_OPACITY}, and a click on an entry keeps that until a
+   * second click on it, a click on no spot, or new data.
+   */
+  legendPosition: DataLegendPosition;
   /**
    * Called with the spots selected, as 0-based data rows: a drag draws a
    * lasso around spots, a click selects the spot under the pointer, and a
@@ -197,6 +230,7 @@ export const defaultSpatialOptions: SpatialOptions = {
   showImage: true,
   imageOpacity: 1,
   showLegend: true,
+  legendPosition: "right",
   onSelect: null,
   linkGroup: null,
   linkKey: null,
@@ -212,6 +246,8 @@ const LEGEND_MAX = 14;
 const MAX_LEGEND_SHARE = 0.35;
 /** Space left and right of the legend, in px. */
 const LEGEND_PAD = 8;
+/** The largest share of the widget's height a legend above or below takes. */
+const LEGEND_BAND_SHARE = 0.2;
 /** Width of the colour bar, in px. */
 const BAR_W = 10;
 /** Top of the colour bar, and its height when the widget has room. */
@@ -816,6 +852,24 @@ const createUntitled: PlotomicsFactory<SpatialOptions, SpatialInstance> = (
   let hoverKey: string | null = null;
   let sentHover: string | null = null;
 
+  // ---- legend and emphasis ----
+  // The room of a legend above and below the image; 0 with none there.
+  let band = { top: 0, bottom: 0 };
+  // The legend and the names on the tissue as drawn, to fade their entries.
+  let legendShown: LegendHandle | null = null;
+  let labelsShown: DataLabelHandle | null = null;
+  /**
+   * The level emphasized from the legend or a spot, whose spots keep their
+   * opacity while the others fade. A change paints the spots again and
+   * fades the legend entries and the names; the legend is not laid out
+   * again.
+   */
+  const emphasis = createEmphasis((active) => {
+    legendShown?.setActive(active);
+    labelsShown?.setActive(active);
+    render(canvas, true, false);
+  });
+
   // ---- accessors ----
   const xs = () => (data.columns.x as ArrayLike<number>) ?? [];
   const ys = () => (data.columns.y as ArrayLike<number>) ?? [];
@@ -904,6 +958,80 @@ const createUntitled: PlotomicsFactory<SpatialOptions, SpatialInstance> = (
     const pal = categoricalColors(theme.categorical, n);
     return Array.from({ length: n }, (_, i) => given[i] ?? (pal[i] as string));
   }
+  // The level of each spot, kept for the data and the levels.
+  let codeCache: {
+    data: PlotomicsData;
+    key: string;
+    codes: Int32Array;
+    missingKey: string;
+  } | null = null;
+  /**
+   * The level of each spot as its index in `levs`: `levs.length` for a
+   * missing value and -1 for a value outside the levels. Also the key of
+   * the missing values in the legend: "NA", or "NA (missing)" when a level
+   * has that name.
+   */
+  function levelCodes(levs: string[]): {
+    codes: Int32Array;
+    missingKey: string;
+  } {
+    const key = levs.join("\u0000");
+    if (!codeCache || codeCache.data !== data || codeCache.key !== key) {
+      const col = colorCol() ?? [];
+      const idx = new Map<string, number>();
+      levs.forEach((lv, i) => {
+        idx.set(lv, i);
+      });
+      // Keyed by text, so numeric cluster ids match levels sent as text.
+      const codes = new Int32Array(xs().length);
+      for (let i = 0; i < codes.length; i += 1) {
+        const v = col[i];
+        codes[i] = isMissing(v) ? levs.length : (idx.get(String(v)) ?? -1);
+      }
+      codeCache = {
+        data,
+        key,
+        codes,
+        missingKey: idx.has("NA") ? "NA (missing)" : "NA",
+      };
+    }
+    return codeCache;
+  }
+  /** The legend key of spot `i`; null without levels. */
+  function levelKeyOf(i: number): string | null {
+    const col = colorCol();
+    if (!col || !isCategorical(col, opts.colorMode)) return null;
+    const levs = levels();
+    const { codes, missingKey } = levelCodes(levs);
+    const c = codes[i] ?? -1;
+    return c === levs.length ? missingKey : (levs[c] ?? null);
+  }
+  // The centre of each level's spots, kept for the data and the levels.
+  let centreCache: {
+    data: PlotomicsData;
+    key: string;
+    centres: GroupCentre[];
+  } | null = null;
+  /** The centre of the spots of each level, in the units of x and y. */
+  function centres(levs: string[]): GroupCentre[] {
+    const key = levs.join("\u0000");
+    if (!centreCache || centreCache.data !== data || centreCache.key !== key) {
+      centreCache = {
+        data,
+        key,
+        centres: groupCentres(xs(), ys(), levelCodes(levs).codes, levs.length),
+      };
+    }
+    return centreCache.centres;
+  }
+  /** Where the legend goes: "none" with showLegend off. */
+  function legendPosition(): DataLegendPosition {
+    if (!opts.showLegend) return "none";
+    const p = opts.legendPosition;
+    return p === "top" || p === "bottom" || p === "none" || p === "data"
+      ? p
+      : "right";
+  }
   /** A spot's position on screen, or null when a coordinate is missing. */
   function spotAt(i: number): [number, number] | null {
     const x = xs()[i] as number | null;
@@ -984,11 +1112,13 @@ const createUntitled: PlotomicsFactory<SpatialOptions, SpatialInstance> = (
   function onMove(e: MouseEvent) {
     lastPointer.x = e.clientX;
     lastPointer.y = e.clientY;
-    // A lasso under way has no tooltip.
-    if (lasso) return;
+    // A lasso under way has no tooltip, and a legend entry has its own
+    // hover.
+    if (lasso || fromLegend(e)) return;
     const { x: mx, y: my } = plot.pointer(e.clientX, e.clientY);
     const best = spotUnder(mx, my);
     shareHover(best < 0 ? null : best);
+    emphasis.hover(best < 0 ? null : levelKeyOf(best));
     if (best < 0) {
       tooltip.hide();
       return;
@@ -1011,6 +1141,7 @@ const createUntitled: PlotomicsFactory<SpatialOptions, SpatialInstance> = (
   function onLeave() {
     tooltip.hide();
     shareHover(null);
+    emphasis.hover(null);
   }
   el.addEventListener("mousemove", onMove);
   el.addEventListener("mouseleave", onLeave);
@@ -1019,7 +1150,8 @@ const createUntitled: PlotomicsFactory<SpatialOptions, SpatialInstance> = (
   // a click.
   let lasso: [number, number][] | null = null;
   function onDown(e: MouseEvent) {
-    if (e.button !== 0 || !xs().length) return;
+    // A press on a legend entry is a click on it, not a lasso.
+    if (e.button !== 0 || !xs().length || fromLegend(e)) return;
     const p = plot.pointer(e.clientX, e.clientY);
     lasso = [[p.x, p.y]];
     // No text selection while dragging.
@@ -1056,6 +1188,8 @@ const createUntitled: PlotomicsFactory<SpatialOptions, SpatialInstance> = (
     }
     const p = plot.pointer(e.clientX, e.clientY);
     const hit = spotUnder(p.x, p.y);
+    // A click on no spot also clears the level a legend click kept.
+    if (hit < 0 && emphasis.pinned !== null) emphasis.click(null);
     select(hit < 0 ? [] : [hit], true);
   }
   // A double-click clears the selection.
@@ -1200,9 +1334,10 @@ const createUntitled: PlotomicsFactory<SpatialOptions, SpatialInstance> = (
   /**
    * Draw the image, the spots and the legend. `target` is the canvas drawn on,
    * and `withImage` false leaves the tissue image out, with the neutral panel
-   * in its place, as while it loads.
+   * in its place, as while it loads. `overlay` false leaves the legend as it
+   * is, for a new emphasis.
    */
-  function render(target = canvas, withImage = true) {
+  function render(target = canvas, withImage = true, overlay = true) {
     const ctx = target.getContext("2d");
     if (!ctx || !width || !height) return;
     const x = xs();
@@ -1240,15 +1375,24 @@ const createUntitled: PlotomicsFactory<SpatialOptions, SpatialInstance> = (
       }
       legendState = { kind: "continuous", lo, hi, missing };
     }
-    const layout = opts.showLegend ? legendLayout(legendState) : null;
+    const layout = legendLayout(legendState);
     gutter = layout?.gutter ?? 0;
+    band =
+      layout?.kind === "categorical"
+        ? { top: layout.top, bottom: layout.bottom }
+        : { top: 0, bottom: 0 };
     // One transform from image px to the plot box, for the image and the
-    // spots, with the box the plot shows filling the room left of the
-    // legend.
+    // spots, with the box the plot shows filling the room the legend
+    // leaves.
     const { box, ofImage } = frame();
-    fit = fitTransform(width - gutter, height, box.width, box.height);
+    fit = fitTransform(
+      width - gutter,
+      height - band.top - band.bottom,
+      box.width,
+      box.height,
+    );
     fit.offsetX -= box.x0 * fit.scale;
-    fit.offsetY -= box.y0 * fit.scale;
+    fit.offsetY -= box.y0 * fit.scale - band.top;
     panel = {
       left: fit.offsetX + box.x0 * fit.scale,
       top: fit.offsetY + box.y0 * fit.scale,
@@ -1276,50 +1420,55 @@ const createUntitled: PlotomicsFactory<SpatialOptions, SpatialInstance> = (
     }
 
     if (!x.length) {
-      renderOverlay(null);
+      if (overlay) renderOverlay(null);
       if (target === canvas) drawHover();
       return;
     }
     const r = spotRadius(spotD() * scaleFactor(), fit.scale, opts.spotScale);
 
     // With a selection the other spots fade, and the selected ones are
-    // drawn after them, on top, at the full spot opacity.
+    // drawn after them, on top, at the full spot opacity. With a level
+    // emphasized the spots of the others fade by FADED_OPACITY on top, so
+    // a spot outside both the selection and the level takes both fades.
     const chosen = selectedSet;
-    const later: [number, string | null][] = [];
-    ctx.globalAlpha = chosen ? opts.spotOpacity * LINK_FADE : opts.spotOpacity;
+    const later: [number, string | null, number][] = [];
+    const faded = chosen ? opts.spotOpacity * LINK_FADE : opts.spotOpacity;
     // Each palette and theme colour as the canvas reads it, var() and
     // currentColor included; null for one that paints nothing, whose spots
     // are left out. The ramp gives hex, read as it is.
     const read = canvasColours(el);
     // A spot with a missing coordinate is not drawn; one with a missing colour
     // value is drawn grey and keyed "NA".
-    const paint = (i: number, fill: string | null) => {
+    const paint = (i: number, fill: string | null, alpha: number) => {
       const at = spotAt(i);
       if (!at || !fill) return;
+      ctx.globalAlpha = alpha;
       ctx.fillStyle = fill;
       ctx.beginPath();
       ctx.arc(at[0], at[1], r, 0, Math.PI * 2);
       ctx.fill();
     };
-    const dot = (i: number, fill: string | null) => {
-      if (chosen?.has(i)) later.push([i, fill]);
-      else paint(i, fill);
+    const dot = (i: number, fill: string | null, fade = 1) => {
+      if (chosen?.has(i)) later.push([i, fill, fade]);
+      else paint(i, fill, faded * fade);
     };
     if (legendState?.kind === "categorical" && col) {
       const cols = legendState.colors;
-      // Keyed by text, so numeric cluster ids match levels sent as text.
-      const idx = new Map<string, number>();
-      legendState.levels.forEach((lv, i) => {
-        idx.set(lv, i);
-      });
+      const levs = legendState.levels;
+      const { codes, missingKey } = levelCodes(levs);
+      // The fade of each level, the missing values last; a value outside
+      // the levels takes the muted colour and no fade.
+      const active = emphasis.active;
+      const fades = [...levs, missingKey].map((k) =>
+        active === null || k === active ? 1 : FADED_OPACITY,
+      );
+      const fills = levs.map((_, li) => read(cols[li] as string));
+      const other = read(theme.muted);
       for (let i = 0; i < x.length; i += 1) {
-        const v = col[i];
-        if (isMissing(v)) {
-          dot(i, MISSING_COLOR);
-          continue;
-        }
-        const li = idx.get(String(v));
-        dot(i, read(li === undefined ? theme.muted : (cols[li] as string)));
+        const c = codes[i] as number;
+        if (c === levs.length) dot(i, MISSING_COLOR, fades[c]);
+        else if (c < 0) dot(i, other);
+        else dot(i, fills[c] as string | null, fades[c]);
       }
     } else if (legendState?.kind === "continuous" && col) {
       const nums = col as unknown as ArrayLike<number>;
@@ -1345,11 +1494,11 @@ const createUntitled: PlotomicsFactory<SpatialOptions, SpatialInstance> = (
       const fill = read(theme.foreground);
       for (let i = 0; i < x.length; i += 1) dot(i, fill);
     }
-    ctx.globalAlpha = opts.spotOpacity;
-    for (const [i, fill] of later) paint(i, fill);
+    for (const [i, fill, fade] of later)
+      paint(i, fill, opts.spotOpacity * fade);
     ctx.globalAlpha = 1;
 
-    renderOverlay(layout);
+    if (overlay) renderOverlay(layout);
     // The outline of a hover from the link group follows the spots.
     if (target === canvas) drawHover();
   }
@@ -1365,11 +1514,21 @@ const createUntitled: PlotomicsFactory<SpatialOptions, SpatialInstance> = (
     | { kind: "continuous"; lo: number; hi: number; missing: boolean }
     | null;
 
-  /** A legend row: a level and its colour, or the "+N more" line (no colour). */
-  type LegendRow = { label: string; color: string | null };
-  /** What the overlay draws, as {@link legendLayout} fits it. */
+  /**
+   * What the overlay draws, as {@link legendLayout} fits it: the legend of
+   * the levels with the room it takes right of, above or below the image,
+   * the names of the levels on the tissue, or the colour bar.
+   */
   type LegendLayout =
-    | { kind: "categorical"; rows: LegendRow[]; gutter: number }
+    | {
+        kind: "categorical";
+        box: LegendBox;
+        position: "right" | "top" | "bottom";
+        gutter: number;
+        top: number;
+        bottom: number;
+      }
+    | { kind: "names"; gutter: 0 }
     | {
         kind: "continuous";
         lo: number;
@@ -1386,13 +1545,15 @@ const createUntitled: PlotomicsFactory<SpatialOptions, SpatialInstance> = (
     | null;
 
   /**
-   * Fit the legend into the widget, with the width of its gutter right of
-   * the image: the legend and the space around it, at most a share of the
-   * widget. Null, and no gutter, when it does not fit.
+   * Fit the legend into the widget, with the room it takes: a gutter right
+   * of the image, at most a share of the widget's width, or a band above
+   * or below it, at most a share of its height. Null, and no room, with no
+   * legend or when it does not fit.
    *
-   * A discrete legend lists the rows the height holds (see fitLegend), and
-   * cuts a long label to the gutter, but not below a few characters. The
-   * colour bar is 90 px tall, or shorter to fit the height with the NA key
+   * The legend of the levels is laid out by layoutLegend: it lists the
+   * entries the room holds, and cuts a long label, but not below a few
+   * characters. The names on the tissue take no room. The colour bar is
+   * 90 px tall, or shorter to fit the height with the NA key
    * under it, down to two label heights; then the NA key goes, then the bar.
    * It labels round values inside the range, in one unit, as many as its
    * height holds a line and a half of text from each other. Its numbers are
@@ -1403,47 +1564,36 @@ const createUntitled: PlotomicsFactory<SpatialOptions, SpatialInstance> = (
    * widget never loses the legend.
    */
   function legendLayout(legend: LegendState): LegendLayout {
-    if (!legend) return null;
+    const position = legendPosition();
+    if (!legend || position === "none") return null;
     const fs = sizes.label;
     const sw = swatchSize();
     const w = (s: string) => textWidth(s, fs, theme.fontFamily);
     const cap = Math.floor(width * MAX_LEGEND_SHARE);
     if (legend.kind === "categorical") {
-      const candidates = legendCandidates(
-        legend.levels,
-        legend.missing,
-        LEGEND_MAX,
-      );
-      const widest = cap - 2 * LEGEND_PAD - sw - 5;
-      if (!legendLabelsFit(candidates, widest, fs, theme.fontFamily)) {
-        return null;
+      if (position === "data") return { kind: "names", gutter: 0 };
+      const box = layoutLegend(legendSpec(legend, position, cap));
+      if (!(box.width > 0) || !(box.height > 0)) return null;
+      if (position === "right") {
+        const gutter = LEGEND_PAD + box.width + LEGEND_PAD;
+        return {
+          kind: "categorical",
+          box,
+          position,
+          gutter,
+          top: 0,
+          bottom: 0,
+        };
       }
-      const rowH = Math.round(fs * 1.3);
-      const y0 = Math.round(fs + 5);
-      // Rows whose baseline is 6 px or more above the bottom, so the text
-      // ends inside the widget.
-      const fit = fitLegend(
-        legend.levels.length,
-        legend.missing,
-        Math.floor((height - 6 - y0) / rowH) + 1,
-        LEGEND_MAX,
-      );
-      const rows: LegendRow[] = legend.levels
-        .slice(0, fit.shown)
-        .map((label, i) => ({
-          label,
-          color: legend.colors[i] ?? theme.foreground,
-        }));
-      if (fit.more) rows.push({ label: `+${fit.more} more`, color: null });
-      if (fit.missing) rows.push({ label: "NA", color: MISSING_COLOR });
-      if (rows.length === 0) return null;
-      const labels = rows.map((r) => r.label);
-      const longest = labels.reduce((mx, s) => Math.max(mx, w(s)), 0);
-      const gutter = Math.min(
-        LEGEND_PAD + sw + 5 + Math.ceil(longest) + LEGEND_PAD,
-        cap,
-      );
-      return { kind: "categorical", rows, gutter };
+      const room = box.height + LEGEND_PAD;
+      return {
+        kind: "categorical",
+        box,
+        position,
+        gutter: 0,
+        top: position === "top" ? room : 0,
+        bottom: position === "bottom" ? room : 0,
+      };
     }
     // The last baseline is 6 px or more above the bottom, as for the rows;
     // a label centred on the bottom of the bar has its baseline a third of
@@ -1502,6 +1652,82 @@ const createUntitled: PlotomicsFactory<SpatialOptions, SpatialInstance> = (
   }
 
   /**
+   * The legend of the levels for `position`: one entry per level, and one
+   * for the missing values, with "+N more" past 14 entries or past the
+   * room. Right of the image it takes at most `cap` px with the space
+   * around it, and above or below it a share of the height.
+   */
+  function legendSpec(
+    legend: CategoricalLegend,
+    position: "right" | "top" | "bottom",
+    cap: number,
+  ): LegendSpec {
+    const { missingKey } = levelCodes(legend.levels);
+    return {
+      items: legend.levels.map((label, i) => ({
+        key: label,
+        label,
+        color: legend.colors[i] ?? theme.foreground,
+      })),
+      missing: legend.missing
+        ? { key: missingKey, label: "NA", color: MISSING_COLOR }
+        : null,
+      position,
+      shape: "circle",
+      max: LEGEND_MAX,
+      maxWidth: position === "right" ? cap - 2 * LEGEND_PAD : width,
+      // Right of the image the last row ends 6 px or more above the bottom.
+      maxHeight:
+        position === "right"
+          ? height - 6
+          : Math.floor(height * LEGEND_BAND_SHARE),
+      theme,
+    };
+  }
+
+  /**
+   * The name of each level on the tissue, at the centre of its spots,
+   * where it does not overlap the name of a level with more spots (see
+   * placeDataLabels).
+   */
+  function drawNames() {
+    const col = colorCol();
+    if (!col || !isCategorical(col, opts.colorMode)) return;
+    const levs = levels();
+    const k = scaleFactor() * fit.scale;
+    const least = DATA_LABEL_MIN_SHARE * xs().length;
+    const placed = placeDataLabels(
+      centres(levs)
+        .filter((c) => c.count >= least)
+        .map((c) => {
+          const name = levs[c.group] ?? "";
+          return {
+            key: name,
+            text: name,
+            x: fit.offsetX + c.x * k,
+            y: fit.offsetY + c.y * k,
+            weight: c.count,
+          };
+        }),
+      {
+        left: Math.max(0, panel.left),
+        top: Math.max(0, panel.top),
+        right: Math.min(width - gutter, panel.left + panel.width),
+        bottom: Math.min(height, panel.top + panel.height),
+      },
+      sizes.label,
+      (s) => textWidth(s, sizes.label, theme.fontFamily, "600"),
+    );
+    labelsShown = drawDataLabels(
+      svg,
+      placed,
+      sizes.label,
+      theme,
+      emphasis.active,
+    );
+  }
+
+  /**
    * Draw the overlay, then give every colour in it that the page cannot
    * read the value "none", as the canvas leaves such marks out (see
    * hideUnreadableColours), so the screen and the exports agree.
@@ -1513,32 +1739,37 @@ const createUntitled: PlotomicsFactory<SpatialOptions, SpatialInstance> = (
 
   function drawOverlay(layout: LegendLayout) {
     while (svg.firstChild) svg.removeChild(svg.firstChild);
+    legendShown = null;
+    labelsShown = null;
     if (!width || !height) return;
     drawImageNote();
     if (!layout) return;
     const fs = sizes.label;
-    const sw = swatchSize();
     // The left edge of the legend, in the gutter right of the image.
     const x0 = width - layout.gutter + LEGEND_PAD;
 
-    if (layout.kind === "categorical") {
-      const rowH = Math.round(fs * 1.3);
-      const room = layout.gutter - 2 * LEGEND_PAD - sw - 5;
-      let y = Math.round(fs + 5);
-      for (const row of layout.rows) {
-        if (row.color) swatch(x0, y, row.color);
-        svg.appendChild(
-          text(
-            x0 + sw + 5,
-            y,
-            fitText(row.label, room, fs, theme.fontFamily),
-            row.color ? theme.foreground : theme.muted,
-            "start",
-            fs,
-          ),
-        );
-        y += rowH;
-      }
+    if (layout.kind === "names") {
+      drawNames();
+    } else if (layout.kind === "categorical") {
+      // Right of the image at its top, or above or below it, at the left
+      // edge of the image.
+      const { box, position } = layout;
+      // The hover target of an entry reaches 2 px past its swatch, and
+      // stays inside the widget.
+      const x = position === "right" ? x0 : Math.max(2, Math.round(panel.left));
+      const y =
+        position === "top"
+          ? 0
+          : position === "bottom"
+            ? height - box.height
+            : 0;
+      legendShown = drawLegend(svg, box, {
+        x,
+        y,
+        active: emphasis.active,
+        onHover: (key) => emphasis.hover(key),
+        onClick: (key) => emphasis.click(key),
+      });
     } else {
       // Colourbar: a gradient strip with round values labelled on its
       // right, each centred on its place by a short tick.
@@ -1724,6 +1955,7 @@ const createUntitled: PlotomicsFactory<SpatialOptions, SpatialInstance> = (
         selectedSet = rows.length ? new Set(rows) : null;
         opts.onSelect?.(rows.slice());
       }
+      emphasis.clear();
       ensureImage();
       render();
     },
@@ -1794,7 +2026,7 @@ const createUntitled: PlotomicsFactory<SpatialOptions, SpatialInstance> = (
 export const createSpatial = withTitles(createUntitled);
 
 /** Colour of a spot whose colour value is missing. */
-const MISSING_COLOR = "#BDBDBD";
+const MISSING_COLOR = MISSING_GREY;
 /** The note on the panel when the tissue image failed to load. */
 const IMAGE_FAILED = "Image failed to load";
 const TAINTED =

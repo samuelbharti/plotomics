@@ -12,9 +12,11 @@ import {
 } from "../../src/components/treemap.js";
 import { createViolin } from "../../src/components/violin.js";
 import {
+  MISSING_GREY,
   type PlotomicsInstance,
   rgbToHex,
   TABLEAU_10,
+  TOL_BRIGHT,
   TOL_MUTED,
 } from "../../src/core/index.js";
 
@@ -154,8 +156,8 @@ describe("categorical colours", () => {
       }),
     );
     const swatches = () =>
-      Array.from(el.querySelectorAll('svg rect[width="10"][height="10"]')).map(
-        (r) => r.getAttribute("fill"),
+      Array.from(el.querySelectorAll("[data-legend-key] circle")).map((r) =>
+        r.getAttribute("fill"),
       );
     // Before the fix c9 took the colour of c1.
     await expect
@@ -163,9 +165,9 @@ describe("categorical colours", () => {
       .toBe(9);
   });
 
-  it("keeps Tol bright for 7 categories and a missing value", async () => {
+  it("keeps the six Tol bright hues for 6 categories and a missing value", async () => {
     const el = container();
-    const labels = Array.from({ length: 7 }, (_, i) => `c${i + 1}`);
+    const labels = Array.from({ length: 6 }, (_, i) => `c${i + 1}`);
     instances.push(
       createEmbedding(el, {
         data: {
@@ -177,15 +179,16 @@ describe("categorical colours", () => {
         },
       }),
     );
-    const first = () =>
-      el
-        .querySelector('svg rect[width="10"][height="10"]')
-        ?.getAttribute("fill")
-        ?.toLowerCase();
-    // Before the fix the NA entry counted as a 9th category.
-    await expect
-      .poll(first, { timeout: 10_000, interval: 100 })
-      .toBe("#4477aa");
+    const fills = () =>
+      Array.from(el.querySelectorAll("[data-legend-key] circle")).map((r) =>
+        r.getAttribute("fill")?.toLowerCase(),
+      );
+    // Before the fix the NA entry counted as a 7th category, which takes
+    // the 20-colour palette.
+    const want = [...TOL_BRIGHT.slice(0, 6), MISSING_GREY].map((c) =>
+      c.toLowerCase(),
+    );
+    await expect.poll(fills, { timeout: 10_000, interval: 100 }).toEqual(want);
   });
 
   it("gives 9 annotation levels 9 colours", () => {
@@ -238,8 +241,8 @@ describe("categorical colours", () => {
 
   it("leaves NaN network groups out of the group count", async () => {
     const el = container();
-    const ids = Array.from({ length: 8 }, (_, i) => `n${i}`);
-    const groups: unknown[] = ids.slice(0, 7).map((_, i) => `g${i}`);
+    const ids = Array.from({ length: 7 }, (_, i) => `n${i}`);
+    const groups: unknown[] = ids.slice(0, 6).map((_, i) => `g${i}`);
     groups.push(Number.NaN);
     const net = createNetwork(el, {
       data: {
@@ -253,8 +256,12 @@ describe("categorical colours", () => {
       options: { defaultNodeSize: 12 },
     });
     instances.push(net);
-    // With 7 groups the nodes keep Tol bright; the 20-colour palette has no
-    // #4477AA.
+    // With 6 groups the nodes keep the six Tol bright hues; with the NaN
+    // counted as a 7th they would take the 20-colour palette, which has no
+    // TOL_BRIGHT[0].
+    const want = [1, 3, 5].map((i) =>
+      Number.parseInt((TOL_BRIGHT[0] as string).slice(i, i + 2), 16),
+    );
     await expect
       .poll(
         async () => {
@@ -269,9 +276,9 @@ describe("categorical colours", () => {
           const d = ctx.getImageData(0, 0, c.width, c.height).data;
           for (let i = 0; i < d.length; i += 4) {
             const near =
-              Math.abs((d[i] as number) - 0x44) <= 12 &&
-              Math.abs((d[i + 1] as number) - 0x77) <= 12 &&
-              Math.abs((d[i + 2] as number) - 0xaa) <= 12;
+              Math.abs((d[i] as number) - (want[0] as number)) <= 12 &&
+              Math.abs((d[i + 1] as number) - (want[1] as number)) <= 12 &&
+              Math.abs((d[i + 2] as number) - (want[2] as number)) <= 12;
             if (near) return true;
           }
           return false;

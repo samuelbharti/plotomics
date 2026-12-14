@@ -90,7 +90,9 @@ of 10.
 Its \code{categorical} entry is an ordered palette: the colours go to the strata
 in order, and names on the colours are not matched to them. It can also
 name a built-in palette: \code{"tol-bright"}, the default, \code{"tol-muted"},
-\code{"okabe-ito"}, \code{"tableau-10"} or \code{"palette-20"}.
+\code{"okabe-ito"}, \code{"tableau-10"}, \code{"palette-20"}, \code{"palette-28"} or
+\code{"palette-100"}. The default gives up to six strata the six hues of Paul
+Tol's bright scheme, and more strata the 20-, 28- or 100-colour palette.
 A colour given as a CSS custom property, such as
 \code{background = "var(--bg)"}, takes the value the page gives it when the plot
 draws. When the page later changes the property, the parts drawn on a

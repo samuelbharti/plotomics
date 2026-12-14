@@ -30,6 +30,7 @@ spatial(
   element_id = NULL,
   link_group = NULL,
   link_key = NULL,
+  legend_position = "right",
   title = NULL,
   subtitle = NULL,
   caption = NULL
@@ -104,6 +105,9 @@ the plot: one number for every side, or numbers named \code{top}, \code{right},
 of 10.
 Its \code{categorical} entry is an ordered palette: the colours go to the
 categories in order, and names on the colours are not matched to them.
+It can also name a built-in palette, as for \code{\link[=km]{km()}}. The default gives up
+to six categories the six hues of Paul Tol's bright scheme, and more
+categories the 20-, 28- or 100-colour palette; a missing value is grey.
 A colour given as a CSS custom property, such as
 \code{background = "var(--bg)"}, takes the value the page gives it when the plot
 draws. When the page later changes the property, the parts drawn on a
@@ -121,6 +125,18 @@ then shows in the other plots of the group, as \code{\link[=link_plots]{link_plo
 \item{link_key}{Name of the column of \code{data} whose values match marks
 across linked plots, such as cell barcodes. \code{NULL} (the default) takes
 the \code{label} column, or the row number when \code{data} has none.}
+
+\item{legend_position}{Where the legend of the categories goes: \code{"right"},
+the default, in a column right of the tissue; \code{"top"} or \code{"bottom"}, in
+rows above or under them; \code{"none"}; or \code{"data"}, each category's name
+on the tissue at the centre of its spots (the median of their \code{x} and \code{y}),
+with a halo in the background colour. A category with under 0.2 percent
+of the spots gets no name, and a name that would overlap the name of a
+category with more spots moves aside, or is left out when there is no
+room. The colour bar of a numeric \code{color} stays at the right for every
+position but \code{"none"}. Hovering a legend entry or a spot fades the
+other categories, and a click on an entry keeps that until a second
+click on it, a click on empty space or new data.}
 
 \item{title, subtitle, caption}{Optional text around the plot, each a
 single string. The title goes at the top left in semibold, and the
