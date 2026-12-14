@@ -65,6 +65,35 @@ function plotNodes(el: HTMLElement): Element[] {
   ];
 }
 
+/**
+ * How often `run` encodes a canvas as an image and decodes an image into a
+ * bitmap.
+ */
+async function codecCalls(run: () => Promise<unknown>) {
+  let encodes = 0;
+  let decodes = 0;
+  const toBlob = HTMLCanvasElement.prototype.toBlob;
+  const bitmap = window.createImageBitmap;
+  HTMLCanvasElement.prototype.toBlob = function (
+    this: HTMLCanvasElement,
+    ...args: Parameters<HTMLCanvasElement["toBlob"]>
+  ) {
+    encodes += 1;
+    return toBlob.apply(this, args);
+  };
+  window.createImageBitmap = ((...args: Parameters<typeof bitmap>) => {
+    decodes += 1;
+    return bitmap.apply(window, args);
+  }) as typeof bitmap;
+  try {
+    await run();
+  } finally {
+    HTMLCanvasElement.prototype.toBlob = toBlob;
+    window.createImageBitmap = bitmap;
+  }
+  return { encodes, decodes };
+}
+
 /** Whether two buffers hold the same bytes. */
 function sameBytes(a: ArrayBuffer, b: ArrayBuffer): boolean {
   if (a.byteLength !== b.byteLength) return false;
@@ -198,6 +227,33 @@ describe.each(PLOTS)("$name with a title, a subtitle and a caption", (plot) => {
       ).toBeGreaterThan(20 * scale * scale);
     }
     expect(el.contains(layer(el))).toBe(true);
+  });
+
+  it("encodes a titled PNG once, as an untitled one", async () => {
+    // The text is drawn in the plot's own pass over the image. Decoded
+    // and encoded again, a titled PNG took twice as long, and on a busy
+    // page each encode can wait up to a second for the browser.
+    const { inst } = mount(plot);
+    await settled(plot.name);
+    const plain = await codecCalls(() => inst.exportPNG?.(1) as Promise<Blob>);
+    expect(plain.encodes).toBeGreaterThan(0);
+    titled(inst, TEXTS);
+    await settled(plot.name);
+    const png = { blob: null as Blob | null };
+    const calls = await codecCalls(async () => {
+      png.blob = (await inst.exportPNG?.(1)) as Blob;
+    });
+    expect(calls).toEqual(plain);
+    expect(calls.decodes).toBe(0);
+    const room = layoutTitles(TEXTS, W, plot.height, defaultTheme);
+    expect(
+      await inkIn(
+        png.blob as Blob,
+        W,
+        DEFAULT_PADDING,
+        DEFAULT_PADDING + room.top - 4,
+      ),
+    ).toBeGreaterThan(60);
   });
 
   it("follows setOptions() and resize(), and goes when they are cleared", async () => {

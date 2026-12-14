@@ -6,11 +6,18 @@
  * already keeps clear and fills with its background, and they are drawn in
  * an SVG layer of their own over that padding. The exports of the plot get
  * the same text added, as vector text in the SVG and drawn at full
- * resolution in the PNG.
+ * resolution in the PNG, in the plot's own pass over the image where it
+ * has one, so the image is encoded once.
  */
 
 import { fitText, guardDestroy, measure, textWidth } from "./dom.js";
-import { resolvePageColours, svgImage } from "./export.js";
+import {
+  type PNGTopLayer,
+  hasPNGTopLayer,
+  resolvePageColours,
+  setPNGTopLayer,
+  svgImage,
+} from "./export.js";
 import { hideUnreadableColours } from "./paint.js";
 import {
   type PlotPadding,
@@ -457,12 +464,38 @@ export function withTitles<O, I extends PlotomicsInstance<O>>(
       return `<?xml version="1.0" encoding="UTF-8"?>\n${xml}`;
     }
 
-    /** `png` with the title text drawn over it, at its resolution. */
-    async function titledPNG(png: Blob): Promise<Blob | null> {
+    /**
+     * The title text for a PNG of the element `pixelWidth` x `pixelHeight`
+     * px, in CSS px, and the size in CSS px the image spans; null with no
+     * text.
+     */
+    function pngTitles(
+      pixelWidth: number,
+      pixelHeight: number,
+    ): PNGTopLayer | null {
       const { width } = currentSize();
+      const k = pixelWidth / width;
+      if (!active() || !(k > 0) || !(pixelHeight > 0)) return null;
+      // The image covers the element: its height in CSS px places the
+      // caption at its bottom, as on screen.
+      const height = pixelHeight / k;
+      const th = theme();
+      const svg = document.createElementNS(SVG_NS, "svg") as SVGSVGElement;
+      for (const t of titleNodes(document, layout(width, height), th)) {
+        svg.appendChild(t);
+      }
+      hideUnreadableColours(el, th, svg);
+      return { svg, width, height };
+    }
+
+    /**
+     * `png` with the title text drawn over it, at its resolution, for a
+     * PNG the plot made without compositePNG: decoded and encoded again.
+     */
+    async function titledPNG(png: Blob): Promise<Blob | null> {
       const bitmap = await createImageBitmap(png);
-      const k = bitmap.width / width;
-      if (!(k > 0) || !(bitmap.height > 0)) {
+      const top = pngTitles(bitmap.width, bitmap.height);
+      if (!top) {
         bitmap.close();
         return png;
       }
@@ -476,18 +509,9 @@ export function withTitles<O, I extends PlotomicsInstance<O>>(
       }
       ctx.drawImage(bitmap, 0, 0);
       bitmap.close();
-      // The image covers the element: its height in CSS px places the
-      // caption at its bottom, as on screen.
-      const height = canvas.height / k;
-      const th = theme();
-      const svg = document.createElementNS(SVG_NS, "svg") as SVGSVGElement;
-      for (const t of titleNodes(document, layout(width, height), th)) {
-        svg.appendChild(t);
-      }
-      hideUnreadableColours(el, th, svg);
       const image = await svgImage(
-        svg,
-        { x: 0, y: 0, width, height },
+        top.svg,
+        { x: 0, y: 0, width: top.width, height: top.height },
         canvas.width,
         canvas.height,
         el,
@@ -508,6 +532,8 @@ export function withTitles<O, I extends PlotomicsInstance<O>>(
       options: first as Partial<O>,
     });
     draw();
+    // The plot's PNG takes the text in its own pass over the image.
+    setPNGTopLayer(el, pngTitles);
 
     const own: Partial<PlotomicsInstance<O>> = {
       setData(next) {
@@ -547,6 +573,7 @@ export function withTitles<O, I extends PlotomicsInstance<O>>(
       },
       destroy() {
         inner.destroy();
+        setPNGTopLayer(el, null);
         layer?.remove();
         layer = null;
       },
@@ -562,7 +589,8 @@ export function withTitles<O, I extends PlotomicsInstance<O>>(
       const exportPNG = inner.exportPNG;
       own.exportPNG = async (scale?: number) => {
         const out = await exportPNG.call(inner, scale);
-        return out && active() ? titledPNG(out) : out;
+        // A PNG from compositePNG has the text already.
+        return out && active() && !hasPNGTopLayer(out) ? titledPNG(out) : out;
       };
     }
 

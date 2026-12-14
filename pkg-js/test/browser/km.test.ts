@@ -1253,6 +1253,55 @@ describe("km start, tooltip, risk counts and legend title", () => {
   });
 });
 
+describe("km after new data and new options", () => {
+  // The plot keeps the curves and the axis ends between hovers. Each has
+  // to follow setData() and setOptions().
+  const arm = (end: number, mid: number): PlotomicsData => ({
+    columns: {
+      time: [0, end / 2, end],
+      surv: [1, mid, 0.3],
+      group: ["T", "T", "T"],
+    },
+    meta: { riskTimes: [0, end / 2, end] },
+  });
+  const timeLabels = (el: HTMLElement) =>
+    Array.from(el.querySelectorAll('svg text[text-anchor="middle"]'))
+      .map((t) => t.textContent ?? "")
+      .filter((s) => /^\d+$/.test(s));
+
+  it("follows new data after a hover", () => {
+    const el = container();
+    const km = createKm(el, { data: arm(12, 0.8) });
+    instances.push(km);
+    const between = (a: string, b: string) => (tickX(el, a) + tickX(el, b)) / 2;
+    expect(hoverAt(el, between("6", "12"), tickY(el, "50%"))).toContain(
+      "T 80%",
+    );
+    km.setData(arm(60, 0.7));
+    expect(timeLabels(el)).toEqual(["0", "30", "60"]);
+    expect(hoverAt(el, between("30", "60"), tickY(el, "50%"))).toContain(
+      "T 70%",
+    );
+  });
+
+  it("follows yFromZero after a hover", () => {
+    const el = container();
+    const km = createKm(el, { data: arm(12, 0.8) });
+    instances.push(km);
+    hoverAt(el, tickX(el, "6"), tickY(el, "50%"));
+    const floor = () =>
+      Math.min(
+        ...Array.from(el.querySelectorAll('svg text[text-anchor="end"]'))
+          .map((t) => t.textContent ?? "")
+          .filter((s) => s.endsWith("%"))
+          .map((s) => Number(s.slice(0, -1))),
+      );
+    expect(floor()).toBe(0);
+    km.setOptions({ yFromZero: false });
+    expect(floor()).toBeGreaterThan(0);
+  });
+});
+
 describe("km legend positions and emphasis", () => {
   const T = "#4477aa";
   const C = "#ee6677";

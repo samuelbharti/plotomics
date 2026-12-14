@@ -731,6 +731,19 @@ const createUntitled: PlotomicsFactory<KmOptions> = (el, initial) => {
   });
   /** The legend drawn last; null with none. */
   let legendShown: LegendHandle | null = null;
+  /**
+   * What the data, and for the axis floor the options, come to: the
+   * strata, their curves and the ends of the axes. A hover reads them on
+   * every move, so they are worked out once per setData() or setOptions()
+   * and not again for each move. Each is left out until asked for.
+   */
+  let known: {
+    groups?: string[];
+    strata?: { group: string; rows: number[] }[];
+    curves?: Curve[];
+    maxTime?: number;
+    yMin?: number;
+  } = {};
 
   el.style.position = el.style.position || "relative";
   const canvas = document.createElement("canvas");
@@ -760,14 +773,18 @@ const createUntitled: PlotomicsFactory<KmOptions> = (el, initial) => {
   const groupCol = () => (data.columns.group as string[]) ?? [];
 
   function groups(): string[] {
+    known.groups ??= findGroups();
+    return known.groups;
+  }
+  function findGroups(): string[] {
     const given = data.meta?.groups as string[] | undefined;
     if (given && given.length) return given;
     const gc = groupCol();
     if (!gc.length) return ["all"];
     // A row with a missing group (null) is in no stratum and draws no curve.
-    const seen: string[] = [];
-    for (const g of gc) if (g != null && !seen.includes(g)) seen.push(g);
-    return seen;
+    const seen = new Set<string>();
+    for (const g of gc) if (g != null) seen.add(g);
+    return [...seen];
   }
   function groupColors(): string[] {
     const given = data.meta?.groupColors as string[] | undefined;
@@ -781,6 +798,10 @@ const createUntitled: PlotomicsFactory<KmOptions> = (el, initial) => {
    * 0, where a step curve holds its value until the next row.
    */
   function strata(): { group: string; rows: number[] }[] {
+    known.strata ??= findStrata();
+    return known.strata;
+  }
+  function findStrata(): { group: string; rows: number[] }[] {
     const gc = groupCol();
     const t = times();
     const s = survs();
@@ -825,6 +846,10 @@ const createUntitled: PlotomicsFactory<KmOptions> = (el, initial) => {
     return end;
   }
   function maxTime(): number {
+    known.maxTime ??= findMaxTime();
+    return known.maxTime;
+  }
+  function findMaxTime(): number {
     const t = times();
     let m = 0;
     // Only the rows that are drawn size the axis: a row left out, for a
@@ -846,6 +871,10 @@ const createUntitled: PlotomicsFactory<KmOptions> = (el, initial) => {
     return m > 0 ? m : 1;
   }
   function yMin(): number {
+    known.yMin ??= findYMin();
+    return known.yMin;
+  }
+  function findYMin(): number {
     if (opts.yFromZero) return 0;
     let m = 1;
     // Only the rows that are drawn set the floor, as they set the time axis.
@@ -1030,6 +1059,10 @@ const createUntitled: PlotomicsFactory<KmOptions> = (el, initial) => {
    * tooltip both read these points, so they agree.
    */
   function curves(): Curve[] {
+    known.curves ??= findCurves();
+    return known.curves;
+  }
+  function findCurves(): Curve[] {
     const tArr = times();
     const sArr = survs();
     const lower = lowers();
@@ -1658,10 +1691,12 @@ const createUntitled: PlotomicsFactory<KmOptions> = (el, initial) => {
       // New data starts with no stratum emphasized.
       emphasis.clear();
       data = next;
+      known = {};
       render();
     },
     setOptions(next) {
       opts = mergeOptions(opts, next);
+      known = {};
       theme = resolveTheme(opts.theme);
       sizes = textSizes(theme);
       // A new padding changes the plot box.
