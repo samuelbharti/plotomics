@@ -107,6 +107,7 @@ import {
   hideUnreadableColours,
   setCanvasColour,
 } from "../core/paint.js";
+import type { PlotArea } from "../core/stack.js";
 
 export interface LollipopOptions extends TitleOptions {
   /** Radius of the smallest stem head, in pixels. */
@@ -1037,11 +1038,24 @@ function fillRounded(
   }
 }
 
+/** The handle {@link createLollipop} returns. */
+export interface LollipopInstance extends PlotomicsInstance<LollipopOptions> {
+  /**
+   * Where the stems are drawn in the element, and the residues from 1 to
+   * the protein length across it as `x`. A stack lines a track of residues
+   * up with them; the plot does not zoom, so the stack keeps that range.
+   */
+  plotArea(): PlotArea;
+}
+
 // ---------------------------------------------------------------------------
 // Factory
 // ---------------------------------------------------------------------------
 
-const createUntitled: PlotomicsFactory<LollipopOptions> = (el, initial) => {
+const createUntitled: PlotomicsFactory<LollipopOptions, LollipopInstance> = (
+  el,
+  initial,
+) => {
   let opts: LollipopOptions = mergeOptions(
     defaultLollipopOptions,
     initial.options,
@@ -2592,7 +2606,7 @@ const createUntitled: PlotomicsFactory<LollipopOptions> = (el, initial) => {
     doResize(m.width, m.height);
   }
 
-  const instance: PlotomicsInstance<LollipopOptions> = {
+  const instance: LollipopInstance = {
     setData(next) {
       // New data starts with no class picked out.
       quiet = true;
@@ -2610,6 +2624,16 @@ const createUntitled: PlotomicsFactory<LollipopOptions> = (el, initial) => {
     },
     resize(w, h) {
       doResize(w, h);
+    },
+    plotArea() {
+      const area: PlotArea = {
+        left: plot.padding.left + layout.left,
+        top: plot.padding.top + layout.top,
+        width: layout.innerW,
+        height: Math.max(0, layout.axisY - layout.top),
+      };
+      if (plen() > 1) area.x = [1, plen()];
+      return area;
     },
     exportSVG() {
       const out = svg.cloneNode(true) as SVGSVGElement;

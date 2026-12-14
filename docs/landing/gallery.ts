@@ -17,11 +17,13 @@ import { createNetwork } from "../../pkg-js/src/components/network.js";
 import { createOncoplot } from "../../pkg-js/src/components/oncoplot.js";
 import { createProfile } from "../../pkg-js/src/components/profile.js";
 import { createSpatial } from "../../pkg-js/src/components/spatial.js";
+import { createTrack } from "../../pkg-js/src/components/track.js";
 import { createTreemap } from "../../pkg-js/src/components/treemap.js";
 import { createUpset } from "../../pkg-js/src/components/upset.js";
 import { createViolin } from "../../pkg-js/src/components/violin.js";
 import { createVolcano } from "../../pkg-js/src/components/volcano.js";
 import type { PlotomicsInstance } from "../../pkg-js/src/core/index.js";
+import { createStack } from "../../pkg-js/src/core/stack.js";
 import {
   clusterMatrix,
   clusterSamples,
@@ -97,7 +99,41 @@ const MAKERS: Record<string, (el: HTMLElement) => Plot> = {
       options: { transform: "log", label: "chr (synthetic)" },
     }),
   igv: (el) => createIgv(el, { options: igvDemoOptions }),
+  track: (el) => sampleTrack(el),
 };
+
+/**
+ * The track as it is used: the mean of each sample as a bar, coloured by
+ * tissue, over the columns of a clustermap and in its leaf order.
+ */
+function sampleTrack(el: HTMLElement): Plot {
+  const nrows = 40;
+  const ncols = 24;
+  const data = clusterMatrix(nrows, ncols, 4);
+  const values = data.columns.values as Float32Array;
+  const tissue = clusterSamples(nrows, ncols, 4)[0]?.values ?? [];
+  const mean = Array.from({ length: ncols }, (_, c) => {
+    let sum = 0;
+    for (let r = 0; r < nrows; r += 1) sum += values[r * ncols + c] as number;
+    return sum / nrows;
+  });
+  return createStack(el, {
+    sizes: [1, 3],
+    gap: 4,
+    plots: [
+      (cell) =>
+        createTrack(cell, {
+          data: { columns: { y: mean, group: tissue.map(String) } },
+          options: { yLabel: "mean", legendTitle: "tissue" },
+        }),
+      (cell) =>
+        createClustermap(cell, {
+          data,
+          options: { colormap: "rdbu", zScore: true, linkage: "average" },
+        }),
+    ],
+  });
+}
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 

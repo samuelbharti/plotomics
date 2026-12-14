@@ -27,6 +27,8 @@ from .violin import Violin, violin_density
 from .volcano import Volcano
 from .embedding import Embedding
 from .link import LinkedPlots, link_plots
+from .track import Track
+from .stack import Stack, stack_plots
 
 __all__ = [
     "PlotomicsWidget",
@@ -51,6 +53,9 @@ __all__ = [
     "Embedding",
     "LinkedPlots",
     "link_plots",
+    "Track",
+    "Stack",
+    "stack_plots",
 ]
 
 __version__ = "0.3.0"

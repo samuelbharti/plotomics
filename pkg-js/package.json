@@ -71,6 +71,10 @@
       "types": "./dist/lib/components/spatial.d.ts",
       "import": "./dist/lib/components/spatial.js"
     },
+    "./track": {
+      "types": "./dist/lib/components/track.d.ts",
+      "import": "./dist/lib/components/track.js"
+    },
     "./treemap": {
       "types": "./dist/lib/components/treemap.d.ts",
       "import": "./dist/lib/components/treemap.js"

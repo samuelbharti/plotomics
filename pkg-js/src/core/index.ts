@@ -220,6 +220,21 @@ export {
 } from "./transition.js";
 
 export {
+  type DataLegendPosition,
+  DATA_LABEL_MIN_SHARE,
+  type GroupCentre,
+  groupCentres,
+  type DataLabel,
+  type PlacedLabel,
+  type LabelArea,
+  placeDataLabels,
+  type DataLabelHandle,
+  drawDataLabels,
+} from "./legend-data.js";
+
+export { onlyPaddingChanged } from "./padding-change.js";
+
+export {
   type RampTick,
   type RampTickRoom,
   type RampTicks,
@@ -235,16 +250,28 @@ export {
 } from "./legend-ramp.js";
 
 export {
-  type DataLegendPosition,
-  DATA_LABEL_MIN_SHARE,
-  type GroupCentre,
-  groupCentres,
-  type DataLabel,
-  type PlacedLabel,
-  type LabelArea,
-  placeDataLabels,
-  type DataLabelHandle,
-  drawDataLabels,
-} from "./legend-data.js";
-
-export { onlyPaddingChanged } from "./padding-change.js";
+  type StackDirection,
+  type PlotArea,
+  type AxisView,
+  type LeafOrder,
+  type StackLegend,
+  type StackablePlot,
+  type StackEntry,
+  type StackOptions,
+  type StackSpec,
+  type StackInstance,
+  type AlignSide,
+  defaultStackOptions,
+  isRange,
+  stackLengths,
+  alignPadding,
+  unionRange,
+  sameRange,
+  covers,
+  fitRange,
+  rangeShare,
+  shareRange,
+  onlyDomain,
+  mergeLegends,
+  createStack,
+} from "./stack.js";
