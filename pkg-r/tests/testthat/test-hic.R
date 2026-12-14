@@ -298,3 +298,19 @@ test_that("hic() sends a genomic start and a colour bar title", {
     )
   }
 })
+
+test_that("hic() sends legend_position and checks it", {
+  expect_equal(hic(matrix(1:9, 3))$x$options$legendPosition, "right")
+  for (p in c("top", "bottom", "none")) {
+    expect_equal(hic(matrix(1:9, 3), legend_position = p)$x$options$legendPosition, p)
+  }
+  for (bad in list("left", NA_character_, c("top", "bottom"), 1)) {
+    expect_error(
+      hic(matrix(1:9, 3), legend_position = bad),
+      "`legend_position` has to be one of"
+    )
+  }
+  # Last before the titles.
+  args <- names(formals(hic))
+  expect_equal(args[match("title", args) - 1L], "legend_position")
+})

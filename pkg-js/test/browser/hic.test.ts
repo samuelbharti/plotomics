@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   colormapLUT,
   createHic,
@@ -262,9 +262,13 @@ describe("hic missing bins", () => {
         .map((c, i) => (near(c, white) ? fraction(i) : -1))
         .filter((f) => f >= 0);
       expect(blank.length, `zoom step ${zoom}`).toBeGreaterThan(0);
+      // The wheel sits on the frame centre, which can be a fraction of a
+      // pixel off bin 500 in the overview. Each zoom about that point scales
+      // the offset, so the slack grows with the zoom: half an overview pixel.
+      const slack = 2 * pixel + 0.5 * 1.15 ** zoom * pixel;
       for (const f of blank) {
-        expect(f, `zoom step ${zoom}`).toBeGreaterThan(from - 2 * pixel);
-        expect(f, `zoom step ${zoom}`).toBeLessThan(to + 2 * pixel);
+        expect(f, `zoom step ${zoom}`).toBeGreaterThan(from - slack);
+        expect(f, `zoom step ${zoom}`).toBeLessThan(to + slack);
       }
     }
   });
@@ -561,7 +565,7 @@ describe("hic colour bar labels", () => {
   const barLabels = (el: HTMLElement) =>
     (
       Array.from(
-        el.querySelectorAll('svg text[text-anchor="start"]'),
+        el.querySelectorAll("svg text[data-ramp-tick]"),
       ) as SVGTextElement[]
     )
       .filter((t) => t.textContent)
@@ -792,7 +796,7 @@ function mapPixel(el: HTMLElement, x: number, y: number): number[] {
 function barTicks(el: HTMLElement): { label: string; y: number }[] {
   return (
     Array.from(
-      el.querySelectorAll('svg text[text-anchor="start"]'),
+      el.querySelectorAll("svg text[data-ramp-tick]"),
     ) as SVGTextElement[]
   )
     .filter((t) => t.textContent)
@@ -998,5 +1002,126 @@ describe("hic genomic start", () => {
       expect(bp).toBeGreaterThanOrEqual(1_234_567);
       expect(bp).toBeLessThanOrEqual(1_874_567);
     }
+  });
+});
+
+describe("hic view reset and colour bar position", () => {
+  const genomeData = {
+    columns: { values: decay(64) },
+    meta: { n: 64, binSize: 10_000 },
+  };
+  /** Zoom in on the middle of the map. */
+  const zoomIn = (el: HTMLElement) => {
+    const canvas = el.querySelector("canvas") as HTMLCanvasElement;
+    const r = mapRect(el);
+    for (let i = 0; i < 6; i += 1) {
+      canvas.dispatchEvent(
+        new WheelEvent("wheel", {
+          deltaY: -200,
+          clientX: r.left + r.width / 2,
+          clientY: r.top + r.height / 2,
+          bubbles: true,
+          cancelable: true,
+        }),
+      );
+    }
+  };
+
+  it("animates the reset of the view, and jumps under reduced motion", async () => {
+    const el = container(600, 480);
+    const hic = createHic(el, { data: genomeData });
+    instances.push(hic);
+    const home = xTicks(el).join(" ");
+    zoomIn(el);
+    const zoomed = xTicks(el).join(" ");
+    expect(zoomed).not.toBe(home);
+    // Before, the view jumped home within the call.
+    (hic as unknown as { resetView(): void }).resetView();
+    expect(xTicks(el).join(" ")).toBe(zoomed);
+    await expect.poll(() => xTicks(el).join(" "), { timeout: 2000 }).toBe(home);
+    const media = vi.spyOn(window, "matchMedia").mockImplementation(
+      (query: string) =>
+        ({
+          matches: query.includes("reduce"),
+          media: query,
+          addEventListener() {},
+          removeEventListener() {},
+        }) as unknown as MediaQueryList,
+    );
+    try {
+      zoomIn(el);
+      expect(xTicks(el).join(" ")).not.toBe(home);
+      (hic as unknown as { resetView(): void }).resetView();
+      expect(xTicks(el).join(" ")).toBe(home);
+    } finally {
+      media.mockRestore();
+    }
+  });
+
+  it("draws its axes with the axis look: short ticks and muted labels", () => {
+    const el = container(600, 480);
+    instances.push(
+      createHic(el, {
+        data: genomeData,
+        options: { theme: { axis: "#202020", muted: "#808080" } },
+      }),
+    );
+    const labels = Array.from(
+      el.querySelectorAll('svg text[text-anchor="middle"]'),
+    ).filter((t) => t.textContent);
+    expect(labels.length).toBeGreaterThan(1);
+    for (const t of labels) expect(t.getAttribute("fill")).toBe("#808080");
+    // Before, the ticks were 5 px and the labels in the axis colour.
+    const r = mapRect(el);
+    const ticks = Array.from(el.querySelectorAll("svg line")).filter(
+      (l) => l.getAttribute("x1") === l.getAttribute("x2"),
+    );
+    expect(ticks.length).toBeGreaterThan(1);
+    for (const l of ticks) {
+      const len = Number(l.getAttribute("y2")) - Number(l.getAttribute("y1"));
+      expect(len).toBe(4);
+      expect(l.getAttribute("stroke")).toBe("#202020");
+    }
+    expect(r.width).toBeGreaterThan(0);
+  });
+
+  it("puts the colour bar where legendPosition says", () => {
+    const make = (legendPosition?: "right" | "top" | "bottom" | "none") => {
+      const el = container(600, 480);
+      instances.push(
+        createHic(el, {
+          data: genomeData,
+          options: legendPosition ? { legendPosition } : {},
+        }),
+      );
+      return el;
+    };
+    const bar = (el: HTMLElement) =>
+      (
+        Array.from(el.querySelectorAll("svg rect")).find((r) =>
+          (r.getAttribute("fill") ?? "").startsWith("url("),
+        ) as SVGRectElement
+      ).getBoundingClientRect();
+    const right = make();
+    expect(bar(right).left).toBeGreaterThan(mapRect(right).right);
+    expect(bar(right).height).toBeGreaterThan(bar(right).width);
+    // Under the axis labels, flat.
+    const bottom = make("bottom");
+    const lowest = Math.max(
+      ...Array.from(bottom.querySelectorAll('svg text[text-anchor="middle"]'))
+        .filter((t) => t.textContent && !t.hasAttribute("data-ramp-tick"))
+        .map((t) => t.getBoundingClientRect().bottom),
+    );
+    expect(bar(bottom).top).toBeGreaterThan(lowest);
+    expect(bar(bottom).width).toBeGreaterThan(bar(bottom).height);
+    expect(bar(bottom).bottom).toBeLessThanOrEqual(
+      bottom.getBoundingClientRect().bottom,
+    );
+    // Above the map.
+    const top = make("top");
+    expect(bar(top).bottom).toBeLessThan(mapRect(top).top);
+    // None.
+    const none = make("none");
+    expect(none.querySelector("svg linearGradient")).toBeNull();
   });
 });

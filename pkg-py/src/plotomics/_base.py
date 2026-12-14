@@ -700,3 +700,17 @@ def _titles(
         if text is not None:
             options[name] = text
     return options
+
+
+def _check_legend_position(value: Any) -> str:
+    """Stop with a clear message when ``value`` is not a legend position.
+
+    The matrix plots put their legend at ``"right"``, ``"top"``,
+    ``"bottom"`` or nowhere (``"none"``); the browser would guess for any
+    other value.
+    """
+    if not isinstance(value, str) or value not in ("right", "top", "bottom", "none"):
+        raise ValueError(
+            '`legend_position` has to be one of "right", "top", "bottom" or "none".'
+        )
+    return value

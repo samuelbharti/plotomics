@@ -235,16 +235,19 @@ def test_clustermap_sends_a_numpy_leaf_order_as_a_list():
 
 
 def test_clustermap_warns_when_an_axis_is_too_large_to_cluster():
-    mat = np.arange(1001 * 2, dtype=float).reshape(1001, 2)
-    with pytest.warns(UserWarning, match="`matrix` has 1001 rows, more than"):
+    mat = np.arange(3001 * 2, dtype=float).reshape(3001, 2)
+    with pytest.warns(UserWarning, match="`matrix` has 3001 rows, more than the 3000"):
         Clustermap(mat)
-    with pytest.warns(UserWarning, match="`matrix` has 1001 columns"):
+    with pytest.warns(UserWarning, match="`matrix` has 3001 columns"):
         Clustermap(mat.T)
     with warnings.catch_warnings():
         warnings.simplefilter("error")
         Clustermap(mat, cluster_rows=False)
-        Clustermap(mat, row_linkage=list(range(1001)))
-        Clustermap(mat[:1000])
+        Clustermap(mat, row_linkage=list(range(3001)))
+        # Clustering takes time and memory as the square of the leaves, so
+        # the browser clusters 3000 of them.
+        Clustermap(mat[:3000])
+        Clustermap(mat[:2000], row_split=3)
 
 
 def test_clustermap_sends_vmin_vmax_and_center_when_given():
@@ -356,12 +359,12 @@ def test_clustermap_checks_the_split_arguments():
         (
             {"row_split": 2, "cluster_rows": False},
             "`row_split` as a number cuts the row dendrogram, and there is none: "
-            "cluster the rows (at most 1000), or pass a linkage with merges.",
+            "cluster the rows (at most 3000), or pass a linkage with merges.",
         ),
         (
             {"row_split": 2, "row_linkage": list(range(8))},
             "`row_split` as a number cuts the row dendrogram, and there is none: "
-            "cluster the rows (at most 1000), or pass a linkage with merges.",
+            "cluster the rows (at most 3000), or pass a linkage with merges.",
         ),
         ({"row_split": ["a", "b", "a"]}, "`row_split` has 3 labels; `matrix` has 8 rows."),
         (
@@ -391,30 +394,36 @@ def test_clustermap_checks_the_split_arguments():
 
 
 def test_clustermap_warns_about_a_group_too_large_to_cluster():
-    mat = np.arange(1200 * 2, dtype=float).reshape(1200, 2)
+    mat = np.arange(3200 * 2, dtype=float).reshape(3200, 2)
     with warnings.catch_warnings():
         warnings.simplefilter("error")
-        Clustermap(mat, row_split=["a"] * 600 + ["b"] * 600)
+        Clustermap(mat, row_split=["a"] * 1600 + ["b"] * 1600)
     with pytest.warns(
-        UserWarning, match="The split has 1100 rows in groups that keep their order"
+        UserWarning, match="The split has 3100 rows in groups that keep their order"
     ):
-        Clustermap(mat, row_split=["a"] * 1100 + ["b"] * 100)
+        Clustermap(mat, row_split=["a"] * 3100 + ["b"] * 100)
 
 
 def test_clustermap_warns_when_the_groups_of_a_split_cost_too_much_to_cluster():
-    # Two groups of 1000 rows would hold the page twice as long as 1000 rows:
+    # Two groups of 3000 rows would hold the page twice as long as 3000 rows:
     # the browser clusters one of them.
-    mat = np.arange(2000 * 2, dtype=float).reshape(2000, 2)
+    mat = np.arange(6000 * 2, dtype=float).reshape(6000, 2)
     with pytest.warns(
-        UserWarning, match="The split has 1000 rows in groups that keep their order"
+        UserWarning, match="The split has 3000 rows in groups that keep their order"
     ):
-        Clustermap(mat, row_split=["a"] * 1000 + ["b"] * 1000)
-    # A group of 1000 rows still clusters beside small ones, and many small
+        Clustermap(mat, row_split=["a"] * 3000 + ["b"] * 3000)
+    # A group of 3000 rows still clusters beside small ones, and many small
     # groups cost little.
     with warnings.catch_warnings():
         warnings.simplefilter("error")
-        Clustermap(mat, row_split=["a"] * 1000 + [f"g{i % 20}" for i in range(1000)])
-        Clustermap(mat, row_split=[f"g{i % 20}" for i in range(2000)])
+        Clustermap(mat, row_split=["a"] * 3000 + [f"g{i % 20}" for i in range(3000)])
+        Clustermap(mat, row_split=[f"g{i % 20}" for i in range(6000)])
+    # The sizes squared count: two groups of 2500 are past 1.25 times 3000
+    # squared.
+    with pytest.warns(
+        UserWarning, match="The split has 2500 rows in groups that keep their order"
+    ):
+        Clustermap(mat[:5000], row_split=["a"] * 2500 + ["b"] * 2500)
 
 
 def test_clustermap_sends_annotation_variables_of_the_rows_and_columns():
@@ -560,3 +569,16 @@ def test_clustermap_takes_annotation_colours_by_name():
         with pytest.raises(ValueError) as e:
             Clustermap(mat, col_annotations=samples, annotation_colors=colors)
         assert str(e.value) == message, colors
+
+
+def test_clustermap_legend_position_goes_to_the_browser():
+    mat = np.array([[1.0, 5.0], [2.0, 8.0], [3.0, 9.0]])
+    assert Clustermap(mat).options["legendPosition"] == "right"
+    for p in ("top", "bottom", "none"):
+        assert Clustermap(mat, legend_position=p).options["legendPosition"] == p
+    for bad in ("left", None, 1):
+        with pytest.raises(ValueError, match="`legend_position` has to be one of"):
+            Clustermap(mat, legend_position=bad)
+    # Last before the titles.
+    params = list(inspect.signature(Clustermap.__init__).parameters)
+    assert params[params.index("title") - 1] == "legend_position"

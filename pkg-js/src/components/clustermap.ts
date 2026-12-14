@@ -30,9 +30,10 @@
  * and a label per row or column groups them by label, each group clustered
  * on its own.
  *
- * Clustering (agglomerative, with ml-hclust) takes at least O(n^2), so only
- * axes with <= MAX_CLUSTER_N leaves are clustered automatically. For a larger
- * matrix, pass a precomputed leaf order or dendrogram in `meta.rowLinkage` and
+ * Clustering (agglomerative, with the nearest-neighbour chain method of
+ * clustermap-hclust.ts) takes O(n^2) time and memory, so only axes with
+ * <= MAX_CLUSTER_N leaves are clustered automatically. For a larger matrix,
+ * pass a precomputed leaf order or dendrogram in `meta.rowLinkage` and
  * `meta.colLinkage`.
  *
  * When the rows (or columns) are too tight for every label, every second,
@@ -58,9 +59,15 @@ import {
   categoricalColors,
   evenBlocks,
   poolBlocks,
-  fitDomainTicks,
-  formatTicks,
   formatValue,
+  type LegendBox,
+  type LegendPosition,
+  layoutLegend,
+  drawLegend,
+  type RampLegendBox,
+  layoutRampLegend,
+  drawRampLegend,
+  linearRampTicks,
   createTooltip,
   createPlotBox,
   type Tooltip,
@@ -77,12 +84,11 @@ import {
   type Linkage,
   type Metric,
   MAX_CLUSTER_N,
+  axisVectors,
   cellAt,
-  clusterVectors,
+  clusterPacked,
   identityOrder,
   normalizePrecomputed,
-  toColVectors,
-  toRowVectors,
   zScoreByRow,
 } from "./clustermap-cluster.js";
 import {
@@ -171,6 +177,18 @@ export interface ClustermapOptions extends TitleOptions {
   showLabels: boolean;
   /** Title of the colorbar legend. */
   legendTitle: string;
+  /**
+   * Where the legend goes: the colour bar, the groups of a split whose
+   * branches take the groups' colours, and an entry per annotation.
+   * "right" (the default) puts it in a gutter right of the row labels, in
+   * columns when it is taller than the plot; "bottom" under the column
+   * labels and "top" above the dendrogram, side by side across the whole
+   * width, so the heatmap keeps the width; "none" draws no legend. The
+   * gutter takes at most 45% of the width, and a band above or below 30%
+   * of the height; entries past that are left out, and long lists of
+   * levels end with "+N more".
+   */
+  legendPosition: LegendPosition;
   theme: Partial<PlotomicsTheme>;
   /**
    * Split the rows into groups, `splitGap` px from each other. A number k cuts
@@ -184,11 +202,11 @@ export interface ClustermapOptions extends TitleOptions {
    * colour, and the groups take the order in which their labels first
    * appear, with a missing label (null) last. `{ values, levels }` gives the
    * group order too. The groups are clustered smallest first while their
-   * sizes cubed add up to at most 1.25 times 1000 cubed: the time to
-   * cluster grows with the cube of the rows, so together the groups take
-   * about as long as 1000 rows clustered at once, and eight groups of 500
-   * rows cost as much as one of 1000. A group past that, or of more than
-   * 1000 rows, keeps its order and has no dendrogram. With a precomputed
+   * sizes squared add up to at most 1.25 times 3000 squared: the time to
+   * cluster grows with the square of the rows, so together the groups take
+   * about as long as 3000 rows clustered at once, and four groups of 1500
+   * rows cost as much as one of 3000. A group past that, or of more than
+   * 3000 rows, keeps its order and has no dendrogram. With a precomputed
    * row linkage, the rows of each group keep its order and no dendrogram
    * is drawn. `null` (the default) does not split.
    */
@@ -228,6 +246,7 @@ export const defaultClustermapOptions: ClustermapOptions = {
   showColDendrogram: true,
   showLabels: true,
   legendTitle: "value",
+  legendPosition: "right",
   theme: {},
   rowSplit: null,
   colSplit: null,
@@ -264,10 +283,28 @@ const MISSING_COLOR = "#CCCCCC";
 const STRIP_GAP = 2;
 /** Space between the heatmap and its annotation strips, in px. */
 const STRIP_PAD = 4;
-/** Space between two legend entries of annotations, in px. */
+/** Space between two legend entries, one under the other, in px. */
 const BLOCK_GAP = 10;
 /** Space between two columns of the legend, in px. */
 const COLUMN_GAP = 14;
+/** Space between the row labels and a legend at the right, in px. */
+const LEGEND_GAP = 8;
+/** Widest a column of the legend at the right gets, at the default text size. */
+const MAX_LEGEND_COLUMN = 160;
+/**
+ * Narrowest second or later column of legend entries, in px at 12 px
+ * labels. A narrower column would cut most of its names short.
+ */
+const MIN_LEGEND_COLUMN = 72;
+/** The largest share of the height a legend above or below takes. */
+const MAX_BAND_SHARE = 0.3;
+/** Space between the plot and a legend above or below it, in px. */
+const BAND_GAP = 8;
+/** Space between two entries side by side, and two rows of them, in px. */
+const ENTRY_GAP = 20;
+const ROW_GAP = 6;
+/** Length of the colour bar of a numeric annotation upright, in px. */
+const ANNOTATION_RAMP_H = 60;
 /** The ramp of a numeric annotation without colours: light to dark purple. */
 const ANNOTATION_RAMP = ["#EFEDF5", "#9E9AC8", "#54278F"];
 /**
@@ -275,6 +312,8 @@ const ANNOTATION_RAMP = ["#EFEDF5", "#9E9AC8", "#54278F"];
  * other, while an entry has no room (see fitLegend).
  */
 const LEGEND_STEPS = [12, 8, 5, 3];
+/** Lengths of the colour bar of the cells at the right, tried in turn. */
+const RAMP_STEPS = [160, 100, 60];
 
 // ---------------------------------------------------------------------------
 // Pure layout helper (kept here, exercised via the factory + tests)
@@ -322,7 +361,7 @@ export interface Layout {
  * keeps the height. The caps on the label gutters scale with the label size
  * in `sizes`. Row annotation strips sit between the heatmap and the row
  * labels, and column annotation strips between the column dendrogram and
- * the heatmap.
+ * the heatmap. A legend above or below takes `band` px of the height.
  */
 export function computeLayout(
   width: number,
@@ -343,6 +382,8 @@ export function computeLayout(
   sizes: TextSizes = DEFAULT_SIZES,
   /** Room for annotation strips: right of the heatmap, and above it. */
   strips: { rowW: number; colH: number } = { rowW: 0, colH: 0 },
+  /** Height of a legend band above the plot and below it. */
+  band: { top: number; bottom: number } = { top: 0, bottom: 0 },
 ): Layout {
   const k = sizes.label / DEFAULT_SIZES.label;
   const rowDendroW = opts.showRowDendrogram && opts.hasRowDendro ? DENDRO : 0;
@@ -372,9 +413,9 @@ export function computeLayout(
   const rowStripsW = Math.max(0, strips.rowW);
   const colStripsH = Math.max(0, strips.colH);
   const x = EDGE + rowDendroW;
-  const y = EDGE + colDendroH + colStripsH;
+  const y = EDGE + Math.max(0, band.top) + colDendroH + colStripsH;
   const w = Math.max(1, width - x - rowStripsW - labelW - colorbarW);
-  const h = Math.max(1, height - y - labelH);
+  const h = Math.max(1, height - y - labelH - Math.max(0, band.bottom));
   return {
     rowDendroW,
     colDendroH,
@@ -473,7 +514,7 @@ const createUntitled: PlotomicsFactory<ClustermapOptions> = (el, initial) => {
   // Where the groups of each axis sit in the current layout.
   let rowPos: SplitPositions = splitPositions(0, [], 0);
   let colPos: SplitPositions = splitPositions(0, [], 0);
-  let legend: LegendPlan = { width: COLORBAR_W, blocks: [], dropped: 0 };
+  let legend: LegendPlan = { width: PAD, height: 0, parts: [], dropped: 0 };
 
   // ---- input parsing ----
   function readMeta(): {
@@ -552,7 +593,7 @@ const createUntitled: PlotomicsFactory<ClustermapOptions> = (el, initial) => {
     // split by labels, reused when nothing the axis depends on changed.
     rowCache = orderAxis(
       nrows,
-      () => toRowVectors(display, nrows, ncols),
+      (members) => axisVectors(display, nrows, ncols, false, members),
       opts.clusterRows,
       meta.rowLinkage,
       splitLabels(opts.rowSplit, nrows),
@@ -560,7 +601,7 @@ const createUntitled: PlotomicsFactory<ClustermapOptions> = (el, initial) => {
     );
     colCache = orderAxis(
       ncols,
-      () => toColVectors(display, nrows, ncols),
+      (members) => axisVectors(display, nrows, ncols, true, members),
       opts.clusterCols,
       meta.colLinkage,
       splitLabels(opts.colSplit, ncols),
@@ -579,11 +620,12 @@ const createUntitled: PlotomicsFactory<ClustermapOptions> = (el, initial) => {
   /**
    * The leaf order and dendrograms of an axis of `n`, from `cache` when the
    * inputs are those it was made from. With `labels`, each group of the
-   * split is ordered on its own.
+   * split is ordered on its own. `vectors` packs the rows (or columns) of
+   * `members`, or all of them, for clustering.
    */
   function orderAxis(
     n: number,
-    vectors: () => number[][],
+    vectors: (members: number[] | null) => ReturnType<typeof axisVectors>,
     cluster: boolean,
     linkage: unknown,
     labels: ReturnType<typeof splitLabels>,
@@ -602,10 +644,12 @@ const createUntitled: PlotomicsFactory<ClustermapOptions> = (el, initial) => {
     if (cache?.key === key) return cache;
     const pre = normalizePrecomputed(linkage, n);
     if (!labels) {
+      const packed = !pre && cluster && n <= MAX_CLUSTER_N && n >= 2;
+      const v = packed ? vectors(null) : null;
       const res = pre
         ? pre
-        : cluster && n <= MAX_CLUSTER_N && n >= 2
-          ? clusterVectors(vectors(), opts.metric, opts.linkage)
+        : v
+          ? clusterPacked(v.x, v.n, v.d, opts.metric, opts.linkage)
           : { order: identityOrder(n), dendrogram: null };
       return {
         key,
@@ -620,7 +664,6 @@ const createUntitled: PlotomicsFactory<ClustermapOptions> = (el, initial) => {
     const order: number[] = [];
     const trees: AxisTree[] = [];
     const groups: AxisGroup[] = [];
-    let all: number[][] | null = null;
     let slot: Int32Array | null = null;
     // Clustering every group could hold the page far longer than one axis
     // of MAX_CLUSTER_N leaves; the groups past that budget keep their order.
@@ -643,13 +686,8 @@ const createUntitled: PlotomicsFactory<ClustermapOptions> = (el, initial) => {
         const at = slot;
         local = [...m].sort((a, b) => (at[a] as number) - (at[b] as number));
       } else if (clustered[g]) {
-        if (!all) all = vectors();
-        const vs = all;
-        const res = clusterVectors(
-          m.map((i) => vs[i] as number[]),
-          opts.metric,
-          opts.linkage,
-        );
+        const v = vectors(m);
+        const res = clusterPacked(v.x, v.n, v.d, opts.metric, opts.linkage);
         local = res.order.map((i) => m[i] as number);
         if (res.dendrogram) {
           trees.push({ d: res.dendrogram, offset: order.length, group: g });
@@ -1067,262 +1105,276 @@ const createUntitled: PlotomicsFactory<ClustermapOptions> = (el, initial) => {
     longestCache.set(labels, { font, w });
     return w;
   }
-  /**
-   * Room under the colour bar: the lower half of the label centred on its
-   * bottom end, and, when the matrix has missing cells, the NA swatch,
-   * which starts 0.6 of a label and 8 px under the bar and whose label
-   * ends 5 px and 0.61 of a label under its top (see renderColorbar).
-   */
-  function colorbarUnder(): number {
-    const size = sizes.label;
-    if (!anyMissing) return Math.ceil(0.6 * size) + 2;
-    return (
-      Math.round(0.6 * size) + 8 + Math.ceil(Math.max(10, 5 + 0.61 * size)) + 2
-    );
-  }
-  /**
-   * Top and height of the colour bar beside the heatmap of `l`. The bar
-   * starts low enough for half of the label centred on its top. It is at
-   * most 160 px tall and ends inside the heatmap's height, with what goes
-   * under it; it is at least three labels tall when the widget has the
-   * room, and never runs past the bottom of the widget.
-   */
-  function colorbarBox(l: Layout = layout): { y0: number; barH: number } {
-    const size = sizes.label;
-    const y0 = Math.max(l.heat.y + 4, Math.ceil(0.5 * size) + 1);
-    const under = colorbarUnder();
-    const fits = Math.min(160, l.heat.y + l.heat.h - y0 - under);
-    return {
-      y0,
-      barH: Math.max(
-        1,
-        Math.min(height - y0 - under, Math.max(40, 3 * size, fits)),
-      ),
-    };
-  }
-  /**
-   * Room for the colour bar's tick labels in its gutter at the largest
-   * share of the widget (see colorbarWidth): all of the gutter but its
-   * 27 px of bar and gaps and the title column.
-   */
-  function colorbarLabelRoom(): number {
-    const cap = Math.max(COLORBAR_W, Math.floor(width * MAX_COLORBAR_SHARE));
-    return cap - 27 - 1.4 * sizes.axisTitle;
-  }
-  /**
-   * The colour bar's ticks for a bar `barH` tall: round values inside the
-   * colour range, as many as the bar holds a line and a half of text from
-   * each other, labelled in one unit. When those labels are wider than the
-   * gutter can hold, a coarser step takes their place, with fewer and
-   * shorter labels, such as "123457" for "123457.5". The labels are cut
-   * only when even those of the coarsest step do not fit.
-   */
-  function colorbarTicks(barH: number): {
-    ticks: number[];
-    labels: string[];
-    flat: boolean;
-  } {
-    const room = colorbarLabelRoom();
-    let best = { ticks: [] as number[], labels: [] as string[], step: 0 };
-    for (let maxCount = 4; maxCount >= 1; maxCount -= 1) {
-      const { ticks, step } = fitDomainTicks(colorLo, colorHi, barH, {
-        maxCount,
-        minGapPx: 1.6 * sizes.label,
-        endGapPx: sizes.label + 2,
-      });
-      const labels = formatTicks(ticks, step);
-      best = { ticks, labels, step };
-      if (labels.every((s) => labelWidth(s) <= room)) break;
-    }
-    return {
-      ticks: best.ticks,
-      labels: best.labels,
-      // A flat range has one tick and no step.
-      flat: !(best.step > 0),
-    };
-  }
-  /**
-   * Width of the widest tick label of a colour bar `barH` tall, or of its
-   * NA key.
-   */
-  function colorbarTickWidth(barH: number): number {
-    let w = anyMissing ? labelWidth("NA") : 0;
-    for (const t of colorbarTicks(barH).labels) w = Math.max(w, labelWidth(t));
-    return w;
-  }
-  /**
-   * Width of the gutter for a colour bar `barH` tall: 4 px, the 12 px bar,
-   * 5 px, the tick labels, 4 px, then the title turned upright, whose
-   * letters stand 1.1 times its size left of its baseline and 0.3 times
-   * right of it. It takes at most a share of the widget, so the heatmap
-   * keeps the rest; longer tick labels are cut to fit.
-   */
-  function colorbarWidth(barH: number): number {
-    const need =
-      4 + 12 + 5 + colorbarTickWidth(barH) + 4 + 1.4 * sizes.axisTitle;
-    return Math.min(
-      Math.max(COLORBAR_W, Math.floor(width * MAX_COLORBAR_SHARE)),
-      Math.max(COLORBAR_W, Math.ceil(need + 2)),
-    );
-  }
-  /**
-   * The colour bar's title as drawn: the text, cut to the widget height,
-   * its length, and the middle of its run up beside the bar, kept inside
-   * the widget.
-   */
-  function colorbarTitle(box: { y0: number; barH: number }): {
-    label: string;
-    length: number;
-    middle: number;
-  } {
-    const axisTitle = sizes.axisTitle;
-    const label = fitLabel(
-      opts.legendTitle + (opts.zScore ? " (row z-score)" : ""),
-      height - 8,
-      axisTitle,
-    );
-    const length = labelWidth(label, axisTitle);
-    const middle = Math.min(
-      Math.max(box.y0 + box.barH / 2, 4 + length / 2),
-      height - 4 - length / 2,
-    );
-    return { label, length, middle };
+  // ---- legend: the colour bar, the groups and the annotations ----
+  /** Where the legend goes: "right" for a position it does not know. */
+  function legendPosition(): LegendPosition {
+    const p = opts.legendPosition;
+    return p === "top" || p === "bottom" || p === "none" ? p : "right";
   }
 
-  // ---- legend of the annotations ----
-  /** Height of one line of the annotation legend. */
-  function legendLine(): number {
-    return Math.ceil(1.45 * sizes.label);
-  }
-  /** Height of the ramp of a numeric annotation in the legend. */
-  function legendRampH(): number {
-    return Math.max(40, 3 * legendLine());
-  }
   /**
-   * Place the legend entries of the annotations in the right-hand gutter of
-   * `l`: below the colour bar while they fit, then in columns to its right.
-   * Each entry is the variable's name over its levels and colours, or over
-   * a small colour bar for numbers. A list of levels longer than `most`
-   * lines, or too tall for a column, keeps the levels that fit and ends
-   * with "+N more"; entries past the largest share of the widget are left
-   * out, and counted. The width covers the colour bar's gutter and every
-   * column.
+   * The colours of a numeric annotation's ramp, from its low end (0) to
+   * its high end (1), as canvas and SVG styles.
    */
-  function legendPlan(l: Layout, most = Number.POSITIVE_INFINITY): LegendPlan {
-    const box = colorbarBox(l);
-    const cbW = colorbarWidth(box.barH);
-    const tracks = allTracks();
-    if (!tracks.length || nrows === 0 || ncols === 0) {
-      return { width: cbW, blocks: [], dropped: 0 };
+  function annotationRamp(stops: string[]): (t: number) => string {
+    const rgb: RGBTriple[] = [];
+    for (const c of stops) {
+      const b = colourBytes(c, el);
+      if (b) rgb.push([b[0], b[1], b[2]]);
+    }
+    const fn = stopRamp(rgb.length >= 2 ? rgb : rampStops(ANNOTATION_RAMP));
+    return (t: number) => {
+      const [r, g, b] = fn(t);
+      return `rgb(${r}, ${g}, ${b})`;
+    };
+  }
+
+  /**
+   * The entries of the legend, in order: the colour bar of the cells, the
+   * groups of each split whose branches take the groups' colours, then
+   * an entry per annotation, those of the columns first. Each lays itself
+   * out in a room, listing at most `most` levels. Without `groups`, the
+   * groups are left out. At the right, the colour bar of the cells is at
+   * most `rampLength` px long.
+   */
+  function legendEntries(groups = true, rampLength = 160): LegendEntryOf[] {
+    if (nrows === 0 || ncols === 0) return [];
+    const out: LegendEntryOf[] = [];
+    const missing = { label: "NA", color: MISSING_COLOR };
+    out.push((position, maxWidth, maxHeight) => ({
+      id: gradId,
+      list: null,
+      ramp: layoutRampLegend({
+        position,
+        color: ramp(rampName()),
+        ticks: linearRampTicks(colorLo, colorHi),
+        title: opts.legendTitle + (opts.zScore ? " (row z-score)" : ""),
+        missing: anyMissing ? missing : null,
+        maxWidth,
+        maxHeight,
+        length: position === "right" ? rampLength : undefined,
+        theme,
+      }),
+    }));
+    const groupEntry = (axis: AxisModel, shown: boolean, title: string) => {
+      if (axis.groups.length < 2 || !shown || !axis.trees.length) return;
+      const colours = categoricalColors(theme.categorical, axis.groups.length);
+      const items = axis.groups.map((g, i) => ({
+        key: g.name,
+        label: g.name,
+        color: colours[i] as string,
+      }));
+      out.push((position, maxWidth, maxHeight, most) => ({
+        id: "",
+        ramp: null,
+        list: layoutLegend({
+          items,
+          position,
+          title,
+          max: most,
+          maxWidth,
+          maxHeight,
+          theme,
+        }),
+      }));
+    };
+    if (groups) {
+      groupEntry(colAxis, opts.showColDendrogram, "column groups");
+      groupEntry(rowAxis, opts.showRowDendrogram, "row groups");
     }
     const colours = trackColours();
     const all = [...colours.col, ...colours.row];
-    const size = sizes.label;
-    const lh = legendLine();
-    const swatch = Math.round(0.9 * size);
-    const cap = Math.max(COLORBAR_W, Math.floor(width * MAX_COLORBAR_SHARE));
-    const title = colorbarTitle(box);
-    const top = Math.max(2, box.y0 - Math.ceil(0.5 * size));
-    const bottom = height - 2;
-    const blocks: LegendBlock[] = [];
-    // Offsets from the colour bar's left edge, which is 4 px into the
-    // gutter. The colour bar's column ends at its title.
-    let x = 0;
-    let colW = Math.min(
-      cbW - 4,
-      Math.ceil(
-        12 + 5 + colorbarTickWidth(box.barH) + 4 + 1.4 * sizes.axisTitle,
-      ),
-    );
-    let right = cbW;
-    let y =
-      Math.max(
-        box.y0 + box.barH + colorbarUnder(),
-        title.middle + title.length / 2,
-      ) + BLOCK_GAP;
-    let used = false;
-    let dropped = 0;
-    tracks.forEach((t, k) => {
-      const colourList = all[k] ?? [];
-      let items: LegendItem[] = [];
-      // Every level of a strip of categories, and NA.
-      let full: LegendItem[] = [];
-      let ramp: LegendBlock["ramp"] = null;
-      let bodyH: number;
-      let w = labelWidth(t.name, size, "600");
+    allTracks().forEach((t, k) => {
+      const stops = all[k] ?? [];
       if (t.numeric) {
-        const scale = numericScale(t, colourList);
-        const fit = fitDomainTicks(scale.lo, scale.hi, legendRampH(), {
-          maxCount: 3,
-          minGapPx: 1.4 * size,
-          endGapPx: size + 2,
-        });
-        const labels = formatTicks(fit.ticks, fit.step);
-        ramp = { lo: scale.lo, hi: scale.hi, ticks: fit.ticks, labels };
-        let tw = 0;
-        for (const s of labels) tw = Math.max(tw, labelWidth(s));
-        w = Math.max(w, 10 + 5 + tw);
-        bodyH = legendRampH() + Math.ceil(0.6 * size);
-        if (t.missing) {
-          items = [{ label: "NA", color: MISSING_COLOR }];
-          bodyH += lh;
-        }
-      } else {
-        full = t.levels.map((lv, i) => ({
-          label: lv,
-          color: colourList[i] ?? MISSING_COLOR,
+        const scale = numericScale(t, stops);
+        const colour = annotationRamp(
+          stops.length >= 2 ? stops : ANNOTATION_RAMP,
+        );
+        out.push((position, maxWidth, maxHeight) => ({
+          id: `${gradId}-a${k}`,
+          list: null,
+          ramp: layoutRampLegend({
+            position,
+            color: colour,
+            ticks: linearRampTicks(scale.lo, scale.hi),
+            title: t.name,
+            missing: t.missing ? missing : null,
+            maxWidth,
+            maxHeight,
+            length:
+              position === "right" ? ANNOTATION_RAMP_H : 2 * ANNOTATION_RAMP_H,
+            theme,
+          }),
         }));
-        if (t.missing) full.push({ label: "NA", color: MISSING_COLOR });
-        items = shortList(full, most);
-        bodyH = items.length * lh;
-      }
-      for (const it of items) {
-        w = Math.max(w, swatch + 5 + labelWidth(it.label));
-      }
-      let h = lh + bodyH;
-      // A new column when this one has entries, or is the colour bar's,
-      // and the entry does not fit under them.
-      if (y + h > bottom && (used || x === 0)) {
-        x += colW + COLUMN_GAP;
-        colW = 0;
-        y = top;
-        used = false;
-      }
-      if (4 + x >= cap) {
-        dropped += 1;
         return;
       }
-      // Too tall for a whole column: keep the levels that fit.
-      if (y + h > bottom && !t.numeric) {
-        const fit = Math.max(1, Math.floor((bottom - y - lh) / lh));
-        if (fit < items.length) {
-          items = shortList(full, fit);
-          h = lh + items.length * lh;
-        }
-      }
-      const room = Math.max(0, cap - 4 - x);
-      w = Math.min(w, room);
-      blocks.push({ name: t.name, x, y, w, items, ramp, colours: colourList });
-      colW = Math.max(colW, w);
-      right = Math.max(right, Math.ceil(4 + x + w + 2));
-      y += h + BLOCK_GAP;
-      used = true;
+      const items = t.levels.map((lv, i) => ({
+        key: lv,
+        label: lv,
+        color: stops[i] ?? MISSING_COLOR,
+      }));
+      out.push((position, maxWidth, maxHeight, most) => ({
+        id: "",
+        ramp: null,
+        list: layoutLegend({
+          items,
+          position,
+          title: t.name,
+          missing: t.missing ? { key: "NA", ...missing } : null,
+          max: most,
+          maxWidth,
+          maxHeight,
+          theme,
+        }),
+      }));
     });
-    return { width: Math.min(cap, right), blocks, dropped };
+    return out;
+  }
+
+  /** Width and height of a laid-out entry; 0 x 0 when it has no room. */
+  function entrySize(p: Omit<LegendPart, "x" | "y">): [number, number] {
+    const box = p.ramp ?? p.list;
+    return box ? [box.width, box.height] : [0, 0];
   }
 
   /**
-   * The legend for `l`. While an entry has no room, the lists of levels are
-   * cut to 12, 8, 5 and then 3 lines, each ending with "+N more", so a
-   * long list does not push the legend of another strip out of the widget.
+   * Place the entries in a gutter right of the heatmap, at most
+   * `MAX_COLORBAR_SHARE` of the width: one under the other while they fit
+   * the height, then in columns to the right. An entry that only fits a
+   * column shortened goes to the next column whole.
    */
-  function fitLegend(l: Layout): LegendPlan {
-    let plan = legendPlan(l);
-    for (const most of LEGEND_STEPS) {
-      if (!plan.dropped) break;
-      plan = legendPlan(l, most);
+  function planRight(
+    most: number,
+    groups: boolean,
+    rampLength: number,
+  ): LegendPlan {
+    const k = sizes.label / DEFAULT_SIZES.label;
+    const cap =
+      Math.max(COLORBAR_W, Math.floor(width * MAX_COLORBAR_SHARE)) - LEGEND_GAP;
+    const colMax = Math.round(MAX_LEGEND_COLUMN * k);
+    const colMin = Math.round(MIN_LEGEND_COLUMN * k);
+    const maxH = Math.max(0, height - 2 * EDGE);
+    const parts: LegendPart[] = [];
+    let x = 0;
+    let y = 0;
+    let colW = 0;
+    let right = 0;
+    let dropped = 0;
+    for (const entry of legendEntries(groups, rampLength)) {
+      let room = Math.min(colMax, cap - x);
+      if (room <= 0 || (x > 0 && room < colMin)) {
+        dropped += 1;
+        continue;
+      }
+      let part = entry("right", room, maxH - y, most);
+      if (y > 0) {
+        const whole = entry("right", room, maxH, most);
+        if (entrySize(part)[1] < entrySize(whole)[1]) {
+          // A new column, when there is room for one.
+          x += colW + COLUMN_GAP;
+          y = 0;
+          colW = 0;
+          room = Math.min(colMax, cap - x);
+          if (room < colMin) {
+            dropped += 1;
+            continue;
+          }
+          part = entry("right", room, maxH, most);
+        }
+      }
+      const [w, h] = entrySize(part);
+      if (!w || !h) {
+        dropped += 1;
+        continue;
+      }
+      parts.push({ ...part, x, y });
+      colW = Math.max(colW, w);
+      right = Math.max(right, x + w);
+      y += h + BLOCK_GAP;
     }
-    return plan;
+    return {
+      width: parts.length ? Math.ceil(LEGEND_GAP + right + 2) : PAD,
+      height: maxH,
+      parts,
+      dropped,
+    };
+  }
+
+  /**
+   * Place the entries in a band above or below the plot, as wide as the
+   * plot box and at most `MAX_BAND_SHARE` of its height: side by side,
+   * on as many rows as they need.
+   */
+  function planBand(
+    position: "top" | "bottom",
+    most: number,
+    groups: boolean,
+  ): LegendPlan {
+    const maxW = Math.max(0, width - 2 * EDGE);
+    const maxH = Math.floor(height * MAX_BAND_SHARE);
+    const parts: LegendPart[] = [];
+    let x = 0;
+    let y = 0;
+    let lineH = 0;
+    let dropped = 0;
+    for (const entry of legendEntries(groups)) {
+      let part = entry(position, maxW, maxH - y, most);
+      if (x > 0 && x + entrySize(part)[0] > maxW) {
+        y += lineH + ROW_GAP;
+        x = 0;
+        lineH = 0;
+        part = entry(position, maxW, maxH - y, most);
+      }
+      const [w, h] = entrySize(part);
+      if (!w || !h || y + h > maxH) {
+        dropped += 1;
+        continue;
+      }
+      parts.push({ ...part, x, y });
+      x += w + ENTRY_GAP;
+      lineH = Math.max(lineH, h);
+    }
+    return {
+      width: maxW,
+      height: parts.length ? Math.ceil(y + lineH) : 0,
+      parts,
+      dropped,
+    };
+  }
+
+  /**
+   * The legend where `legendPosition` puts it. While an entry has no room,
+   * the lists of levels are cut to 12, 8, 5 and then 3 lines, each ending
+   * with "+N more", so a long list does not push another entry out of the
+   * widget. When even that leaves an entry out, the lists of groups go
+   * first: their colours show on the branches and their names in the
+   * tooltip. Then, at the right, the colour bar of the cells gets shorter.
+   */
+  function planLegend(): LegendPlan {
+    const position = legendPosition();
+    const plan = (most: number, groups: boolean, rampLength = 160) =>
+      position === "none"
+        ? { width: PAD, height: 0, parts: [], dropped: 0 }
+        : position === "right"
+          ? planRight(most, groups, rampLength)
+          : planBand(position, most, groups);
+    const fit = (groups: boolean) => {
+      let out = plan(Number.POSITIVE_INFINITY, groups);
+      for (const most of LEGEND_STEPS) {
+        if (!out.dropped) break;
+        out = plan(most, groups);
+      }
+      return out;
+    };
+    let out = fit(true);
+    if (out.dropped) out = fit(false);
+    const fewest = LEGEND_STEPS[LEGEND_STEPS.length - 1] as number;
+    for (const length of RAMP_STEPS.slice(1)) {
+      if (!out.dropped || position !== "right") break;
+      out = plan(fewest, false, length);
+    }
+    return out;
   }
 
   // ---- layout + overlay ----
@@ -1376,22 +1428,26 @@ const createUntitled: PlotomicsFactory<ClustermapOptions> = (el, initial) => {
       [false, colH > 0],
       [false, false],
     ];
+    // The legend depends on the size of the plot box alone.
+    legend = planLegend();
+    const position = legendPosition();
+    const gutter = position === "right" ? legend.width : PAD;
+    const band = { top: 0, bottom: 0 };
+    if ((position === "top" || position === "bottom") && legend.height) {
+      band[position] = legend.height + BAND_GAP;
+    }
     for (const [rows, cols] of tries) {
-      const frame = (cbW: number) =>
-        computeLayout(
-          width,
-          height,
-          flags,
-          Math.max(rows ? rowW : 0, colNamesW),
-          Math.max(cols ? colH : 0, rowNamesH),
-          cbW,
-          sizes,
-          strips,
-        );
-      // The heatmap's height, and so the colour bar's ticks and the
-      // legend, does not depend on the width of the right-hand gutter.
-      const plan = fitLegend(frame(COLORBAR_W));
-      const l = frame(plan.width);
+      const l = computeLayout(
+        width,
+        height,
+        flags,
+        Math.max(rows ? rowW : 0, colNamesW),
+        Math.max(cols ? colH : 0, rowNamesH),
+        gutter,
+        sizes,
+        strips,
+        band,
+      );
       const rowCell = splitPositions(l.heat.h, rowCounts, opts.splitGap).cell;
       const colCell = splitPositions(l.heat.w, colCounts, opts.splitGap).cell;
       const rowsOk =
@@ -1400,7 +1456,6 @@ const createUntitled: PlotomicsFactory<ClustermapOptions> = (el, initial) => {
         !cols || (labelStep(colCell, minCell) > 0 && l.heat.h >= MIN_HEAT);
       if ((rowsOk && colsOk) || (!rows && !cols)) {
         layout = l;
-        legend = plan;
         rowLabelsOn = rows;
         colLabelsOn = cols;
         break;
@@ -1463,7 +1518,6 @@ const createUntitled: PlotomicsFactory<ClustermapOptions> = (el, initial) => {
 
     if (opts.showLabels) renderLabels();
     renderStripNames();
-    renderColorbar();
     renderLegend();
   }
 
@@ -1501,7 +1555,10 @@ const createUntitled: PlotomicsFactory<ClustermapOptions> = (el, initial) => {
     // Leaves along the axis, heights across the band.
     const along = (offset: number) => (top ? heat.x : heat.y) + offset;
     const bandEnd = top ? heat.y - layout.colStripsH - 2 : heat.x - 2;
-    const bandLen = Math.max(1, bandEnd - EDGE);
+    const bandStart = top
+      ? heat.y - layout.colStripsH - layout.colDendroH
+      : heat.x - layout.rowDendroW;
+    const bandLen = Math.max(1, bandEnd - bandStart);
     const across = (h: number) =>
       bandEnd - ((Number.isFinite(h) ? h : 0) / maxH) * bandLen;
     // The path data of each colour, in the order the colours first appear.
@@ -1648,178 +1705,17 @@ const createUntitled: PlotomicsFactory<ClustermapOptions> = (el, initial) => {
     return lo > 0 ? `${label.slice(0, lo)}\u2026` : "";
   }
 
-  /** A vertical gradient through `colours`, low at the bottom, in `defs`. */
-  function gradient(id: string, colours: (t: number) => string): SVGElement {
-    const grad = document.createElementNS(SVG_NS, "linearGradient");
-    grad.setAttribute("id", id);
-    // Bottom is low, top is high.
-    grad.setAttribute("x1", "0");
-    grad.setAttribute("y1", "1");
-    grad.setAttribute("x2", "0");
-    grad.setAttribute("y2", "0");
-    const STOPS = 24;
-    for (let i = 0; i <= STOPS; i += 1) {
-      const t = i / STOPS;
-      const s = document.createElementNS(SVG_NS, "stop");
-      s.setAttribute("offset", `${(t * 100).toFixed(1)}%`);
-      s.setAttribute("stop-color", colours(t));
-      grad.appendChild(s);
-    }
-    return grad;
-  }
-
-  function renderColorbar() {
-    // A vertical bar in the right-hand gutter, high values at the top, with
-    // the legend title running up beside it.
-    const { label: size, axisTitle } = sizes;
-    const barW = 12;
-    const x0 = layout.colorbarX;
-    const box = colorbarBox();
-    const { y0, barH } = box;
-
-    // Build a gradient from evenly-sampled stops (viridis/rdbu ramp).
-    const defs = document.createElementNS(SVG_NS, "defs");
-    defs.appendChild(gradient(gradId, ramp(rampName())));
-    svg.appendChild(defs);
-
-    svg.appendChild(
-      rect(x0, y0, barW, barH, `url(#${gradId})`, theme.axis, 0.75),
-    );
-    // Round values inside the colour range, each centred on its place
-    // along the bar, by a short tick. The top of the bar is the high end.
-    // A gutter at its largest share cuts the labels to the room left of
-    // the title.
-    const lx = x0 + barW + 5;
-    const room = width - 2 - 1.4 * axisTitle - 4 - lx;
-    const bar = colorbarTicks(barH);
-    const shown = bar.labels.map((s) => fitLabel(s, room));
-    // Labels cut to one text, such as "1000.0\u2026" twice, would state
-    // no value; they are left out, with their ticks, and the bar and its
-    // title stay. The tooltip gives the values of the cells.
-    const distinct = new Set(shown).size === shown.length;
-    bar.ticks.forEach((v, i) => {
-      if (!distinct) return;
-      const y =
-        y0 + (bar.flat ? 0.5 : (colorHi - v) / (colorHi - colorLo)) * barH;
-      svg.appendChild(rect(x0 + barW, y - 0.5, 3, 1, theme.axis, "none", 0));
-      svg.appendChild(
-        text(lx, y + 0.35 * size, shown[i] ?? "", theme.muted, "start", size),
-      );
-    });
-    // The title runs up beside the bar, 4 px right of the widest tick label
-    // (once turned, its letters stand 1.1 times its size left of its
-    // baseline), cut to the widget height and kept inside the widget.
-    const tickW = Math.min(colorbarTickWidth(barH), room);
-    const head = colorbarTitle(box);
-    const tx = Math.min(
-      width - 0.3 * axisTitle - 1,
-      lx + tickW + 4 + 1.1 * axisTitle,
-    );
-    const ty = head.middle;
-    const title = text(
-      tx,
-      ty,
-      head.label,
-      theme.foreground,
-      "middle",
-      axisTitle,
-    );
-    title.setAttribute("transform", `rotate(-90 ${tx} ${ty})`);
-    svg.appendChild(title);
-    // A grey swatch for missing cells, when the matrix has any, below the
-    // label centred on the bottom of the bar.
-    if (anyMissing) {
-      const sy = y0 + barH + Math.round(0.6 * size) + 8;
-      svg.appendChild(rect(x0, sy, barW, 10, MISSING_COLOR, theme.axis, 0.75));
-      svg.appendChild(
-        text(lx, sy + 5 + 0.36 * size, "NA", theme.foreground, "start", size),
-      );
-    }
-  }
-
-  /**
-   * The legend of the annotations, as legendPlan placed it: each name over
-   * a swatch and a label per level, or over a small colour bar for numbers.
-   */
+  /** The legend, where planLegend placed it. */
   function renderLegend() {
-    const size = sizes.label;
-    const lh = legendLine();
-    const swatch = Math.round(0.9 * size);
-    const defs = legend.blocks.some((b) => b.ramp)
-      ? document.createElementNS(SVG_NS, "defs")
-      : null;
-    if (defs) svg.appendChild(defs);
-    legend.blocks.forEach((b, k) => {
-      const x = layout.colorbarX + b.x;
-      const name = text(
-        x,
-        b.y + 0.5 * lh + 0.35 * size,
-        fitLabel(b.name, b.w, size),
-        theme.foreground,
-        "start",
-        size,
-      );
-      name.setAttribute("font-weight", "600");
-      svg.appendChild(name);
-      let y = b.y + lh;
-      if (b.ramp && defs) {
-        const r = b.ramp;
-        const rampH = legendRampH();
-        const stops = b.colours.length >= 2 ? b.colours : ANNOTATION_RAMP;
-        const rgb: RGBTriple[] = [];
-        for (const c of stops) {
-          const bytes = colourBytes(c, el);
-          if (bytes) rgb.push([bytes[0], bytes[1], bytes[2]]);
-        }
-        const fn = stopRamp(rgb.length >= 2 ? rgb : rampStops(ANNOTATION_RAMP));
-        const id = `${gradId}-a${k}`;
-        defs.appendChild(
-          gradient(id, (t) => {
-            const [cr, cg, cb] = fn(t);
-            return `rgb(${cr}, ${cg}, ${cb})`;
-          }),
-        );
-        const top = y + Math.ceil(0.25 * size);
-        svg.appendChild(
-          rect(x, top, 10, rampH, `url(#${id})`, theme.axis, 0.75),
-        );
-        const span = r.hi - r.lo;
-        r.ticks.forEach((v, i) => {
-          const ty = top + (span > 0 ? (r.hi - v) / span : 0.5) * rampH;
-          svg.appendChild(rect(x + 10, ty - 0.5, 3, 1, theme.axis, "none", 0));
-          svg.appendChild(
-            text(
-              x + 15,
-              ty + 0.35 * size,
-              fitLabel(r.labels[i] ?? "", b.w - 15, size),
-              theme.muted,
-              "start",
-              size,
-            ),
-          );
-        });
-        y = top + rampH + Math.ceil(0.35 * size);
-      }
-      for (const it of b.items) {
-        if (it.color) {
-          svg.appendChild(
-            rect(x, y + (lh - swatch) / 2, swatch, swatch, it.color, "none", 0),
-          );
-        }
-        const lx = it.color ? x + swatch + 5 : x;
-        svg.appendChild(
-          text(
-            lx,
-            y + 0.5 * lh + 0.35 * size,
-            fitLabel(it.label, b.w - (lx - x), size),
-            it.color ? theme.foreground : theme.muted,
-            "start",
-            size,
-          ),
-        );
-        y += lh;
-      }
-    });
+    const position = legendPosition();
+    if (position === "none" || !legend.parts.length) return;
+    const x0 = position === "right" ? layout.colorbarX - 4 + LEGEND_GAP : EDGE;
+    const y0 = position === "bottom" ? height - legend.height : EDGE;
+    for (const p of legend.parts) {
+      const at = { x: x0 + p.x, y: y0 + p.y };
+      if (p.ramp) drawRampLegend(svg, p.ramp, { ...at, id: p.id });
+      else if (p.list) drawLegend(svg, p.list, at);
+    }
   }
 
   // ---- pointer / tooltip ----
@@ -1989,7 +1885,14 @@ const createUntitled: PlotomicsFactory<ClustermapOptions> = (el, initial) => {
         JSON.stringify(opts.colSplit) !== JSON.stringify(prev.colSplit);
       if (recluster) applyData();
       else {
-        readTracks();
+        // The strips are read again only when they change, so a new padding
+        // alone, as the titles set it, costs what a resize does.
+        if (
+          opts.rowAnnotations !== prev.rowAnnotations ||
+          opts.colAnnotations !== prev.colAnnotations
+        ) {
+          readTracks();
+        }
         if (
           opts.colormap !== prev.colormap ||
           opts.vmin !== prev.vmin ||
@@ -2142,42 +2045,33 @@ interface GroupedImage {
   colOff: number[];
   colN: number[];
 }
-/** One line of an annotation's legend: a swatch and its label. */
-interface LegendItem {
-  label: string;
-  /** The swatch colour; null for a line with no swatch. */
-  color: string | null;
-}
-/** An annotation's legend entry, placed in the right-hand gutter. */
-interface LegendBlock {
-  name: string;
-  /** Left edge from the colour bar's, and top, in px. */
+/** A legend entry laid out in a room, before it is placed. */
+type LegendEntryOf = (
+  position: LegendPosition,
+  maxWidth: number,
+  maxHeight: number,
+  most: number,
+) => Omit<LegendPart, "x" | "y">;
+/** An entry of the legend, placed, in px from the legend's top left corner. */
+interface LegendPart {
+  /** A colour bar, or null. */
+  ramp: RampLegendBox | null;
+  /** A list of categories, or null. */
+  list: LegendBox | null;
+  /** The id of a colour bar's gradient. */
+  id: string;
   x: number;
   y: number;
-  /** Widest the text may be. */
-  w: number;
-  items: LegendItem[];
-  /** The small colour bar of a numeric annotation. */
-  ramp: { lo: number; hi: number; ticks: number[]; labels: string[] } | null;
-  colours: string[];
 }
+/** The legend, placed. */
 interface LegendPlan {
-  /** Width of the right-hand gutter: the colour bar and the legend. */
+  /** Width of the gutter of a legend at the right, or of a band. */
   width: number;
-  blocks: LegendBlock[];
-  /** Entries left out: no column within the widget had room for them. */
+  /** Height of a band above or below the plot. */
+  height: number;
+  parts: LegendPart[];
+  /** Entries left out: the widget had no room for them. */
   dropped: number;
-}
-
-/**
- * `list` in at most `lines` lines: all of it, or its first entries and a
- * last line "+N more" for the rest.
- */
-function shortList(list: LegendItem[], lines: number): LegendItem[] {
-  if (list.length <= lines) return list;
-  const kept = list.slice(0, Math.max(0, lines - 1));
-  kept.push({ label: `+${list.length - kept.length} more`, color: null });
-  return kept;
 }
 
 /** An axis of `n` with no group, tree or cut. */

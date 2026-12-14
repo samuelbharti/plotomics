@@ -22,6 +22,7 @@ hic(
   width = NULL,
   height = NULL,
   element_id = NULL,
+  legend_position = "right",
   title = NULL,
   subtitle = NULL,
   caption = NULL
@@ -103,6 +104,10 @@ resize the widget or render it again.}
 \item{width, height}{Widget dimensions (any valid CSS size).}
 
 \item{element_id}{Optional explicit DOM id.}
+
+\item{legend_position}{Where the colour bar goes: \code{"right"}, the default,
+upright beside the map and as tall as it; \code{"top"} or \code{"bottom"}, flat in
+a band above the map or under its axis; or \code{"none"}.}
 
 \item{title, subtitle, caption}{Optional text around the plot, each a
 single string. The title goes at the top left in semibold, and the

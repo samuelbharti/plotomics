@@ -800,7 +800,8 @@
       },
       "options": {
         "zScore": false,
-        "showColorbar": true
+        "showColorbar": true,
+        "legendPosition": "right"
       }
     },
     "binary": {
@@ -815,7 +816,8 @@
       },
       "options": {
         "zScore": false,
-        "showColorbar": true
+        "showColorbar": true,
+        "legendPosition": "right"
       },
       "buffer": "AABgvgAAQL8AAI4/AABQvwAAQD8AAOA+AAC+vwAAED4AAPQ/AAAEPwAAuD8AANA+AAAAPwAAwH8AACC/AACAvQAALL8AAPg+AACuPwAAkL4AAPi/AAB4vwAABL8AAIC+AACAvgAAvL8AAAy/AADqPwAAVD8AAOC9AADQvwAAwL0AAFS/AABEQAAAlD8AAEw/AACAvQAAgr8AACi/AACUvwAAGL8AAIK/AABYPwAAFL8AAKC9AAAUvwAAVD8AAKA9",
       "schema": {
@@ -890,7 +892,8 @@
             "values": ["A", "B", "A", "B", "A", "B"],
             "levels": ["A", "B"]
           }
-        ]
+        ],
+        "legendPosition": "right"
       }
     },
     "binary": {
@@ -937,7 +940,8 @@
             "values": ["A", "B", "A", "B", "A", "B"],
             "levels": ["A", "B"]
           }
-        ]
+        ],
+        "legendPosition": "right"
       },
       "buffer": "AACQvgAAQD8AAOA9AABAvgAAKL8AAApAAAB0PwAAdD8AAEC9AACqPwAAAAAAACw/AABQvwAAwD0AAJo/AADAvQAA8D4AAHA/AAB8vwAAJL8AAJo/AAAwvgAAcD8AABS/AACQvwAAnD8AAMC9AAC2vwAAwj8AAEi/AACAvQAAQL0AAJS/AACAPgAA2r8AAFw/AABcPwAAgLwAAEw/AAAEvwAAsj8AAEC9AACavwAAkj8AAFA+AACIvwAA4D4AAJw/AAAMPwAAiD4AAHA+AAC6vwAAnr8AAOA+AAAAvQAAuD4AAClAAAAgwAAAgLwAADi/",
       "schema": {
@@ -988,7 +992,8 @@
       "options": {
         "colormap": "viridis",
         "transform": "log",
-        "symmetric": true
+        "symmetric": true,
+        "legendPosition": "right"
       }
     },
     "binary": {
@@ -1003,7 +1008,8 @@
       "options": {
         "colormap": "viridis",
         "transform": "log",
-        "symmetric": true
+        "symmetric": true,
+        "legendPosition": "right"
       },
       "buffer": "AACAQgAAAEIAoKpBAACAQQDATEEAwCpBAEASQQAAAEEAgONAAADNQAAAukAAgKpAAAAAQgAAgEIAAABCAKCqQQAAgEEAwExBAMAqQQBAEkEAAABBAIDjQAAAzUAAALpAAKCqQQAAAEIAAIBCAAAAQgCgqkEAAIBBAMBMQQDAKkEAQBJBAAAAQQCA40AAAM1AAACAQQCgqkEAAABCAACAQgAAAEIAoKpBAACAQQDATEEAwCpBAEASQQAAAEEAgONAAMBMQQAAgEEAoKpBAAAAQgAAgEIAAABCAKCqQQAAgEEAwExBAMAqQQBAEkEAAABBAMAqQQDATEEAAIBBAKCqQQAAAEIAAIBCAAAAQgCgqkEAAIBBAMBMQQDAKkEAQBJBAEASQQDAKkEAwExBAACAQQCgqkEAAABCAACAQgAAAEIAoKpBAACAQQDATEEAwCpBAAAAQQBAEkEAwCpBAMBMQQAAgEEAoKpBAAAAQgAAgEIAAABCAKCqQQAAgEEAwExBAIDjQAAAAEEAQBJBAMAqQQDATEEAAIBBAKCqQQAAAEIAAIBCAAAAQgCgqkEAAIBBAADNQACA40AAAABBAEASQQDAKkEAwExBAACAQQCgqkEAAABCAACAQgAAAEIAoKpBAAC6QAAAzUAAgONAAAAAQQBAEkEAwCpBAMBMQQAAgEEAoKpBAAAAQgAAgEIAAABCAICqQAAAukAAAM1AAIDjQAAAAEEAQBJBAMAqQQDATEEAAIBBAKCqQQAAAEIAAIBC",
       "schema": {
@@ -1036,7 +1042,8 @@
       "options": {
         "colormap": "viridis",
         "transform": "log",
-        "symmetric": true
+        "symmetric": true,
+        "legendPosition": "right"
       }
     },
     "binary": {
@@ -1049,7 +1056,8 @@
       "options": {
         "colormap": "viridis",
         "transform": "log",
-        "symmetric": true
+        "symmetric": true,
+        "legendPosition": "right"
       },
       "buffer": "AAECBQAAAAAAAwIHAAAAAAAAwD8AAABAAABQQAAAAD8=",
       "schema": {
@@ -1140,7 +1148,8 @@
         "maxRadius": 9,
         "sizeMax": 100,
         "showGrid": true,
-        "showLegend": true
+        "showLegend": true,
+        "legendPosition": "right"
       }
     },
     "binary": {
@@ -1156,7 +1165,8 @@
         "maxRadius": 9,
         "sizeMax": 100,
         "showGrid": true,
-        "showLegend": true
+        "showLegend": true,
+        "legendPosition": "right"
       },
       "buffer": "AQIDBAECAwQBAgMEAAAAAAEBAQECAgICAwMDAwAAAAAAsKtCAPiuQgAAiEEAAJFBAIApQQDAV0EAMMJCAICjQABAdUIAgKlAALidQgAgoUEAACA+AAAsPwAAbL8AAMB/AAC6vwAARL8AADS/AAAAvQAA8L8AADA+AADkPwAAfL8=",
       "schema": {

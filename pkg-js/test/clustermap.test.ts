@@ -6,7 +6,6 @@ import {
   correlationDistance,
   dataExtent,
   dendrogramPositions,
-  distanceMatrix,
   euclidean,
   identityOrder,
   normalizePrecomputed,
@@ -129,13 +128,20 @@ describe("clustering", () => {
     expect(res.order).toEqual(identityOrder(n));
   });
 
-  it("leaves an axis of more than 1000 leaves unclustered", () => {
-    // Clustering runs on the page's thread, and 2000 rows held it for
-    // about 20 seconds.
-    const vectors = Array.from({ length: 1001 }, (_, i) => [i % 7]);
+  it("clusters an axis of 2000 leaves, and none of more than MAX_CLUSTER_N", () => {
+    // The time and memory grow with the square of the leaves.
+    expect(MAX_CLUSTER_N).toBeGreaterThanOrEqual(2000);
+    const vectors = Array.from({ length: 2000 }, (_, i) => [(i * 37) % 101]);
     const res = clusterVectors(vectors, "euclidean", "average");
-    expect(res.dendrogram).toBeNull();
-    expect(res.order).toEqual(identityOrder(1001));
+    expect(res.dendrogram?.merges).toHaveLength(1999);
+    const n = MAX_CLUSTER_N + 1;
+    const big = clusterVectors(
+      Array.from({ length: n }, (_, i) => [i % 7]),
+      "euclidean",
+      "average",
+    );
+    expect(big.dendrogram).toBeNull();
+    expect(big.order).toEqual(identityOrder(n));
   });
 
   it("dendrogram merges reference already-emitted nodes", () => {
@@ -265,19 +271,6 @@ describe("clustermap with missing values and Ward linkage", () => {
     expect(
       correlationDistance([1, 2, Number.NaN, 4], [2, 4, 100, 8]),
     ).toBeCloseTo(0, 9);
-  });
-
-  it("gives a pair with no shared cell the largest distance", () => {
-    const d = distanceMatrix(
-      [
-        [0, Number.NaN],
-        [Number.NaN, 1],
-        [3, 4],
-      ],
-      "euclidean",
-    );
-    expect(d.flat().every((v) => Number.isFinite(v))).toBe(true);
-    expect(d[0]?.[1]).toBe(Math.max(d[0]?.[2] as number, d[1]?.[2] as number));
   });
 
   it("keeps the leaf order a permutation when a row has NaN", () => {

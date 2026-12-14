@@ -11,6 +11,7 @@ from ._base import (
     PlotomicsWidget,
     _as_matrix,
     _check_choice,
+    _check_legend_position,
     _check_labels,
     _titles,
     pack_columns,
@@ -99,6 +100,11 @@ class Heatmap(PlotomicsWidget):
         What the heatmap matches with the marks of linked plots: ``"row"``
         (the default when ``None``) its rows, by their labels, or
         ``"column"`` its columns, by their labels.
+    legend_position:
+        Where the colour bar goes: ``"right"``, the default, upright beside
+        the matrix; ``"top"`` or ``"bottom"``, flat in a band above the matrix
+        or under its column labels, which gives the matrix the full width; or
+        ``"none"``, as ``show_colorbar=False``.
     title, subtitle, caption:
         Optional text around the plot, each a single string. The title goes
         at the top left in semibold, and the subtitle under it in a muted
@@ -132,6 +138,7 @@ class Heatmap(PlotomicsWidget):
         height: int = 480,
         link_group: str | None = None,
         link_key: str | None = None,
+        legend_position: str = "right",
         title: str | None = None,
         subtitle: str | None = None,
         caption: str | None = None,
@@ -185,6 +192,7 @@ class Heatmap(PlotomicsWidget):
             options["linkGroup"] = link_group
         if link_key is not None:
             options["linkKey"] = link_key
+        options["legendPosition"] = _check_legend_position(legend_position)
 
         super().__init__(
             buffer=buffer,

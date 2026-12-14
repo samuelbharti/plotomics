@@ -168,20 +168,23 @@ test_that("clustermap() reads an hclust result as a leaf order and a dendrogram"
 })
 
 test_that("clustermap() warns when an axis is too large to cluster", {
-  m <- matrix(seq_len(1001 * 2), ncol = 2)
+  m <- matrix(seq_len(3001 * 2), ncol = 2)
   expect_warning(
     clustermap(m),
-    "`mat` has 1001 rows, more than the 1000 that are clustered",
+    "`mat` has 3001 rows, more than the 3000 that are clustered",
     fixed = TRUE
   )
   expect_no_warning(clustermap(m, cluster_rows = FALSE))
-  expect_no_warning(clustermap(m, row_linkage = 1000:0))
+  expect_no_warning(clustermap(m, row_linkage = 3000:0))
   expect_warning(
     clustermap(t(m)),
-    "`mat` has 1001 columns",
+    "`mat` has 3001 columns",
     fixed = TRUE
   )
-  expect_no_warning(clustermap(matrix(seq_len(1000 * 2), ncol = 2)))
+  # Clustering takes time and memory as the square of the leaves, so the
+  # browser clusters 3000 of them.
+  expect_no_warning(clustermap(matrix(seq_len(3000 * 2), ncol = 2)))
+  expect_no_warning(clustermap(matrix(seq_len(2000 * 2), ncol = 2), row_split = 3))
 })
 
 test_that("clustermap() sends vmin, vmax and center when given", {
@@ -319,36 +322,39 @@ test_that("clustermap() checks the split arguments", {
 })
 
 test_that("clustermap() warns about a group too large to cluster, not the matrix", {
-  m <- matrix(seq_len(1200 * 2), ncol = 2)
-  expect_no_warning(clustermap(m, row_split = rep(c("a", "b"), each = 600)))
+  m <- matrix(seq_len(3200 * 2), ncol = 2)
+  expect_no_warning(clustermap(m, row_split = rep(c("a", "b"), each = 1600)))
   expect_warning(
-    clustermap(m, row_split = rep(c("a", "b"), c(1100, 100))),
-    "The split has 1100 rows in groups that keep their order",
+    clustermap(m, row_split = rep(c("a", "b"), c(3100, 100))),
+    "The split has 3100 rows in groups that keep their order",
     fixed = TRUE
   )
 })
 
 test_that("clustermap() warns when the groups of a split together cost too much to cluster", {
-  # Two groups of 1000 rows would hold the page twice as long as 1000 rows:
+  # Two groups of 3000 rows would hold the page twice as long as 3000 rows:
   # the browser clusters one of them.
-  m <- matrix(seq_len(2000 * 2), ncol = 2)
+  m <- matrix(seq_len(6000 * 2), ncol = 2)
   expect_warning(
-    clustermap(m, row_split = rep(c("a", "b"), each = 1000)),
-    "The split has 1000 rows in groups that keep their order",
+    clustermap(m, row_split = rep(c("a", "b"), each = 3000)),
+    "The split has 3000 rows in groups that keep their order",
     fixed = TRUE
   )
-  # A group of 1000 rows still clusters beside small ones, and many small
+  # A group of 3000 rows still clusters beside small ones, and many small
   # groups cost little.
   expect_no_warning(clustermap(
     m,
-    row_split = c(rep("a", 1000), rep(sprintf("g%02d", 1:20), 50))
+    row_split = c(rep("a", 3000), rep(sprintf("g%02d", 1:20), 150))
   ))
-  expect_no_warning(clustermap(m, row_split = rep(sprintf("g%02d", 1:20), 100)))
+  expect_no_warning(clustermap(m, row_split = rep(sprintf("g%02d", 1:20), 300)))
   expect_equal(
-    clustermap_unclustered(rep(c("a", "b", "c"), c(1000, 800, 1))),
-    1000
+    clustermap_unclustered(rep(c("a", "b", "c"), c(3000, 2400, 1))),
+    3000
   )
-  expect_equal(clustermap_unclustered(rep(c("a", "b", "c"), c(900, 700, 1))), 0)
+  expect_equal(clustermap_unclustered(rep(c("a", "b", "c"), c(2400, 2100, 1))), 0)
+  # The sizes squared count: two groups of 2500 are past 1.25 times 3000
+  # squared.
+  expect_equal(clustermap_unclustered(rep(c("a", "b"), each = 2500)), 2500)
   expect_equal(clustermap_unclustered(c(rep("a", 3), NA, NA)), 0)
 })
 
@@ -464,4 +470,20 @@ test_that("clustermap() takes annotation colours by name", {
     "`annotation_colors` has to be a list of colours named by annotation.",
     fixed = TRUE
   )
+})
+
+test_that("clustermap() sends legend_position and checks it", {
+  expect_equal(clustermap(matrix(c(1, 5, 2, 8, 3, 9), 3))$x$options$legendPosition, "right")
+  for (p in c("top", "bottom", "none")) {
+    expect_equal(clustermap(matrix(c(1, 5, 2, 8, 3, 9), 3), legend_position = p)$x$options$legendPosition, p)
+  }
+  for (bad in list("left", NA_character_, c("top", "bottom"), 1)) {
+    expect_error(
+      clustermap(matrix(c(1, 5, 2, 8, 3, 9), 3), legend_position = bad),
+      "`legend_position` has to be one of"
+    )
+  }
+  # Last before the titles.
+  args <- names(formals(clustermap))
+  expect_equal(args[match("title", args) - 1L], "legend_position")
 })

@@ -16,6 +16,7 @@ from ._base import (
     _as_matrix,
     _category_levels,
     _check_choice,
+    _check_legend_position,
     _check_labels,
     _level_colors,
     _text_or_none,
@@ -28,8 +29,8 @@ _METRICS = ("euclidean", "correlation")
 _LINKAGES = ("average", "complete", "ward")
 _COLORMAPS = ("viridis", "rdbu", "ltc", "ltcdiv")
 # Clustering runs in the browser, where it holds the page; past this many
-# leaves an axis keeps its order.
-_MAX_CLUSTER = 1000
+# leaves an axis keeps its order (MAX_CLUSTER_N in clustermap-cluster.ts).
+_MAX_CLUSTER = 3000
 
 
 class Clustermap(PlotomicsWidget):
@@ -44,11 +45,12 @@ class Clustermap(PlotomicsWidget):
     of the cells under it, so a lone outlier row still shows, fainter the more
     rows share its pixel.
 
-    Clustering builds a full distance matrix, so its cost is at least
-    ``O(n^2)`` in the number of rows or columns, and it runs in the browser
-    while the page waits. Clustering therefore runs automatically only when a
-    dimension has at most 1000 leaves, and a warning says when a larger one
-    keeps its order. For a larger matrix, cluster it in Python, for example
+    Clustering builds a full distance matrix, so its time and memory grow
+    with the square of the number of rows or columns, and it runs in the
+    browser while the page waits: 3000 rows of 200 values take about a
+    second. Clustering therefore runs automatically only when a dimension has
+    at most 3000 leaves, and a warning says when a larger one keeps its
+    order. For a larger matrix, cluster it in Python, for example
     with ``scipy.cluster.hierarchy.linkage``, and pass the result as
     ``row_linkage`` or ``col_linkage``. The heatmap itself can draw much
     larger matrices.
@@ -129,15 +131,15 @@ class Clustermap(PlotomicsWidget):
         dendrogram into k groups, as R's ``cutree()`` does: the dendrogram
         stays whole, grey above the cut, and the branches of each group take
         a colour of the theme's categorical palette. A cut needs a dendrogram
-        on that axis: the axis has to be clustered, with at most 1000 rows or
+        on that axis: the axis has to be clustered, with at most 3000 rows or
         columns, or have a ``row_linkage`` or ``col_linkage`` with merges.
         Otherwise a sequence with one group label per row (or column), such
         as a column of ``row_annotations``: the rows are clustered inside
         each group, and each group gets a dendrogram of its own, in its
         colour. The groups are clustered smallest first, while together they
-        take about as long as 1000 rows clustered at once: the time grows
-        with the cube of a group's size, so eight groups of 500 rows cost as
-        much as one of 1000. A group past that, or of more than 1000 rows,
+        take about as long as 3000 rows clustered at once: the time grows
+        with the square of a group's size, so four groups of 1500 rows cost
+        as much as one of 3000. A group past that, or of more than 3000 rows,
         keeps its order, with a warning. A dict, or a pandas Series whose
         index names the rows, is matched to the row (or column) labels. The
         groups follow the categories of a pandas Categorical, else the sorted
@@ -167,6 +169,14 @@ class Clustermap(PlotomicsWidget):
         For categories, a dict of colours keyed by level, every level needing
         one, or a list of colours in level order. For numbers, a list of two
         or more colours, from the low end of the ramp to the high end.
+    legend_position:
+        Where the legend goes: the colour bar, the groups of each split and
+        an entry per annotation. ``"right"``, the default, in columns right of
+        the heatmap, at most 45% of the width; ``"top"`` or ``"bottom"``, in
+        rows above or below the plot, at most 30% of the height, which gives
+        the heatmap the full width; or ``"none"``. A long list of levels ends
+        with a "+N more" line, and when even that leaves no room, the groups
+        go first.
     title, subtitle, caption:
         Optional text around the plot, each a single string. The title goes
         at the top left in semibold, and the subtitle under it in a muted
@@ -230,6 +240,7 @@ class Clustermap(PlotomicsWidget):
         row_annotations: Any | None = None,
         col_annotations: Any | None = None,
         annotation_colors: Mapping[str, Any] | None = None,
+        legend_position: str = "right",
         title: str | None = None,
         subtitle: str | None = None,
         caption: str | None = None,
@@ -391,6 +402,7 @@ class Clustermap(PlotomicsWidget):
             options["colAnnotations"] = col_tracks
         if theme is not None:
             options["theme"] = theme
+        options["legendPosition"] = _check_legend_position(legend_position)
 
         super().__init__(
             buffer=buffer,
@@ -536,19 +548,19 @@ def _unclustered(values: list[str | None], max_n: int = _MAX_CLUSTER) -> int:
     """How many rows (or columns) of a split by labels keep their order.
 
     The browser clusters the groups of 2 to ``max_n`` members smallest
-    first, while the sum of their sizes cubed stays within 1.25 times
-    ``max_n`` cubed (``clusteredGroups`` in ``clustermap-groups.ts``), so the
-    groups hold the page about as long as one axis of ``max_n`` leaves at
-    most. The other groups of two or more keep their order.
+    first, while the sum of their sizes squared stays within 1.25 times
+    ``max_n`` squared (``clusteredGroups`` in ``clustermap-groups.ts``), so
+    the groups hold the page about as long as one axis of ``max_n`` leaves
+    at most. The other groups of two or more keep their order.
     """
     sizes = [c for c in Counter(values).values() if c >= 2]
-    budget = 1.25 * max_n**3
+    budget = 1.25 * max_n**2
     used = 0
     clustered = 0
     for c in sorted(c for c in sizes if c <= max_n):
-        if used + c**3 > budget:
+        if used + c**2 > budget:
             break
-        used += c**3
+        used += c**2
         clustered += c
     return sum(sizes) - clustered
 
