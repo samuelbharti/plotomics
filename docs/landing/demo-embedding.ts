@@ -1,15 +1,14 @@
+import { loadPbmc, pbmcCells } from "../../pkg-js/dev/real-data.js";
 import { createEmbedding } from "../../pkg-js/src/components/embedding.js";
-import { pbmcCells } from "./data.js";
 import type { DemoMount } from "./demo-types.js";
-import { CELL_TYPES } from "./genes.js";
 
-/** 100,000 synthetic PBMCs, coloured by cell type. */
-export const mount: DemoMount = (el, ctx) =>
-  createEmbedding(el, {
-    data: pbmcCells(100_000),
+/** The 2,638 cells of PBMC 3k on their UMAP, coloured by cell type. */
+export const mount: DemoMount = async (el, ctx) => {
+  const { data, options } = pbmcCells(await loadPbmc());
+  return createEmbedding(el, {
+    data,
     options: {
-      colorMode: "categorical",
-      categories: CELL_TYPES,
+      ...options,
       theme: ctx.theme,
       onSelect: (rows) =>
         ctx.say(
@@ -19,3 +18,4 @@ export const mount: DemoMount = (el, ctx) =>
         ),
     },
   });
+};

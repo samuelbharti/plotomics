@@ -88,14 +88,15 @@ JS factory is `createOncoplot`.
 The figure column uses the name a paper would give the figure, so you can find
 a component from the figure you already have in mind. The engine column names
 the library that does the drawing. The scale column gives the size of the
-synthetic data that the dev harness drives: each component is built for and
-exercised at that size, but the number is neither a benchmark nor a ceiling.
+data that the dev harness drives, where its scale tests sample public data
+sets again with jitter: each component is built for and exercised at that
+size, but the number is neither a benchmark nor a ceiling.
 
 | Component | Figure it produces | Engine | Scale exercised |
 |---|---|---|---|
 | Volcano plot (reference) | Volcano: log2 fold change vs. −log10 p, threshold guides, top-N labels | `regl-scatterplot` (WebGL point sprites), `d3-scale` | 200k points |
 | Expression heatmap | Sample × gene matrix, optional row z-score | `regl` (WebGL, matrix as a float texture sampled in a shader) | 1000 × 1000 = 1M cells |
-| Clustered heatmap | Clustered heatmap with dendrograms, the `seaborn.clustermap` / Morpheus layout | canvas 2-D `ImageData`, one pixel per cell then scaled; nearest-neighbour chain clustering; SVG dendrograms | 120 × 60 |
+| Clustered heatmap | Clustered heatmap with dendrograms, the `seaborn.clustermap` / Morpheus layout | canvas 2-D `ImageData`, one pixel per cell then scaled; nearest-neighbour chain clustering; SVG dendrograms | 49 × 2,638 |
 | Marker gene dot plot | Dot plot, the `scanpy sc.pl.dotplot` / Seurat `DotPlot()` figure | canvas 2-D + SVG | features × groups |
 | Stacked violin | Stacked violin panel, `scanpy sc.pl.stacked_violin` / Seurat `VlnPlot()` | canvas 2-D + SVG; densities estimated upstream | scales with the density grid, not cells |
 | Embedding | UMAP, t-SNE and PCA score plots, with lasso selection | `regl-scatterplot` (WebGL point sprites), `d3-scale` | 150k harness, 500k in the example below |
