@@ -99,8 +99,8 @@ test_that("embedding() carries the fit padding", {
   d <- data.frame(x = c(1, 2, 3), y = c(1, 2, 3))
   expect_equal(embedding(d)$x$options$padding, 0.04)
   expect_equal(embedding(d, padding = 0.25)$x$options$padding, 0.25)
-  # Zero is meaningful (fit tight to the data), so it must survive rather than
-  # being dropped as a falsy value.
+  # Zero is meaningful (fit tight to the data), so it survives, and is not
+  # dropped as a falsy value.
   expect_equal(embedding(d, padding = 0)$x$options$padding, 0)
 })
 
@@ -172,4 +172,28 @@ test_that("legend_position goes to the browser, and a bad one is an error", {
     utils::tail(names(formals(embedding)), 4),
     c("legend_position", "title", "subtitle", "caption")
   )
+})
+
+test_that("embedding() sizes the points by their number unless told", {
+  df <- data.frame(x = 1:3, y = 1:3)
+  # NULL leaves the size out, so the browser sizes the points by their
+  # number: 6 px up to 5,000 points, down to 3 px at 500,000.
+  expect_null(embedding(df)$x$options$pointSize)
+  expect_false("pointSize" %in% names(embedding(df)$x$options))
+  expect_equal(embedding(df, point_size = 3)$x$options$pointSize, 3)
+  expect_equal(embedding(df, point_size = 2.5)$x$options$pointSize, 2.5)
+  # point_size keeps its place, second after data.
+  expect_equal(names(formals(embedding))[1:3],
+               c("data", "point_size", "point_scale_mode"))
+  expect_equal(embedding(df, 4)$x$options$pointSize, 4)
+  for (bad in list(0, -1, NA, NaN, Inf, "3", c(3, 4), TRUE, factor(3))) {
+    expect_error(
+      embedding(df, point_size = bad),
+      paste0(
+        "`point_size` has to be a single positive number, or NULL to size ",
+        "the points by their number."
+      ),
+      fixed = TRUE
+    )
+  }
 })

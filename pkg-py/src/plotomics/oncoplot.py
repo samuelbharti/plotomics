@@ -497,7 +497,7 @@ def _annotation(
     out: dict[str, Any] = {
         "name": str(name),
         "levels": levels,
-        # -1 renders as an empty cell rather than borrowing level 0's colour.
+        # -1 renders as an empty cell, and does not borrow level 0's colour.
         "codes": [idx.get(v, -1) for v in vals],
     }
     colors = a.get("colors")

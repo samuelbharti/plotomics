@@ -80,6 +80,7 @@ import {
   linearRampTicks,
   type Transition,
   animate,
+  MISSING_GREY,
 } from "../core/index.js";
 import { type TitleOptions, withTitles } from "../core/titles.js";
 import { releaseRegl } from "../core/gl.js";
@@ -237,7 +238,7 @@ const BARE_RIGHT_MARGIN = 16;
 /** The largest share of the widget's width or height that a margin takes. */
 const MAX_MARGIN_SHARE = 0.35;
 /** Fill for a missing cell, and its colour bar swatch. */
-const MISSING_COLOR = "#CCCCCC";
+const MISSING_COLOR = MISSING_GREY;
 /**
  * Pooled textures kept for reuse as the view pans and zooms, besides the
  * base texture; the one for the whole matrix is kept among them.

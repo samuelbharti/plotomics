@@ -28,7 +28,7 @@ def test_memo_sort_produces_the_staircase():
     genes, samples = memo_sort(None, sorted(set(d["sample"])),
                                d["gene"], d["sample"])
     # Samples are ranked by the highest-frequency gene they carry, which is
-    # what makes mutual exclusivity read as a staircase rather than noise.
+    # what makes mutual exclusivity read as a staircase, not as noise.
     assert samples == ["S2", "S3", "S1"]
     assert genes[0] == "PIK3CA"
 
@@ -104,7 +104,7 @@ def test_oncoplot_annotation_encodes_levels_and_missing():
     ann = w.data["meta"]["annotations"][0]
     assert ann["name"] == "stage"
     assert ann["levels"] == ["I", "II"]
-    # -1 renders as an empty cell rather than borrowing level 0's colour.
+    # -1 renders as an empty cell, and does not borrow level 0's colour.
     assert ann["codes"] == [1, -1, 0]
 
 
@@ -157,7 +157,7 @@ def test_oncoplot_forwards_bar_colour_label_and_cell_gap_options():
     assert w.options["frequencyColor"] == "#222222"
     assert w.options["xLabel"] == "patients"
     assert w.options["burdenLabel"] == "mutations"
-    # A zero gap draws a solid block, so it must survive the payload.
+    # A zero gap draws a solid block, so it has to survive the payload.
     assert w.options["cellGapX"] == 0
     assert w.options["cellGapY"] == 0
 

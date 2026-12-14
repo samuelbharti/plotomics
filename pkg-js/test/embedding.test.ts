@@ -1,6 +1,8 @@
 import { describe, it, expect } from "vitest";
 import {
+  autoPointSize,
   categoryToIndex,
+  defaultEmbeddingOptions,
   drawableRows,
   equalAspectDomains,
   isStringColumn,
@@ -8,6 +10,7 @@ import {
   normalizeToUnit,
   paddedExtent,
   resolveColorMode,
+  resolvePointSize,
   valueOrder,
 } from "../src/components/embedding.js";
 
@@ -253,5 +256,45 @@ describe("embedding drawing order", () => {
 
   it("keeps the row order of equal values", () => {
     expect(valueOrder([1, 1, 0, 1])).toEqual([2, 0, 1, 3]);
+  });
+});
+
+describe("embedding point size", () => {
+  it("sizes the points by their number when none is given", () => {
+    expect(defaultEmbeddingOptions.pointSize).toBeNull();
+    // 6 - 1.5 * log10(n / 5000), from 6 px at 5,000 points to 3 at 500,000.
+    expect(autoPointSize(1_000)).toBe(6);
+    expect(autoPointSize(2_638)).toBe(6);
+    expect(autoPointSize(5_000)).toBe(6);
+    expect(autoPointSize(10_000)).toBeCloseTo(6 - 1.5 * Math.log10(2), 10);
+    expect(autoPointSize(10_000)).toBeCloseTo(5.55, 2);
+    expect(autoPointSize(100_000)).toBeCloseTo(4.05, 2);
+    expect(autoPointSize(500_000)).toBe(3);
+    expect(autoPointSize(2_000_000)).toBe(3);
+    // No point, or no count, takes the largest size.
+    expect(autoPointSize(0)).toBe(6);
+    expect(autoPointSize(Number.NaN)).toBe(6);
+  });
+
+  it("falls with the number of points, and never jumps", () => {
+    let last = autoPointSize(1);
+    for (let n = 1; n <= 1_000_000; n = Math.ceil(n * 1.05)) {
+      const size = autoPointSize(n);
+      expect(size).toBeLessThanOrEqual(last);
+      expect(last - size).toBeLessThan(0.05);
+      expect(size).toBeGreaterThanOrEqual(3);
+      expect(size).toBeLessThanOrEqual(6);
+      last = size;
+    }
+  });
+
+  it("keeps a point size the user gives, at any number of points", () => {
+    expect(resolvePointSize(3, 1_000)).toBe(3);
+    expect(resolvePointSize(10, 500_000)).toBe(10);
+    expect(resolvePointSize(null, 1_000)).toBe(6);
+    expect(resolvePointSize(undefined, 500_000)).toBe(3);
+    // A size that cannot be drawn falls back to the automatic one.
+    expect(resolvePointSize(0, 1_000)).toBe(6);
+    expect(resolvePointSize(Number.NaN, 500_000)).toBe(3);
   });
 });

@@ -139,7 +139,8 @@ def stack_plots(
     sizes:
         Optional share of the stack each plot takes along ``direction``, as
         positive weights, one per plot: ``[1, 3]`` gives the second plot
-        three times the room of the first. ``None`` (the default) gives each
+        three times the room of the first. Titles and the padding at the two
+        ends do not count in the shares. ``None`` (the default) gives each
         plot of a vertical stack a share by its own height, and the plots of
         a horizontal stack the same share.
     gap:

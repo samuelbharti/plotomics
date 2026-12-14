@@ -26,6 +26,7 @@ km(
   censor = NULL,
   legend_title = NULL,
   legend_position = "top",
+  p_label_position = "auto",
   title = NULL,
   subtitle = NULL,
   caption = NULL
@@ -69,7 +70,7 @@ the table.}
 
 \item{p_label}{Optional annotation drawn inside the panel, e.g.
 \code{"log-rank p = 0.02"}. The widget does not compute it: pass what your test
-returned.}
+returned. \code{p_label_position} sets the corner it goes in.}
 
 \item{show_ci, show_censors, show_risk_table, show_legend}{Toggle the confidence
 band, censoring ticks, at-risk table and legend.}
@@ -121,6 +122,13 @@ default, in a row above the curves; \code{"bottom"}, in a row under the plot;
 \code{"right"}, in a column right of the curves; or \code{"none"}. Hovering a legend
 entry or a curve fades the other strata. A click keeps one stratum
 picked out until a second click on it or a click on empty space.}
+
+\item{p_label_position}{The corner of the panel \code{p_label} goes in. \code{"auto"},
+the default, takes the corner that the curves, their bands and their
+censoring ticks cross least: the top right when the curves fall to 0\%,
+and the bottom left when they stay high or no corner is clearer.
+\code{"top-left"}, \code{"top-right"}, \code{"bottom-left"} or \code{"bottom-right"} puts it
+in that corner.}
 
 \item{title, subtitle, caption}{Optional text around the plot, each a
 single string. The title goes at the top left in semibold, and the

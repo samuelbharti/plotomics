@@ -1746,3 +1746,75 @@ describe("spatial values drawn high on top", () => {
     expect(dist(last, low)).toBeLessThan(dist(last, high));
   });
 });
+
+describe("embedding point size", () => {
+  /** 400 points on a 20 x 20 grid, spaced so that none overlap. */
+  function gridPoints() {
+    const x: number[] = [];
+    const y: number[] = [];
+    for (let i = 0; i < 400; i += 1) {
+      x.push(i % 20);
+      y.push(Math.floor(i / 20));
+    }
+    return { columns: { x, y } };
+  }
+
+  /** The canvas pixels the points cover, once the count settles. */
+  async function ink(el: HTMLElement): Promise<number> {
+    let last = -1;
+    await expect
+      .poll(async () => {
+        const png = await canvasPNG(el);
+        const n = png ? await drawnPixels(png) : 0;
+        const same = n > 0 && n === last;
+        last = n;
+        return same;
+      }, poll)
+      .toBe(true);
+    return last;
+  }
+
+  const fixed = {
+    showLegend: false,
+    pointScaleMode: "constant" as const,
+    opacity: 1,
+  };
+
+  it("draws a few hundred points at 6 px when no size is given", async () => {
+    const sizes: Record<string, number> = {};
+    for (const [name, pointSize] of [
+      ["auto", undefined],
+      ["six", 6],
+      ["three", 3],
+    ] as const) {
+      const el = container(500, 400);
+      const plot = createEmbedding(el, {
+        data: gridPoints(),
+        options: pointSize === undefined ? fixed : { ...fixed, pointSize },
+      });
+      instances.push(plot);
+      sizes[name] = await ink(el);
+    }
+    // The automatic size is that of an explicit 6 px, and a point of 6 px
+    // covers about four times the pixels of one of 3 px.
+    expect(
+      Math.abs((sizes.auto as number) - (sizes.six as number)),
+    ).toBeLessThan((sizes.six as number) * 0.05);
+    expect(sizes.auto as number).toBeGreaterThan(2.5 * (sizes.three as number));
+  });
+
+  it("keeps a size the user sets, and goes back to the automatic one", async () => {
+    const el = container(500, 400);
+    const plot = createEmbedding(el, {
+      data: gridPoints(),
+      options: { ...fixed, pointSize: 3 },
+    });
+    instances.push(plot);
+    const three = await ink(el);
+    plot.setOptions({ pointSize: null });
+    const auto = await ink(el);
+    expect(auto).toBeGreaterThan(2.5 * three);
+    plot.setOptions({ pointSize: 3 });
+    expect(Math.abs((await ink(el)) - three)).toBeLessThan(three * 0.05);
+  });
+});

@@ -103,7 +103,7 @@ describe("violin helpers", () => {
         [3, 2],
       ]),
     ).toBe(5);
-    // Degenerate input must not divide by zero downstream.
+    // Degenerate input never divides by zero downstream.
     expect(maxDensity([])).toBe(1);
     expect(maxDensity([[0, 0]])).toBe(1);
     expect(maxDensity([[Number.NaN]])).toBe(1);

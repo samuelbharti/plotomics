@@ -111,6 +111,7 @@ export {
   type Emphasis,
   FADED_OPACITY,
   layoutLegend,
+  legendCutsNames,
   drawLegend,
   fromLegend,
   createEmphasis,
@@ -234,6 +235,14 @@ export {
 } from "./legend-data.js";
 
 export { onlyPaddingChanged } from "./padding-change.js";
+
+export {
+  classKey,
+  colorDistance,
+  defaultClassColors,
+  fixedClassColor,
+  spareClassColors,
+} from "./class-colors.js";
 
 export {
   type RampTick,

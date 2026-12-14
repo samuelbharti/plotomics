@@ -6,7 +6,7 @@ import { makeAnywidget } from "../../src/lib/anywidget.js";
 import { registerComponent } from "../../src/lib/umd.js";
 
 // The R (htmlwidgets) and Python (anywidget) bindings. A new payload that
-// leaves out an option sent before must not keep the old value.
+// leaves out an option sent before does not keep the old value.
 
 interface Binding {
   factory(

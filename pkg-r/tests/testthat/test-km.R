@@ -225,10 +225,14 @@ test_that("km() keeps risk_times as its fourth argument", {
                    group = rep(c("treated", "control"), each = 3))
   w <- km(df, NULL, NULL, c(0, 6, 12))
   expect_equal(as.numeric(w$x$data$meta$riskTimes), c(0, 6, 12))
-  # Arguments added since come last, in the order they were added.
+  # Arguments added since come last, in the order they were added, with
+  # the titles at the end.
   expect_equal(
-    utils::tail(names(formals(km)), 6),
-    c("censor", "legend_title", "legend_position", "title", "subtitle", "caption")
+    utils::tail(names(formals(km)), 7),
+    c(
+      "censor", "legend_title", "legend_position", "p_label_position",
+      "title", "subtitle", "caption"
+    )
   )
 })
 
@@ -586,6 +590,26 @@ test_that("legend_position goes to the browser, and a bad one is an error", {
   for (bad in list("left", c("top", "right"), NA_character_, 1, NULL)) {
     expect_error(km(df, legend_position = bad),
       '`legend_position` has to be one of "top", "bottom", "right" or "none".',
+      fixed = TRUE
+    )
+  }
+})
+
+test_that("p_label_position goes to the browser, and a bad one is an error", {
+  df <- data.frame(time = c(0, 5), surv = c(1, 0.5))
+  expect_equal(km(df)$x$options$pLabelPosition, "auto")
+  for (p in c("top-left", "top-right", "bottom-left", "bottom-right")) {
+    w <- km(df, p_label = "log-rank p = 0.02", p_label_position = p)
+    expect_equal(w$x$options$pLabelPosition, p)
+  }
+  for (bad in list("top", "upper right", c("auto", "top-left"), NA_character_,
+                   1, NULL)) {
+    expect_error(
+      km(df, p_label_position = bad),
+      paste0(
+        '`p_label_position` has to be one of "auto", "top-left", ',
+        '"top-right", "bottom-left" or "bottom-right".'
+      ),
       fixed = TRUE
     )
   }

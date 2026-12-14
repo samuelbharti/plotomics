@@ -77,6 +77,7 @@ import {
   serializeSVG,
   padSVG,
   compositePNG,
+  MISSING_GREY,
 } from "../core/index.js";
 import { type TitleOptions, withTitles } from "../core/titles.js";
 import {
@@ -268,6 +269,9 @@ const COLORBAR_W = 78; // px on the right for the colour bar, at the least
 const MAX_LABEL_SHARE = 0.3; // a label gutter takes at most this share
 const MAX_COLORBAR_SHARE = 0.45; // and the colour bar gutter this one
 const MIN_HEAT = 60; // a label gutter stays only if the heatmap keeps this
+const MIN_DENDRO = 24; // a dendrogram band gives up room for names down to this
+/** Dendrogram sizes tried in turn while the labels of both axes want room. */
+const DENDRO_STEPS = [DENDRO, 48, 36, MIN_DENDRO];
 const PAD = 12;
 /** Past every k-th label for this k, an axis draws no labels. */
 const MAX_LABEL_EVERY = 4;
@@ -278,8 +282,10 @@ const MAX_LABEL_EVERY = 4;
 const EDGE = 2;
 const DEFAULT_SIZES = textSizes(defaultTheme);
 /** Fill for a missing cell, and its colour bar swatch. */
-const MISSING_RGB: [number, number, number] = [0xcc, 0xcc, 0xcc];
-const MISSING_COLOR = "#CCCCCC";
+const MISSING_COLOR = MISSING_GREY;
+const MISSING_RGB: [number, number, number] = [1, 3, 5].map((i) =>
+  Number.parseInt(MISSING_COLOR.slice(i, i + 2), 16),
+) as [number, number, number];
 /** Space between two annotation strips, in px. */
 const STRIP_GAP = 2;
 /** Space between the heatmap and its annotation strips, in px. */
@@ -356,13 +362,57 @@ export interface Layout {
 }
 
 /**
+ * A label gutter of `base` px, grown toward the `full` px that holds the
+ * longest name whole: into the heatmap down to two fifths of `room`, then
+ * into the dendrogram band beside it, `dendro` px, down to MIN_DENDRO,
+ * then into the heatmap down to MIN_HEAT. What the dendrogram gives up
+ * goes first to a heatmap under MIN_HEAT, so a short plot keeps its
+ * labels. The heatmap gives room only up to `cap` px; past the cap the
+ * gutter grows from the dendrogram, and only when that makes the longest
+ * name whole. `room` is what the heatmap, the gutter and the dendrogram
+ * share.
+ */
+function growGutter(
+  full: number,
+  cap: number,
+  base: number,
+  dendro: number,
+  room: number,
+): { label: number; dendro: number } {
+  let label = base;
+  let d = dendro;
+  const want = Math.min(cap, full);
+  const heat = () => room - d - label;
+  const take = (n: number, upTo: number) => {
+    const t = Math.max(0, Math.min(upTo - label, Math.floor(n)));
+    label += t;
+    return t;
+  };
+  take(heat() - Math.max(MIN_HEAT, Math.round(0.4 * room)), want);
+  const short = Math.max(0, MIN_HEAT - heat());
+  const spare = Math.max(0, d - MIN_DENDRO);
+  const upTo = full - label <= spare - short ? full : want;
+  const give = Math.min(spare, short + Math.max(0, upTo - label));
+  if (give > 0) {
+    d -= give;
+    take(give - Math.min(give, short), upTo);
+  }
+  take(heat() - MIN_HEAT, want);
+  return { label, dendro: d };
+}
+
+/**
  * Frame the heatmap. The row and column label gutters take the width of the
  * longest label (0 when no label is drawn), the dendrogram bands are 60 px,
  * and the colour bar sits in its own gutter on the right, so the heatmap
  * keeps the height. The caps on the label gutters scale with the label size
- * in `sizes`. Row annotation strips sit between the heatmap and the row
- * labels, and column annotation strips between the column dendrogram and
- * the heatmap. A legend above or below takes `band` px of the height.
+ * in `sizes`. A label gutter takes at most 30% of the plot, and more, up
+ * to its cap, when the longest name would be cut: from the heatmap and
+ * from the dendrogram beside it. Past the cap only the dendrogram gives
+ * room, when that keeps the longest name whole (see growGutter). Row annotation strips
+ * sit between the heatmap and the row labels, and column annotation strips
+ * between the column dendrogram and the heatmap. A legend above or below
+ * takes `band` px of the height.
  */
 export function computeLayout(
   width: number,
@@ -373,6 +423,8 @@ export function computeLayout(
     hasRowDendro: boolean;
     hasColDendro: boolean;
     showLabels: boolean;
+    /** Size of a dendrogram band in px; DENDRO (60) when omitted. */
+    dendro?: number;
   },
   /** Width of the longest row label in px; 0 when row labels are not drawn. */
   rowLabelW = 0,
@@ -387,32 +439,51 @@ export function computeLayout(
   band: { top: number; bottom: number } = { top: 0, bottom: 0 },
 ): Layout {
   const k = sizes.label / DEFAULT_SIZES.label;
-  const rowDendroW = opts.showRowDendrogram && opts.hasRowDendro ? DENDRO : 0;
-  const colDendroH = opts.showColDendrogram && opts.hasColDendro ? DENDRO : 0;
-  const labelW =
-    opts.showLabels && rowLabelW > 0
-      ? Math.max(
-          PAD,
-          Math.min(
-            Math.round(MAX_ROW_LABEL * k),
-            Math.floor(width * MAX_LABEL_SHARE),
-            Math.ceil(rowLabelW) + 10,
-          ),
-        )
-      : PAD;
-  const labelH =
-    opts.showLabels && colLabelH > 0
-      ? Math.max(
-          PAD,
-          Math.min(
-            Math.round(MAX_COL_LABEL * k),
-            Math.floor(height * MAX_LABEL_SHARE),
-            Math.ceil(colLabelH) + 10,
-          ),
-        )
-      : PAD;
+  const dendro = Math.max(MIN_DENDRO, opts.dendro ?? DENDRO);
+  let rowDendroW = opts.showRowDendrogram && opts.hasRowDendro ? dendro : 0;
+  let colDendroH = opts.showColDendrogram && opts.hasColDendro ? dendro : 0;
   const rowStripsW = Math.max(0, strips.rowW);
   const colStripsH = Math.max(0, strips.colH);
+  let labelW = PAD;
+  if (opts.showLabels && rowLabelW > 0) {
+    const full = Math.ceil(rowLabelW) + 10;
+    const cap = Math.round(MAX_ROW_LABEL * k);
+    const base = Math.max(
+      PAD,
+      Math.min(full, cap, Math.floor(width * MAX_LABEL_SHARE)),
+    );
+    const grown = growGutter(
+      full,
+      cap,
+      base,
+      rowDendroW,
+      width - EDGE - rowStripsW - colorbarW,
+    );
+    labelW = grown.label;
+    rowDendroW = grown.dendro;
+  }
+  let labelH = PAD;
+  if (opts.showLabels && colLabelH > 0) {
+    const full = Math.ceil(colLabelH) + 10;
+    const cap = Math.round(MAX_COL_LABEL * k);
+    const base = Math.max(
+      PAD,
+      Math.min(full, cap, Math.floor(height * MAX_LABEL_SHARE)),
+    );
+    const grown = growGutter(
+      full,
+      cap,
+      base,
+      colDendroH,
+      height -
+        EDGE -
+        Math.max(0, band.top) -
+        colStripsH -
+        Math.max(0, band.bottom),
+    );
+    labelH = grown.label;
+    colDendroH = grown.dendro;
+  }
   const x = EDGE + rowDendroW;
   const y = EDGE + Math.max(0, band.top) + colDendroH + colStripsH;
   const w = Math.max(1, width - x - rowStripsW - labelW - colorbarW);
@@ -1435,16 +1506,6 @@ const createUntitled: PlotomicsFactory<
     };
     const rowCounts = rowAxis.groups.map((g) => g.count);
     const colCounts = colAxis.groups.map((g) => g.count);
-    // Take the first layout in which every gutter it keeps has cells big
-    // enough for every k-th label and leaves the heatmap MIN_HEAT px or
-    // more: both gutters, then the row gutter alone, the column gutter
-    // alone, none.
-    const tries: [boolean, boolean][] = [
-      [rowW > 0, colH > 0],
-      [rowW > 0, false],
-      [false, colH > 0],
-      [false, false],
-    ];
     // The legend depends on the size of the plot box alone.
     legend = planLegend();
     const position = legendPosition();
@@ -1453,11 +1514,15 @@ const createUntitled: PlotomicsFactory<
     if ((position === "top" || position === "bottom") && legend.height) {
       band[position] = legend.height + BAND_GAP;
     }
-    for (const [rows, cols] of tries) {
+    // A layout with the label gutters `rows` and `cols`, whether every
+    // gutter it keeps has cells big enough for every k-th label and leaves
+    // the heatmap MIN_HEAT px or more, and whether it names every cell of
+    // an axis it labels.
+    const frame = (rows: boolean, cols: boolean, dendro: number) => {
       const l = computeLayout(
         width,
         height,
-        flags,
+        { ...flags, dendro },
         Math.max(rows ? rowW : 0, colNamesW),
         Math.max(cols ? colH : 0, rowNamesH),
         gutter,
@@ -1467,17 +1532,33 @@ const createUntitled: PlotomicsFactory<
       );
       const rowCell = splitPositions(l.heat.h, rowCounts, opts.splitGap).cell;
       const colCell = splitPositions(l.heat.w, colCounts, opts.splitGap).cell;
-      const rowsOk =
-        !rows || (labelStep(rowCell, minCell) > 0 && l.heat.w >= MIN_HEAT);
-      const colsOk =
-        !cols || (labelStep(colCell, minCell) > 0 && l.heat.h >= MIN_HEAT);
-      if ((rowsOk && colsOk) || (!rows && !cols)) {
-        layout = l;
-        rowLabelsOn = rows;
-        colLabelsOn = cols;
-        break;
-      }
+      const rowStep = labelStep(rowCell, minCell);
+      const colStep = labelStep(colCell, minCell);
+      const rowsOk = !rows || (rowStep > 0 && l.heat.w >= MIN_HEAT);
+      const colsOk = !cols || (colStep > 0 && l.heat.h >= MIN_HEAT);
+      const all =
+        (rows ? rowStep === 1 : true) && (cols ? colStep === 1 : true);
+      return { l, rows, cols, ok: rowsOk && colsOk, all };
+    };
+    // Both gutters, with the dendrograms smaller step by step down to
+    // MIN_DENDRO; else the row gutter alone, or the column gutter alone
+    // when it names every column and the rows would show only every k-th
+    // name; else none.
+    let pick = DENDRO_STEPS.map((d) => frame(rowW > 0, colH > 0, d)).find(
+      (f) => f.ok,
+    );
+    if (!pick) {
+      const one = [
+        frame(rowW > 0, false, DENDRO),
+        frame(false, colH > 0, DENDRO),
+      ]
+        .filter((f) => f.ok && (f.rows || f.cols))
+        .sort((a, b) => Number(b.all) - Number(a.all));
+      pick = one[0] ?? frame(false, false, DENDRO);
     }
+    layout = pick.l;
+    rowLabelsOn = pick.rows;
+    colLabelsOn = pick.cols;
     rowPos = splitPositions(layout.heat.h, rowCounts, opts.splitGap);
     colPos = splitPositions(layout.heat.w, colCounts, opts.splitGap);
     svg.setAttribute("width", String(width));

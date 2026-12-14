@@ -170,7 +170,8 @@ async function tipAt(el: HTMLElement, x: number, y: number, later: boolean) {
 
 /**
  * The tooltips over a 12 x 8 grid of points across the plot area of a
- * `name` plot.
+ * `name` plot, or 12 x 16 for the lollipop, whose domains lie in a band
+ * 22 px tall that rows 55 px apart can miss.
  */
 async function tips(
   name: string,
@@ -178,12 +179,13 @@ async function tips(
   pad: number,
 ): Promise<string[]> {
   const later = name === "volcano" || name === "embedding";
+  const rows = name === "lollipop" ? 16 : 8;
   const a = area(el, pad);
   const out: string[] = [];
-  for (let j = 0; j < 8; j += 1) {
+  for (let j = 0; j < rows; j += 1) {
     for (let i = 0; i < 12; i += 1) {
       const x = a.left + ((i + 0.5) / 12) * (a.right - a.left);
-      const y = a.top + ((j + 0.5) / 8) * (a.bottom - a.top);
+      const y = a.top + ((j + 0.5) / rows) * (a.bottom - a.top);
       out.push(await tipAt(el, x, y, later));
     }
   }

@@ -1647,3 +1647,55 @@ describe("network padding change", () => {
     }
   });
 });
+
+describe("network redraws after a resize", () => {
+  /** Count the times sigma indexes the whole graph, and its new settings. */
+  function countIndexing() {
+    const proto = Sigma.prototype as unknown as {
+      refresh: (...a: unknown[]) => unknown;
+      setSettings: (...a: unknown[]) => unknown;
+    };
+    const refresh = proto.refresh;
+    const setSettings = proto.setSettings;
+    const counts = { indexed: 0, settings: 0 };
+    proto.refresh = function (this: unknown, ...a: unknown[]) {
+      const o = a[0] as { partialGraph?: unknown } | undefined;
+      if (!o?.partialGraph) counts.indexed += 1;
+      return refresh.apply(this, a);
+    };
+    proto.setSettings = function (this: unknown, ...a: unknown[]) {
+      counts.settings += 1;
+      return setSettings.apply(this, a);
+    };
+    return {
+      counts,
+      restore() {
+        proto.refresh = refresh;
+        proto.setSettings = setSettings;
+      },
+    };
+  }
+
+  it("indexes the graph once, and sets bounds only when they change", async () => {
+    // A resize set the camera bounds again, which made sigma index the
+    // graph, and then refreshed it, which indexed it a second time: about
+    // 30 ms each at 5,000 nodes and 20,000 edges.
+    const el = container(600, 400);
+    const net = createNetwork(el, { data: ring() });
+    await new Promise((r) => setTimeout(r, 50));
+    const spy = countIndexing();
+    try {
+      net.resize(600, 400);
+      expect(spy.counts).toEqual({ indexed: 1, settings: 0 });
+      el.style.height = "300px";
+      net.resize(600, 300);
+      expect(spy.counts).toEqual({ indexed: 2, settings: 1 });
+    } finally {
+      spy.restore();
+    }
+    // The graph is drawn at the new size.
+    const canvas = el.querySelector("canvas") as HTMLCanvasElement;
+    expect(canvas.clientHeight).toBe(300 - 2 * DEFAULT_PADDING);
+    net.destroy();
+  });
+});

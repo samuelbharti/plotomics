@@ -26,7 +26,7 @@ def test_violin_flattens_density_row_major():
 
     meta = w.data["meta"]
     assert len(meta["density"]) == 4 * 8
-    # The component indexes density as violin * gridLen + k. Each violin must
+    # The component indexes density as violin * gridLen + k. Each violin has to
     # read back exactly its own row: column-major flattening here would
     # interleave every violin with its neighbours, which looks plausible on
     # screen and is wrong.
