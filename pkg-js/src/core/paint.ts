@@ -339,6 +339,16 @@ export function luminance(rgb: readonly number[]): number {
   );
 }
 
+/** The contrast ratio of two colours given as RGB bytes (WCAG 2), 1 to 21. */
+export function contrastRatio(
+  a: readonly number[],
+  b: readonly number[],
+): number {
+  const la = luminance(a);
+  const lb = luminance(b);
+  return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
+}
+
 /**
  * The theme background for regl-scatterplot: red, green, blue and alpha,
  * each from 0 to 1, a form it reads for any colour, where it reads only hex
