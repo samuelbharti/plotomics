@@ -98,3 +98,25 @@ test_that("bioheatmap() carries the colour bar title", {
   # NULL drops the key, and the browser shows "value" or "z-score".
   expect_null(bioheatmap(m)$x$options$legendTitle)
 })
+
+test_that("bioheatmap() reads a data frame of numeric columns as a matrix", {
+  df <- data.frame(s1 = c(1L, 4L), s2 = c(2, 5), s3 = c(3, 6),
+    row.names = c("g1", "g2"))
+  w <- bioheatmap(df)
+  expect_equal(w$x$data$columns$values, c(1, 2, 3, 4, 5, 6))
+  expect_equal(w$x$data$meta$rowLabels, c("g1", "g2"))
+  expect_equal(w$x$data$meta$colLabels, c("s1", "s2", "s3"))
+  # Default row names 1, 2, ... are no labels.
+  plain <- bioheatmap(data.frame(a = c(1, 2), b = c(3, 4)))
+  expect_null(plain$x$data$meta$rowLabels)
+  expect_equal(plain$x$data$meta$colLabels, c("a", "b"))
+})
+
+test_that("bioheatmap() names the columns of a data frame that are not numeric", {
+  df <- data.frame(gene = c("A", "B"), s1 = c(1, 2), flag = c(TRUE, FALSE))
+  expect_error(
+    bioheatmap(df),
+    "`mat` has to hold numbers only; these columns are not numeric: gene, flag.",
+    fixed = TRUE
+  )
+})

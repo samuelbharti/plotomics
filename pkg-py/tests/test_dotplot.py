@@ -1,3 +1,6 @@
+import json
+import warnings
+
 import numpy as np
 import pytest
 
@@ -127,3 +130,65 @@ def test_dotplot_sends_a_missing_gene_or_cluster_as_null():
     # R stops on a gene missing from `genes`, NA included.
     with pytest.raises(ValueError, match="not present in `genes`: NA"):
         Dotplot(d, genes=["A"])
+
+
+def test_dotplot_names_a_gene_or_cluster_given_twice():
+    # A repeated name left a row empty, and its dots went to the other row.
+    with pytest.raises(ValueError) as e:
+        Dotplot(make_data(), genes=["CD3D", "MS4A1", "CD3D"])
+    assert str(e.value) == "`genes` has to name each gene once; repeated: CD3D."
+    with pytest.raises(ValueError) as e:
+        Dotplot(make_data(), clusters=["T", "B", "B", "T"])
+    assert str(e.value) == (
+        "`clusters` has to name each cluster once; repeated: T, B."
+    )
+
+
+@pytest.mark.parametrize(
+    "radius", [0, -2, float("nan"), float("inf"), "9", [5, 9], None, True]
+)
+def test_dotplot_checks_max_radius(radius):
+    with pytest.raises(ValueError) as e:
+        Dotplot(make_data(), max_radius=radius)
+    assert str(e.value) == "`max_radius` has to be a single positive number."
+
+
+@pytest.mark.parametrize(
+    "size", [0, -1, 101, float("nan"), float("inf"), "50", [20, 40], None]
+)
+def test_dotplot_checks_size_max(size):
+    with pytest.raises(ValueError) as e:
+        Dotplot(make_data(), size_max=size)
+    assert str(e.value) == (
+        "`size_max` has to be a single number above 0 and at most 100."
+    )
+
+
+def test_dotplot_sends_max_radius_and_size_max_as_floats():
+    w = Dotplot(make_data(), max_radius=np.int64(12), size_max=np.float32(40))
+    assert w.options["maxRadius"] == 12.0
+    assert type(w.options["maxRadius"]) is float
+    assert w.options["sizeMax"] == 40.0
+    assert Dotplot(make_data()).options["sizeMax"] == 100.0
+
+
+def test_dotplot_warns_when_every_percentage_looks_like_a_fraction():
+    frac = make_data()
+    frac["pct"] = [p / 100 for p in frac["pct"]]
+    with pytest.warns(UserWarning, match="Every `pct` is 1 or less"):
+        Dotplot(frac)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        # Percentages of 1 or less are fine once size_max says so.
+        Dotplot(frac, size_max=1)
+        Dotplot(make_data())
+        none = make_data()
+        none["pct"] = [0, 0, 0, 0]
+        Dotplot(none)
+
+
+def test_dotplot_options_with_numpy_values_pack_as_json():
+    w = Dotplot(make_data(), show_grid=np.bool_(False), show_legend=np.True_)
+    assert w.options["showGrid"] is False
+    assert w.options["showLegend"] is True
+    json.dumps(w.options)

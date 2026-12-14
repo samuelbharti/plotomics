@@ -328,6 +328,26 @@ def _check_theme_padding(options: Mapping[str, Any]) -> dict[str, Any]:
     return {**options, "theme": theme}
 
 
+def _json_plain(value: Any) -> Any:
+    """``value`` with every NumPy scalar or array in it as plain Python values.
+
+    The Jupyter kernel writes widget state with the standard ``json`` module,
+    which stops at ``np.bool_``, ``np.int64`` or an array: a plot built with
+    ``z_score=np.True_`` or ``vmax=m.max()`` drew in Python and failed when
+    the notebook sent it. A dict, list or tuple is walked; anything else is
+    kept as it is.
+    """
+    if isinstance(value, np.generic):
+        return value.item()
+    if isinstance(value, np.ndarray):
+        return value.tolist()
+    if isinstance(value, Mapping):
+        return {k: _json_plain(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_json_plain(v) for v in value]
+    return value
+
+
 class PlotomicsWidget(anywidget.AnyWidget):
     """Base class for all plotomics widgets.
 
@@ -360,7 +380,7 @@ class PlotomicsWidget(anywidget.AnyWidget):
     """
     @traitlets.validate("options")
     def _validate_options(self, proposal: Any) -> dict[str, Any]:
-        return _check_theme_padding(proposal["value"])
+        return _json_plain(_check_theme_padding(proposal["value"]))
 
     def export(self, fmt: str = "png") -> None:
         """Download the current on-screen view as ``"png"`` or ``"svg"``.

@@ -19,7 +19,8 @@
 #' The function is exported as `bioheatmap()`, with the alias
 #' `heatmap_plotomics()`, so that it does not mask [stats::heatmap()].
 #'
-#' @param mat A numeric matrix (rows x columns). `rownames(mat)` and
+#' @param mat A numeric matrix (rows x columns), or a data frame whose columns
+#'   are all numeric, which is read as a matrix. `rownames(mat)` and
 #'   `colnames(mat)`, when present, become the row and column tick labels. A
 #'   missing cell (`NA`, `NaN` or an infinite value) is drawn grey and left out
 #'   of the colour range and the z-score, with a warning. Where several rows or
@@ -72,6 +73,17 @@ bioheatmap <- function(mat,
                        width = NULL,
                        height = NULL,
                        element_id = NULL) {
+  if (is.data.frame(mat)) {
+    text <- names(mat)[!vapply(mat, is.numeric, logical(1))]
+    if (length(text) > 0L) {
+      stop(sprintf(
+        "`mat` has to hold numbers only; these columns are not numeric: %s.",
+        paste(utils::head(text, 5), collapse = ", ")
+      ), call. = FALSE)
+    }
+    # Row names that are not the default 1, 2, ... stay as row labels.
+    mat <- as.matrix(mat)
+  }
   if (!is.matrix(mat) || !is.numeric(mat)) {
     stop("`mat` must be a numeric matrix.", call. = FALSE)
   }

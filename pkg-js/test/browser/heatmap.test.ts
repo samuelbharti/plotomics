@@ -159,7 +159,10 @@ function changes(colours: string[]): number {
   return n;
 }
 
-/** The row the tooltip names at device pixel row `y` of the plot canvas. */
+/**
+ * The row the tooltip names at device pixel row `y` of the plot canvas, as
+ * an index from 0 (the tooltip counts from 1).
+ */
 function rowAt(el: HTMLElement, y: number): number {
   const gl = el.querySelector("canvas") as HTMLCanvasElement;
   const r = gl.getBoundingClientRect();
@@ -174,7 +177,8 @@ function rowAt(el: HTMLElement, y: number): number {
   const tip = Array.from(el.children).find((c) => c.tagName === "DIV") as
     | HTMLElement
     | undefined;
-  return Number(/row (\d+)/.exec(tip?.textContent ?? "")?.[1] ?? -1);
+  const named = /row (\d+)/.exec(tip?.textContent ?? "");
+  return named ? Number(named[1]) - 1 : -1;
 }
 
 /** Zoom in on `row`, as the tooltip finds it, until `rows` or fewer show. */
@@ -1023,5 +1027,102 @@ describe("heatmap colour bar", () => {
     // R drops a NULL title and Python sends None: both give the default.
     plot.setOptions({ legendTitle: null });
     expect(titles()).toEqual(["z-score"]);
+  });
+});
+
+describe("heatmap labels and tooltip values", () => {
+  it("states each value in full in the tooltip", () => {
+    // Before the fix 1057 read 1.1e+3, 2000.07 and 2010.07 both read
+    // 2.0e+3, and 0.004 read 4.0e-3.
+    const el = container();
+    instances.push(
+      createHeatmap(el, {
+        data: {
+          columns: { values: [1057, 2000.07, 2010.07, 0.004] },
+          meta: { nrows: 1, ncols: 4 },
+        },
+      }),
+    );
+    expect(hoverAt(el, 0.125, 0.5)).toContain("value: 1,057");
+    expect(hoverAt(el, 0.375, 0.5)).toContain("value: 2,000.07");
+    expect(hoverAt(el, 0.625, 0.5)).toContain("value: 2,010.07");
+    expect(hoverAt(el, 0.875, 0.5)).toContain("value: 0.004");
+  });
+
+  it("numbers unlabelled rows and columns from 1", () => {
+    // Before the fix the labels and the tooltip counted from 0.
+    const el = container();
+    instances.push(
+      createHeatmap(el, {
+        data: {
+          columns: { values: [1, 2, 3, 4, 5, 6] },
+          meta: { nrows: 2, ncols: 3 },
+        },
+      }),
+    );
+    const rows = svgTexts(el)
+      .filter(
+        (t) =>
+          t.getAttribute("text-anchor") === "end" &&
+          !t.hasAttribute("transform"),
+      )
+      .map((t) => t.textContent);
+    const cols = svgTexts(el)
+      .filter((t) => (t.getAttribute("transform") ?? "").startsWith("rotate"))
+      .map((t) => t.textContent);
+    expect(rows).toEqual(["1", "2"]);
+    expect(cols).toEqual(["1", "2", "3"]);
+    expect(hoverAt(el, 1 / 6, 0.25)).toContain("row 1 × col 1");
+    expect(hoverAt(el, 5 / 6, 0.75)).toContain("row 2 × col 3");
+  });
+
+  it("centres each column label on its column", () => {
+    // Before the fix the letters sat about 4 px left of the centre.
+    const el = container();
+    instances.push(
+      createHeatmap(el, {
+        data: {
+          columns: { values: [1, 2, 3, 4] },
+          meta: {
+            nrows: 1,
+            ncols: 4,
+            colLabels: ["AAAA", "BBBB", "CCCC", "DDDD"],
+          },
+        },
+      }),
+    );
+    const canvas = (
+      el.querySelector("canvas") as HTMLCanvasElement
+    ).getBoundingClientRect();
+    const cols = svgTexts(el).filter((t) =>
+      (t.getAttribute("transform") ?? "").startsWith("rotate"),
+    );
+    expect(cols.length).toBe(4);
+    cols.forEach((t, i) => {
+      const r = t.getBoundingClientRect();
+      const centre = canvas.left + ((i + 0.5) / 4) * canvas.width;
+      expect(Math.abs((r.left + r.right) / 2 - centre)).toBeLessThan(1.5);
+    });
+  });
+
+  it("gives the matrix the colour bar's margin when the bar is off", () => {
+    const el = container();
+    instances.push(
+      createHeatmap(el, {
+        data: {
+          columns: { values: [1, 2, 3, 4] },
+          meta: { nrows: 2, ncols: 2 },
+        },
+        options: { showColorbar: false },
+      }),
+    );
+    const canvas = (
+      el.querySelector("canvas") as HTMLCanvasElement
+    ).getBoundingClientRect();
+    const box = el.getBoundingClientRect();
+    // Before the fix 84 px stayed empty right of the matrix, in the 10 px
+    // of padding. Now the right margin is as narrow as the top one.
+    expect(box.right - canvas.right).toBeLessThanOrEqual(26.5);
+    expect(canvas.top - box.top).toBeCloseTo(26, 0);
   });
 });

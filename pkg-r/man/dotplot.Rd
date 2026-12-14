@@ -12,6 +12,7 @@ dotplot(
   size_label = "\% expressing",
   colormap = c("viridis", "rdbu", "ltc", "ltcdiv"),
   max_radius = 9,
+  size_max = 100,
   value_domain = NULL,
   show_grid = TRUE,
   show_legend = TRUE,
@@ -29,8 +30,9 @@ colour. A missing \code{value}, such as the NaN of a scaled gene that is
 constant across groups, is drawn as an open ring and left out of the colour
 scale. A missing \code{pct} draws no dot. Both give a warning.}
 
-\item{genes}{Character vector fixing the row order. A factor \code{gene} column
-supplies it from its levels. Defaults to the order of appearance.}
+\item{genes}{Character vector fixing the row order, naming each gene once.
+A factor \code{gene} column supplies it from its levels. Defaults to the order
+of appearance.}
 
 \item{clusters}{Character vector fixing the column order, in the same way as
 \code{genes} fixes the row order.}
@@ -39,12 +41,21 @@ supplies it from its levels. Defaults to the order of appearance.}
 
 \item{colormap}{Colour ramp for the colour channel: \code{"viridis"},
 \code{"rdbu"}, \code{"ltc"} (an earthy teal to sand to rust sequential ramp) or
-\code{"ltcdiv"} (its diverging counterpart, neutral cream at the midpoint).}
+\code{"ltcdiv"} (its diverging counterpart, neutral cream at the midpoint). A
+diverging ramp puts its middle colour on 0, so scaled expression reads
+above and below the mean.}
 
-\item{max_radius}{Radius in pixels of a dot at 100 percent.}
+\item{max_radius}{Radius in pixels of the largest dot, the dot of a
+percentage of \code{size_max} or more. A single positive number.}
+
+\item{size_max}{The percentage that gets the largest dot, a single number
+above 0 and at most 100. Lower it when every group has few cells
+expressing, so the dots stay large enough to read. A higher percentage
+draws the largest dot too.}
 
 \item{value_domain}{Length-2 numeric fixing the colour scale. \code{NULL} uses the
-data range. Set it when comparing two dot plots side by side.}
+data range, or for a diverging ramp a range centred on 0. Set it when
+comparing two dot plots side by side.}
 
 \item{show_grid, show_legend}{Toggle the gridlines and the legends.}
 

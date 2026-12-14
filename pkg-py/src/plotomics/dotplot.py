@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import warnings
+from collections import Counter
 from typing import Any, Literal
 
 import numpy as np
@@ -14,6 +16,7 @@ from ._base import (
     _column,
     _na_text,
     _not_in,
+    _positive_cap,
     _text_or_none,
     _to_float32,
     pack_columns,
@@ -46,19 +49,29 @@ class Dotplot(PlotomicsWidget):
         groups, is drawn as an open ring and left out of the colour scale. A
         missing ``pct`` draws no dot.
     genes, clusters:
-        Fix the row and column order. A pandas Categorical supplies it from its
-        categories. Defaults to the order of appearance.
+        Fix the row and column order, naming each gene or cluster once. A
+        pandas Categorical supplies it from its categories. Defaults to the
+        order of appearance.
     value_label, size_label:
         Legend titles.
     colormap:
         Colour ramp for the colour channel: ``"viridis"``, ``"rdbu"``,
         ``"ltc"`` (an earthy teal to sand to rust sequential ramp) or
         ``"ltcdiv"`` (its diverging counterpart, neutral cream at the midpoint).
+        A diverging ramp puts its middle colour on 0, so scaled expression
+        reads above and below the mean.
     max_radius:
-        Radius in pixels of a dot at 100 percent.
+        Radius in pixels of the largest dot, the dot of a percentage of
+        ``size_max`` or more. A single positive number.
+    size_max:
+        The percentage that gets the largest dot, a single number above 0 and
+        at most 100. Lower it when every group has few cells expressing, so
+        the dots stay large enough to read. A higher percentage draws the
+        largest dot too.
     value_domain:
-        ``(min, max)`` fixing the colour scale. ``None`` uses the data range.
-        Set it when comparing two dot plots side by side.
+        ``(min, max)`` fixing the colour scale. ``None`` uses the data range,
+        or for a diverging ramp a range centred on 0. Set it when comparing
+        two dot plots side by side.
     show_grid, show_legend:
         Toggle the gridlines and the legends.
     theme:
@@ -99,6 +112,7 @@ class Dotplot(PlotomicsWidget):
         size_label: str = "% expressing",
         colormap: Literal["viridis", "rdbu", "ltc", "ltcdiv"] = "viridis",
         max_radius: float = 9.0,
+        size_max: float = 100.0,
         value_domain: tuple[float, float] | None = None,
         show_grid: bool = True,
         show_legend: bool = True,
@@ -129,6 +143,28 @@ class Dotplot(PlotomicsWidget):
         if np.any(pct < 0) or np.any(pct > 100):
             raise ValueError("`pct` must be a percentage in [0, 100].")
 
+        radius = _positive_cap(max_radius, "max_radius")
+        if radius is None:
+            # None or infinity: no radius to draw at.
+            raise ValueError("`max_radius` has to be a single positive number.")
+        try:
+            top = _positive_cap(size_max, "size_max")
+        except ValueError:
+            top = None
+        if top is None or top > 100:
+            raise ValueError(
+                "`size_max` has to be a single number above 0 and at most 100."
+            )
+        finite = pct[np.isfinite(pct)]
+        if finite.size and 0 < finite.max() <= 1 and top > 1:
+            warnings.warn(
+                "Every `pct` is 1 or less. `pct` is a percentage from 0 to "
+                "100, so fractions from 0 to 1 draw every dot tiny. Multiply "
+                "fractions by 100, or lower `size_max` when every group has "
+                "few cells expressing.",
+                stacklevel=2,
+            )
+
         buffer, schema = pack_columns({"pct": pct, "value": value})
         # A missing gene or cluster crosses as null, as R sends an NA.
         json_columns: dict[str, list] = {
@@ -154,6 +190,16 @@ class Dotplot(PlotomicsWidget):
             if order is None:
                 continue
             order = _text_or_none(order)
+            # A name given twice leaves one row or column empty, and its dots
+            # all go to the other.
+            counts = Counter(order)
+            twice = [o for o in dict.fromkeys(order) if counts[o] > 1]
+            if twice:
+                raise ValueError(
+                    f"`{key}` has to name each {key[:-1]} once; repeated: "
+                    + _na_text(twice[:5])
+                    + "."
+                )
             unknown = _not_in(col, order)
             if unknown:
                 raise ValueError(
@@ -163,7 +209,8 @@ class Dotplot(PlotomicsWidget):
 
         options: dict[str, Any] = {
             "colormap": colormap,
-            "maxRadius": max_radius,
+            "maxRadius": radius,
+            "sizeMax": top,
             "showGrid": show_grid,
             "showLegend": show_legend,
         }

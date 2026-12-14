@@ -15,6 +15,8 @@ import {
   hicColorbarTicks,
   colormapLUT,
   encodeIntensity,
+  hicScale,
+  minPositive,
 } from "../src/components/hic.js";
 
 describe("hic colour bar ticks", () => {
@@ -41,14 +43,28 @@ describe("hic colour bar ticks", () => {
   });
 
   it("labels powers of ten of a log scale, where the bar has room", () => {
-    const tall = hicColorbarTicks(0, 12_345.6, "log", 400, gaps);
-    expect(labels(tall)).toEqual(["0", "1", "10", "100", "1k", "10k"]);
+    const tall = hicColorbarTicks(1, 12_345.6, "log", 400, gaps);
+    expect(labels(tall)).toEqual([
+      "1",
+      "2",
+      "5",
+      "10",
+      "20",
+      "50",
+      "100",
+      "200",
+      "500",
+      "1k",
+      "2k",
+      "5k",
+      "10k",
+    ]);
+    // Each at its place on the log10 scale.
     for (const x of tall) {
-      expect(x.at).toBeCloseTo(Math.log1p(x.value) / Math.log1p(12_345.6), 9);
+      expect(x.at).toBeCloseTo(Math.log10(x.value) / Math.log10(12_345.6), 9);
     }
     // 1, 2 and 5 times each power when they fit.
-    expect(labels(hicColorbarTicks(0, 60, "log", 600, gaps))).toEqual([
-      "0",
+    expect(labels(hicColorbarTicks(1, 60, "log", 600, gaps))).toEqual([
       "1",
       "2",
       "5",
@@ -58,7 +74,7 @@ describe("hic colour bar ticks", () => {
     ]);
     // Every second power on a short bar, then fewer, never touching.
     for (const length of [120, 60, 30, 12]) {
-      const t = hicColorbarTicks(0, 1_234_567, "log", length, gaps);
+      const t = hicColorbarTicks(1, 1_234_567, "log", length, gaps);
       expect(t.length).toBeGreaterThan(0);
       for (let i = 1; i < t.length; i += 1) {
         const gap = ((t[i]?.at as number) - (t[i - 1]?.at as number)) * length;
@@ -89,20 +105,20 @@ describe("hic colour bar ticks", () => {
   it("labels the powers of a large log scale short, in one notation", () => {
     // Before, every power printed in full, "1000000000", which a narrow
     // margin cut or left out.
-    expect(labels(hicColorbarTicks(0, 1e6, "log", 80, gaps))).toEqual([
+    expect(labels(hicColorbarTicks(1, 1e6, "log", 80, gaps))).toEqual([
       "1",
       "100",
       "10k",
       "1M",
     ]);
-    expect(labels(hicColorbarTicks(0, 5e8, "log", 400, gaps))).toContain(
+    expect(labels(hicColorbarTicks(1, 5e8, "log", 400, gaps))).toContain(
       "100M",
     );
     // From a billion up, every power takes the exponent form.
-    const billion = labels(hicColorbarTicks(0, 1e9, "log", 160, gaps));
+    const billion = labels(hicColorbarTicks(1, 1e9, "log", 160, gaps));
     expect(billion[billion.length - 1]).toBe("1e+9");
-    for (const s of billion) expect(s).toMatch(/^(0|[125]e\+\d+)$/);
-    const huge = labels(hicColorbarTicks(0, 1e15, "log", 120, gaps));
+    for (const s of billion) expect(s).toMatch(/^[125]e\+\d+$/);
+    const huge = labels(hicColorbarTicks(1, 1e15, "log", 120, gaps));
     expect(huge[huge.length - 1]).toBe("1e+15");
     for (const s of huge) expect(s.length).toBeLessThanOrEqual(5);
   });
@@ -135,23 +151,45 @@ describe("hic colour bar ticks", () => {
     expect(labels(t)).toEqual(["0", "1e+15"]);
   });
 
-  it("takes round linear ticks where log1p is near linear", () => {
-    expect(labels(hicColorbarTicks(0, 0.05, "log", 400, gaps))).toEqual([
-      "0.00",
+  it("spreads balanced values below 1 over a log bar, as it does counts", () => {
+    // Before, the log scale was log1p, nearly linear below 1: 0.001 sat
+    // 2% up a bar from 0.0001 to 0.05, where log10 puts it 37% up.
+    const t = hicColorbarTicks(1e-4, 0.05, "log", 400, gaps);
+    expect(labels(t)).toEqual([
+      "1e-4",
+      "2e-4",
+      "5e-4",
+      "1e-3",
+      "2e-3",
+      "5e-3",
+      "1e-2",
+      "2e-2",
+      "5e-2",
+    ]);
+    const at = (v: number) => t.find((x) => x.value === v)?.at as number;
+    expect(at(1e-3)).toBeCloseTo(1 / Math.log10(500), 9);
+    // Between a thousandth and 1 the powers print in full.
+    expect(labels(hicColorbarTicks(0.002, 0.9, "log", 400, gaps))).toEqual([
       "0.01",
       "0.02",
-      "0.03",
-      "0.04",
       "0.05",
+      "0.1",
+      "0.2",
+      "0.5",
     ]);
-    expect(labels(hicColorbarTicks(0, 5, "log", 400, gaps))).toEqual([
-      "0",
-      "1",
-      "2",
-      "3",
-      "4",
-      "5",
-    ]);
+  });
+
+  it("takes round linear ticks on a log scale of less than two powers", () => {
+    const t = hicColorbarTicks(1, 5, "log", 400, gaps);
+    expect(labels(t)).toEqual(["1", "2", "3", "4", "5"]);
+    for (const x of t) {
+      expect(x.at).toBeCloseTo(Math.log10(x.value) / Math.log10(5), 9);
+    }
+  });
+
+  it("has no labels for a log scale that does not start above 0", () => {
+    expect(hicColorbarTicks(0, 100, "log", 400, gaps)).toEqual([]);
+    expect(hicColorbarLabels(0, 100, "log")).toEqual([]);
   });
 
   it("labels a flat scale once, at the middle", () => {
@@ -163,8 +201,9 @@ describe("hic colour bar ticks", () => {
   it("lists every label a bar of any length can take", () => {
     for (const [lo, hi, tr] of [
       [5, 12_345.6, "linear"],
-      [0, 1_234_567, "log"],
-      [0, 0.05, "log"],
+      [1, 1_234_567, "log"],
+      [1e-4, 0.05, "log"],
+      [1, 5, "log"],
     ] as const) {
       const all = new Set(hicColorbarLabels(lo, hi, tr));
       for (const length of [12, 30, 60, 120, 400, 900]) {
@@ -219,10 +258,133 @@ describe("hic helpers", () => {
     expect(normalizeIntensity(0, 0, 100, "linear")).toBe(0);
     expect(normalizeIntensity(100, 0, 100, "linear")).toBe(1);
     expect(normalizeIntensity(50, 0, 100, "linear")).toBeCloseTo(0.5, 5);
-    // log compresses the high end
-    expect(normalizeIntensity(0, 0, 100, "log")).toBe(0);
-    expect(normalizeIntensity(100, 0, 100, "log")).toBeCloseTo(1, 5);
-    expect(normalizeIntensity(1000, 0, 100, "log")).toBe(1); // clamped
+    // log10 from vmin: each power of ten takes the same share.
+    expect(normalizeIntensity(1, 1, 100, "log")).toBe(0);
+    expect(normalizeIntensity(10, 1, 100, "log")).toBeCloseTo(0.5, 9);
+    expect(normalizeIntensity(100, 1, 100, "log")).toBeCloseTo(1, 9);
+    expect(normalizeIntensity(1000, 1, 100, "log")).toBe(1); // clamped
+    // Below 1 as above it; log1p put 0.01 at 0.09 of this scale.
+    expect(normalizeIntensity(0.01, 0.001, 0.1, "log")).toBeCloseTo(0.5, 9);
+    // 0 or less, or a scale that does not start above 0, is at 0.
+    expect(normalizeIntensity(0, 1, 100, "log")).toBe(0);
+    expect(normalizeIntensity(-3, 1, 100, "log")).toBe(0);
+    expect(normalizeIntensity(50, 0, 100, "log")).toBe(0);
+  });
+
+  it("finds the smallest positive value", () => {
+    expect(minPositive([0, 3, Number.NaN, 0.002, -1, 7])).toBe(0.002);
+    expect(Number.isNaN(minPositive([0, -1, Number.NaN]))).toBe(true);
+  });
+
+  it("starts a sequential log scale at the smallest positive value", () => {
+    const values = [0, 1e-4, 1e-3, 0.02, 0.05, Number.NaN];
+    const s = hicScale(values, {
+      vmin: null,
+      vmax: null,
+      vmaxPercentile: 1,
+      transform: "log",
+      diverging: false,
+    });
+    expect(s.lo).toBe(1e-4);
+    // Only 0 is background; the smallest value takes the lowest colour.
+    expect(s.floor).toBe(0);
+    expect(s.hi).toBeGreaterThanOrEqual(0.02);
+    expect(s.hi).toBeLessThanOrEqual(0.05);
+    const bytes = encodeIntensity(values, s.lo, s.hi, "log", s.floor);
+    expect(Array.from(bytes.slice(0, 2))).toEqual([1, 2]);
+    expect(bytes[5]).toBe(0);
+    // A vmin of 0 is the same as none; a positive vmin starts the scale
+    // and draws the values at or below it as background.
+    const zero = hicScale(values, {
+      vmin: 0,
+      vmax: 0.05,
+      vmaxPercentile: 0.99,
+      transform: "log",
+      diverging: false,
+    });
+    expect(zero).toEqual({ lo: 1e-4, hi: 0.05, floor: 0 });
+    const five = hicScale([1, 5, 50], {
+      vmin: 5,
+      vmax: 50,
+      vmaxPercentile: 0.99,
+      transform: "log",
+      diverging: false,
+    });
+    expect(five).toEqual({ lo: 5, hi: 50, floor: 5 });
+  });
+
+  it("draws one repeated value, or values over vmax, at the top colour", () => {
+    const opts = {
+      vmin: null,
+      vmaxPercentile: 0.99,
+      transform: "log" as const,
+      diverging: false,
+    };
+    const same = hicScale([0, 100, 100, 100], { ...opts, vmax: null });
+    expect(same.hi).toBeCloseTo(100, 9);
+    expect(same.lo).toBeCloseTo(10, 9);
+    expect(same.floor).toBe(0);
+    const bytes = encodeIntensity([0, 100], same.lo, same.hi, "log", 0);
+    expect(Array.from(bytes)).toEqual([1, 255]);
+    expect(hicScale([20, 40], { ...opts, vmax: 5 })).toEqual({
+      lo: 0.5,
+      hi: 5,
+      floor: 0,
+    });
+  });
+
+  it("starts a sequential linear scale at 0 or vmin", () => {
+    const opts = {
+      vmax: 10,
+      vmaxPercentile: 0.99,
+      transform: "linear" as const,
+      diverging: false,
+    };
+    expect(hicScale([1, 2], { ...opts, vmin: null })).toEqual({
+      lo: 0,
+      hi: 10,
+      floor: 0,
+    });
+    expect(hicScale([1, 2], { ...opts, vmin: -2 })).toEqual({
+      lo: -2,
+      hi: 10,
+      floor: Number.NEGATIVE_INFINITY,
+    });
+  });
+
+  it("centres a diverging scale on 0, or on 1 for the log transform", () => {
+    // Before, the scale ran from vmin, -2, to the auto vmax of the positive
+    // values, so the middle colour sat at -0.5.
+    const ratios = [-2.5, -1, -0.2, 0, 0.3, 0.8, 1, Number.NaN];
+    const base = { vmaxPercentile: 1, diverging: true };
+    const lone = hicScale(ratios, {
+      ...base,
+      vmin: -2,
+      vmax: null,
+      transform: "linear",
+    });
+    expect([lone.lo, lone.hi]).toEqual([-2, 2]);
+    expect(lone.floor).toBe(Number.NEGATIVE_INFINITY);
+    const auto = hicScale(ratios, {
+      ...base,
+      vmin: null,
+      vmax: null,
+      transform: "linear",
+    });
+    expect(auto.lo).toBeCloseTo(-auto.hi, 12);
+    expect(auto.hi).toBeGreaterThanOrEqual(2);
+    expect(auto.hi).toBeLessThanOrEqual(2.5);
+    // Observed over expected on the log scale: 1 is the middle.
+    const oe = hicScale([0.25, 0.5, 1, 2, 3, 0], {
+      ...base,
+      vmin: null,
+      vmax: 4,
+      transform: "log",
+    });
+    expect(oe.lo).toBeCloseTo(0.25, 12);
+    expect(oe.hi).toBeCloseTo(4, 12);
+    expect(oe.floor).toBe(0);
+    expect(normalizeIntensity(1, oe.lo, oe.hi, "log")).toBeCloseTo(0.5, 9);
   });
 
   it("builds a shrinking LOD pyramid finest-first", () => {
@@ -416,6 +578,10 @@ describe("hic helpers", () => {
     expect(Array.from(encodeIntensity([0, Number.NaN], 0, 10, "log"))).toEqual([
       1, 0,
     ]);
+    // With a floor of 0, the low end of a log scale takes the lowest colour.
+    expect(
+      Array.from(encodeIntensity([0, 1, 10, 100], 1, 100, "log", 0)),
+    ).toEqual([1, 2, 129, 255]);
   });
 
   it("builds an rdbu lookup that differs from viridis", () => {

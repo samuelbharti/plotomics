@@ -15,7 +15,7 @@ import {
   toRowVectors,
   zScoreByRow,
 } from "../src/components/clustermap-cluster.js";
-import { computeLayout } from "../src/components/clustermap.js";
+import { computeLayout, labelStep } from "../src/components/clustermap.js";
 import { textSizes } from "../src/core/theme.js";
 
 describe("clustermap data helpers", () => {
@@ -127,6 +127,15 @@ describe("clustering", () => {
     const res = clusterVectors(vectors, "euclidean", "average");
     expect(res.dendrogram).toBeNull();
     expect(res.order).toEqual(identityOrder(n));
+  });
+
+  it("leaves an axis of more than 1000 leaves unclustered", () => {
+    // Clustering runs on the page's thread, and 2000 rows held it for
+    // about 20 seconds.
+    const vectors = Array.from({ length: 1001 }, (_, i) => [i % 7]);
+    const res = clusterVectors(vectors, "euclidean", "average");
+    expect(res.dendrogram).toBeNull();
+    expect(res.order).toEqual(identityOrder(1001));
   });
 
   it("dendrogram merges reference already-emitted nodes", () => {
@@ -388,5 +397,24 @@ describe("clustermap layout from its labels", () => {
     expect(l.colorbarX + 12).toBeLessThanOrEqual(800);
     // 60 px dendrogram, 2 px at the top edge, 60 px column labels.
     expect(l.heat.h).toBe(560 - 2 - 60 - 60);
+  });
+});
+
+describe("clustermap label step", () => {
+  it("labels every row while a row is as tall as a label", () => {
+    expect(labelStep(12, 11)).toBe(1);
+    expect(labelStep(11, 11)).toBe(1);
+  });
+
+  it("labels every 2nd, 3rd or 4th row of thinner rows", () => {
+    expect(labelStep(6, 11)).toBe(2);
+    expect(labelStep(5, 11)).toBe(3);
+    expect(labelStep(2.75, 11)).toBe(4);
+  });
+
+  it("labels no row when a label would skip more than 4 rows", () => {
+    expect(labelStep(2.7, 11)).toBe(0);
+    expect(labelStep(0, 11)).toBe(0);
+    expect(labelStep(Number.NaN, 11)).toBe(0);
   });
 });

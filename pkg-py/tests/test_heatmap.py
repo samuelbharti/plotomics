@@ -1,4 +1,5 @@
 import inspect
+import json
 
 import numpy as np
 import pytest
@@ -175,3 +176,13 @@ def test_heatmap_docstring_names_the_r_function_and_why():
     doc = " ".join((Heatmap.__doc__ or "").split())
     assert "``bioheatmap()``" in doc
     assert "``stats::heatmap()``" in doc
+
+
+def test_heatmap_options_with_numpy_values_pack_as_json():
+    # The Jupyter kernel writes widget state with the json module, which
+    # stops at a NumPy bool or a float32.
+    m = np.random.default_rng(1).normal(size=(6, 4)).astype(np.float32)
+    w = Heatmap(m, z_score=np.bool_(True), vmax=m.max())
+    assert w.options["zScore"] is True
+    assert type(w.options["vmax"]) is float
+    json.dumps(w.options)

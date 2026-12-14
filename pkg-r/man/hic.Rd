@@ -8,14 +8,16 @@ hic(
   mat,
   n = NULL,
   bin_size = NULL,
+  start = NULL,
   chrom = NULL,
   colormap = c("viridis", "rdbu", "ltc", "ltcdiv"),
   transform = c("log", "linear"),
   vmax = NULL,
   vmax_percentile = NULL,
-  vmin = 0,
+  vmin = NULL,
   symmetric = TRUE,
   label = NULL,
+  legend_title = NULL,
   theme = NULL,
   width = NULL,
   height = NULL,
@@ -23,24 +25,41 @@ hic(
 )
 }
 \arguments{
-\item{mat}{Either a square numeric matrix of contact counts, or a data frame
-or list giving a sparse COO triplet with integer columns \code{i}, \code{j} and a
-numeric \code{v}. When a triplet is supplied, \code{n} is needed, unless it can be
-inferred from \code{max(i, j) + 1}.}
+\item{mat}{A square numeric matrix of contact counts, a sparse matrix from
+the Matrix package (such as a \code{dgCMatrix}, \code{dgTMatrix} or \code{dsCMatrix}),
+or a data frame or list giving a sparse COO triplet with integer columns
+\code{i}, \code{j} and a numeric \code{v}. Triplet indices count bins from 0, so the
+first bin is 0. Indices that count from 1, as \code{Matrix::summary()} gives
+them, put every contact one bin off: subtract 1 from them, or pass the
+sparse matrix itself. A triplet whose smallest index is 1 gives a
+warning. When a triplet is supplied, \code{n} is needed, unless it can be
+inferred from \code{max(i, j) + 1}. A symmetric sparse matrix stores one
+triangle; with \code{symmetric = FALSE} the other triangle is filled in from
+it.}
 
 \item{n}{Number of bins per axis for the sparse (i/j/v) form, where \code{NULL}
-takes \code{max(i, j) + 1}; ignored for a dense matrix (taken from \code{nrow(mat)}).}
+takes \code{max(i, j) + 1}; ignored for a dense or a sparse matrix (taken from
+\code{nrow(mat)}).}
 
 \item{bin_size}{Genomic bin size in base pairs, a positive number. It labels
 the axes in bp, kb or Mb. \code{NULL} (or \code{NA}) labels the axes by bin index.}
+
+\item{start}{Genomic coordinate in base pairs where the first bin starts, a
+single number of 0 or more. The axes and the tooltip then read
+\code{start + bin * bin_size}. It needs \code{bin_size}. \code{NULL} starts at 0.}
 
 \item{chrom}{Optional chromosome name shown as the axis title.}
 
 \item{colormap}{Colormap for intensity: sequential \code{"viridis"} (the
 default) or \code{"ltc"} (an earthy teal to sand to rust ramp), or diverging
-\code{"rdbu"} or \code{"ltcdiv"} (its counterpart, neutral cream at the midpoint).}
+\code{"rdbu"} or \code{"ltcdiv"} (its counterpart, neutral cream at the midpoint).
+A diverging colormap puts its middle colour on 0, or on 1 with the log
+transform, as for observed/expected ratios.}
 
-\item{transform}{Intensity transform, \code{"log"} (default) or \code{"linear"}.}
+\item{transform}{Intensity transform. \code{"log"} (default) colours the log10
+of each value, from the smallest positive value (or \code{vmin}) up, and the
+colour bar reads the values themselves; a value of 0 or less is
+background. \code{"linear"} colours the values as they are.}
 
 \item{vmax}{Upper clip of the intensity scale: a finite number greater than
 \code{vmin}, and greater than 0 with the log transform. \code{NULL} (or \code{NA}) picks a
@@ -49,16 +68,21 @@ high percentile automatically.}
 \item{vmax_percentile}{Percentile in \verb{(0, 1]} used to pick \code{vmax} when \code{vmax}
 is \code{NULL}. \code{NULL} (or \code{NA}) uses the component default.}
 
-\item{vmin}{Lower clip of the intensity scale, a finite number. \code{NULL} (or
-\code{NA}) uses 0. With the log transform, or when \code{vmin} is 0 or more, values
-at or below it are drawn as background. With the linear transform and a
-negative \code{vmin} (for example observed/expected log2 ratios), values below
-it take the lowest color.}
+\item{vmin}{Lower clip of the intensity scale, a finite number. With the
+log transform, or when \code{vmin} is 0 or more, values at or below it are
+drawn as background. With the linear transform and a negative \code{vmin} (for
+example observed/expected log2 ratios), values below it take the lowest
+color. \code{NULL} (or \code{NA}) picks it: 0 on the linear scale, the smallest
+positive value on the log scale, and for a diverging colormap the mirror
+of \code{vmax} about the middle.}
 
 \item{symmetric}{Mirror sparse \code{i}/\code{j}/\code{v} entries across the diagonal:
 \code{TRUE} or \code{FALSE}.}
 
 \item{label}{Axis title (overrides \code{chrom} when set).}
+
+\item{legend_title}{Title of the colour bar, a single string. \code{NULL} writes
+"contacts (log)" with the log transform and "contacts" otherwise.}
 
 \item{theme}{Optional named list of theme overrides (colors, fonts, ...),
 merged over the component defaults in the browser. \code{NULL} uses the default

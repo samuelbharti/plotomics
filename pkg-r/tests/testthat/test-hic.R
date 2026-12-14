@@ -192,3 +192,109 @@ test_that("hic() sends a named or 1x1 matrix argument as a plain value", {
   expect_match(json, '"symmetric":false', fixed = TRUE)
   expect_match(json, '"vmax":9', fixed = TRUE)
 })
+
+test_that("hic() leaves vmin to the browser unless one is given", {
+  # The browser starts a log scale at the smallest positive value, and a
+  # linear one at 0.
+  m <- matrix(runif(4), 2, 2)
+  expect_null(hic(m)$x$options$vmin)
+  expect_null(hic(m, transform = "linear")$x$options$vmin)
+  expect_identical(hic(m, vmin = 0)$x$options$vmin, 0)
+})
+
+test_that("hic() warns when the smallest sparse index is 1", {
+  one <- data.frame(i = c(1, 2), j = c(2, 3), v = c(5, 7))
+  expect_warning(
+    w <- hic(one),
+    "The smallest `i`/`j` index is 1, but bins count from 0.",
+    fixed = TRUE
+  )
+  expect_equal(w$x$data$meta$n, 4L)
+  expect_no_warning(hic(data.frame(i = c(0, 2), j = c(2, 3), v = c(5, 7))))
+  expect_no_warning(hic(data.frame(i = c(2, 3), j = c(2, 3), v = c(5, 7))))
+})
+
+test_that("hic() reads a sparse matrix from the Matrix package from bin 0", {
+  skip_if_not_installed("Matrix")
+  m <- Matrix::sparseMatrix(
+    i = c(1, 1, 2), j = c(1, 3, 4), x = c(5, 7, 9), dims = c(4, 4)
+  )
+  expect_s4_class(m, "dgCMatrix")
+  expect_no_warning(w <- hic(m, n = 99))
+  expect_equal(w$x$data$meta$n, 4L)
+  expect_identical(w$x$data$columns$i, c(0L, 0L, 1L))
+  expect_identical(w$x$data$columns$j, c(0L, 2L, 3L))
+  expect_identical(w$x$data$columns$v, c(5, 7, 9))
+
+  # The same contacts stored as triplets.
+  t <- Matrix::sparseMatrix(
+    i = c(1, 1, 2), j = c(1, 3, 4), x = c(5, 7, 9), dims = c(4, 4),
+    repr = "T"
+  )
+  expect_s4_class(t, "dgTMatrix")
+  wt <- hic(t)
+  ord <- order(wt$x$data$columns$i, wt$x$data$columns$j)
+  expect_identical(wt$x$data$columns$i[ord], c(0L, 0L, 1L))
+  expect_identical(wt$x$data$columns$j[ord], c(0L, 2L, 3L))
+  expect_identical(wt$x$data$columns$v[ord], c(5, 7, 9))
+
+  # A cell given twice in the triplets is the sum of its entries.
+  dup <- Matrix::sparseMatrix(
+    i = c(1, 1, 2), j = c(3, 3, 4), x = c(5, 7, 9), dims = c(4, 4),
+    repr = "T"
+  )
+  expect_length(dup@x, 3L)
+  wd <- hic(dup)
+  ord <- order(wd$x$data$columns$i, wd$x$data$columns$j)
+  expect_identical(wd$x$data$columns$i[ord], c(0L, 1L))
+  expect_identical(wd$x$data$columns$j[ord], c(2L, 3L))
+  expect_identical(wd$x$data$columns$v[ord], c(12, 9))
+
+  expect_error(
+    hic(Matrix::sparseMatrix(i = 1, j = 2, x = 1, dims = c(2, 3))),
+    "`mat` has to be a square matrix.",
+    fixed = TRUE
+  )
+})
+
+test_that("hic() fills in the other triangle of a symmetric sparse matrix", {
+  skip_if_not_installed("Matrix")
+  m <- Matrix::forceSymmetric(Matrix::sparseMatrix(
+    i = c(1, 1, 2), j = c(1, 3, 3), x = c(5, 7, 9), dims = c(3, 3)
+  ))
+  expect_s4_class(m, "dsCMatrix")
+  # The browser mirrors a symmetric map itself.
+  half <- hic(m)
+  expect_length(half$x$data$columns$v, 3L)
+  full <- hic(m, symmetric = FALSE)
+  cells <- paste(full$x$data$columns$i, full$x$data$columns$j,
+    full$x$data$columns$v)
+  expect_setequal(
+    cells, c("0 0 5", "0 2 7", "2 0 7", "1 2 9", "2 1 9")
+  )
+})
+
+test_that("hic() sends a genomic start and a colour bar title", {
+  m <- matrix(runif(4), 2, 2)
+  w <- hic(m, bin_size = 1000, start = 1e6, legend_title = "observed")
+  expect_identical(w$x$data$meta$start, 1e6)
+  expect_identical(w$x$options$legendTitle, "observed")
+  plain <- hic(m, bin_size = 1000)
+  expect_null(plain$x$data$meta$start)
+  expect_null(plain$x$options$legendTitle)
+  for (s in list(-1, NA, NaN, Inf, "1", c(1, 2))) {
+    expect_error(
+      hic(m, bin_size = 1000, start = s),
+      "`start` has to be a single number of 0 or more.",
+      fixed = TRUE
+    )
+  }
+  expect_error(hic(m, start = 100), "`start` needs `bin_size`.", fixed = TRUE)
+  for (t in list(1, c("a", "b"), NA_character_)) {
+    expect_error(
+      hic(m, legend_title = t),
+      "`legend_title` has to be a single string.",
+      fixed = TRUE
+    )
+  }
+})
