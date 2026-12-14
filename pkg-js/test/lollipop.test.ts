@@ -21,7 +21,12 @@ import {
   visibleSpans,
   wrapRows,
 } from "../src/components/lollipop.js";
-import { OKABE_ITO, PALETTE_20, textSizes } from "../src/core/theme.js";
+import {
+  OKABE_ITO,
+  PALETTE_20,
+  TOL_BRIGHT,
+  textSizes,
+} from "../src/core/theme.js";
 import { formatTick } from "../src/core/ticks.js";
 
 /** sRGB hex as linear RGB. */
@@ -491,7 +496,7 @@ describe("lollipop domain names", () => {
 
   it("has a palette that no default class colour uses", () => {
     const classColors = new Set(
-      [...OKABE_ITO, ...PALETTE_20].map((c) => c.toLowerCase()),
+      [...TOL_BRIGHT, ...OKABE_ITO, ...PALETTE_20].map((c) => c.toLowerCase()),
     );
     expect(DOMAIN_PALETTE.length).toBeGreaterThanOrEqual(8);
     // WCAG contrast of the light domain name on each fill.

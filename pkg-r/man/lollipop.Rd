@@ -28,7 +28,10 @@ lollipop(
   height = NULL,
   element_id = NULL,
   label_layout = "above",
-  y_scale = "linear"
+  y_scale = "linear",
+  title = NULL,
+  subtitle = NULL,
+  caption = NULL
 )
 }
 \arguments{
@@ -113,6 +116,13 @@ or \code{"log"} (log10). A square-root or log axis spreads out the low counts
 when a few hotspots dwarf the rest. The log axis starts at 1, so a
 variant seen once sits on the baseline; counts below 1, such as
 frequencies, start it at the power of ten under the smallest count.}
+
+\item{title, subtitle, caption}{Optional text around the plot, each a
+single string. The title goes at the top left in semibold, and the
+subtitle under it in a muted colour, on up to two lines. The caption goes
+at the bottom left in a smaller muted font, such as for the source of the
+data. The plot takes the height they leave, and the PNG and SVG exports
+keep them. \code{NULL} or \code{NA}, the default, draws none.}
 }
 \value{
 An \code{htmlwidget} object.

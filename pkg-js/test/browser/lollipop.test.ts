@@ -5,6 +5,7 @@ import { PLOTS } from "./plots.js";
 import {
   DEFAULT_PADDING,
   OKABE_ITO,
+  TOL_BRIGHT,
   PALETTE_20,
   type PlotomicsInstance,
   defaultTheme,
@@ -664,6 +665,7 @@ describe("lollipop in a browser", () => {
       // The default class colours: the palettes, and the legend dots drawn.
       const classFills = new Set(
         [
+          ...TOL_BRIGHT,
           ...OKABE_ITO,
           ...PALETTE_20,
           ...Array.from(el.querySelectorAll("svg circle")).map(

@@ -84,6 +84,7 @@ import {
   categoricalColors,
   rgbToHex,
 } from "../core/index.js";
+import { type TitleOptions, withTitles } from "../core/titles.js";
 import { guardDestroy, textDescent } from "../core/dom.js";
 import {
   canvasColours,
@@ -91,7 +92,7 @@ import {
   setCanvasColour,
 } from "../core/paint.js";
 
-export interface LollipopOptions {
+export interface LollipopOptions extends TitleOptions {
   /** Radius of the smallest stem head, in pixels. */
   minHeadRadius: number;
   /** Radius of the most recurrent stem head, in pixels. */
@@ -994,10 +995,7 @@ function fillRounded(
 // Factory
 // ---------------------------------------------------------------------------
 
-export const createLollipop: PlotomicsFactory<LollipopOptions> = (
-  el,
-  initial,
-) => {
+const createUntitled: PlotomicsFactory<LollipopOptions> = (el, initial) => {
   let opts: LollipopOptions = mergeOptions(
     defaultLollipopOptions,
     initial.options,
@@ -2382,6 +2380,10 @@ export const createLollipop: PlotomicsFactory<LollipopOptions> = (
 
   return guardDestroy(instance);
 };
+
+// The plot, with the title, the subtitle and the caption of
+// TitleOptions drawn around it.
+export const createLollipop = withTitles(createUntitled);
 
 // ---- small utilities ----
 /**

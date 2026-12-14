@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  flowLegend,
+  type KmLegendFit,
   groupSlices,
   groupRows,
   formatTime,
@@ -13,7 +13,8 @@ import {
   thinColumns,
   timeTicks,
 } from "../src/components/km.js";
-import { textSizes } from "../src/core/theme.js";
+import { layoutLegend } from "../src/core/legend.js";
+import { defaultTheme, textSizes } from "../src/core/theme.js";
 
 describe("km helpers", () => {
   it("expands points into a right-continuous step", () => {
@@ -311,8 +312,25 @@ describe("km layout at short heights", () => {
   });
 
   it("gives the legend the height the table and the curves leave it", () => {
-    const widths = Array.from({ length: 8 }, () => 200);
-    const lay = (h: number, legend: number[]) =>
+    // Eight strata with long names, laid out by the shared legend renderer.
+    const items = Array.from({ length: 8 }, (_, i) => ({
+      key: `s${i}`,
+      label: `stratum ${i} with a long name here`,
+      color: "#000000",
+    }));
+    const top: KmLegendFit = {
+      position: "top",
+      fit: (w, h) =>
+        layoutLegend({
+          items,
+          position: "top",
+          shape: "line",
+          maxWidth: w,
+          maxHeight: h,
+          theme: defaultTheme,
+        }),
+    };
+    const lay = (h: number, legend?: KmLegendFit) =>
       layoutKm(
         780,
         h,
@@ -324,11 +342,10 @@ describe("km layout at short heights", () => {
         0,
         0,
         legend,
-        50,
       );
     for (const h of [160, 200, 280, 300, 500]) {
-      const off = lay(h, []);
-      const on = lay(h, widths);
+      const off = lay(h);
+      const on = lay(h, top);
       // The table, and the axis over it, stay as they are with no legend.
       expect([on.table, on.tableHeading, on.axisY, on.riskRowH]).toEqual([
         off.table,
@@ -340,72 +357,101 @@ describe("km layout at short heights", () => {
       expect(on.plotH).toBeGreaterThanOrEqual(
         Math.max(40, (2 / 3) * off.plotH) - 1e-9,
       );
-      for (const e of on.legend) {
-        expect(e.x).toBeGreaterThanOrEqual(on.left);
-        expect(e.x + e.width).toBeLessThanOrEqual(780 - on.right);
-        // The font box of each entry ends above the top half of the
-        // "100%" label, centred on the top of the panel.
-        expect(e.y + 0.26 * 11).toBeLessThanOrEqual(
-          on.top - (1.08 - 0.35) * 11,
-        );
-        expect(e.y + 0.26 * 11).toBeLessThanOrEqual(0.2 * h);
-      }
-      if (on.legend.length > 0) {
-        const shown = on.legend.filter((e) => e.index >= 0).length;
-        expect(shown + on.legendMore).toBe(8);
+      const l = on.legend;
+      if (l) {
+        expect(l.position).toBe("top");
+        expect(l.x).toBe(on.left);
+        expect(l.x + l.width).toBeLessThanOrEqual(780 - on.right);
+        // The legend ends above the top half of the "100%" label, centred
+        // on the top of the panel, and takes at most a fifth of the height.
+        expect(l.y + l.height).toBeLessThanOrEqual(on.top - (1.08 - 0.35) * 11);
+        expect(l.height).toBeLessThanOrEqual(0.2 * h);
       }
     }
-    // Two rows and a "+N more" note at 280 px; at 200 px the table keeps
-    // its rows and there is no room left for a legend.
-    expect(lay(280, widths).legend.length).toBeGreaterThan(0);
-    expect(lay(280, widths).legendMore).toBeGreaterThan(0);
-    const short = lay(200, widths);
+    // At 280 px there is room for a legend; at 200 px the table keeps its
+    // rows and there is no room left for one.
+    expect(lay(280, top).legend).not.toBeNull();
+    const short = lay(200, top);
     expect(short.table).toBe(true);
-    expect(short.legend).toEqual([]);
-    // No legend widths, no band: the panel starts where it did.
+    expect(short.legend).toBeNull();
+    // No legend, no band: the panel starts where it did.
     const plain = layoutKm(780, 500, 2, { showRiskTable: true });
-    expect(plain.legend).toEqual([]);
+    expect(plain.legend).toBeNull();
     expect(plain.top).toBe(14);
   });
 });
 
-describe("km legend rows", () => {
-  it("wraps the entries onto rows in order, and cuts one wider than a row", () => {
-    const f = flowLegend([50, 60, 70, 300], 200, 5, 40);
-    expect(f.entries).toEqual([
-      { index: 0, x: 0, row: 0, width: 50 },
-      { index: 1, x: 62, row: 0, width: 60 },
-      { index: 2, x: 0, row: 1, width: 70 },
-      { index: 3, x: 0, row: 2, width: 200 },
-    ]);
-    expect(f.rows).toBe(3);
-    expect(f.more).toBe(0);
+describe("km legend at the bottom and the right", () => {
+  const items = ["low risk", "intermediate risk", "high risk"].map((g) => ({
+    key: g,
+    label: g,
+    color: "#000000",
+  }));
+  const fit = (position: "top" | "bottom" | "right"): KmLegendFit => ({
+    position,
+    fit: (w, h) =>
+      layoutLegend({
+        items,
+        position,
+        title: "Risk",
+        shape: "line",
+        maxWidth: w,
+        maxHeight: h,
+        theme: defaultTheme,
+      }),
+  });
+  const lay = (w: number, legend?: KmLegendFit) =>
+    layoutKm(
+      w,
+      400,
+      3,
+      { showRiskTable: true },
+      true,
+      0,
+      undefined,
+      0,
+      0,
+      legend,
+    );
+
+  it("puts a legend at the bottom under the table, and moves the panel up for it", () => {
+    const off = lay(600);
+    const on = lay(600, fit("bottom"));
+    const l = on.legend;
+    expect(l?.position).toBe("bottom");
+    if (!l) return;
+    expect(on.top).toBe(off.top);
+    expect(on.table).toBe(true);
+    expect(on.axisY).toBeLessThan(off.axisY);
+    // The last row of the table ends above the legend, which ends at the
+    // bottom of the plot box.
+    expect(on.riskTop + 2.5 * on.riskRowH).toBeLessThanOrEqual(l.y);
+    expect(l.y + l.height).toBe(400);
+    expect(l.x).toBe(on.left);
+    expect(on.plotH).toBeGreaterThanOrEqual((2 / 3) * off.plotH - 1e-9);
   });
 
-  it('ends the last row with a "+N more" note', () => {
-    // Two entries a row, five entries, two rows: the second entry of the
-    // last row gives way to the note.
-    const f = flowLegend([90, 90, 90, 90, 90], 200, 2, 50);
-    expect(f.entries).toEqual([
-      { index: 0, x: 0, row: 0, width: 90 },
-      { index: 1, x: 102, row: 0, width: 90 },
-      { index: 2, x: 0, row: 1, width: 90 },
-      { index: -1, x: 102, row: 1, width: 50 },
+  it("puts a legend at the right in a gutter beside the panel and the table", () => {
+    const off = lay(600);
+    const on = lay(600, fit("right"));
+    const l = on.legend;
+    expect(l?.position).toBe("right");
+    if (!l) return;
+    expect(on.right - off.right).toBe(12 + l.width);
+    expect(l.x + l.width).toBe(600);
+    expect(l.width).toBeLessThanOrEqual(0.3 * 600);
+    // It starts level with the panel and leaves the height as it is.
+    expect(l.y).toBe(on.top);
+    expect([on.top, on.axisY, on.table]).toEqual([
+      off.top,
+      off.axisY,
+      off.table,
     ]);
-    expect(f.rows).toBe(2);
-    expect(f.more).toBe(2);
   });
 
-  it("cuts a lone entry short for the note, and shows nothing when it cannot", () => {
-    const f = flowLegend([300, 300], 200, 1, 50);
-    expect(f.entries).toEqual([
-      { index: 0, x: 0, row: 0, width: 138 },
-      { index: -1, x: 150, row: 0, width: 50 },
-    ]);
-    expect(f.more).toBe(1);
-    expect(flowLegend([300, 300], 60, 1, 50).entries).toEqual([]);
-    expect(flowLegend([10], 200, 0, 50).entries).toEqual([]);
-    expect(flowLegend([], 200, 3, 50).entries).toEqual([]);
+  it("leaves a legend out when not one entry fits", () => {
+    expect(lay(60, fit("right")).legend).toBeNull();
+    expect(lay(60, fit("right")).right).toBe(lay(60).right);
   });
 });
 

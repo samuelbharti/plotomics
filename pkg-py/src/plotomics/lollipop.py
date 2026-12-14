@@ -19,6 +19,7 @@ from ._base import (
     _na_text,
     _not_in,
     _text_or_none,
+    _titles,
     _to_float32,
     pack_columns,
 )
@@ -175,6 +176,13 @@ class Lollipop(PlotomicsWidget):
         counts when a few hotspots dwarf the rest. The log axis starts at 1,
         so a variant seen once sits on the baseline; counts below 1, such as
         frequencies, start it at the power of ten under the smallest count.
+    title, subtitle, caption:
+        Optional text around the plot, each a single string. The title goes
+        at the top left in semibold, and the subtitle under it in a muted
+        colour, on up to two lines. The caption goes at the bottom left in a
+        smaller muted font, such as for the source of the data. The plot
+        takes the height they leave, and the PNG and SVG exports keep them.
+        ``None``, the default, draws none.
 
     Examples
     --------
@@ -215,6 +223,9 @@ class Lollipop(PlotomicsWidget):
         height: int = 440,
         label_layout: str = "above",
         y_scale: str = "linear",
+        title: str | None = None,
+        subtitle: str | None = None,
+        caption: str | None = None,
         **kwargs: Any,
     ) -> None:
         pos = _column(data, "position")
@@ -350,7 +361,7 @@ class Lollipop(PlotomicsWidget):
             buffer=buffer,
             schema=schema,
             data={"columns": json_columns, "meta": meta},
-            options=options,
+            options=_titles(options, title, subtitle, caption),
             _height=height,
             **kwargs,
         )

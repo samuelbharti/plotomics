@@ -38,6 +38,7 @@ import {
   serializeSVG,
   themePadding,
 } from "../core/index.js";
+import { withTitles } from "../core/titles.js";
 import { guardDestroy } from "../core/dom.js";
 import {
   type IgvBrowserLike,
@@ -139,18 +140,30 @@ function igvSVGElement(
 // Factory
 // ---------------------------------------------------------------------------
 
-export const createIgv: PlotomicsFactory<IgvOptions> = (el, initial) => {
+const createUntitled: PlotomicsFactory<IgvOptions> = (el, initial) => {
   let opts: IgvOptions = mergeOptions(defaultIgvOptions, initial.options);
 
   el.style.position = el.style.position || "relative";
   const host = document.createElement("div");
   // igv.js draws to the edges of its container, so the host keeps the
-  // padding of the default theme inside its own box.
-  const pad = themePadding({});
-  host.style.cssText =
-    "box-sizing:border-box;width:100%;height:100%;" +
-    `padding:${pad.top}px ${pad.right}px ${pad.bottom}px ${pad.left}px;` +
-    `background:${defaultTheme.background};`;
+  // padding of the default theme inside its own box, or the padding of a
+  // `theme` in the options, as the title, subtitle and caption make room.
+  const paddingOf = (o: IgvOptions) => {
+    const theme = (o as { theme?: unknown }).theme;
+    return themePadding(
+      theme && typeof theme === "object"
+        ? (theme as { padding?: PlotPadding })
+        : {},
+    );
+  };
+  let pad = paddingOf(opts);
+  const placeHost = () => {
+    host.style.cssText =
+      "box-sizing:border-box;width:100%;height:100%;" +
+      `padding:${pad.top}px ${pad.right}px ${pad.bottom}px ${pad.left}px;` +
+      `background:${defaultTheme.background};`;
+  };
+  placeHost();
   el.appendChild(host);
 
   // The default theme for the view igv.js draws: a style sheet for the
@@ -298,6 +311,12 @@ export const createIgv: PlotomicsFactory<IgvOptions> = (el, initial) => {
   function applyOptions(next: Partial<IgvOptions>) {
     const prev = opts;
     opts = mergeOptions(opts, next);
+    const nextPad = paddingOf(opts);
+    if (JSON.stringify(nextPad) !== JSON.stringify(pad)) {
+      pad = nextPad;
+      placeHost();
+      instance.resize(0, 0);
+    }
     // The genome or a full config cannot change in place: build a new
     // browser for it.
     const rebuild =
@@ -382,3 +401,7 @@ export const createIgv: PlotomicsFactory<IgvOptions> = (el, initial) => {
 
   return guardDestroy(instance);
 };
+
+// The plot, with the title, the subtitle and the caption of
+// TitleOptions drawn around it.
+export const createIgv = withTitles(createUntitled);

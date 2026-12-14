@@ -61,6 +61,7 @@ import {
   formatTicks,
   formatValue,
 } from "../core/index.js";
+import { type TitleOptions, withTitles } from "../core/titles.js";
 import { guardDestroy } from "../core/dom.js";
 import {
   canvasColours,
@@ -68,7 +69,7 @@ import {
   setCanvasColour,
 } from "../core/paint.js";
 
-export interface OncoplotOptions {
+export interface OncoplotOptions extends TitleOptions {
   /** Fraction of a cell's width left blank between columns, in [0, 0.5). */
   cellGapX: number;
   /** Fraction of a cell's height left blank between rows, in [0, 0.5). */
@@ -793,10 +794,7 @@ export function hitTest(
 // Factory
 // ---------------------------------------------------------------------------
 
-export const createOncoplot: PlotomicsFactory<OncoplotOptions> = (
-  el,
-  initial,
-) => {
+const createUntitled: PlotomicsFactory<OncoplotOptions> = (el, initial) => {
   let opts: OncoplotOptions = mergeOptions(
     defaultOncoplotOptions,
     initial.options,
@@ -841,8 +839,12 @@ export const createOncoplot: PlotomicsFactory<OncoplotOptions> = (
     const given = data.meta?.classColors as string[] | undefined;
     if (given?.length) return given;
     // A palette set in the theme goes to the classes in order; without
-    // one, common classes take their fixed colours.
-    return defaultClassColors(classes(), opts.theme.categorical);
+    // one, common classes take their fixed colours. The resolved theme
+    // has the colours of a palette set by name.
+    return defaultClassColors(
+      classes(),
+      opts.theme.categorical?.length ? theme.categorical : undefined,
+    );
   }
   /**
    * Colors for each annotation strip. Without given colors, the strips use a
@@ -1594,6 +1596,10 @@ export const createOncoplot: PlotomicsFactory<OncoplotOptions> = (
 
   return guardDestroy(instance);
 };
+
+// The plot, with the title, the subtitle and the caption of
+// TitleOptions drawn around it.
+export const createOncoplot = withTitles(createUntitled);
 
 // ---- small utilities ----
 function fmtPct(v: number): string {

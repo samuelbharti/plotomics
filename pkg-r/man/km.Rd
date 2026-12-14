@@ -24,7 +24,11 @@ km(
   height = NULL,
   element_id = NULL,
   censor = NULL,
-  legend_title = NULL
+  legend_title = NULL,
+  legend_position = "top",
+  title = NULL,
+  subtitle = NULL,
+  caption = NULL
 )
 }
 \arguments{
@@ -84,7 +88,9 @@ the plot: one number for every side, or numbers named \code{top}, \code{right},
 \code{bottom} and \code{left} in a list or vector. A side left out keeps the default
 of 10.
 Its \code{categorical} entry is an ordered palette: the colours go to the strata
-in order, and names on the colours are not matched to them.
+in order, and names on the colours are not matched to them. It can also
+name a built-in palette: \code{"tol-bright"}, the default, \code{"tol-muted"},
+\code{"okabe-ito"}, \code{"tableau-10"} or \code{"palette-20"}.
 A colour given as a CSS custom property, such as
 \code{background = "var(--bg)"}, takes the value the page gives it when the plot
 draws. When the page later changes the property, the parts drawn on a
@@ -103,9 +109,23 @@ given. A tick with a missing or infinite \code{time} or \code{surv} has no place
 the plot and is left out with a warning, as in Python. \code{censor} comes
 after the arguments of earlier releases, so those keep their positions.}
 
-\item{legend_title}{Optional title for the stratum legend, drawn in bold
-before its first entry, such as the name of the variable the strata come
-from. \code{NULL}, the default, draws none.}
+\item{legend_title}{Optional title for the stratum legend, such as the
+name of the variable the strata come from, in bold. In a legend in a row
+it comes first, with a colon; in a legend at the right it sits above the
+entries. \code{NULL}, the default, draws none.}
+
+\item{legend_position}{Where the stratum legend goes: \code{"top"}, the
+default, in a row above the curves; \code{"bottom"}, in a row under the plot;
+\code{"right"}, in a column right of the curves; or \code{"none"}. Hovering a legend
+entry or a curve fades the other strata. A click keeps one stratum
+picked out until a second click on it or a click on empty space.}
+
+\item{title, subtitle, caption}{Optional text around the plot, each a
+single string. The title goes at the top left in semibold, and the
+subtitle under it in a muted colour, on up to two lines. The caption goes
+at the bottom left in a smaller muted font, such as for the source of the
+data. The plot takes the height they leave, and the PNG and SVG exports
+keep them. \code{NULL} or \code{NA}, the default, draws none.}
 }
 \value{
 An \code{htmlwidget} object.

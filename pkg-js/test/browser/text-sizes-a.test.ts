@@ -663,12 +663,30 @@ interface Box {
  * The box of a text's letters: its advance width across, and one em from
  * 0.8 em above the baseline to 0.2 em below it. The font box that getBBox
  * reports also holds the space above and below the letters, which may
- * overlap between two rows of text without the letters touching.
+ * overlap between two rows of text without the letters touching. The box
+ * is in page px, so texts of the plot and of its title layer, two SVGs,
+ * compare.
  */
 function letterBox(t: SVGTextElement): Box {
   const size = Number(t.getAttribute("font-size"));
-  const x = Number(t.getAttribute("x"));
-  const y = Number(t.getAttribute("y"));
+  // The offset of the text's SVG on the page, and the moves of the groups
+  // the text is in.
+  const svg = t.ownerSVGElement?.getBoundingClientRect();
+  let dx = svg?.left ?? 0;
+  let dy = svg?.top ?? 0;
+  for (
+    let n = t.parentElement;
+    n && n !== t.ownerSVGElement;
+    n = n.parentElement
+  ) {
+    const m = (
+      n as unknown as SVGGraphicsElement
+    ).transform?.baseVal.consolidate()?.matrix;
+    dx += m?.e ?? 0;
+    dy += m?.f ?? 0;
+  }
+  const x = Number(t.getAttribute("x")) + dx;
+  const y = Number(t.getAttribute("y")) + dy;
   const w = t.getComputedTextLength();
   const anchor = t.getAttribute("text-anchor") ?? "start";
   const x0 = anchor === "middle" ? x - w / 2 : anchor === "end" ? x - w : x;

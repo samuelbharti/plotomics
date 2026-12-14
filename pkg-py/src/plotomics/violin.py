@@ -19,6 +19,7 @@ from ._base import (
     _not_in,
     _require_flag,
     _text_or_none,
+    _titles,
     _to_float32,
     pack_columns,
 )
@@ -102,6 +103,13 @@ class Violin(PlotomicsWidget):
         update them, resize the widget or display it again.
     height:
         Initial widget height in CSS pixels.
+    title, subtitle, caption:
+        Optional text around the plot, each a single string. The title goes
+        at the top left in semibold, and the subtitle under it in a muted
+        colour, on up to two lines. The caption goes at the bottom left in a
+        smaller muted font, such as for the source of the data. The plot
+        takes the height they leave, and the PNG and SVG exports keep them.
+        ``None``, the default, draws none.
     """
 
     _esm = STATIC / "violin.js"
@@ -125,6 +133,9 @@ class Violin(PlotomicsWidget):
         show_value_axis: bool = True,
         theme: dict | None = None,
         height: int = 560,
+        title: str | None = None,
+        subtitle: str | None = None,
+        caption: str | None = None,
         **kwargs: Any,
     ) -> None:
         feature = _column(data, "feature")
@@ -228,7 +239,7 @@ class Violin(PlotomicsWidget):
             buffer=buffer,
             schema=schema,
             data={"columns": json_columns, "meta": meta},
-            options=options,
+            options=_titles(options, title, subtitle, caption),
             _height=height,
             **kwargs,
         )
