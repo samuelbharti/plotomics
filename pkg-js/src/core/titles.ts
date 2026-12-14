@@ -59,19 +59,19 @@ const MAX_LINES = 2;
  */
 export interface TitleOptions {
   /**
-   * A title above the plot, in semibold at the title size (15 px at the
-   * default font size of 12) in the theme's foreground colour. One line; a
+   * A title above the plot, in semibold at the title size (18 px at the
+   * default font size of 14) in the theme's foreground colour. One line; a
    * title longer than the plot is wide is cut with an ellipsis.
    */
   title?: string;
   /**
-   * A subtitle under the title, at 12 px in the theme's muted colour, such
+   * A subtitle under the title, at 14 px in the theme's muted colour, such
    * as the data, the number of samples or the method. It wraps onto a
    * second line, and the second line is cut with an ellipsis.
    */
   subtitle?: string;
   /**
-   * A caption under the plot, at 10.5 px in the theme's muted colour, such
+   * A caption under the plot, at 12 px in the theme's muted colour, such
    * as the source of the data. It wraps onto a second line, and the second
    * line is cut with an ellipsis.
    */

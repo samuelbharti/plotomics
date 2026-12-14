@@ -229,7 +229,7 @@ const DEFAULT_SIZES = textSizes(defaultTheme);
  * for the default text size and scale with it.
  */
 const MIN_LABEL_MARGIN = 40;
-const MAX_LABEL_MARGIN = 120;
+const MAX_LABEL_MARGIN = 142;
 /** Right margin for the colour bar, at the least. */
 const MIN_RIGHT_MARGIN = 84;
 /** Right margin with no colour bar: the top margin's width. */

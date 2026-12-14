@@ -7,6 +7,7 @@ import { createHic } from "../../src/components/hic.js";
 import { createNetwork } from "../../src/components/network.js";
 import { createVolcano } from "../../src/components/volcano.js";
 import {
+  DEFAULT_FONT_SIZE,
   type PlotomicsInstance,
   type PlotomicsTheme,
   darkTheme,
@@ -632,8 +633,8 @@ describe.each(["volcano", "embedding"])(
           : { showLegend: true, theme: { fontSize: 16 } };
       const back =
         name === "volcano"
-          ? { theme: { fontSize: 12 } }
-          : { showLegend: false, theme: { fontSize: 12 } };
+          ? { theme: { fontSize: DEFAULT_FONT_SIZE } }
+          : { showLegend: false, theme: { fontSize: DEFAULT_FONT_SIZE } };
       for (let i = 0; i < 3; i += 1) {
         d.plot.setOptions(there);
         await wait(10);

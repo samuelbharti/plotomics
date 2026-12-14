@@ -32,6 +32,7 @@ export {
   MISSING_GREY,
   type PlotPadding,
   DEFAULT_PADDING,
+  DEFAULT_FONT_SIZE,
   themePadding,
 } from "./theme.js";
 

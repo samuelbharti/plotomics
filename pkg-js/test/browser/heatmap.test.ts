@@ -1,6 +1,11 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { buildRampLUT, createHeatmap } from "../../src/components/heatmap.js";
-import { type PlotomicsInstance, ramp } from "../../src/core/index.js";
+import {
+  type PlotomicsInstance,
+  defaultTheme,
+  ramp,
+  textSizes,
+} from "../../src/core/index.js";
 import { poolBlocks } from "../../src/core/pool.js";
 
 // Count the poolings; the real pooling still runs.
@@ -866,15 +871,15 @@ describe("heatmap in a browser", () => {
         t.getAttribute("text-anchor") === "end" && !t.hasAttribute("transform"),
     );
     const shown = rows.filter((t) => /^G\d+$/.test(t.textContent ?? ""));
-    // Rows are about 6.7 px tall: every second one is labelled.
-    expect(shown.length).toBeGreaterThan(20);
+    // Rows are about 6.7 px tall: every third one is labelled.
+    expect(shown.length).toBeGreaterThan(15);
     expect(shown.length).toBeLessThan(nrows);
     const ys = rows
       .map((t) => Number(t.getAttribute("y")))
       .sort((a, b) => a - b);
     for (let i = 1; i < ys.length; i += 1) {
       expect((ys[i] as number) - (ys[i - 1] as number)).toBeGreaterThanOrEqual(
-        11,
+        textSizes(defaultTheme).label,
       );
     }
     // The long label is cut to the margin and stays inside the element.
