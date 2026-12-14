@@ -22,7 +22,10 @@ volcano(
   height = NULL,
   element_id = NULL,
   link_group = NULL,
-  link_key = NULL
+  link_key = NULL,
+  title = NULL,
+  subtitle = NULL,
+  caption = NULL
 )
 }
 \arguments{
@@ -91,6 +94,13 @@ then shows in the other plots of the group, as \code{\link[=link_plots]{link_plo
 \item{link_key}{Name of the column of \code{data} whose values match marks
 across linked plots, such as gene names. \code{NULL} (the default) takes
 the \code{label} column, or the row number when \code{data} has none.}
+
+\item{title, subtitle, caption}{Optional text around the plot, each a
+single string. The title goes at the top left in semibold, and the
+subtitle under it in a muted colour, on up to two lines. The caption goes
+at the bottom left in a smaller muted font, such as for the source of the
+data. The plot takes the height they leave, and the PNG and SVG exports
+keep them. \code{NULL} or \code{NA}, the default, draws none.}
 }
 \value{
 An \code{htmlwidget} object.

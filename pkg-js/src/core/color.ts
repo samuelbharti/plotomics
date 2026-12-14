@@ -4,7 +4,7 @@
  * (viridis) and diverging (RdBu) interpolators plus categorical mapping.
  */
 
-import { OKABE_ITO, PALETTE_20 } from "./theme.js";
+import { OKABE_ITO, PALETTE_20, TOL_BRIGHT } from "./theme.js";
 import { isFlatRange } from "./ticks.js";
 
 export type RGB = [number, number, number];
@@ -142,24 +142,26 @@ export function matrixRamp(
 }
 
 /**
- * Colours for `n` categories, in order. The default palette (Okabe-Ito, also
- * used when `palette` is empty) gives way to {@link PALETTE_20} past 8
- * categories, so category 9 does not take the colour of category 1. Any
- * other palette is used as given. Colours repeat past the palette's end.
+ * Colours for `n` categories, in order. The default palette
+ * ({@link TOL_BRIGHT}, also used when `palette` is empty) gives way to
+ * {@link PALETTE_20} past its 7 colours, so category 8 does not take the
+ * colour of category 1, and so does {@link OKABE_ITO}, the default before
+ * 0.3.0, past its 8. Any other palette is used as given. Colours repeat
+ * past the palette's end.
  */
 export function categoricalColors(
   palette: readonly string[] | undefined,
   n: number,
 ): string[] {
-  const base = palette?.length ? palette : OKABE_ITO;
-  const isDefault =
-    base.length === OKABE_ITO.length &&
+  const base = palette?.length ? palette : TOL_BRIGHT;
+  const same = (pal: readonly string[]) =>
+    base.length === pal.length &&
     base.every(
       (c, i) =>
-        typeof c === "string" &&
-        c.toLowerCase() === OKABE_ITO[i]?.toLowerCase(),
+        typeof c === "string" && c.toLowerCase() === pal[i]?.toLowerCase(),
     );
-  const pal = isDefault && n > OKABE_ITO.length ? PALETTE_20 : base;
+  const builtIn = same(TOL_BRIGHT) || same(OKABE_ITO);
+  const pal = builtIn && n > base.length ? PALETTE_20 : base;
   return Array.from(
     { length: Math.max(0, n) },
     (_, i) => pal[i % pal.length] as string,

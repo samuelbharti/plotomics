@@ -86,6 +86,7 @@ import {
   linkKeys,
   sameView,
 } from "../core/index.js";
+import { type TitleOptions, withTitles } from "../core/titles.js";
 import { fitAxisTicks } from "../core/ticks.js";
 import { pointIndex, whenIdle } from "../core/link.js";
 import {
@@ -102,7 +103,7 @@ import { ticks as d3ticks } from "d3-array";
  * or to a continuous ramp. */
 export type EmbeddingColorMode = "auto" | "categorical" | "continuous";
 
-export interface EmbeddingOptions {
+export interface EmbeddingOptions extends TitleOptions {
   /**
    * Point diameter in pixels. Under the default `pointScaleMode` the
    * renderer scales it with the camera, and on a view zoomed far out it
@@ -641,10 +642,10 @@ type LegendState =
   | { mode: "continuous"; domain: [number, number] }
   | null;
 
-export const createEmbedding: PlotomicsFactory<
-  EmbeddingOptions,
-  EmbeddingInstance
-> = (el, initial) => {
+const createUntitled: PlotomicsFactory<EmbeddingOptions, EmbeddingInstance> = (
+  el,
+  initial,
+) => {
   let opts: EmbeddingOptions = mergeOptions(
     defaultEmbeddingOptions,
     initial.options,
@@ -2142,6 +2143,10 @@ export const createEmbedding: PlotomicsFactory<
 
   return guardDestroy(instance);
 };
+
+// The plot, with the title, the subtitle and the caption of
+// TitleOptions drawn around it.
+export const createEmbedding = withTitles(createUntitled);
 
 // ---- small utilities ----
 function num(col: Column | undefined, i: number): number {

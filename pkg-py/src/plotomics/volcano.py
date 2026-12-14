@@ -14,6 +14,7 @@ from ._base import (
     _column,
     _require_flag,
     _text_or_none,
+    _titles,
     _to_float32,
     pack_columns,
 )
@@ -87,6 +88,13 @@ class Volcano(PlotomicsWidget):
         Name of the data column whose values match marks across linked
         plots, such as gene names. ``None`` (the default) takes the ``label``
         column, or the row number when the data has none.
+    title, subtitle, caption:
+        Optional text around the plot, each a single string. The title goes
+        at the top left in semibold, and the subtitle under it in a muted
+        colour, on up to two lines. The caption goes at the bottom left in a
+        smaller muted font, such as for the source of the data. The plot
+        takes the height they leave, and the PNG and SVG exports keep them.
+        ``None``, the default, draws none.
 
     Notes
     -----
@@ -129,6 +137,9 @@ class Volcano(PlotomicsWidget):
         height: int = 480,
         link_group: str | None = None,
         link_key: str | None = None,
+        title: str | None = None,
+        subtitle: str | None = None,
+        caption: str | None = None,
         **kwargs: Any,
     ) -> None:
         x = _column(data, "x")
@@ -191,7 +202,7 @@ class Volcano(PlotomicsWidget):
             buffer=buffer,
             schema=schema,
             data={"columns": json_columns, "meta": {}},
-            options=options,
+            options=_titles(options, title, subtitle, caption),
             _height=height,
             **kwargs,
         )

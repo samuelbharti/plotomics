@@ -93,6 +93,7 @@ import {
   linkKeyColumn,
   linkKeys,
 } from "../core/index.js";
+import { type TitleOptions, withTitles } from "../core/titles.js";
 import {
   canvasColours,
   hideUnreadableColours,
@@ -102,7 +103,7 @@ import { guardDestroy, uniqueId } from "../core/dom.js";
 
 export type SpatialColorMode = "auto" | "categorical" | "continuous";
 
-export interface SpatialOptions {
+export interface SpatialOptions extends TitleOptions {
   /** How to read the `color` column. `"auto"` goes by its type. */
   colorMode: SpatialColorMode;
   /** Sequential ramp used for continuous colouring. */
@@ -752,10 +753,10 @@ export function spotExtent(
 // Factory
 // ---------------------------------------------------------------------------
 
-export const createSpatial: PlotomicsFactory<
-  SpatialOptions,
-  SpatialInstance
-> = (el, initial) => {
+const createUntitled: PlotomicsFactory<SpatialOptions, SpatialInstance> = (
+  el,
+  initial,
+) => {
   let opts: SpatialOptions = mergeOptions(
     defaultSpatialOptions,
     initial.options,
@@ -1787,6 +1788,10 @@ export const createSpatial: PlotomicsFactory<
 
   return guardDestroy(instance);
 };
+
+// The plot, with the title, the subtitle and the caption of
+// TitleOptions drawn around it.
+export const createSpatial = withTitles(createUntitled);
 
 /** Colour of a spot whose colour value is missing. */
 const MISSING_COLOR = "#BDBDBD";

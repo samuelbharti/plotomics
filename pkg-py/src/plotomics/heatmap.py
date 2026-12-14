@@ -12,6 +12,7 @@ from ._base import (
     _as_matrix,
     _check_choice,
     _check_labels,
+    _titles,
     pack_columns,
 )
 from .link import _heatmap_link_key, _link_group
@@ -98,6 +99,13 @@ class Heatmap(PlotomicsWidget):
         What the heatmap matches with the marks of linked plots: ``"row"``
         (the default when ``None``) its rows, by their labels, or
         ``"column"`` its columns, by their labels.
+    title, subtitle, caption:
+        Optional text around the plot, each a single string. The title goes
+        at the top left in semibold, and the subtitle under it in a muted
+        colour, on up to two lines. The caption goes at the bottom left in a
+        smaller muted font, such as for the source of the data. The plot
+        takes the height they leave, and the PNG and SVG exports keep them.
+        ``None``, the default, draws none.
 
     Examples
     --------
@@ -124,6 +132,9 @@ class Heatmap(PlotomicsWidget):
         height: int = 480,
         link_group: str | None = None,
         link_key: str | None = None,
+        title: str | None = None,
+        subtitle: str | None = None,
+        caption: str | None = None,
         **kwargs: Any,
     ) -> None:
         if colormap is not None:
@@ -179,7 +190,7 @@ class Heatmap(PlotomicsWidget):
             buffer=buffer,
             schema=schema,
             data={"columns": {}, "meta": meta},
-            options=options,
+            options=_titles(options, title, subtitle, caption),
             _height=height,
             **kwargs,
         )

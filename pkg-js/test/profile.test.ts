@@ -225,7 +225,8 @@ describe("profile title and bar labels", () => {
     const plain = layoutProfile(1000, 400, 96, opts);
     const titled = layoutProfile(1000, 400, 96, opts, true);
     expect(titled.headerTop).toBeGreaterThanOrEqual(18);
-    expect(titled.plotTop - plain.plotTop).toBe(18);
+    // The title row is 19 px at the title size of 15 px.
+    expect(titled.plotTop - plain.plotTop).toBe(19);
     // Without the strip the title still sits above the plot.
     const bare = layoutProfile(
       1000,

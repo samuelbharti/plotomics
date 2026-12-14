@@ -64,6 +64,12 @@
 #' @param link_key What the heatmap matches with the marks of linked plots:
 #'   `"row"` (the default when `NULL`) its rows, by their row names, or
 #'   `"column"` its columns, by their column names.
+#' @param title,subtitle,caption Optional text around the plot, each a
+#'   single string. The title goes at the top left in semibold, and the
+#'   subtitle under it in a muted colour, on up to two lines. The caption goes
+#'   at the bottom left in a smaller muted font, such as for the source of the
+#'   data. The plot takes the height they leave, and the PNG and SVG exports
+#'   keep them. `NULL` or `NA`, the default, draws none.
 #' @return An `htmlwidget` object.
 #' @examples
 #' set.seed(1)
@@ -84,7 +90,10 @@ bioheatmap <- function(mat,
                        height = NULL,
                        element_id = NULL,
                        link_group = NULL,
-                       link_key = NULL) {
+                       link_key = NULL,
+                       title = NULL,
+                       subtitle = NULL,
+                       caption = NULL) {
   if (is.data.frame(mat)) {
     text <- names(mat)[!vapply(mat, is.numeric, logical(1))]
     if (length(text) > 0L) {
@@ -138,6 +147,7 @@ bioheatmap <- function(mat,
   options$linkKey <- bv_heatmap_link_key(link_key)
   options$linkGroup <- bv_link_group(link_group)
 
+  options <- bv_titles(options, title, subtitle, caption)
   plotomics_widget(
     "heatmap", columns,
     meta = meta,

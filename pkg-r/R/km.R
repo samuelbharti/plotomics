@@ -58,7 +58,9 @@
 #'   `bottom` and `left` in a list or vector. A side left out keeps the default
 #'   of 10.
 #'   Its `categorical` entry is an ordered palette: the colours go to the strata
-#'   in order, and names on the colours are not matched to them.
+#'   in order, and names on the colours are not matched to them. It can also
+#'   name a built-in palette: `"tol-bright"`, the default, `"tol-muted"`,
+#'   `"okabe-ito"`, `"tableau-10"` or `"palette-20"`.
 #'   A colour given as a CSS custom property, such as
 #'   `background = "var(--bg)"`, takes the value the page gives it when the plot
 #'   draws. When the page later changes the property, the parts drawn on a
@@ -73,9 +75,21 @@
 #'   given. A tick with a missing or infinite `time` or `surv` has no place on
 #'   the plot and is left out with a warning, as in Python. `censor` comes
 #'   after the arguments of earlier releases, so those keep their positions.
-#' @param legend_title Optional title for the stratum legend, drawn in bold
-#'   before its first entry, such as the name of the variable the strata come
-#'   from. `NULL`, the default, draws none.
+#' @param legend_title Optional title for the stratum legend, such as the
+#'   name of the variable the strata come from, in bold. In a legend in a row
+#'   it comes first, with a colon; in a legend at the right it sits above the
+#'   entries. `NULL`, the default, draws none.
+#' @param legend_position Where the stratum legend goes: `"top"`, the
+#'   default, in a row above the curves; `"bottom"`, in a row under the plot;
+#'   `"right"`, in a column right of the curves; or `"none"`. Hovering a legend
+#'   entry or a curve fades the other strata. A click keeps one stratum
+#'   picked out until a second click on it or a click on empty space.
+#' @param title,subtitle,caption Optional text around the plot, each a
+#'   single string. The title goes at the top left in semibold, and the
+#'   subtitle under it in a muted colour, on up to two lines. The caption goes
+#'   at the bottom left in a smaller muted font, such as for the source of the
+#'   data. The plot takes the height they leave, and the PNG and SVG exports
+#'   keep them. `NULL` or `NA`, the default, draws none.
 #' @return An `htmlwidget` object.
 #' @examples
 #' df <- data.frame(
@@ -104,11 +118,24 @@ km <- function(data,
                height = NULL,
                element_id = NULL,
                censor = NULL,
-               legend_title = NULL) {
+               legend_title = NULL,
+               legend_position = "top",
+               title = NULL,
+               subtitle = NULL,
+               caption = NULL) {
   if (!is.null(legend_title) && (!is.character(legend_title) ||
     length(legend_title) != 1L || is.na(legend_title))) {
     stop("`legend_title` has to be one string, or NULL for no title.",
          call. = FALSE)
+  }
+  legend_positions <- c("top", "bottom", "right", "none")
+  if (!is.character(legend_position) || length(legend_position) != 1L ||
+    !(legend_position %in% legend_positions)) {
+    stop(
+      "`legend_position` has to be one of \"top\", \"bottom\", \"right\" ",
+      "or \"none\".",
+      call. = FALSE
+    )
   }
   from_fit <- inherits(data, "survfit")
   if (from_fit) {
@@ -311,8 +338,10 @@ km <- function(data,
     yLabel = y_label
   )
   if (!is.null(legend_title)) options$legendTitle <- legend_title
+  options$legendPosition <- legend_position
   if (!is.null(theme)) options$theme <- theme
 
+  options <- bv_titles(options, title, subtitle, caption)
   plotomics_widget(
     "km", columns,
     meta = meta,

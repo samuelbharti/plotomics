@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any, Mapping, Sequence
 
-from ._base import STATIC, PlotomicsWidget
+from ._base import STATIC, PlotomicsWidget, _titles
 
 
 class IGV(PlotomicsWidget):
@@ -45,6 +45,13 @@ class IGV(PlotomicsWidget):
         are not sent.
     height:
         Initial widget height in CSS pixels.
+    title, subtitle, caption:
+        Optional text around the plot, each a single string. The title goes
+        at the top left in semibold, and the subtitle under it in a muted
+        colour, on up to two lines. The caption goes at the bottom left in a
+        smaller muted font, such as for the source of the data. The plot
+        takes the height they leave, and the PNG and SVG exports keep them.
+        ``None``, the default, draws none.
 
     Examples
     --------
@@ -70,6 +77,9 @@ class IGV(PlotomicsWidget):
         tracks: Sequence[Mapping[str, Any]] | None = None,
         config: Mapping[str, Any] | None = None,
         height: int = 480,
+        title: str | None = None,
+        subtitle: str | None = None,
+        caption: str | None = None,
         **kwargs: Any,
     ) -> None:
         # The checks and their messages are the ones R's igv() has.
@@ -107,7 +117,7 @@ class IGV(PlotomicsWidget):
         # igv streams via config URLs, so there are no data columns.
         super().__init__(
             data={"columns": {}, "meta": {}},
-            options=options,
+            options=_titles(options, title, subtitle, caption),
             _height=height,
             **kwargs,
         )

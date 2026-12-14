@@ -87,6 +87,12 @@
 #' @param link_key Name of the column of `data` whose values match marks
 #'   across linked plots, such as cell barcodes. `NULL` (the default) takes
 #'   the `label` column, or the row number when `data` has none.
+#' @param title,subtitle,caption Optional text around the plot, each a
+#'   single string. The title goes at the top left in semibold, and the
+#'   subtitle under it in a muted colour, on up to two lines. The caption goes
+#'   at the bottom left in a smaller muted font, such as for the source of the
+#'   data. The plot takes the height they leave, and the PNG and SVG exports
+#'   keep them. `NULL` or `NA`, the default, draws none.
 #' @return An `htmlwidget` object.
 #' @examples
 #' set.seed(1)
@@ -123,7 +129,10 @@ embedding <- function(data,
                       height = NULL,
                       element_id = NULL,
                       link_group = NULL,
-                      link_key = NULL) {
+                      link_key = NULL,
+                      title = NULL,
+                      subtitle = NULL,
+                      caption = NULL) {
   if (!is.data.frame(data)) {
     stop("`data` must be a data frame.", call. = FALSE)
   }
@@ -207,6 +216,7 @@ embedding <- function(data,
   }
   options$linkGroup <- bv_link_group(link_group)
 
+  options <- bv_titles(options, title, subtitle, caption)
   plotomics_widget(
     "embedding", columns,
     options = options,

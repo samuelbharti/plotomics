@@ -54,6 +54,47 @@ export interface PNGLayer {
   source?: { x: number; y: number; width: number; height: number };
 }
 
+/**
+ * An SVG to draw over the whole PNG of a plot, from
+ * {@link setPNGTopLayer}: its coordinates run from 0 to `width` and to
+ * `height` across the image.
+ */
+export interface PNGTopLayer {
+  svg: SVGSVGElement;
+  width: number;
+  height: number;
+}
+
+/** The top layer of each plot element, by element. */
+const topLayers = new WeakMap<
+  Element,
+  (pixelWidth: number, pixelHeight: number) => PNGTopLayer | null
+>();
+/** The PNGs that {@link compositePNG} drew a top layer into. */
+const toppedPNGs = new WeakSet<Blob>();
+
+/**
+ * Have {@link compositePNG} draw an SVG over each PNG it makes of the plot
+ * in `el`, last, before it encodes the image once. `layer` gets the size of
+ * the image in px and gives the SVG, or null for none; null in place of
+ * `layer` takes it away. The title, the subtitle and the caption reach the
+ * PNG of a plot this way, with no second encode of the image.
+ */
+export function setPNGTopLayer(
+  el: Element,
+  layer:
+    | ((pixelWidth: number, pixelHeight: number) => PNGTopLayer | null)
+    | null,
+): void {
+  if (layer) topLayers.set(el, layer);
+  else topLayers.delete(el);
+}
+
+/** Whether {@link compositePNG} drew the top layer of its element into `png`. */
+export function hasPNGTopLayer(png: Blob): boolean {
+  return toppedPNGs.has(png);
+}
+
 /** What {@link compositePNG} draws. */
 export interface CompositeOptions {
   /** Widget width in CSS px. */
@@ -182,9 +223,30 @@ export async function compositePNG(
     );
     if (image) ctx.drawImage(image, 0, 0, out.width, out.height);
   }
+  // The top layer of the element (see setPNGTopLayer), over everything.
+  const top = opts.element
+    ? (topLayers.get(opts.element)?.(out.width, out.height) ?? null)
+    : null;
+  let topped = false;
+  if (top) {
+    const image = await svgImage(
+      top.svg,
+      { x: 0, y: 0, width: top.width, height: top.height },
+      out.width,
+      out.height,
+      opts.element,
+    );
+    if (image) {
+      ctx.drawImage(image, 0, 0, out.width, out.height);
+      topped = true;
+    }
+  }
   return new Promise((resolve, reject) => {
     try {
-      out.toBlob(resolve, "image/png");
+      out.toBlob((blob) => {
+        if (blob && topped) toppedPNGs.add(blob);
+        resolve(blob);
+      }, "image/png");
     } catch (err) {
       reject(err);
     }
@@ -204,7 +266,7 @@ const COLOUR_ATTRS = ["fill", "stroke", "stop-color", "flood-color"];
  * drawn away from the page, as an image or as a file, shows the colours of
  * the screen. Returns `svg`.
  */
-function resolvePageColours(svg: SVGSVGElement, el: Element): SVGSVGElement {
+export function resolvePageColours<T extends Element>(svg: T, el: Element): T {
   const seen = new Map<string, string>();
   for (const node of [svg, ...Array.from(svg.querySelectorAll("*"))]) {
     for (const name of COLOUR_ATTRS) {
@@ -227,7 +289,7 @@ function resolvePageColours(svg: SVGSVGElement, el: Element): SVGSVGElement {
  * any scale. With `el`, the colours that depend on the page are read
  * there first (see `resolvePageColours`).
  */
-async function svgImage(
+export async function svgImage(
   svg: SVGSVGElement,
   view: { x: number; y: number; width: number; height: number },
   outW: number,
