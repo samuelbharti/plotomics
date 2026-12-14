@@ -77,6 +77,12 @@
 #'   wide enough: every name when a cell is as wide as the text is tall and
 #'   2 px, every second, third or fourth name when the cells are a little
 #'   narrower, and none past that. Off by default.
+#' @param legend_position Where the legend of the classes and the annotation
+#'   strips goes: `"bottom"`, the default, in rows under the plot; `"top"`, in
+#'   rows above the burden bars; `"right"`, in a column right of the frequency
+#'   bars; or `"none"`. Hovering a class in the legend fades the cells of the
+#'   other classes. A click on a class, in the legend or on a cell, keeps it
+#'   picked out until a second click on it or a click on empty space.
 #' @param theme Optional named list of theme overrides, merged over the
 #'   component defaults in the browser.
 #'   Its `padding` entry is the space in px between the edge of the widget and
@@ -133,6 +139,7 @@ oncoplot <- function(alterations,
                      max_cell_width = 48,
                      max_cell_height = 32,
                      show_sample_labels = FALSE,
+                     legend_position = "bottom",
                      title = NULL,
                      subtitle = NULL,
                      caption = NULL) {
@@ -142,6 +149,15 @@ oncoplot <- function(alterations,
   bv_check_cell_cap(max_cell_width, "max_cell_width")
   bv_check_cell_cap(max_cell_height, "max_cell_height")
   show_sample_labels <- bv_require_flag(show_sample_labels, "show_sample_labels")
+  legend_positions <- c("top", "bottom", "right", "none")
+  if (!is.character(legend_position) || length(legend_position) != 1L ||
+    !(legend_position %in% legend_positions)) {
+    stop(
+      "`legend_position` has to be one of \"top\", \"bottom\", \"right\" ",
+      "or \"none\".",
+      call. = FALSE
+    )
+  }
   need <- c("gene", "sample", "class")
   if (!all(need %in% names(alterations))) {
     stop("`alterations` must contain columns `gene`, `sample` and `class`.",
@@ -330,7 +346,8 @@ oncoplot <- function(alterations,
     # NULL, and Inf, reach it as null: no cap.
     maxCellWidth = bv_cell_cap(max_cell_width),
     maxCellHeight = bv_cell_cap(max_cell_height),
-    showSampleLabels = show_sample_labels
+    showSampleLabels = show_sample_labels,
+    legendPosition = legend_position
   )
   if (!is.null(theme)) options$theme <- theme
 

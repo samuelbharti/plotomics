@@ -30,6 +30,7 @@ oncoplot(
   max_cell_width = 48,
   max_cell_height = 32,
   show_sample_labels = FALSE,
+  legend_position = "bottom",
   title = NULL,
   subtitle = NULL,
   caption = NULL
@@ -132,6 +133,13 @@ below the annotation strips. The names are drawn only when the cells are
 wide enough: every name when a cell is as wide as the text is tall and
 2 px, every second, third or fourth name when the cells are a little
 narrower, and none past that. Off by default.}
+
+\item{legend_position}{Where the legend of the classes and the annotation
+strips goes: \code{"bottom"}, the default, in rows under the plot; \code{"top"}, in
+rows above the burden bars; \code{"right"}, in a column right of the frequency
+bars; or \code{"none"}. Hovering a class in the legend fades the cells of the
+other classes. A click on a class, in the legend or on a cell, keeps it
+picked out until a second click on it or a click on empty space.}
 
 \item{title, subtitle, caption}{Optional text around the plot, each a
 single string. The title goes at the top left in semibold, and the

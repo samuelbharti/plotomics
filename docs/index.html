@@ -466,8 +466,9 @@
           </svg>
           <p><strong>Numeric columns travel as binary.</strong> Python packs numeric columns into one
             buffer that the browser reads as typed arrays, with nothing to parse. A million floats
-            take 4 MB that way, against about 20 MB of JSON. R sends JSON arrays, and both paths end
-            in the same data object. <a href="https://github.com/samuelbharti/plotomics/blob/main/docs/architecture.md#data-transport">See the data transport</a>.</p>
+            take 4 MB that way, against about 20 MB of JSON. R sends large numeric columns as base64
+            bytes, about a quarter of the size of JSON numbers, and both paths end in the same data
+            object. <a href="https://github.com/samuelbharti/plotomics/blob/main/docs/architecture.md#data-transport">See the data transport</a>.</p>
         </div>
         <div class="block">
           <svg aria-hidden="true" viewBox="0 0 64 64" fill="none" stroke="#2761e3" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
@@ -868,7 +869,8 @@ createVolcano(el, { data: { columns: { x, y } } });</code></pre>
         <li>Since plotly.py 6.0, plotly's Python binding encodes numpy arrays as base64 text
           inside the figure JSON, and its R binding sends JSON numbers. From Python, plotomics
           sends numeric columns as one binary buffer through anywidget, which the browser reads
-          as typed arrays. From R, both send JSON.</li>
+          as typed arrays. From R, plotomics sends large numeric vectors as base64 text inside
+          the widget JSON, about a quarter of the size of JSON numbers.</li>
         <li>The domain figures are already built. An oncoprint with burden and frequency margins,
           a Kaplan-Meier curve with an aligned number-at-risk table, an UpSet matrix and an SBS96
           profile are each a large custom build in plotly, and one function call here.</li>

@@ -27,6 +27,9 @@ export {
   type TextSizes,
   textSizes,
   PALETTE_20,
+  PALETTE_28,
+  PALETTE_100,
+  MISSING_GREY,
   type PlotPadding,
   DEFAULT_PADDING,
   themePadding,
@@ -230,3 +233,18 @@ export {
   drawRampLegend,
   rampLegendWidth,
 } from "./legend-ramp.js";
+
+export {
+  type DataLegendPosition,
+  DATA_LABEL_MIN_SHARE,
+  type GroupCentre,
+  groupCentres,
+  type DataLabel,
+  type PlacedLabel,
+  type LabelArea,
+  placeDataLabels,
+  type DataLabelHandle,
+  drawDataLabels,
+} from "./legend-data.js";
+
+export { onlyPaddingChanged } from "./padding-change.js";

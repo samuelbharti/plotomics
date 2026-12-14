@@ -493,7 +493,7 @@ describe("violin value axis and missing medians", () => {
     )
       .filter(
         (l) =>
-          Number(l.getAttribute("x2")) - Number(l.getAttribute("x1")) === 3,
+          Number(l.getAttribute("x2")) - Number(l.getAttribute("x1")) === 4,
       )
       .map((l) => Number(l.getAttribute("y1")));
     expect(ticks).toHaveLength(4);
@@ -629,6 +629,183 @@ describe("violin value axis and missing medians", () => {
       createViolin(el, { data, options: { showValueAxis: false } }),
     );
     expect(svgTexts(el)).not.toContain("10");
+  });
+});
+
+describe("violin value axis style", () => {
+  it("draws each row's axis with a line, 4 px ticks out and muted labels", () => {
+    // Before the change the ticks were 3 px and the labels 5 px right of
+    // the line.
+    const el = container(600, 300);
+    const theme = { axis: "#334455", muted: "#777777", padding: 0 };
+    instances.push(
+      createViolin(el, {
+        data: {
+          columns: { feature: ["A", "A"], group: ["T", "B"] },
+          meta: { grid: [0, 5, 10], density: [0, 1, 0, 0, 1, 0] },
+        },
+        options: { theme },
+      }),
+    );
+    const lines = Array.from(el.querySelectorAll("svg line"));
+    const at = (n: Element, a: string) => Number(n.getAttribute(a));
+    const axis = lines.find((l) => at(l, "x1") === at(l, "x2")) as Element;
+    expect(axis.getAttribute("stroke")).toBe(theme.axis);
+    const x = at(axis, "x1");
+    const ticks = lines.filter((l) => at(l, "y1") === at(l, "y2"));
+    expect(ticks.length).toBeGreaterThan(1);
+    for (const t of ticks) {
+      expect([at(t, "x1"), at(t, "x2")]).toEqual([x, x + 4]);
+      expect(t.getAttribute("stroke")).toBe(theme.axis);
+    }
+    const labels = Array.from(
+      el.querySelectorAll('svg text[text-anchor="start"]'),
+    );
+    expect(labels.length).toBe(ticks.length);
+    for (const t of labels) {
+      expect(at(t, "x")).toBe(x + 7);
+      expect(t.getAttribute("fill")).toBe(theme.muted);
+    }
+  });
+});
+
+describe("violin group emphasis", () => {
+  const colours = ["#d62728", "#2ca02c", "#1f77b4"];
+  const data = {
+    columns: {
+      feature: ["CD3E", "CD3E", "CD3E"],
+      group: ["T", "B", "NK"],
+    },
+    meta: { grid: [0, 1, 2], density: [0, 1, 0, 0, 1, 0, 0, 1, 0] },
+  };
+  const theme = { categorical: colours, background: "#ffffff", padding: 0 };
+
+  function mountViolin() {
+    const el = container(600, 300);
+    const plot = createViolin(el, {
+      data,
+      options: { theme, showValueAxis: false },
+    });
+    instances.push(plot);
+    return { el, plot };
+  }
+
+  /** The group labels, by column. */
+  const labels = (el: HTMLElement) =>
+    (Array.from(el.querySelectorAll("svg text")) as SVGTextElement[]).filter(
+      (t) => (t.getAttribute("transform") ?? "").startsWith("rotate"),
+    );
+
+  /** The middle of the violin of column `c`, in px of the plot box. */
+  function centre(el: HTMLElement, c: number) {
+    const feature = (
+      Array.from(el.querySelectorAll("svg text")) as SVGTextElement[]
+    ).find((t) => t.textContent === "CD3E") as SVGTextElement;
+    return {
+      x: Number(labels(el)[c]?.getAttribute("x")),
+      y: Number(feature.getAttribute("y")) - 0.35 * 11,
+    };
+  }
+
+  /** RGB the screen shows at a point: the emphasis layer while it shows. */
+  function shown(el: HTMLElement, x: number, y: number): number[] {
+    const [plot, fade] = Array.from(
+      el.querySelectorAll("canvas"),
+    ) as HTMLCanvasElement[];
+    const canvas =
+      plot?.style.visibility === "hidden"
+        ? (fade as HTMLCanvasElement)
+        : (plot as HTMLCanvasElement);
+    const ctx = canvas.getContext("2d") as CanvasRenderingContext2D;
+    const k = canvas.width / canvas.clientWidth;
+    const d = ctx.getImageData(Math.floor(x * k), Math.floor(y * k), 1, 1).data;
+    const a = (d[3] as number) / 255;
+    return [0, 1, 2].map((i) =>
+      Math.round((d[i] as number) * a + 255 * (1 - a)),
+    );
+  }
+
+  const fadedFrom = (c: number[]) =>
+    c.map((v) => Math.round(0.25 * v + 0.75 * 255));
+
+  /** Move the pointer to a point of the element and click there. */
+  function click(el: HTMLElement, x: number, y: number) {
+    hoverAt(el, x, y);
+    const r = el.getBoundingClientRect();
+    el.dispatchEvent(
+      new MouseEvent("click", {
+        clientX: r.left + x,
+        clientY: r.top + y,
+        bubbles: true,
+      }),
+    );
+  }
+
+  it("fades the other groups while one is hovered", () => {
+    // Before the change a hover changed nothing but the tooltip.
+    const { el } = mountViolin();
+    const drawn = [0, 1, 2].map((c) => {
+      const p = centre(el, c);
+      return shown(el, p.x, p.y);
+    });
+    const b = centre(el, 1);
+    hoverAt(el, b.x, b.y);
+    for (const c of [0, 2]) {
+      const p = centre(el, c);
+      expect(
+        far(shown(el, p.x, p.y), fadedFrom(drawn[c] as number[])),
+      ).toBeLessThan(4);
+      expect(labels(el)[c]?.getAttribute("opacity")).toBe("0.25");
+    }
+    expect(far(shown(el, b.x, b.y), drawn[1] as number[])).toBeLessThan(3);
+    expect(labels(el)[1]?.getAttribute("opacity")).toBeNull();
+    // Over a group label, under the grid, the group is hovered too.
+    const nk = centre(el, 2);
+    hoverAt(el, nk.x, 290);
+    expect(labels(el)[1]?.getAttribute("opacity")).toBe("0.25");
+    expect(labels(el)[2]?.getAttribute("opacity")).toBeNull();
+    el.dispatchEvent(new MouseEvent("mouseleave"));
+    for (const c of [0, 1, 2]) {
+      const p = centre(el, c);
+      expect(far(shown(el, p.x, p.y), drawn[c] as number[])).toBeLessThan(3);
+      expect(labels(el)[c]?.getAttribute("opacity")).toBeNull();
+    }
+  });
+
+  it("pins a group on a click and clears it on a second click, empty space or new data", async () => {
+    const { el, plot } = mountViolin();
+    const t = centre(el, 0);
+    const nk = centre(el, 2);
+    const faded = () => labels(el).map((l) => l.getAttribute("opacity"));
+    click(el, nk.x, nk.y);
+    el.dispatchEvent(new MouseEvent("mouseleave"));
+    expect(faded()).toEqual(["0.25", "0.25", null]);
+    // Hovering another group leaves the pin.
+    hoverAt(el, t.x, t.y);
+    expect(faded()).toEqual(["0.25", "0.25", null]);
+    // The exports show the pin as the screen does.
+    const png = (await plot.exportPNG?.(1)) as Blob;
+    const p = await pngPixel(png, 600, t.x, t.y);
+    expect(far(p, shown(el, t.x, t.y))).toBeLessThan(4);
+    expect(plot.exportSVG?.() ?? "").toContain('opacity="0.25"');
+    // A second click clears the pin; the hover stays while the pointer
+    // is over the group.
+    click(el, nk.x, nk.y);
+    expect(faded()).toEqual(["0.25", "0.25", null]);
+    el.dispatchEvent(new MouseEvent("mouseleave"));
+    expect(faded()).toEqual([null, null, null]);
+
+    click(el, t.x, t.y);
+    expect(faded()).toEqual([null, "0.25", "0.25"]);
+    click(el, 2, 2);
+    expect(faded()).toEqual([null, null, null]);
+
+    click(el, t.x, t.y);
+    plot.setData(data);
+    expect(faded()).toEqual([null, null, null]);
+    expect(
+      (el.querySelector("canvas") as HTMLCanvasElement).style.visibility,
+    ).toBe("");
   });
 });
 

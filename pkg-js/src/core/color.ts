@@ -4,7 +4,13 @@
  * (viridis) and diverging (RdBu) interpolators plus categorical mapping.
  */
 
-import { OKABE_ITO, PALETTE_20, TOL_BRIGHT } from "./theme.js";
+import {
+  OKABE_ITO,
+  PALETTE_20,
+  PALETTE_28,
+  PALETTE_100,
+  TOL_BRIGHT,
+} from "./theme.js";
 import { isFlatRange } from "./ticks.js";
 
 export type RGB = [number, number, number];
@@ -143,11 +149,13 @@ export function matrixRamp(
 
 /**
  * Colours for `n` categories, in order. The default palette
- * ({@link TOL_BRIGHT}, also used when `palette` is empty) gives way to
- * {@link PALETTE_20} past its 7 colours, so category 8 does not take the
- * colour of category 1, and so does {@link OKABE_ITO}, the default before
- * 0.3.0, past its 8. Any other palette is used as given. Colours repeat
- * past the palette's end.
+ * ({@link TOL_BRIGHT}, also used when `palette` is empty) gives its six
+ * hues, leaving its grey to missing values, and gives way past 6
+ * categories to {@link PALETTE_20}, past 20 to {@link PALETTE_28} and past
+ * 28 to {@link PALETTE_100}, so no two categories share a colour up to
+ * 100. {@link OKABE_ITO}, the default before 0.3.0, gives way to the same
+ * sets past its 8. Any other palette is used as given. Colours repeat past
+ * the palette's end.
  */
 export function categoricalColors(
   palette: readonly string[] | undefined,
@@ -160,12 +168,20 @@ export function categoricalColors(
       (c, i) =>
         typeof c === "string" && c.toLowerCase() === pal[i]?.toLowerCase(),
     );
-  const builtIn = same(TOL_BRIGHT) || same(OKABE_ITO);
-  const pal = builtIn && n > base.length ? PALETTE_20 : base;
+  const tol = same(TOL_BRIGHT);
+  // The default palette keeps its last colour, grey, for missing values.
+  const own = tol ? TOL_BRIGHT.slice(0, 6) : base;
+  const builtIn = tol || same(OKABE_ITO);
+  const pal = builtIn && n > own.length ? manyColours(n) : own;
   return Array.from(
     { length: Math.max(0, n) },
     (_, i) => pal[i % pal.length] as string,
   );
+}
+
+/** The built-in set for `n` groups past a default palette. */
+function manyColours(n: number): readonly string[] {
+  return n <= 20 ? PALETTE_20 : n <= 28 ? PALETTE_28 : PALETTE_100;
 }
 
 /** Stable categorical color lookup: maps arbitrary keys to palette entries. */

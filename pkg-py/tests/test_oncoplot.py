@@ -523,3 +523,13 @@ def test_numeric_annotation_levels_sort_as_numbers():
     # Text keeps code point order.
     a = strip(["2", "10", "1", None])
     assert a["levels"] == ["1", "10", "2"]
+
+
+def test_legend_position_goes_to_the_browser():
+    assert Oncoplot(make_data()).options["legendPosition"] == "bottom"
+    for p in ("top", "right", "none"):
+        w = Oncoplot(make_data(), legend_position=p)
+        assert w.options["legendPosition"] == p
+    for bad in ("left", ["top"], None, 1):
+        with pytest.raises(ValueError, match="`legend_position` has to be one of"):
+            Oncoplot(make_data(), legend_position=bad)

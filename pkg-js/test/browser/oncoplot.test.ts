@@ -107,16 +107,12 @@ describe("oncoplot in a browser", () => {
     // The grid starts after the 96 px gene label column.
     const left = 96;
     // The swatches beside "Basal" and "LumA" give the strip's colours.
-    const swatch = (label: string) => {
-      const t = svgTexts(el).find(
-        (n) => n.textContent === label,
-      ) as SVGTextElement;
-      const x = Number(t.getAttribute("x"));
-      const rect = Array.from(el.querySelectorAll("svg rect")).find(
-        (r) => Math.abs(Number(r.getAttribute("x")) + 13 - x) < 0.5,
-      );
-      return rect?.getAttribute("fill");
-    };
+    const swatch = (label: string) =>
+      svgTexts(el)
+        .find((n) => n.textContent === label)
+        ?.closest("[data-legend-key]")
+        ?.querySelector("rect")
+        ?.getAttribute("fill");
     // Strips use their own palette, and the second strip continues it, so no
     // level shares a colour with a class or with the first strip.
     const classColours = CLASSES.map(swatch);
@@ -312,20 +308,14 @@ describe("oncoplot with a small grid", () => {
         .find((t) => t.textContent === s)
         ?.getAttribute("y"),
     );
-  /** The fill of the legend swatch beside a label, on the same row. */
-  const swatch = (el: HTMLElement, label: string) => {
-    const t = svgTexts(el).find((n) => n.textContent === label);
-    const x = Number(t?.getAttribute("x"));
-    const y = Number(t?.getAttribute("y"));
-    return Array.from(el.querySelectorAll("svg rect"))
-      .find(
-        (r) =>
-          Math.abs(Number(r.getAttribute("x")) + 13 - x) < 0.5 &&
-          Math.abs(Number(r.getAttribute("y")) + 9 - y) < 0.5,
-      )
+  /** The fill of the legend swatch of the entry of a label. */
+  const swatch = (el: HTMLElement, label: string) =>
+    svgTexts(el)
+      .find((n) => n.textContent === label)
+      ?.closest("[data-legend-key]")
+      ?.querySelector("rect")
       ?.getAttribute("fill")
       ?.toLowerCase();
-  };
 
   it("stops the cells at 48 x 32 px and moves the rest up to the grid", () => {
     const el = container(600, 400);
@@ -339,10 +329,14 @@ describe("oncoplot with a small grid", () => {
       expect(Number(t.getAttribute("x"))).toBeLessThan(96 + 3 * 48 + 96);
     }
     // The legend sits under the sample count, not at the bottom.
-    const count = yOf(el, "3 samples");
-    const legend = yOf(el, "Missense_Mutation");
+    const box = (s: string) =>
+      (
+        svgTexts(el).find((t) => t.textContent === s) as SVGTextElement
+      ).getBoundingClientRect();
+    const count = box("3 samples").bottom;
+    const legend = box("Missense_Mutation").top;
     expect(legend).toBeGreaterThan(count);
-    expect(legend - count).toBeLessThan(40);
+    expect(legend - count).toBeLessThan(30);
   });
 
   it("fills the room as before when the caps are off", () => {
@@ -356,7 +350,7 @@ describe("oncoplot with a small grid", () => {
     expect(yOf(el, "KRAS") - yOf(el, "TP53")).toBeGreaterThan(32);
   });
 
-  it("draws round burden ticks from 0 over gridlines", () => {
+  it("draws round burden ticks from 0 over light gridlines", () => {
     const el = container(600, 400);
     instances.push(createOncoplot(el, { data: smallData([7, 3, 1]) }));
     const ticks = svgTexts(el)
@@ -382,7 +376,11 @@ describe("oncoplot with a small grid", () => {
       1,
       1,
     ).data;
-    expect([r, g, b]).toEqual([0xe5, 0xe7, 0xeb]);
+    // The grid colour #e5e7eb at 0.6 over the white background.
+    const want = [0xe5, 0xe7, 0xeb].map((v) => 255 - 0.6 * (255 - v));
+    [r, g, b].forEach((v, k) => {
+      expect(Math.abs((v ?? 0) - (want[k] as number))).toBeLessThanOrEqual(1);
+    });
   });
 
   it("gives a class the same colour in every plot", () => {
@@ -585,5 +583,273 @@ describe("oncoplot burden axis text", () => {
     expect(burdenZero(el)).toBeUndefined();
     const gene = svgTexts(el).find((t) => t.textContent === "GENE1");
     expect(gene).toBeDefined();
+  });
+});
+
+/** Fixed class colours, so no check reads a colour of the default palette. */
+const PALETTE = [
+  "#1b9e77",
+  "#d95f02",
+  "#7570b3",
+  "#e7298a",
+  "#66a61e",
+  "#e6ab02",
+  "#a6761d",
+  "#666666",
+];
+
+/** The keyed entries of the legends, in drawing order. */
+function legendEntries(el: HTMLElement): SVGGElement[] {
+  return Array.from(el.querySelectorAll("[data-legend-key]")) as SVGGElement[];
+}
+
+/** The pixel of the canvas at (x, y) of the plot box, as [r, g, b]. */
+function pixelAt(el: HTMLElement, x: number, y: number): number[] {
+  const canvas = el.querySelector("canvas") as HTMLCanvasElement;
+  const ctx = canvas.getContext("2d") as CanvasRenderingContext2D;
+  const ratio = canvas.width / canvas.clientWidth;
+  return Array.from(
+    ctx.getImageData(Math.floor(x * ratio), Math.floor(y * ratio), 1, 1).data,
+  ).slice(0, 3);
+}
+
+/** A colour as [r, g, b], from "#rrggbb". */
+function rgb(hex: string): number[] {
+  return [1, 3, 5].map((k) => Number.parseInt(hex.slice(k, k + 2), 16));
+}
+
+describe("oncoplot legend positions", () => {
+  const make = (position?: "top" | "bottom" | "right" | "none") => {
+    const el = container(700, 420);
+    const plot = createOncoplot(el, {
+      data: smallData(),
+      options: {
+        theme: { categorical: PALETTE },
+        ...(position ? { legendPosition: position } : {}),
+      },
+    });
+    instances.push(plot);
+    return el;
+  };
+  /** The box of the legend group that holds the entry of `label`. */
+  const legendBox = (el: HTMLElement, label: string) => {
+    const t = svgTexts(el).find((n) => n.textContent === label);
+    const group = t?.closest("[data-legend-key]")?.parentElement as Element;
+    return group.getBoundingClientRect();
+  };
+  const textBox = (el: HTMLElement, label: string) =>
+    (
+      svgTexts(el).find((n) => n.textContent === label) as SVGTextElement
+    ).getBoundingClientRect();
+
+  it("draws the classes and the strips with the shared legend, under the plot by default", () => {
+    const el = make();
+    const keys = legendEntries(el).map((g) =>
+      g.getAttribute("data-legend-key"),
+    );
+    // The eight classes by code, then the levels of the two strips.
+    expect(keys.slice(0, CLASSES.length)).toEqual(
+      CLASSES.map((_, i) => String(i + 1)),
+    );
+    expect(keys.length).toBe(CLASSES.length + 4);
+    // Square swatches in the class colours.
+    const first = legendEntries(el)[0] as SVGGElement;
+    expect(first.querySelector("rect")?.getAttribute("fill")).toBe(PALETTE[0]);
+    // Under the sample count.
+    expect(legendBox(el, "Missense_Mutation").top).toBeGreaterThan(
+      textBox(el, "3 samples").bottom,
+    );
+  });
+
+  it("puts the legend above the burden bars, at the right, or nowhere", () => {
+    const top = make("top");
+    expect(legendBox(top, "Missense_Mutation").bottom).toBeLessThan(
+      textBox(top, "alterations").top,
+    );
+    expect(legendBox(top, "Missense_Mutation").bottom).toBeLessThan(
+      textBox(top, "TP53").top,
+    );
+
+    const right = make("right");
+    const box = legendBox(right, "Missense_Mutation");
+    for (const pct of svgTexts(right).filter((t) =>
+      t.textContent?.endsWith("%"),
+    )) {
+      expect(box.left).toBeGreaterThan(pct.getBoundingClientRect().right);
+    }
+    // At the right the entries go one under the other.
+    const ys = legendEntries(right)
+      .slice(0, 3)
+      .map((g) => g.getBoundingClientRect().top);
+    expect(ys[1]).toBeGreaterThan(ys[0] as number);
+    expect(ys[2]).toBeGreaterThan(ys[1] as number);
+    const elBox = right.getBoundingClientRect();
+    for (const g of legendEntries(right)) {
+      expect(g.getBoundingClientRect().right).toBeLessThanOrEqual(
+        elBox.right + 0.5,
+      );
+    }
+
+    const none = make("none");
+    expect(legendEntries(none)).toEqual([]);
+    expect(svgTexts(none).some((t) => t.textContent === "Subtype:")).toBe(
+      false,
+    );
+  });
+});
+
+describe("oncoplot class emphasis", () => {
+  /** Two genes by four samples, every cell altered, the classes in turn. */
+  const data = () => ({
+    columns: { codes: [1, 2, 3, 1, 2, 3, 1, 2], tmb: [2, 2, 2, 2] },
+    meta: {
+      nrows: 2,
+      ncols: 4,
+      genes: ["TP53", "KRAS"],
+      samples: ["S1", "S2", "S3", "S4"],
+      classes: ["Missense", "Nonsense", "Splice"],
+    },
+  });
+  const setup = () => {
+    const el = container(600, 400);
+    const plot = createOncoplot(el, {
+      data: data(),
+      options: { theme: { categorical: PALETTE } },
+    });
+    instances.push(plot);
+    const { left, top } = gridCorner(el);
+    // The middle of the cell of row r and column c: 48 x 32 px cells.
+    const cell = (r: number, c: number) =>
+      pixelAt(el, left + 48 * c + 24, top + 32 * r + 16);
+    return { el, plot, cell, left, top };
+  };
+  const faded = (el: HTMLElement) =>
+    legendEntries(el).filter((g) => g.getAttribute("opacity") === "0.25")
+      .length;
+  const click = (el: HTMLElement, x: number, y: number) => {
+    const r = (
+      el.querySelector("svg") as SVGSVGElement
+    ).getBoundingClientRect();
+    el.dispatchEvent(
+      new MouseEvent("click", {
+        clientX: r.left + x,
+        clientY: r.top + y,
+        bubbles: true,
+      }),
+    );
+  };
+
+  it("fades the cells of the other classes while a class is hovered", () => {
+    const { el, cell } = setup();
+    // TP53 x S1 is a Missense cell, TP53 x S2 a Nonsense cell.
+    const missense = cell(0, 0);
+    const nonsense = cell(0, 1);
+    expect(missense).toEqual(rgb(PALETTE[0] as string));
+    expect(nonsense).toEqual(rgb(PALETTE[1] as string));
+    const [entry] = legendEntries(el) as [SVGGElement];
+    entry.dispatchEvent(new MouseEvent("mouseenter"));
+    expect(faded(el)).toBe(2);
+    expect(cell(0, 0)).toEqual(missense);
+    // A quarter of the class colour over the colour of an empty cell.
+    const empty = rgb("#EFE9DC");
+    const want = rgb(PALETTE[1] as string).map((v, k) =>
+      Math.round(0.25 * v + 0.75 * (empty[k] as number)),
+    );
+    cell(0, 1).forEach((v, k) => {
+      expect(Math.abs(v - (want[k] as number))).toBeLessThanOrEqual(2);
+    });
+    entry.dispatchEvent(new MouseEvent("mouseleave"));
+    expect(faded(el)).toBe(0);
+    expect(cell(0, 1)).toEqual(nonsense);
+  });
+
+  it("pins a class on a click, in the legend or on a cell, and clears it", () => {
+    const { el, plot, cell, left, top } = setup();
+    const nonsense = cell(0, 1);
+    const [first] = legendEntries(el) as [SVGGElement];
+    first.dispatchEvent(new MouseEvent("mouseenter"));
+    first.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    first.dispatchEvent(new MouseEvent("mouseleave"));
+    expect(faded(el)).toBe(2);
+    expect(cell(0, 1)).not.toEqual(nonsense);
+    // A click on empty space clears it.
+    click(el, 4, 4);
+    expect(faded(el)).toBe(0);
+    expect(cell(0, 1)).toEqual(nonsense);
+
+    // A click on a Splice cell, TP53 x S3, pins Splice.
+    click(el, left + 48 * 2 + 24, top + 16);
+    expect(faded(el)).toBe(2);
+    expect(legendEntries(el)[2]?.getAttribute("opacity")).toBeNull();
+    // A second click on it clears it.
+    click(el, left + 48 * 2 + 24, top + 16);
+    expect(faded(el)).toBe(0);
+
+    // New data clears a pin.
+    click(el, left + 24, top + 16);
+    expect(faded(el)).toBe(2);
+    plot.setData(data());
+    expect(faded(el)).toBe(0);
+    expect(cell(0, 1)).toEqual(nonsense);
+  });
+
+  it("keeps a pinned class through a resize and in the exports", async () => {
+    const { el, plot, left, top } = setup();
+    click(el, left + 24, top + 16);
+    plot.resize(640, 420);
+    expect(faded(el)).toBe(2);
+    const svg = plot.exportSVG?.() ?? "";
+    expect(svg).toContain('opacity="0.25"');
+    expect((await plot.exportPNG?.(1))?.type).toBe("image/png");
+  });
+});
+
+describe("oncoplot axis and labels over data", () => {
+  it("gives each frequency value a halo in the background colour", () => {
+    const el = container(600, 400);
+    instances.push(
+      createOncoplot(el, {
+        data: smallData(),
+        options: { theme: { background: "#fdfcf8" } },
+      }),
+    );
+    const pct = svgTexts(el).filter((t) => t.textContent?.endsWith("%"));
+    expect(pct).toHaveLength(2);
+    for (const t of pct) {
+      expect(t.getAttribute("stroke")).toBe("#fdfcf8");
+      expect(t.getAttribute("paint-order")).toBe("stroke");
+    }
+  });
+
+  it("draws the burden axis line and outward ticks in the axis colour", () => {
+    const el = container(600, 400);
+    instances.push(
+      createOncoplot(el, {
+        data: smallData([7, 3, 1]),
+        options: { theme: { axis: "#123456" } },
+      }),
+    );
+    const lines = Array.from(el.querySelectorAll("svg line"));
+    const n = (l: Element, a: string) => Number(l.getAttribute(a));
+    const axis = lines.find(
+      (l) => n(l, "x1") === n(l, "x2") && n(l, "y2") - n(l, "y1") > 20,
+    ) as Element;
+    expect(axis.getAttribute("stroke")).toBe("#123456");
+    // Just left of the grid, which starts at 96 px.
+    expect(n(axis, "x1")).toBeLessThan(96);
+    expect(n(axis, "x1")).toBeGreaterThan(92);
+    const ticks = lines.filter(
+      (l) => n(l, "y1") === n(l, "y2") && n(l, "x2") === n(axis, "x1"),
+    );
+    const labels = svgTexts(el).filter(
+      (t) =>
+        /^\d+$/.test(t.textContent ?? "") &&
+        t.getAttribute("text-anchor") === "end",
+    );
+    expect(ticks.length).toBe(labels.length);
+    for (const t of ticks) {
+      expect(n(t, "x2") - n(t, "x1")).toBe(4);
+      expect(t.getAttribute("stroke")).toBe("#123456");
+    }
   });
 });

@@ -12,9 +12,12 @@ import {
   colorDomain,
 } from "../src/core/color.js";
 import {
+  MISSING_GREY,
   OKABE_ITO,
   PALETTES,
   PALETTE_20,
+  PALETTE_28,
+  PALETTE_100,
   TABLEAU_10,
   TOL_BRIGHT,
   TOL_MUTED,
@@ -104,25 +107,41 @@ describe("ramps still behave normally", () => {
 });
 
 describe("categoricalColors", () => {
-  it("keeps the default palette, Paul Tol's bright, up to 7 categories", () => {
+  it("gives the six hues of the default palette, Paul Tol's bright, up to 6 categories", () => {
     expect(defaultTheme.categorical).toEqual(TOL_BRIGHT);
     expect(categoricalColors(TOL_BRIGHT, 3)).toEqual(TOL_BRIGHT.slice(0, 3));
-    expect(categoricalColors(TOL_BRIGHT, 7)).toEqual(TOL_BRIGHT);
+    expect(categoricalColors(TOL_BRIGHT, 6)).toEqual(TOL_BRIGHT.slice(0, 6));
     expect(categoricalColors(undefined, 2)).toEqual(TOL_BRIGHT.slice(0, 2));
     expect(categoricalColors([], 2)).toEqual(TOL_BRIGHT.slice(0, 2));
+    // Its grey is kept for missing values, so no category takes it.
+    expect(TOL_BRIGHT[6]).toBe(MISSING_GREY);
+    for (const n of [6, 7, 20, 28, 100]) {
+      expect(categoricalColors(TOL_BRIGHT, n)).not.toContain(MISSING_GREY);
+    }
   });
 
-  it("switches to the 20-colour palette past 7, so no colour repeats", () => {
-    const eight = categoricalColors(TOL_BRIGHT, 8);
-    expect(eight).toEqual(PALETTE_20.slice(0, 8));
-    expect(new Set(eight).size).toBe(8);
-    expect(categoricalColors(undefined, 8)).toEqual(PALETTE_20.slice(0, 8));
+  it("switches to the 20-colour palette past 6, so no colour repeats", () => {
+    const seven = categoricalColors(TOL_BRIGHT, 7);
+    expect(seven).toEqual(PALETTE_20.slice(0, 7));
+    expect(new Set(seven).size).toBe(7);
+    expect(categoricalColors(undefined, 7)).toEqual(PALETTE_20.slice(0, 7));
     expect(new Set(categoricalColors(TOL_BRIGHT, 20)).size).toBe(20);
-    // Past 20 the colours repeat.
-    expect(categoricalColors(TOL_BRIGHT, 21)[20]).toBe(PALETTE_20[0]);
     // The default palette sent from R or Python, in lower case, counts too.
     const sent = TOL_BRIGHT.map((c) => c.toLowerCase());
-    expect(categoricalColors(sent, 8)).toEqual(PALETTE_20.slice(0, 8));
+    expect(categoricalColors(sent, 7)).toEqual(PALETTE_20.slice(0, 7));
+  });
+
+  it("switches to 28 colours past 20 and to 100 past 28", () => {
+    expect(categoricalColors(TOL_BRIGHT, 21)).toEqual(PALETTE_28.slice(0, 21));
+    expect(categoricalColors(TOL_BRIGHT, 28)).toEqual(PALETTE_28);
+    expect(categoricalColors(TOL_BRIGHT, 29)).toEqual(PALETTE_100.slice(0, 29));
+    // 40 clusters take 40 colours: cluster 21 no longer shares cluster 1's.
+    const forty = categoricalColors(undefined, 40);
+    expect(new Set(forty).size).toBe(40);
+    expect(forty[20]).not.toBe(forty[0]);
+    expect(new Set(categoricalColors(TOL_BRIGHT, 100)).size).toBe(100);
+    // Past 100 the colours repeat.
+    expect(categoricalColors(TOL_BRIGHT, 101)[100]).toBe(PALETTE_100[0]);
   });
 
   it("keeps Okabe-Ito, the default before 0.3.0, up to 8 and switches past it", () => {
@@ -130,6 +149,8 @@ describe("categoricalColors", () => {
     expect(categoricalColors(OKABE_ITO, 9)).toEqual(PALETTE_20.slice(0, 9));
     const sent = OKABE_ITO.map((c) => c.toLowerCase());
     expect(categoricalColors(sent, 9)).toEqual(PALETTE_20.slice(0, 9));
+    expect(categoricalColors(OKABE_ITO, 25)).toEqual(PALETTE_28.slice(0, 25));
+    expect(categoricalColors(OKABE_ITO, 30)).toEqual(PALETTE_100.slice(0, 30));
   });
 
   it("repeats the other built-in palettes past their end, as any palette", () => {
@@ -157,6 +178,102 @@ describe("categoricalColors", () => {
   it("holds 20 distinct colours in PALETTE_20", () => {
     expect(PALETTE_20).toHaveLength(20);
     expect(new Set(PALETTE_20).size).toBe(20);
+  });
+
+  it("holds 100 distinct colours in PALETTE_100, of which PALETTE_28 is the start", () => {
+    expect(PALETTE_100).toHaveLength(100);
+    expect(new Set(PALETTE_100.map((c) => c.toLowerCase())).size).toBe(100);
+    expect(PALETTE_28).toEqual(PALETTE_100.slice(0, 28));
+  });
+});
+
+/** CIE L*a*b* of a hex colour, sRGB under D65. */
+function lab(hex: string): [number, number, number] {
+  const v = [1, 3, 5].map((i) => Number.parseInt(hex.slice(i, i + 2), 16));
+  const [r, g, b] = v.map((c) => {
+    const s = c / 255;
+    return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+  }) as [number, number, number];
+  const x = (0.4124564 * r + 0.3575761 * g + 0.1804375 * b) / 0.95047;
+  const y = 0.2126729 * r + 0.7151522 * g + 0.072175 * b;
+  const z = (0.0193339 * r + 0.119192 * g + 0.9503041 * b) / 1.08883;
+  const f = (t: number) =>
+    t > (6 / 29) ** 3 ? Math.cbrt(t) : t / (3 * (6 / 29) ** 2) + 4 / 29;
+  return [116 * f(y) - 16, 500 * (f(x) - f(y)), 200 * (f(y) - f(z))];
+}
+
+/** The CIEDE2000 colour difference of two L*a*b* colours. */
+function ciede2000(
+  [l1, a1, b1]: [number, number, number],
+  [l2, a2, b2]: [number, number, number],
+): number {
+  const rad = Math.PI / 180;
+  const cb = (Math.hypot(a1, b1) + Math.hypot(a2, b2)) / 2;
+  const g = 0.5 * (1 - Math.sqrt(cb ** 7 / (cb ** 7 + 25 ** 7)));
+  const [p1, p2] = [(1 + g) * a1, (1 + g) * a2];
+  const [c1, c2] = [Math.hypot(p1, b1), Math.hypot(p2, b2)];
+  const hue = (a: number, b: number) =>
+    a === 0 && b === 0 ? 0 : (Math.atan2(b, a) / rad + 360) % 360;
+  const [h1, h2] = [hue(p1, b1), hue(p2, b2)];
+  let dh = c1 * c2 === 0 ? 0 : h2 - h1;
+  if (dh > 180) dh -= 360;
+  else if (dh < -180) dh += 360;
+  const dH = 2 * Math.sqrt(c1 * c2) * Math.sin((dh * rad) / 2);
+  const lm = (l1 + l2) / 2;
+  const cm = (c1 + c2) / 2;
+  let hm = h1 + h2;
+  if (c1 * c2 !== 0) {
+    if (Math.abs(h1 - h2) <= 180) hm = (h1 + h2) / 2;
+    else hm = (h1 + h2 + (h1 + h2 < 360 ? 360 : -360)) / 2;
+  }
+  const t =
+    1 -
+    0.17 * Math.cos((hm - 30) * rad) +
+    0.24 * Math.cos(2 * hm * rad) +
+    0.32 * Math.cos((3 * hm + 6) * rad) -
+    0.2 * Math.cos((4 * hm - 63) * rad);
+  const theta = 30 * Math.exp(-(((hm - 275) / 25) ** 2));
+  const rc = 2 * Math.sqrt(cm ** 7 / (cm ** 7 + 25 ** 7));
+  const sl = 1 + (0.015 * (lm - 50) ** 2) / Math.sqrt(20 + (lm - 50) ** 2);
+  const sc = 1 + 0.045 * cm;
+  const sh = 1 + 0.015 * cm * t;
+  const rt = -Math.sin(2 * theta * rad) * rc;
+  const [dl, dc, dhh] = [(l2 - l1) / sl, (c2 - c1) / sc, dH / sh];
+  return Math.sqrt(dl ** 2 + dc ** 2 + dhh ** 2 + rt * dc * dhh);
+}
+
+describe("the colour sets for many groups", () => {
+  it("measures CIEDE2000 as the published test pairs give it", () => {
+    // Sharma, Wu and Dalal (2005), pairs 1, 2 and 7.
+    expect(ciede2000([50, 2.6772, -79.7751], [50, 0, -82.7485])).toBeCloseTo(
+      2.0425,
+      3,
+    );
+    expect(ciede2000([50, 3.1571, -77.2803], [50, 0, -82.7485])).toBeCloseTo(
+      2.8615,
+      3,
+    );
+    expect(ciede2000([50, 2.5, 0], [73, 25, -18])).toBeCloseTo(27.1492, 3);
+  });
+
+  const neighbours = (pal: readonly string[]) =>
+    Math.min(
+      ...pal.slice(1).map((c, i) => ciede2000(lab(pal[i] as string), lab(c))),
+    );
+  const toGrey = (pal: readonly string[]) =>
+    Math.min(...pal.map((c) => ciede2000(lab(c), lab(MISSING_GREY))));
+
+  it("keeps neighbouring colours distinct by the documented amounts", () => {
+    expect(neighbours(PALETTE_28)).toBeCloseTo(22.2, 1);
+    expect(neighbours(PALETTE_100)).toBeCloseTo(10.3, 1);
+  });
+
+  it("keeps every category colour clear of the missing grey", () => {
+    expect(toGrey(PALETTE_28)).toBeCloseTo(13.5, 1);
+    expect(toGrey(PALETTE_100)).toBeCloseTo(11.0, 1);
+    for (const pal of [TOL_BRIGHT.slice(0, 6), PALETTE_20, PALETTE_100]) {
+      expect(toGrey(pal)).toBeGreaterThan(10);
+    }
   });
 });
 
@@ -224,6 +341,9 @@ describe("named palettes", () => {
     expect(PALETTES["tol-muted"]).toEqual(TOL_MUTED);
     expect(PALETTES["tableau-10"]).toEqual(TABLEAU_10);
     expect(PALETTES["palette-20"]).toEqual(PALETTE_20);
+    expect(PALETTES["palette-28"]).toEqual(PALETTE_28);
+    expect(PALETTES["palette-100"]).toEqual(PALETTE_100);
+    expect(namedPalette("Palette 100")).toEqual(PALETTE_100);
   });
 
   it("reads a name without case, with spaces or underscores, or in an array of one", () => {

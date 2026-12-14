@@ -335,3 +335,13 @@ def test_spatial_forwards_the_colour_limits_and_the_drawing_order():
         Spatial(d, vmin="1")
     with pytest.raises(ValueError, match="high_on_top"):
         Spatial(d, high_on_top=None)
+
+
+def test_spatial_legend_position_goes_to_the_browser():
+    d = make_data()
+    assert Spatial(d).options["legendPosition"] == "right"
+    for p in ("top", "bottom", "data", "none"):
+        assert Spatial(d, legend_position=p).options["legendPosition"] == p
+    for bad in ("left", ["top"], None, 1):
+        with pytest.raises(ValueError, match="`legend_position` has to be one of"):
+            Spatial(d, legend_position=bad)

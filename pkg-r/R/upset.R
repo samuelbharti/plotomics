@@ -30,7 +30,11 @@
 #' @param total Universe size, shown in the corner.
 #' @param bar_fraction Fraction of the height given to the intersection bars.
 #'   Values below 0.2 or above 0.8 count as 0.2 or 0.8, so neither the bars
-#'   nor the matrix vanish.
+#'   nor the matrix vanish. When the matrix rows would be too short for the
+#'   set names at the label size, as with many sets, the bars give the
+#'   matrix some of their height, down to a quarter of the plot. In a 520 px
+#'   widget the names of 30 sets keep a readable size; for more sets, see
+#'   `max_sets` in [upset_intersections()].
 #' @param show_set_sizes Draw the per-set total bars. Without `set_sizes` the
 #'   panel is left out either way.
 #' @param show_counts Print each intersection size above its bar. The counts
@@ -162,17 +166,31 @@ upset <- function(data,
 #' @param max_n Keep only the `max_n` largest intersections, 40 by default:
 #'   about as many as [upset()] draws with readable columns at its default
 #'   size. A message says how many were left out. `NULL` keeps all.
+#' @param max_sets Keep only the `max_sets` largest sets, in the order of
+#'   their columns, and count the intersections over them alone: an element
+#'   in a kept set and a set left out counts in the intersection of its kept
+#'   sets, and an element in no kept set is left out. A tie in size keeps
+#'   the earlier column. A message says how many sets were left out. `NULL`,
+#'   the default, keeps every set. [upset()] keeps the set names readable
+#'   for about 30 sets in a 520 px widget.
 #' @return A list with `size` (integer vector), `membership` (logical matrix,
 #'   intersections x sets), `sets`, `set_sizes` and `total`.
 #' @examples
 #' m <- cbind(A = c(TRUE, TRUE, FALSE), B = c(TRUE, FALSE, TRUE))
 #' upset_intersections(m)
 #' @export
-upset_intersections <- function(m, max_n = 40) {
+upset_intersections <- function(m, max_n = 40, max_sets = NULL) {
   if (!is.null(max_n) &&
     (!is.numeric(max_n) || length(max_n) != 1L || is.na(max_n) ||
       max_n < 1 || max_n != floor(max_n))) {
     stop("`max_n` has to be NULL or a single positive whole number.",
+      call. = FALSE
+    )
+  }
+  if (!is.null(max_sets) &&
+    (!is.numeric(max_sets) || length(max_sets) != 1L || is.na(max_sets) ||
+      max_sets < 1 || max_sets != floor(max_sets))) {
+    stop("`max_sets` has to be NULL or a single positive whole number.",
       call. = FALSE
     )
   }
@@ -182,6 +200,16 @@ upset_intersections <- function(m, max_n = 40) {
   }
   storage.mode(m) <- "logical"
   m[is.na(m)] <- FALSE
+  if (!is.null(max_sets) && ncol(m) > max_sets) {
+    # The largest sets, in column order; order() keeps the earlier column
+    # of a tie.
+    keep <- sort(order(-colSums(m))[seq_len(max_sets)])
+    message(sprintf(paste0(
+      "Kept the %d largest of %d sets. Set `max_sets` to a larger number, ",
+      "or to NULL, to keep more."
+    ), as.integer(max_sets), ncol(m)))
+    m <- m[, keep, drop = FALSE]
+  }
 
   # One 0/1 key per element, pasted a column at a time: a vector call, where
   # a call for each row is slow on the 20,000 genes of a genome.

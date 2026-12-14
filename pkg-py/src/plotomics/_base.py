@@ -401,6 +401,38 @@ class PlotomicsWidget(anywidget.AnyWidget):
         self.send({"plotomics": "export", "format": fmt})
 
 
+def _as_list(values: Any) -> Any:
+    """The values iterating ``values`` gives, as a list made in one call.
+
+    Iterating a pandas column of text, or a pyarrow array, builds each value
+    through the library's own indexing, about a microsecond apiece: 60 ms for
+    60,000 labels. ``tolist()`` (numpy and pandas columns of objects or
+    text), ``to_pylist()`` (pyarrow) and ``to_list()`` (polars) give the same
+    values at once. Any other numpy array or pandas column keeps its own
+    scalars, whose type and text can differ from those of a Python value (a
+    float32 0.1 reads "0.1", the Python float "0.10000000149011612"), so it is
+    returned as it is, and so is anything else.
+    """
+    if isinstance(values, (list, tuple)):
+        return values
+    if isinstance(values, np.ndarray):
+        if values.ndim == 1 and values.dtype.kind == "O":
+            return values.tolist()
+        return values
+    module = type(values).__module__
+    if (
+        module.startswith("pandas")
+        and getattr(getattr(values, "dtype", None), "kind", None) == "O"
+        and hasattr(values, "tolist")
+    ):
+        return values.tolist()
+    if module.startswith("pyarrow") and hasattr(values, "to_pylist"):
+        return values.to_pylist()
+    if module.startswith("polars") and hasattr(values, "to_list"):
+        return values.to_list()
+    return values
+
+
 def _text_or_none(values: Any) -> list[str | None]:
     """Text of each value, with a missing value (None, NaN, pandas NA) as None.
 
@@ -409,7 +441,11 @@ def _text_or_none(values: Any) -> list[str | None]:
     JSON null, which the components read as missing.
     """
     out: list[str | None] = []
-    for v in values:
+    for v in _as_list(values):
+        # Text stays as it is, as str() would give it back.
+        if type(v) is str:
+            out.append(v)
+            continue
         # A pyarrow value, null included, as the Python value it holds.
         if hasattr(v, "as_py"):
             v = v.as_py()

@@ -10,7 +10,9 @@
  * "sbs96".
  *
  * Bars, and the gridlines under them, are drawn on a canvas. The header, axis
- * and labels are an SVG overlay. At 96 bars a canvas is not strictly needed,
+ * and labels are an SVG overlay. The value axis has a thin line, short ticks
+ * pointing out of the plot, muted labels and light gridlines (see
+ * axisStyle). At 96 bars a canvas is not strictly needed,
  * but with the data layer on a canvas a caller can hand it a few thousand bins
  * (a copy-number profile, a binned coverage track) and the component still
  * copes.
@@ -62,6 +64,7 @@ import {
   textWidth as measureText,
   fitText,
   categoricalColors,
+  axisStyle,
 } from "../core/index.js";
 import {
   type TitleOptions,
@@ -585,10 +588,13 @@ const createUntitled: PlotomicsFactory<ProfileOptions> = (el, initial) => {
       ctx.fillRect(0, 0, width, height);
     }
 
-    // Gridlines first, so the bars are drawn over them. A grid colour that
-    // paints nothing, such as "none", draws no line.
-    if (setCanvasColour(ctx, "strokeStyle", theme.grid, el)) {
-      ctx.lineWidth = 1;
+    // Gridlines first, so the bars are drawn over them, light as the axis
+    // style draws them. A grid colour that paints nothing, such as "none",
+    // draws no line.
+    const ax = axisStyle(theme);
+    if (setCanvasColour(ctx, "strokeStyle", ax.gridColor, el)) {
+      ctx.lineWidth = ax.gridWidth;
+      ctx.globalAlpha = ax.gridOpacity;
       ctx.beginPath();
       for (const val of axis.ticks) {
         // On a half pixel, so the 1 px line fills one row of pixels.
@@ -597,6 +603,7 @@ const createUntitled: PlotomicsFactory<ProfileOptions> = (el, initial) => {
         ctx.lineTo(width - layout.right, y);
       }
       ctx.stroke();
+      ctx.globalAlpha = 1;
     }
     if (!v.length) {
       renderOverlay(axis);
@@ -671,17 +678,35 @@ const createUntitled: PlotomicsFactory<ProfileOptions> = (el, initial) => {
     const gcols = groupColors();
     const tx = profileText(sizes);
 
-    // y tick labels, on round steps, each stating its value; the gridlines
-    // are on the canvas, under the bars.
+    // The y axis: a thin line left of the bars, and at each round step a
+    // short tick pointing out of the plot and its label, stating its value;
+    // the gridlines are on the canvas, under the bars.
+    const ax = axisStyle(theme);
+    // On a half pixel, so the 1 px line fills one column of pixels.
+    const axisX = Math.round(layout.left) - 0.5;
+    svg.appendChild(
+      line(
+        axisX,
+        layout.plotTop,
+        axisX,
+        layout.baseline,
+        ax.domainColor,
+        ax.domainWidth,
+      ),
+    );
     const labels = tickLabels(axis);
     axis.ticks.forEach((val, i) => {
       const y = tickY(val, axis);
+      const at = Math.round(y) + 0.5;
+      svg.appendChild(
+        line(axisX - ax.tickLength, at, axisX, at, ax.tickColor, ax.tickWidth),
+      );
       svg.appendChild(
         text(
           layout.left - 8,
           y + midline(sizes.label),
           labels[i] ?? "",
-          theme.muted,
+          ax.labelColor,
           "end",
           sizes.label,
         ),
@@ -785,6 +810,23 @@ const createUntitled: PlotomicsFactory<ProfileOptions> = (el, initial) => {
     t.setAttribute("transform", `rotate(-90 ${x} ${y})`);
     return t;
   }
+  function line(
+    x1: number,
+    y1: number,
+    x2: number,
+    y2: number,
+    stroke: string,
+    strokeWidth: number,
+  ) {
+    const l = document.createElementNS(SVG_NS, "line");
+    l.setAttribute("x1", String(x1));
+    l.setAttribute("y1", String(y1));
+    l.setAttribute("x2", String(x2));
+    l.setAttribute("y2", String(y2));
+    l.setAttribute("stroke", stroke);
+    l.setAttribute("stroke-width", String(strokeWidth));
+    return l;
+  }
   function doResize(w: number, h: number) {
     fitBox(w, h);
     layoutCanvas();
@@ -805,7 +847,8 @@ const createUntitled: PlotomicsFactory<ProfileOptions> = (el, initial) => {
       opts = mergeOptions(opts, next);
       theme = resolveTheme(opts.theme);
       sizes = textSizes(theme);
-      // A new padding changes the plot box.
+      // A new padding changes the plot box: it is drawn as a resize is,
+      // from the data as it is.
       doResize(outerW, outerH);
     },
     resize(w, h) {

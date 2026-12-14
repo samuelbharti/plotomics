@@ -29,6 +29,7 @@ lollipop(
   element_id = NULL,
   label_layout = "above",
   y_scale = "linear",
+  legend_position = "bottom",
   title = NULL,
   subtitle = NULL,
   caption = NULL
@@ -116,6 +117,14 @@ or \code{"log"} (log10). A square-root or log axis spreads out the low counts
 when a few hotspots dwarf the rest. The log axis starts at 1, so a
 variant seen once sits on the baseline; counts below 1, such as
 frequencies, start it at the power of ten under the smallest count.}
+
+\item{legend_position}{Where the legend of the classes goes: \code{"bottom"},
+the default, in rows under the residue axis; \code{"top"}, in rows above the
+plot; \code{"right"}, in a column right of the stems; or \code{"none"}. The key of
+the modification sites comes last. Hovering a class in the legend fades
+the heads, stems and labels of the other classes. A click on a class, in
+the legend or on a head, keeps it picked out until a second click on it
+or a click on empty space.}
 
 \item{title, subtitle, caption}{Optional text around the plot, each a
 single string. The title goes at the top left in semibold, and the

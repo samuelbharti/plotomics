@@ -82,9 +82,9 @@ Encoding: UTF-8
 Roxygen: list(markdown = TRUE)
 Imports:
     htmltools,
-    htmlwidgets
+    htmlwidgets,
+    jsonlite
 Suggests:
-    jsonlite,
     knitr,
     Matrix,
     rmarkdown,

@@ -4,6 +4,7 @@ import { createProfile } from "../../src/components/profile.js";
 import { createUpset } from "../../src/components/upset.js";
 import {
   DEFAULT_PADDING,
+  GRID_OPACITY,
   type PlotomicsInstance,
   defaultTheme,
   textSizes,
@@ -82,6 +83,10 @@ const far = (a: number[], b: number[]) =>
   Math.max(...a.map((v, i) => Math.abs(v - (b[i] as number))));
 
 const GRID = [0xe5, 0xe7, 0xeb];
+/** The grid colour at the gridline opacity of the axis style, over white. */
+const LIGHT_GRID = GRID.map((c) =>
+  Math.round(c * GRID_OPACITY + 255 * (1 - GRID_OPACITY)),
+);
 const LABEL = textSizes(defaultTheme).label;
 
 /** The y tick label that reads `value`: its x and the y of its tick. */
@@ -121,7 +126,7 @@ async function gridUnderBar(
     const p = await pngPixel(png, cssWidth, at.barX + ox, row + dy + oy);
     across = Math.max(across, far(p, fill));
     const g = await pngPixel(png, cssWidth, at.gapX + ox, row + dy + oy);
-    beside = Math.min(beside, far(g, GRID));
+    beside = Math.min(beside, far(g, LIGHT_GRID));
   }
   return { across, beside, fill };
 }
@@ -229,8 +234,9 @@ describe("upset with more intersections than fit", () => {
     );
     const t = tick(el, "200");
     expect(lastMarkX(el, t.y + 4)).toBeLessThanOrEqual(box - 2 + 1);
-    // Each drawn column is at least 3 px wide.
-    const left = t.x + 6;
+    // Each drawn column is at least 3 px wide; the tick labels end 8 px
+    // left of the bars.
+    const left = t.x + 8;
     expect((box - left - 2) / shown).toBeGreaterThanOrEqual(3);
   });
 
@@ -306,7 +312,7 @@ describe("upset sizes below 0", () => {
       );
       const zero = tick(el, "0");
       const box = boxWidth(el);
-      const left = zero.x + 6;
+      const left = zero.x + 8;
       const col = (box - left - 2) / 3;
       // Under the zero line, in the middle of the second column, above its
       // first dot: the matrix band, not the bar colour.
@@ -393,10 +399,10 @@ describe("upset gridlines", () => {
   /** The gridline at 40: it crosses the first bar, of 124. */
   function where(el: HTMLElement) {
     const t = tick(el, "40");
-    // Tick labels end 6 px left of the bars; the plot keeps 2 px on the
-    // right of its box, and each of the three bars sits in the middle of
-    // its column.
-    const left = t.x + 6;
+    // Tick labels end 8 px left of the bars, past their ticks; the plot
+    // keeps 2 px on the right of its box, and each of the three bars sits
+    // in the middle of its column.
+    const left = t.x + 8;
     const col = (boxWidth(el) - left - 2) / 3;
     return { y: t.y, barX: left + col / 2, gapX: left + col };
   }
@@ -426,7 +432,7 @@ describe("upset gridlines", () => {
     const el = container(W, 400);
     instances.push(createUpset(el, { data: { columns: {} } }));
     const t = tick(el, "1.0");
-    expect(far(pixel(el, W - 40, Math.round(t.y)), GRID)).toBeLessThan(12);
+    expect(far(pixel(el, W - 40, Math.round(t.y)), LIGHT_GRID)).toBeLessThan(3);
   });
 });
 

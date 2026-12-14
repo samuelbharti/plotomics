@@ -116,7 +116,8 @@ bv_theme_colours <- function(theme) {
 #' runtime (`window.plotomics`) expects and hands it to [htmlwidgets::createWidget()].
 #' The per-component binding (`inst/htmlwidgets/<name>.js`) and its bundled JS
 #' dependency (`inst/htmlwidgets/<name>.yaml`) are picked up automatically by
-#' name.
+#' name. Just before the widget is written out, large numeric vectors move
+#' into a binary buffer; see `bv_binary_payload()`.
 #'
 #' @param name Component name. It has to match the JS factory registered under
 #'   `window.plotomics` and the binding and yaml file names.
@@ -152,7 +153,9 @@ plotomics_widget <- function(name, columns, meta = list(), options = list(),
     package = "plotomics",
     elementId = element_id,
     preRenderHook = function(widget) {
-      bv_keep_arrays(widget, array_meta, array_options)
+      widget <- bv_keep_arrays(widget, array_meta, array_options)
+      widget$x <- bv_binary_payload(widget$x, name)
+      widget
     },
     sizingPolicy = htmlwidgets::sizingPolicy(
       browser.fill = TRUE,
@@ -198,6 +201,245 @@ bv_keep_arrays <- function(widget, array_meta = character(),
   }
   widget$x <- x
   widget
+}
+
+#' Columns sent at full precision
+#'
+#' The data columns, and the `meta` entries, that Python sends as float64,
+#' by plot. R sends them as float64 too, so a value in a tooltip reads the
+#' same from both. Every other numeric column goes as float32 where its
+#' values keep their meaning in float32, as Python sends them; see
+#' `bv_binary_vector()`.
+#' @noRd
+bv_binary_float64 <- list(
+  embedding = "color",
+  km = "risk",
+  profile = "value",
+  spatial = "color",
+  treemap = "value",
+  upset = c("size", "setSizes"),
+  violin = c("grid", "grids", "median")
+)
+
+#' The `meta` entries that may be sent as binary
+#'
+#' The browser reads these as any list of numbers, a typed array as well as
+#' a plain array. Every other `meta` entry stays JSON, since some of them
+#' are read only as plain arrays.
+#' @noRd
+bv_binary_meta <- list(
+  upset = c("membership", "setSizes"),
+  violin = c("grid", "grids", "density", "median")
+)
+
+#' The fewest values a vector needs to be sent as binary
+#'
+#' Below this length a vector is sent as JSON text. R writes a few hundred
+#' numbers as JSON faster than as bytes, the bytes would save a few kB at
+#' most, and the payload stays easy to read.
+#' @noRd
+bv_binary_min <- 1000L
+
+#' Send large vectors of a payload as binary
+#'
+#' JSON writes each number as up to 16 digits of text: 500,000 points of an
+#' embedding make 24 MB that R takes seconds to write. Python sends the same
+#' numbers as bytes. This does the same for R: each numeric data column, and
+#' each `meta` entry named in `bv_binary_meta`, of `min_length` values or
+#' more is written as little-endian bytes (see `bv_binary_vector()`), and a
+#' text column with many repeats as numbered levels. The bytes of all of
+#' them go end to end, each starting at a multiple of 8 bytes, into one
+#' base64 string, `x$buffer`. `x$schema` says where each one starts, as the `BufferSchema`
+#' of the Python path does, in three lists: `columns`, `meta` and `text`.
+#' The browser decodes them before the plot sees the data, so the plot gets
+#' the same values as from JSON, as typed arrays.
+#'
+#' `options(plotomics.binary = FALSE)` sends everything as JSON text.
+#'
+#' @param x The widget payload, `list(data = list(columns, meta), options)`.
+#' @param name The plot, a name in `bv_binary_float64` and `bv_binary_meta`.
+#' @param min_length The fewest values a vector needs to be sent as binary.
+#' @return `x`, with `buffer` and `schema` when anything went as binary, and
+#'   those vectors taken out of `x$data`.
+#' @keywords internal
+#' @noRd
+bv_binary_payload <- function(x, name, min_length = bv_binary_min) {
+  if (isFALSE(getOption("plotomics.binary", TRUE))) {
+    return(x)
+  }
+  wide <- bv_binary_float64[[name]]
+  parts <- list()
+  schema <- list(columns = list(), meta = list(), text = list())
+  offset <- 0
+  add <- function(section, key, enc) {
+    pad <- (8 - offset %% 8) %% 8
+    if (pad > 0) parts[[length(parts) + 1L]] <<- raw(pad)
+    offset <<- offset + pad
+    spec <- list(
+      name = key, dtype = enc$dtype, length = enc$length,
+      byteOffset = offset
+    )
+    if (!is.null(enc$levels)) spec$levels <- I(enc$levels)
+    schema[[section]][[length(schema[[section]]) + 1L]] <<- spec
+    parts[[length(parts) + 1L]] <<- enc$bytes
+    offset <<- offset + length(enc$bytes)
+  }
+  for (key in names(x$data$columns)) {
+    enc <- bv_binary_vector(x$data$columns[[key]], min_length, key %in% wide)
+    if (is.null(enc)) next
+    add(if (is.null(enc$levels)) "columns" else "text", key, enc)
+    x$data$columns[[key]] <- NULL
+  }
+  for (key in intersect(bv_binary_meta[[name]], names(x$data$meta))) {
+    v <- x$data$meta[[key]]
+    if (!is.numeric(v)) next
+    enc <- bv_binary_vector(v, min_length, key %in% wide)
+    if (is.null(enc)) next
+    add("meta", key, enc)
+    x$data$meta[[key]] <- NULL
+  }
+  if (length(parts) == 0L) {
+    return(x)
+  }
+  # With every column sent as binary, `columns` still goes as an object, {}.
+  if (length(x$data$columns) == 0L) {
+    x$data$columns <- structure(list(), names = character())
+  }
+  x$buffer <- gsub("\n", "", jsonlite::base64_enc(unlist(parts)), fixed = TRUE)
+  x$schema <- schema
+  x
+}
+
+#' One vector as little-endian bytes
+#'
+#' Numbers keep what JSON gives them, and what Python gives the same
+#' column:
+#'
+#' - Whole numbers (an integer vector) go as uint8, int16 or int32, the
+#'   smallest that holds them, so they arrive exact.
+#' - Other numbers go as float32, as Python sends most columns, unless
+#'   `wide` is `TRUE` or float32 would change what a value means: a value
+#'   too small for float32 to hold at full precision (below about 1.2e-38,
+#'   such as a p-value of 1e-300, which would become 0), too large for it
+#'   (past about 3.4e38), or a whole number past 2^24 (16,777,216), such as
+#'   a genomic position, which float32 would round to another whole number.
+#'   Then the vector goes as float64, which holds every R number.
+#' - A missing value (`NA` or `NaN`) and an infinite one go as NaN. JSON
+#'   sends all four as null, and the plots read null and NaN alike.
+#'
+#' Text, a character vector or a factor, goes as numbered levels when the
+#' vector has at least two values for each distinct one: each value is the
+#' number of its level, from 1, with 0 for `NA`. The browser turns them back
+#' into text, `NA` into null.
+#'
+#' Anything else stays JSON: a vector shorter than `min_length`, a matrix,
+#' logical values, and a vector with a class such as `Date`.
+#'
+#' @param v A vector.
+#' @param min_length The fewest values a vector needs to be sent as binary.
+#' @param wide Send numbers as float64 whatever their values.
+#' @return `NULL` to keep `v` as JSON, else a list of `bytes` (raw),
+#'   `dtype`, `length` and, for text, `levels`.
+#' @keywords internal
+#' @noRd
+bv_binary_vector <- function(v, min_length = bv_binary_min, wide = FALSE) {
+  n <- length(v)
+  if (n == 0L || n < min_length || !is.null(dim(v))) {
+    return(NULL)
+  }
+  if (is.factor(v) || (is.character(v) &&
+    all(oldClass(v) %in% "AsIs"))) {
+    return(bv_binary_text(v))
+  }
+  if (!all(oldClass(v) %in% "AsIs") || !is.numeric(v)) {
+    return(NULL)
+  }
+  v <- unclass(v)
+  attributes(v) <- NULL
+  if (is.integer(v) && !anyNA(v)) {
+    r <- range(v)
+    dtype <- if (r[1] >= 0L && r[2] <= 255L) {
+      "uint8"
+    } else if (r[1] >= -32768L && r[2] <= 32767L) {
+      "int16"
+    } else {
+      "int32"
+    }
+    size <- c(uint8 = 1L, int16 = 2L, int32 = 4L)[[dtype]]
+    return(list(
+      bytes = writeBin(v, raw(), size = size, endian = "little"),
+      dtype = dtype, length = n
+    ))
+  }
+  v <- as.double(v)
+  ok <- is.finite(v)
+  if (!all(ok)) v[!ok] <- NaN
+  dtype <- if (wide || !bv_fits_float32(v, ok)) "float64" else "float32"
+  list(
+    bytes = writeBin(v, raw(), size = if (dtype == "float32") 4L else 8L,
+                     endian = "little"),
+    dtype = dtype, length = n
+  )
+}
+
+#' Whether float32 keeps the meaning of every value
+#'
+#' float32 keeps about 7 significant digits of a number from about 1.2e-38
+#' to 3.4e38, and every whole number up to 2^24. That is the precision
+#' Python sends most columns at. A value outside that range, or a whole
+#' number past 2^24, needs float64.
+#'
+#' @param v A double vector.
+#' @param ok Which values of `v` are finite.
+#' @noRd
+bv_fits_float32 <- function(v, ok = is.finite(v)) {
+  if (!any(ok)) {
+    return(TRUE)
+  }
+  a <- abs(v[ok])
+  top <- max(a)
+  if (top >= 3.4028234663852886e38) {
+    return(FALSE)
+  }
+  if (min(a[a > 0], Inf) < 1.1754943508222875e-38) {
+    return(FALSE)
+  }
+  if (top > 16777216) {
+    big <- v[ok][a > 16777216]
+    if (any(big == trunc(big))) {
+      return(FALSE)
+    }
+  }
+  TRUE
+}
+
+#' Text as numbered levels
+#'
+#' @param v A character vector or a factor.
+#' @return `NULL` when the vector has fewer than two values for each
+#'   distinct one, else a list of `bytes`, `dtype`, `length` and `levels`.
+#' @noRd
+bv_binary_text <- function(v) {
+  n <- length(v)
+  if (is.factor(v)) {
+    levels <- levels(v)
+  } else {
+    v <- as.character(v)
+    levels <- unique(v)
+    levels <- levels[!is.na(levels)]
+  }
+  if (length(levels) * 2L > n) {
+    return(NULL)
+  }
+  codes <- if (is.factor(v)) as.integer(v) else match(v, levels)
+  codes[is.na(codes)] <- 0L
+  k <- length(levels)
+  dtype <- if (k <= 255L) "uint8" else if (k <= 65535L) "uint16" else "int32"
+  size <- c(uint8 = 1L, uint16 = 2L, int32 = 4L)[[dtype]]
+  list(
+    bytes = writeBin(codes, raw(), size = size, endian = "little"),
+    dtype = dtype, length = n, levels = as.character(levels)
+  )
 }
 
 #' Shape a theme for the browser
