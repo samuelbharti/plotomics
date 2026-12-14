@@ -46,7 +46,7 @@ test_that("dotplot() validates its input", {
   bad$pct[1] <- 140
   expect_error(dotplot(bad), "percentage in \\[0, 100\\]")
 
-  # Non-finite values warn rather than error, matching the rest of the package:
+  # Non-finite values warn, not error, matching the rest of the package:
   # a NaN in one cell should not cost you the whole figure.
   bad2 <- make_df()
   bad2$value[1] <- NA_real_

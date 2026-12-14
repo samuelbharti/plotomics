@@ -30,7 +30,8 @@
 #' @param direction `"vertical"` (the default) or `"horizontal"`.
 #' @param sizes Optional share of the stack each plot takes along
 #'   `direction`, as positive weights, one per plot: `c(1, 3)` gives the
-#'   second plot three times the room of the first. `NULL` (the default)
+#'   second plot three times the room of the first. Titles and the padding
+#'   at the two ends do not count in the shares. `NULL` (the default)
 #'   gives each plot of a vertical stack a share by its own height, and the
 #'   plots of a horizontal stack the same share.
 #' @param gap Space between two plots in px, a single number of 0 or more.

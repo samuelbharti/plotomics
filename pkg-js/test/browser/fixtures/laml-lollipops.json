@@ -1,0 +1,219 @@
+[
+  {
+    "gene": "DNMT3A",
+    "refseq": "NM_022552",
+    "length": 912,
+    "domains": {
+      "name": ["Dnmt3b_related", "ADDz_Dnmt3a", "Dcm", "AdoMet_MTases"],
+      "start": [290, 478, 632, 634],
+      "end": [376, 614, 795, 907]
+    },
+    "position": [
+      315, 320, 468, 477, 485, 497, 505, 515, 590, 615, 615, 646, 718, 723, 729,
+      729, 736, 741, 781, 792, 803, 829, 882, 882, 882, 909
+    ],
+    "count": [
+      1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 1, 1, 1, 1, 1, 7, 19,
+      1, 1
+    ],
+    "class": [
+      "Frame_Shift_Del",
+      "Nonsense_Mutation",
+      "Missense_Mutation",
+      "Splice_Site",
+      "Nonsense_Mutation",
+      "Missense_Mutation",
+      "Nonsense_Mutation",
+      "Nonsense_Mutation",
+      "Frame_Shift_Del",
+      "Frame_Shift_Del",
+      "Nonsense_Mutation",
+      "Splice_Site",
+      "Missense_Mutation",
+      "Frame_Shift_Del",
+      "Missense_Mutation",
+      "Missense_Mutation",
+      "Missense_Mutation",
+      "Missense_Mutation",
+      "Missense_Mutation",
+      "Missense_Mutation",
+      "Splice_Site",
+      "Missense_Mutation",
+      "Missense_Mutation",
+      "Missense_Mutation",
+      "Missense_Mutation",
+      "Missense_Mutation"
+    ],
+    "label": [
+      "M315fs",
+      "R320*",
+      "K468R",
+      "E477*",
+      "Q485*",
+      "C497Y",
+      "E505*",
+      "Q515*",
+      "G590fs",
+      "Q615fs",
+      "Q615*",
+      "G646V",
+      "P718L",
+      "L723fs",
+      "R729Q",
+      "R729W",
+      "R736H",
+      "A741V",
+      "D781G",
+      "R792H",
+      "R803S",
+      "K829R",
+      "R882C",
+      "R882H",
+      "R882P",
+      "F909C"
+    ]
+  },
+  {
+    "gene": "FLT3",
+    "refseq": "NM_004119",
+    "length": 993,
+    "domains": {
+      "name": ["ig", "PKc_like", "Pkinase_Tyr"],
+      "start": [265, 571, 783],
+      "end": [331, 947, 943]
+    },
+    "position": [835, 835, 835, 839],
+    "count": [3, 1, 10, 1],
+    "class": [
+      "Missense_Mutation",
+      "Missense_Mutation",
+      "Missense_Mutation",
+      "Missense_Mutation"
+    ],
+    "label": ["D835E", "D835H", "D835Y", "D839G"]
+  },
+  {
+    "gene": "NPM1",
+    "refseq": "NM_002520",
+    "length": 294,
+    "domains": { "name": ["Nucleoplasmin"], "start": [13], "end": [116] },
+    "position": [263, 269, 288, 288],
+    "count": [1, 2, 4, 26],
+    "class": [
+      "Missense_Mutation",
+      "Frame_Shift_Ins",
+      "Frame_Shift_Ins",
+      "Frame_Shift_Ins"
+    ],
+    "label": ["K263R", "I269fs", "W288fs", "WQ288fs"]
+  },
+  {
+    "gene": "IDH2",
+    "refseq": "NM_002168",
+    "length": 452,
+    "domains": { "name": ["PTZ00435"], "start": [39], "end": [451] },
+    "position": [140, 140, 172],
+    "count": [1, 16, 3],
+    "class": ["Missense_Mutation", "Missense_Mutation", "Missense_Mutation"],
+    "label": ["R140L", "R140Q", "R172K"]
+  },
+  {
+    "gene": "TP53",
+    "refseq": "NM_000546",
+    "length": 393,
+    "domains": {
+      "name": ["P53_TAD", "P53", "P53_tetramer"],
+      "start": [5, 109, 319],
+      "end": [29, 288, 359]
+    },
+    "position": [
+      40, 125, 141, 173, 176, 179, 193, 195, 215, 223, 248, 273, 280, 286, 317,
+      337, 342
+    ],
+    "count": [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+    "class": [
+      "Frame_Shift_Ins",
+      "Splice_Site",
+      "Missense_Mutation",
+      "Frame_Shift_Del",
+      "Missense_Mutation",
+      "Missense_Mutation",
+      "Missense_Mutation",
+      "Missense_Mutation",
+      "Missense_Mutation",
+      "Frame_Shift_Ins",
+      "Missense_Mutation",
+      "Missense_Mutation",
+      "Missense_Mutation",
+      "Missense_Mutation",
+      "Nonsense_Mutation",
+      "Missense_Mutation",
+      "Frame_Shift_Del"
+    ],
+    "label": [
+      "M40fs",
+      "T125T",
+      "C141W",
+      "V173fs",
+      "C176Y",
+      "H179R",
+      "H193Y",
+      "I195S",
+      "S215G",
+      "P223fs",
+      "R248Q",
+      "R273C",
+      "R280G",
+      "E286G",
+      "Q317*",
+      "R337C",
+      "R342fs"
+    ]
+  },
+  {
+    "gene": "RUNX1",
+    "refseq": "NM_001754",
+    "length": 480,
+    "domains": {
+      "name": ["Runt", "RunxI"],
+      "start": [76, 386],
+      "end": [209, 480]
+    },
+    "position": [
+      86, 96, 114, 114, 135, 135, 135, 138, 140, 171, 174, 174, 293, 393
+    ],
+    "count": [1, 1, 1, 1, 2, 1, 1, 1, 1, 1, 1, 4, 1, 1],
+    "class": [
+      "Missense_Mutation",
+      "Frame_Shift_Ins",
+      "Frame_Shift_Ins",
+      "Missense_Mutation",
+      "Missense_Mutation",
+      "Missense_Mutation",
+      "Missense_Mutation",
+      "Frame_Shift_Ins",
+      "In_Frame_Del",
+      "Missense_Mutation",
+      "Missense_Mutation",
+      "Nonsense_Mutation",
+      "Nonsense_Mutation",
+      "Frame_Shift_Del"
+    ],
+    "label": [
+      "P86L",
+      "D96fs",
+      "S114fs",
+      "S114L",
+      "R135G",
+      "R135K",
+      "R135S",
+      "G138fs",
+      "SG140del",
+      "D171N",
+      "R174Q",
+      "R174*",
+      "R293*",
+      "GGERSPPR393fs"
+    ]
+  }
+]

@@ -821,7 +821,7 @@ export function contactMap(h: Hic, split = 1): Plot<HicOptions> {
 export const igvMyc: Partial<IgvOptions> = {
   config: {
     genome: "hg38",
-    locus: "chr8:127,700,000-127,780,000",
+    locus: "chr8:127,690,000-127,770,000",
     tracks: [
       {
         name: "CTCF ChIP-seq (HFF)",
@@ -897,9 +897,10 @@ export function lamlSpectra(
         subtitle: `${set === all ? "All patients" : `FAB ${set.name}`}: ${count(set.snvs)} SNVs in ${set.patients} patients`,
       },
     })),
-    // The top panel holds the banner, and the bottom one the labels.
+    // The top panel holds the banner, and the bottom one the labels, which
+    // take more room. The stack titles sit outside these shares.
     sizes: sets.map((_, i) =>
-      i === 0 || (contextLabels && i === last) ? 1.5 : 1,
+      contextLabels && i === last ? 1.5 : i === 0 ? 1.25 : 1,
     ),
     title: "Mutation spectra of acute myeloid leukaemia",
     subtitle: `TCGA LAML by FAB subtype, 96 contexts on ${s.genome}`,

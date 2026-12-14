@@ -116,10 +116,17 @@ describe("upset helpers", () => {
     expect(long.left).toBeGreaterThan(short.left);
     expect(long.nameW).toBe(160);
     expect(long.colW).toBeGreaterThan(0);
-    // A name wider than the cap stops at 200 px, or 30% of a narrow widget.
+    // A name wider than the cap stops at 200 px. In a narrow widget it
+    // takes 30% of the width, and then the room of the matrix that its
+    // columns do not need: each keeps 14 px for a dot of radius 5.
     const huge = { barFraction: 0.5, showSetSizes: true };
     expect(layoutUpset(900, 600, 4, 8, huge, 400).nameW).toBe(200);
-    expect(layoutUpset(400, 600, 4, 8, huge, 400).nameW).toBe(120);
+    const narrow = layoutUpset(400, 600, 4, 8, huge, 400);
+    expect(narrow.nameW).toBeGreaterThan(120);
+    expect(narrow.nameW).toBeLessThan(200);
+    expect(narrow.colW).toBeGreaterThanOrEqual(14);
+    // With many columns there is no room to spare.
+    expect(layoutUpset(400, 600, 4, 40, huge, 400).nameW).toBe(120);
   });
 
   it("stays well-defined with no sets or intersections", () => {

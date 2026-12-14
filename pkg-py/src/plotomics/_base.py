@@ -60,7 +60,7 @@ def _to_float32(values: Any, name: str) -> np.ndarray:
         # columns of python numbers surface as kind 'O' under ``np.asarray``.
         # Try an explicit float coercion first (a clean nullable column becomes
         # float; NA/None become NaN) so these keep working on the happy path;
-        # only a genuinely non-numeric column falls through to the clear error.
+        # only a column that is not numeric falls through to the clear error.
         try:
             return np.asarray(values, dtype=np.float32)
         except (ValueError, TypeError):
@@ -224,9 +224,9 @@ def _column(data: Any, name: str) -> Any | None:
     """Fetch a column from a DataFrame-like or mapping; ``None`` if absent.
 
     A plain numpy array has no named columns, so indexing it by a string key
-    would silently yield ``None`` and later surface as a confusing "must provide
-    x/y" error. Instead, reject it up front with an actionable message telling
-    the caller to pass a DataFrame / dict of named columns.
+    would silently yield ``None`` and later surface as a confusing error about
+    missing x and y columns. Instead, reject it up front with an actionable
+    message telling the caller to pass a DataFrame / dict of named columns.
     """
     if isinstance(data, np.ndarray):
         raise ValueError(

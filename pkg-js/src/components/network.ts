@@ -63,6 +63,7 @@ import {
   MIN_VIEW_SHARE,
   createResetButton,
   type LegendBox,
+  type LegendSpec,
   type LegendHandle,
   type LegendPosition,
   FADED_OPACITY,
@@ -70,6 +71,7 @@ import {
   createEmphasis,
   drawLegend,
   layoutLegend,
+  legendCutsNames,
 } from "../core/index.js";
 import { type TitleOptions, withTitles } from "../core/titles.js";
 import { guardDestroy } from "../core/dom.js";
@@ -170,8 +172,9 @@ export interface NetworkOptions extends TitleOptions {
    * Where the legend of the node groups goes: "right" (the default), in a
    * column right of the graph; "top" or "bottom", in rows above or under
    * it; or "none", which draws no legend, as `showLegend: false` does. A
-   * legend at the right takes at most 35% of the width, and one above or
-   * below at most a fifth of the height. Hovering an entry fades the nodes,
+   * legend at the right takes at most 35% of the width, or 45% when a
+   * group name would be cut at 35%, and one above or below at most a fifth
+   * of the height. Hovering an entry fades the nodes,
    * edges and labels of the other groups; a click pins the group, and a
    * second click, or a click on empty space, clears it, as new data does.
    */
@@ -242,6 +245,11 @@ function atHome(state: typeof HOME): boolean {
 const LEGEND_MAX = 14;
 /** The largest share of the widget's width that a legend at the right takes. */
 const MAX_LEGEND_SHARE = 0.35;
+/**
+ * The largest share of the width a legend at the right takes when a group
+ * name would be cut at MAX_LEGEND_SHARE.
+ */
+const WIDE_LEGEND_SHARE = 0.45;
 /** Space left and right of a legend at the right, in px. */
 const LEGEND_PAD = 8;
 /** Space between the graph and a legend above or below it, in px. */
@@ -709,6 +717,11 @@ const createUntitled: PlotomicsFactory<NetworkOptions, NetworkInstance> = (
 
   let graph: Graph = new Graph();
   let renderer: Sigma | null = null;
+  /**
+   * The camera bounds the renderer was last given (see applyBounds), as
+   * text; empty for a renderer that has none yet.
+   */
+  let boundsSet = "";
   /** The node labels of the frame being drawn. */
   const frameLabels = new FrameLabels();
   /**
@@ -959,6 +972,7 @@ const createUntitled: PlotomicsFactory<NetworkOptions, NetworkInstance> = (
 
   function makeRenderer() {
     renderer?.kill();
+    boundsSet = "";
     // Sigma draws its first frame while it is created, before the
     // listeners below are on, so the labels of the old renderer go now,
     // and those of the first frame are drawn once the listeners are on.
@@ -1072,16 +1086,42 @@ const createUntitled: PlotomicsFactory<NetworkOptions, NetworkInstance> = (
    * applies them to every camera state, a wheel zoom, a drag and its
    * glide included, so the view never leaves them. With boundedView false
    * the camera moves freely, as sigma's defaults let it.
+   *
+   * New settings make sigma index the whole graph again, which takes tens
+   * of ms at 20,000 edges, so bounds the renderer has already are not set
+   * again. Returns whether new bounds were set, and the graph indexed.
    */
-  function applyBounds() {
-    if (!renderer) return;
+  function applyBounds(): boolean {
+    if (!renderer) return false;
     const on = opts.boundedView !== false;
     const box = on ? homeBox() : null;
+    const key = JSON.stringify([on, box]);
+    if (key === boundsSet) return false;
+    boundsSet = key;
     renderer.setSettings({
       minCameraRatio: on ? MIN_VIEW_SHARE : null,
       maxCameraRatio: on ? 1 : null,
       cameraPanBoundaries: box ? { boundaries: box, tolerance: 0 } : null,
     });
+    return true;
+  }
+
+  /**
+   * Draw the graph now, after a change of size or style. Sigma indexes the
+   * graph again and draws it, unless `indexed`: applyBounds() has just set
+   * new bounds, which indexed it, and it is only drawn. A refresh with an
+   * empty partial graph draws without indexing.
+   */
+  function redraw(indexed: boolean) {
+    if (!renderer) return;
+    if (indexed) {
+      renderer.refresh({
+        partialGraph: { nodes: [], edges: [] },
+        skipIndexation: true,
+      });
+    } else {
+      renderer.refresh();
+    }
   }
 
   /** Move the camera back to the home view, unless it is there. */
@@ -1128,7 +1168,8 @@ const createUntitled: PlotomicsFactory<NetworkOptions, NetworkInstance> = (
    * null for none: with no groups, with no room for one entry, or when
    * the width cannot show a few characters of every name (see
    * layoutLegend). At the right it takes at most MAX_LEGEND_SHARE of the
-   * width, and above or below at most LEGEND_ROW_SHARE of the height.
+   * width, or WIDE_LEGEND_SHARE when a name would be cut at that, and above
+   * or below at most LEGEND_ROW_SHARE of the height.
    */
   function layoutGroupLegend(): LegendBox | null {
     const position = legendPosition();
@@ -1136,7 +1177,7 @@ const createUntitled: PlotomicsFactory<NetworkOptions, NetworkInstance> = (
     if (!(width > 0 && height > 0)) return null;
     const right = position === "right";
     const tail = legend.find((e) => e.missing);
-    const box = layoutLegend({
+    const spec = (share: number): LegendSpec => ({
       items: legend
         .filter((e) => !e.missing)
         .map((e) => ({ key: e.label, label: e.label, color: e.color })),
@@ -1146,14 +1187,17 @@ const createUntitled: PlotomicsFactory<NetworkOptions, NetworkInstance> = (
       max: LEGEND_MAX,
       position,
       shape: "circle",
-      maxWidth: right
-        ? Math.floor(width * MAX_LEGEND_SHARE) - 2 * LEGEND_PAD
-        : width,
+      maxWidth: right ? Math.floor(width * share) - 2 * LEGEND_PAD : width,
       maxHeight: right
         ? height - LEGEND_PAD / 2
         : Math.floor(height * LEGEND_ROW_SHARE),
       theme,
     });
+    let box = layoutLegend(spec(MAX_LEGEND_SHARE));
+    if (right && legendCutsNames(box, spec(MAX_LEGEND_SHARE))) {
+      const wide = layoutLegend(spec(WIDE_LEGEND_SHARE));
+      if (wide.width > 0 && wide.height > 0) box = wide;
+    }
     return box.width > 0 && box.height > 0 ? box : null;
   }
 
@@ -1430,8 +1474,7 @@ const createUntitled: PlotomicsFactory<NetworkOptions, NetworkInstance> = (
     renderer.setSettings(styleSettings());
     renderer.setGraph(graph);
     renderer.resize();
-    applyBounds();
-    renderer.refresh();
+    redraw(applyBounds());
   }
 
   // Initial render.
@@ -1484,8 +1527,7 @@ const createUntitled: PlotomicsFactory<NetworkOptions, NetworkInstance> = (
       layout();
       renderer?.resize();
       // The box the home view shows follows the size of the graph.
-      applyBounds();
-      renderer?.refresh();
+      redraw(applyBounds());
     },
     resetView() {
       resetView();

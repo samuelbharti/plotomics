@@ -19,10 +19,13 @@
 #'   missing `color` is drawn grey and keyed "NA", and a row with a missing `x`
 #'   or `y` is not drawn. An optional `label` column supplies per-point tooltip
 #'   text.
-#' @param point_size Point diameter in pixels. Under the default
-#'   `point_scale_mode`, the renderer scales it with the camera and clamps it to
-#'   one pixel on a widely scaled plot. Set `point_scale_mode = "constant"` to
-#'   draw points at exactly this size.
+#' @param point_size Point diameter in pixels. `NULL`, the default, sizes the
+#'   points by how many there are: 6 px for up to 5,000 points, 3 px for
+#'   500,000 and more, and in between `6 - 1.5 * log10(n / 5000)`, so a small
+#'   embedding shows the shape of its clusters and a large one stays fine.
+#'   Under the default `point_scale_mode`, the renderer scales the size with
+#'   the camera and clamps it to one pixel on a widely scaled plot. Set
+#'   `point_scale_mode = "constant"` to draw points at exactly this size.
 #' @param point_scale_mode How `point_size` responds to zoom. `"asinh"` and
 #'   `"linear"` shrink points as you zoom out, which keeps a dense embedding
 #'   readable, but both floor at one pixel once the camera scale drops below
@@ -133,7 +136,7 @@
 #' )
 #' @export
 embedding <- function(data,
-                      point_size = 3,
+                      point_size = NULL,
                       point_scale_mode = c("asinh", "linear", "constant"),
                       opacity = 0.8,
                       color_mode = c("auto", "categorical", "continuous"),
@@ -180,6 +183,15 @@ embedding <- function(data,
   mouse_mode <- match.arg(mouse_mode)
   aspect <- match.arg(aspect)
   point_scale_mode <- match.arg(point_scale_mode)
+  if (!is.null(point_size) && (!is.numeric(point_size) ||
+    is.factor(point_size) || length(point_size) != 1L ||
+    !is.finite(point_size) || point_size <= 0)) {
+    stop(
+      "`point_size` has to be a single positive number, or NULL to size ",
+      "the points by their number.",
+      call. = FALSE
+    )
+  }
   bv_require_nonempty(nrow(data), "data")
   bounded_view <- bv_require_flag(bounded_view, "bounded_view")
   high_on_top <- bv_require_flag(high_on_top, "high_on_top")
@@ -224,7 +236,6 @@ embedding <- function(data,
   }
 
   options <- list(
-    pointSize = point_size,
     pointScaleMode = point_scale_mode,
     opacity = opacity,
     colorMode = color_mode,
@@ -241,6 +252,7 @@ embedding <- function(data,
     legendPosition = legend_position
   )
   # Left out when NULL, so the browser takes them from the data.
+  if (!is.null(point_size)) options$pointSize <- as.numeric(point_size)
   options$vmin <- vmin
   options$vmax <- vmax
   options$vcenter <- vcenter

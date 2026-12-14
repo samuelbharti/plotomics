@@ -137,6 +137,11 @@ const MIN_LEFT = 52;
 const MAX_LEFT = 177;
 /** The largest share of the widget's width or height that a gutter takes. */
 const MAX_GUTTER_SHARE = 0.35;
+/**
+ * The largest share of the width a legend at the right takes, a little
+ * more than a gutter, so a small plot keeps the legend titles whole.
+ */
+const MAX_LEGEND_SHARE = 0.4;
 const DEFAULT_SIZES = textSizes(defaultTheme);
 
 /** A text of the size legend, at its baseline, in px from the legend's corner. */
@@ -213,7 +218,7 @@ export function layoutDotplot(
   const right = opts.showLegend
     ? Math.min(
         LEGEND_GAP + (text.legend ?? LEGEND_RIGHT - LEGEND_GAP - 8) + 8,
-        Math.max(LEGEND_RIGHT, Math.floor(width * MAX_GUTTER_SHARE)),
+        Math.max(LEGEND_RIGHT, Math.floor(width * MAX_LEGEND_SHARE)),
       )
     : 20;
   // Room above the first row for the top of its label when rows are tight,
@@ -575,8 +580,8 @@ const createUntitled: PlotomicsFactory<DotplotOptions> = (el, initial) => {
     const col = Math.floor((mx - layout.left) / layout.cellW);
     const row = Math.floor((my - layout.top) / layout.cellH);
     if (col < 0 || col >= c.length || row < 0 || row >= g.length) return -1;
-    // The data is long-form, so find the dot rather than assuming a dense grid
-    // in a particular order.
+    // The data is long-form, so find the dot; the rows are not a dense grid
+    // in a known order.
     const gc = geneCol();
     const cc = clusterCol();
     const wantG = g[row];
@@ -669,7 +674,7 @@ const createUntitled: PlotomicsFactory<DotplotOptions> = (el, initial) => {
       // gutter, so they are read off a layout made without it.
       layout = grid(true);
       const room =
-        Math.max(LEGEND_RIGHT, Math.floor(width * MAX_GUTTER_SHARE)) -
+        Math.max(LEGEND_RIGHT, Math.floor(width * MAX_LEGEND_SHARE)) -
         LEGEND_GAP -
         8;
       const maxH = height - 2 - layout.top;

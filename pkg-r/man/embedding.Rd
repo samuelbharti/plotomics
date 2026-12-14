@@ -6,7 +6,7 @@
 \usage{
 embedding(
   data,
-  point_size = 3,
+  point_size = NULL,
   point_scale_mode = c("asinh", "linear", "constant"),
   opacity = 0.8,
   color_mode = c("auto", "categorical", "continuous"),
@@ -47,10 +47,13 @@ missing \code{color} is drawn grey and keyed "NA", and a row with a missing \cod
 or \code{y} is not drawn. An optional \code{label} column supplies per-point tooltip
 text.}
 
-\item{point_size}{Point diameter in pixels. Under the default
-\code{point_scale_mode}, the renderer scales it with the camera and clamps it to
-one pixel on a widely scaled plot. Set \code{point_scale_mode = "constant"} to
-draw points at exactly this size.}
+\item{point_size}{Point diameter in pixels. \code{NULL}, the default, sizes the
+points by how many there are: 6 px for up to 5,000 points, 3 px for
+500,000 and more, and in between \code{6 - 1.5 * log10(n / 5000)}, so a small
+embedding shows the shape of its clusters and a large one stays fine.
+Under the default \code{point_scale_mode}, the renderer scales the size with
+the camera and clamps it to one pixel on a widely scaled plot. Set
+\code{point_scale_mode = "constant"} to draw points at exactly this size.}
 
 \item{point_scale_mode}{How \code{point_size} responds to zoom. \code{"asinh"} and
 \code{"linear"} shrink points as you zoom out, which keeps a dense embedding

@@ -22,6 +22,9 @@ from ._base import (
     pack_columns,
 )
 
+#: The corners ``p_label_position`` takes, and "auto".
+_P_LABEL_POSITIONS = ("auto", "top-left", "top-right", "bottom-left", "bottom-right")
+
 
 class Km(PlotomicsWidget):
     """Kaplan-Meier survival curves with a number-at-risk table.
@@ -75,7 +78,7 @@ class Km(PlotomicsWidget):
     p_label:
         Optional annotation drawn inside the panel, e.g.
         ``"log-rank p = 0.02"``. The widget does not compute it: pass what your
-        test returned.
+        test returned. ``p_label_position`` sets the corner it goes in.
     show_ci, show_censors, show_risk_table, show_legend:
         Toggle the confidence band, censoring ticks, at-risk table and legend.
     y_from_zero:
@@ -97,6 +100,13 @@ class Km(PlotomicsWidget):
         column right of the curves; or ``"none"``. Hovering a legend entry or
         a curve fades the other strata. A click keeps one stratum picked out
         until a second click on it or a click on empty space.
+    p_label_position:
+        The corner of the panel ``p_label`` goes in. ``"auto"``, the default,
+        takes the corner that the curves, their bands and their censoring
+        ticks cross least: the top right when the curves fall to 0%, and the
+        bottom left when they stay high or no corner is clearer.
+        ``"top-left"``, ``"top-right"``, ``"bottom-left"`` or
+        ``"bottom-right"`` puts it in that corner.
     theme:
         Optional theme overrides, forwarded to the JS renderer.
         Its ``padding`` entry is the space in px between the edge of the widget
@@ -158,6 +168,7 @@ class Km(PlotomicsWidget):
         y_label: str = "overall survival",
         legend_title: str | None = None,
         legend_position: str = "top",
+        p_label_position: str = "auto",
         theme: dict | None = None,
         height: int = 520,
         title: str | None = None,
@@ -173,6 +184,11 @@ class Km(PlotomicsWidget):
             raise ValueError(
                 '`legend_position` has to be one of "top", "bottom", "right" '
                 'or "none".'
+            )
+        if p_label_position not in _P_LABEL_POSITIONS:
+            raise ValueError(
+                '`p_label_position` has to be one of "auto", "top-left", '
+                '"top-right", "bottom-left" or "bottom-right".'
             )
         t = _column(data, "time")
         s = _column(data, "surv")
@@ -409,6 +425,7 @@ class Km(PlotomicsWidget):
         if legend_title is not None:
             options["legendTitle"] = legend_title
         options["legendPosition"] = legend_position
+        options["pLabelPosition"] = p_label_position
         if theme is not None:
             options["theme"] = theme
 

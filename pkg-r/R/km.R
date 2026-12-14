@@ -44,7 +44,7 @@
 #'   the table.
 #' @param p_label Optional annotation drawn inside the panel, e.g.
 #'   `"log-rank p = 0.02"`. The widget does not compute it: pass what your test
-#'   returned.
+#'   returned. `p_label_position` sets the corner it goes in.
 #' @param show_ci,show_censors,show_risk_table,show_legend Toggle the confidence
 #'   band, censoring ticks, at-risk table and legend.
 #' @param y_from_zero Start the y axis at zero. This is on by default and is
@@ -86,6 +86,12 @@
 #'   `"right"`, in a column right of the curves; or `"none"`. Hovering a legend
 #'   entry or a curve fades the other strata. A click keeps one stratum
 #'   picked out until a second click on it or a click on empty space.
+#' @param p_label_position The corner of the panel `p_label` goes in. `"auto"`,
+#'   the default, takes the corner that the curves, their bands and their
+#'   censoring ticks cross least: the top right when the curves fall to 0%,
+#'   and the bottom left when they stay high or no corner is clearer.
+#'   `"top-left"`, `"top-right"`, `"bottom-left"` or `"bottom-right"` puts it
+#'   in that corner.
 #' @param title,subtitle,caption Optional text around the plot, each a
 #'   single string. The title goes at the top left in semibold, and the
 #'   subtitle under it in a muted colour, on up to two lines. The caption goes
@@ -122,6 +128,7 @@ km <- function(data,
                censor = NULL,
                legend_title = NULL,
                legend_position = "top",
+               p_label_position = "auto",
                title = NULL,
                subtitle = NULL,
                caption = NULL) {
@@ -136,6 +143,17 @@ km <- function(data,
     stop(
       "`legend_position` has to be one of \"top\", \"bottom\", \"right\" ",
       "or \"none\".",
+      call. = FALSE
+    )
+  }
+  p_label_positions <- c(
+    "auto", "top-left", "top-right", "bottom-left", "bottom-right"
+  )
+  if (!is.character(p_label_position) || length(p_label_position) != 1L ||
+    !(p_label_position %in% p_label_positions)) {
+    stop(
+      "`p_label_position` has to be one of \"auto\", \"top-left\", ",
+      "\"top-right\", \"bottom-left\" or \"bottom-right\".",
       call. = FALSE
     )
   }
@@ -341,6 +359,7 @@ km <- function(data,
   )
   if (!is.null(legend_title)) options$legendTitle <- legend_title
   options$legendPosition <- legend_position
+  options$pLabelPosition <- p_label_position
   if (!is.null(theme)) options$theme <- theme
 
   options <- bv_titles(options, title, subtitle, caption)

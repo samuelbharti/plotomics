@@ -92,7 +92,7 @@ def test_dotplot_validates_its_input():
     with pytest.raises(ValueError, match="at least one row"):
         Dotplot({"gene": [], "cluster": [], "pct": [], "value": []})
     # pct is a percentage, not a fraction: 0.88 would silently draw a dot at
-    # nearly zero area rather than at 88 percent.
+    # nearly zero area, not at 88 percent.
     with pytest.raises(ValueError, match=r"percentage in \[0, 100\]"):
         Dotplot({**d, "pct": [88, 4, 6, 140]})
     with pytest.raises(ValueError, match="not present in `genes`"):

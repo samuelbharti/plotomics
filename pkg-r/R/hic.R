@@ -166,7 +166,7 @@ hic <- function(mat,
     }
     n <- nrow(mat)
     bv_require_nonempty(n, "mat")
-    # Row-major (C order) flatten to match the JS `values` contract.
+    # Row-major (C order) flatten, the order the JS `values` column has.
     columns$values <- bv_require_numeric(as.vector(t(mat)), "mat")
     bv_check_finite(columns$values, "mat")
   } else if (is.data.frame(mat) || is.list(mat)) {
@@ -352,8 +352,8 @@ hic_sparse_triplet <- function(mat, mirror) {
 #' One number for a hic() argument, or NULL when it is NULL or NA
 #'
 #' NA leaves the argument unset, as NULL does. NaN, an infinite value, text,
-#' a factor, more than one value, or a value `ok()` refuses stops with
-#' "`name` must be `what`.".
+#' a factor, more than one value, or a value `ok()` refuses stops with an
+#' error that names the argument and what it has to be.
 #' @noRd
 hic_number <- function(x, name, what = "a single finite number", ok = NULL) {
   if (is.null(x) ||

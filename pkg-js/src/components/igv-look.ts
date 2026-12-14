@@ -292,6 +292,22 @@ export interface IgvTrackLike {
   draw?: unknown;
   paintAxis?: unknown;
   getColorForFeature?: unknown;
+  /** The room over the first row of features, in px: igv.js's `margin`. */
+  margin?: unknown;
+  config?: unknown;
+}
+
+/** Where igv.js sets a track name: px from the top of its track. */
+const LABEL_TOP = 8;
+
+/**
+ * The `margin` of a feature track whose config sets none: room for the
+ * track name, which igv.js sets LABEL_TOP px from the top of the track in
+ * a line 1.4 times its size, and 3 px, so the first row of features starts
+ * under the name.
+ */
+export function featureMargin(look: IgvLook): number {
+  return Math.ceil(LABEL_TOP + 1.4 * look.labelSize + 3);
 }
 
 const DRESSED = Symbol.for("plotomics.igv.dressed");
@@ -371,7 +387,8 @@ function wrapDraw(
  * Dress one igv.js track in `look`, once. The ruler and the ideogram take
  * quiet greys; an ideogram with no cytobands draws nothing, where igv.js
  * draws an empty outline. Tracks with an axis get grey axis text and lines,
- * and feature tracks the theme colour and font.
+ * and feature tracks the theme colour and font, and, when their config sets
+ * no `margin`, one that starts the features under the track name.
  */
 export function dressTrack(track: unknown, look: IgvLook): void {
   if (track == null || typeof track !== "object") return;
@@ -426,6 +443,16 @@ export function dressTrack(track: unknown, look: IgvLook): void {
     wrapDraw(t, { font }, (ctx) => {
       ctx.font = font(ctx.font);
     });
+    // A track built from a config: one with no margin of its own.
+    const config = t.config as { margin?: unknown } | null | undefined;
+    if (
+      typeof t.margin === "number" &&
+      config != null &&
+      typeof config === "object" &&
+      config.margin === undefined
+    ) {
+      t.margin = Math.max(t.margin, featureMargin(look));
+    }
   }
 }
 
@@ -506,6 +533,10 @@ export function dressBrowser(browser: IgvBrowserLike, look: IgvLook): void {
   const label = trackLabelSVG(look);
   for (const view of browser.trackViews ?? []) {
     dressTrack(view?.track, look);
+    // The track takes the height of its new margin.
+    (
+      view as { checkContentHeight?: () => void } | null
+    )?.checkContentHeight?.();
     for (const port of view?.viewports ?? []) {
       if (port == null || typeof port !== "object") continue;
       const p = port as {

@@ -53,8 +53,13 @@ class Embedding(PlotomicsWidget):
         shrink points as you zoom out, which keeps a dense embedding readable,
         but both floor at one pixel once the camera scale drops below
         ``1 / point_size``. ``"constant"`` sizes points in literal pixels.
-    point_size, opacity:
-        Point diameter (px) and opacity in ``[0, 1]``.
+    point_size:
+        Point diameter in px. ``None``, the default, sizes the points by how
+        many there are: 6 px for up to 5,000 points, 3 px for 500,000 and
+        more, and in between ``6 - 1.5 * log10(n / 5000)``, so a small
+        embedding shows the shape of its clusters and a large one stays fine.
+    opacity:
+        Point opacity in ``[0, 1]``.
     color_mode:
         ``"auto"`` decides between categorical and continuous from the type of
         the ``color`` column. ``"categorical"`` or ``"continuous"`` forces one
@@ -171,7 +176,7 @@ class Embedding(PlotomicsWidget):
         self,
         data: Any,
         *,
-        point_size: float = 3.0,
+        point_size: float | None = None,
         point_scale_mode: str = "asinh",
         opacity: float = 0.8,
         color_mode: str = "auto",
@@ -216,6 +221,7 @@ class Embedding(PlotomicsWidget):
             )
         bounded_view = _require_flag(bounded_view, "bounded_view")
         high_on_top = _require_flag(high_on_top, "high_on_top")
+        size = _point_size(point_size)
         limits = {
             "vmin": _optional_number(vmin, "vmin"),
             "vmax": _optional_number(vmax, "vmax"),
@@ -268,7 +274,6 @@ class Embedding(PlotomicsWidget):
         buffer, schema = pack_columns(numeric)
 
         options: dict[str, Any] = {
-            "pointSize": point_size,
             "pointScaleMode": point_scale_mode,
             "opacity": opacity,
             "colorMode": color_mode,
@@ -285,6 +290,8 @@ class Embedding(PlotomicsWidget):
             "legendPosition": legend_position,
         }
         # Left out when None, so the browser takes them from the data.
+        if size is not None:
+            options["pointSize"] = size
         options.update({k: v for k, v in limits.items() if v is not None})
         if categories is not None:
             options["categories"] = categories
@@ -300,6 +307,30 @@ class Embedding(PlotomicsWidget):
             _height=height,
             **kwargs,
         )
+
+
+def _point_size(value: Any) -> float | None:
+    """The point size: None, for a size that follows the number of points,
+    or one positive number, which stops with the message R gives otherwise.
+    """
+    if value is None:
+        return None
+    if isinstance(value, np.ndarray) and value.ndim == 0:
+        value = value.item()
+    out = math.nan
+    if isinstance(value, (numbers.Real, Decimal)) and not isinstance(
+        value, (bool, np.bool_)
+    ):
+        try:
+            out = float(value)
+        except (TypeError, ValueError, OverflowError):
+            out = math.nan
+    if not (math.isfinite(out) and out > 0):
+        raise ValueError(
+            "`point_size` has to be a single positive number, or None to size "
+            "the points by their number."
+        )
+    return out
 
 
 def _optional_number(value: Any, name: str) -> float | None:

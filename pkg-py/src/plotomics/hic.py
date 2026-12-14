@@ -213,8 +213,9 @@ class HiC(PlotomicsWidget):
 
         if i is not None and j is not None and v is not None:
             # A contact with no row or no column index has no cell. Read as
-            # whole numbers, None stopped as "`i` must be numeric" and NaN
-            # became -2147483648. R stops with the same message.
+            # whole numbers, None stopped with a message that `i` was not
+            # numeric, and NaN became -2147483648. R stops with the same
+            # message as this one.
             for name, values in (("i", i), ("j", j)):
                 bad = int(
                     np.count_nonzero(~np.isfinite(_numeric(values, name, np.float64)))
@@ -266,7 +267,7 @@ class HiC(PlotomicsWidget):
             n = int(arr.shape[0])
             if n == 0:
                 raise ValueError("`matrix` must contain at least one row and one column.")
-            # Row-major (C order) flatten to match the JS `values` contract.
+            # Row-major (C order) flatten, the order the JS `values` column has.
             columns = {"values": np.ascontiguousarray(arr).reshape(-1)}
         else:
             raise ValueError(

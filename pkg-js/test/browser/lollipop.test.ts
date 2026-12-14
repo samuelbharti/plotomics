@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { page } from "vitest/browser";
 import { createLollipop } from "../../src/components/lollipop.js";
+import { createOncoplot } from "../../src/components/oncoplot.js";
 import { PLOTS } from "./plots.js";
 import {
   DEFAULT_PADDING,
@@ -325,31 +326,45 @@ describe("lollipop in a browser", () => {
     expect(["start", "end"]).toContain(r248q.getAttribute("text-anchor"));
   });
 
-  it("names the head drawn on top wherever it shows", () => {
+  it("moves a stacked head clear of the one under it and names it wherever it shows", () => {
+    // Before the fix the head of R248* lay over the head of R248Q.
     const el = container(900, 440);
-    instances.push(
-      createLollipop(el, {
-        data: {
-          columns: {
-            position: [175, 248, 248],
-            count: [100, 20, 1],
-            class: ["Missense", "Missense", "Nonsense"],
-            label: ["R175H", "R248Q", "R248*"],
-          },
-          meta: {
-            length: 393,
-            classes: ["Missense", "Nonsense"],
-            classColors: ["#ff0000", "#0000ff"],
-          },
+    const plot = createLollipop(el, {
+      data: {
+        columns: {
+          position: [175, 248, 248],
+          count: [100, 20, 1],
+          class: ["Missense", "Missense", "Nonsense"],
+          label: ["R175H", "R248Q", "R248*"],
         },
-      }),
+        meta: {
+          length: 393,
+          classes: ["Missense", "Nonsense"],
+          classColors: ["#ff0000", "#0000ff"],
+        },
+      },
+    });
+    instances.push(plot);
+    const heads = plot.marks().heads;
+    const under = heads.find((h) => h.index === 1);
+    const top = heads.find((h) => h.index === 2);
+    if (!under || !top) throw new Error("both heads are drawn");
+    expect(Math.hypot(top.x - under.x, top.y - under.y)).toBeGreaterThan(
+      top.r + under.r,
     );
-    const x = 52 + ((248 - 1) / (393 - 1)) * (BOX_W - 52 - 16);
+    // The marks are in px of the element, the pixels in px of the canvas.
+    const canvas = el.querySelector("canvas") as HTMLCanvasElement;
+    const o = canvas.getBoundingClientRect();
+    const e = el.getBoundingClientRect();
+    const cx = top.x - (o.left - e.left);
+    const cy = top.y - (o.top - e.top);
     let blue = 0;
-    for (let y = 200; y < 420; y += 1) {
-      if (!isBlue(pixel(el, x, y))) continue;
-      blue += 1;
-      expect(hoverAt(el, x, y)).toContain("R248*");
+    for (let x = Math.ceil(cx - top.r); x <= cx + top.r; x += 1) {
+      for (let y = Math.ceil(cy - top.r); y <= cy + top.r; y += 1) {
+        if (!isBlue(pixel(el, x, y))) continue;
+        blue += 1;
+        expect(hoverAt(el, x, y)).toContain("R248*");
+      }
     }
     expect(blue).toBeGreaterThan(0);
   });
@@ -699,59 +714,133 @@ describe("lollipop in a browser", () => {
     }
   });
 
-  it("cuts a narrow domain's name and leaves out one too narrow for three characters", () => {
-    // Before the fix a name that did not fit whole was left out.
+  it("writes a name too long for its domain whole under the band", () => {
+    // Before the fix such a name was cut to fit its domain, or left out.
     const small = textSizes(defaultTheme).small;
     const w = (s: string) => textWidth(s, small, defaultTheme.fontFamily);
-    // Room for "Tra" and the ellipsis, and for "Te" and the ellipsis only.
-    const cut = Math.ceil(6 + w("Tra\u2026")) + 1;
-    const tight = Math.ceil(6 + w("Te\u2026")) + 1;
+    const narrow = Math.ceil(6 + w("Tra\u2026")) + 1;
     const el = container(852, 440);
-    instances.push(
-      createLollipop(el, {
-        data: {
-          columns: { position: [700], count: [1] },
-          meta: {
-            length: 785,
-            domains: [
-              { name: "Proline rich", start: 20, end: 220 },
-              { name: "Transactivation domain 2", start: 300, end: 300 + cut },
-              { name: "Tetramerisation", start: 500, end: 500 + tight },
-            ],
-          },
+    const plot = createLollipop(el, {
+      data: {
+        columns: { position: [700], count: [1] },
+        meta: {
+          length: 785,
+          domains: [
+            { name: "Proline rich", start: 20, end: 220 },
+            {
+              name: "Transactivation domain 2",
+              start: 300,
+              end: 300 + narrow,
+            },
+            { name: "Tetramerisation", start: 500, end: 510 },
+          ],
         },
-      }),
-    );
+      },
+    });
+    instances.push(plot);
+    const { band, domains } = plot.marks();
+    if (!band) throw new Error("the band is drawn");
+    const e = el.getBoundingClientRect();
     const texts = svgTexts(el);
-    // x of a residue, from the first and last residue labels, which are
-    // centred on their ticks (the y tick labels end at theirs). The count
-    // in a head is centred too, in bold.
-    const at = (s: string) =>
-      Number(
-        texts
-          .find(
-            (t) =>
-              t.textContent === s &&
-              t.getAttribute("text-anchor") === "middle" &&
-              !t.hasAttribute("font-weight"),
-          )
-          ?.getAttribute("x"),
+    const inside = texts.find((t) => t.textContent === "Proline rich");
+    expect(inside).toBeDefined();
+    const box = (t: SVGTextElement) => {
+      const r = t.getBoundingClientRect();
+      return { x0: r.left - e.left, x1: r.right - e.left, y0: r.top - e.top };
+    };
+    const ib = box(inside as SVGTextElement);
+    expect(ib.y0).toBeLessThan(band.y1);
+    for (const [k, name] of [
+      [1, "Transactivation domain 2"],
+      [2, "Tetramerisation"],
+    ] as const) {
+      const t = texts.find((s) => s.textContent === name);
+      expect(t, name).toBeDefined();
+      const b = box(t as SVGTextElement);
+      const d = domains.find((x) => x.index === k);
+      if (!d) throw new Error(`${name} is drawn`);
+      // Under the band, and under its own domain.
+      expect(b.y0, name).toBeGreaterThanOrEqual(band.y1);
+      expect(b.x0, name).toBeLessThan(d.x1);
+      expect(b.x1, name).toBeGreaterThan(d.x0);
+    }
+    // The tooltip on the narrow domain gives its name too.
+    const o = (
+      el.querySelector("svg") as SVGSVGElement
+    ).getBoundingClientRect();
+    const d = domains.find((x) => x.index === 1);
+    if (!d) throw new Error("the domain is drawn");
+    expect(
+      hoverAt(
+        el,
+        (d.x0 + d.x1) / 2 - (o.left - e.left),
+        (d.y0 + d.y1) / 2 - (o.top - e.top),
+      ),
+    ).toContain("Transactivation domain 2");
+  });
+
+  it("cuts the names the rows under the band cannot hold, and leaves out one too narrow for three characters", () => {
+    // Six narrow numbered domains side by side: two rows under the band
+    // hold some of their names whole, and the others go back into their
+    // domains, cut to "Tra" and an ellipsis with their numbers, or left
+    // out where even that does not fit.
+    const small = textSizes(defaultTheme).small;
+    const w = (s: string) => textWidth(s, small, defaultTheme.fontFamily);
+    const cut = Math.ceil(6 + w("Tra\u2026 1")) + 1;
+    const tight = Math.ceil(6 + w("Te\u2026")) + 1;
+    const crowd = (name: string, from: number, width: number) =>
+      Array.from({ length: 6 }, (_, k) => ({
+        name: `${name} ${k + 1}`,
+        start: from + k * (width + 3),
+        end: from + k * (width + 3) + width,
+      }));
+    for (const [stem, rest, width] of [
+      ["Transactivation domain", "Tra", cut],
+      ["Tetramerisation motif", "Tet", tight],
+    ] as const) {
+      const el = container(852, 440);
+      const plot = createLollipop(el, {
+        data: {
+          columns: { position: [760], count: [1] },
+          meta: { length: 785, domains: crowd(stem, 300, width) },
+        },
+      });
+      instances.push(plot);
+      const { band, domains } = plot.marks();
+      if (!band) throw new Error("the band is drawn");
+      const e = el.getBoundingClientRect();
+      const shown = svgTexts(el).filter((t) =>
+        (t.textContent ?? "").startsWith(stem.slice(0, 2)),
       );
-    const x = (r: number) => at("1") + ((r - 1) / 784) * (at("785") - at("1"));
-    expect(texts.some((t) => t.textContent === "Proline rich")).toBe(true);
-    const short = texts.find((t) => t.textContent === "Tra\u2026");
-    expect(short).toBeDefined();
-    const b = (short as SVGTextElement).getBBox();
-    expect(b.x).toBeGreaterThanOrEqual(x(300));
-    expect(b.x + b.width).toBeLessThanOrEqual(x(300 + cut));
-    expect(texts.some((t) => (t.textContent ?? "").startsWith("Te"))).toBe(
-      false,
-    );
-    // The tooltip on the cut domain gives its full name.
-    const y = Number((short as SVGTextElement).getAttribute("y")) - 3;
-    expect(hoverAt(el, x(300 + cut / 2), y)).toContain(
-      "Transactivation domain 2",
-    );
+      let whole = 0;
+      let cuts = 0;
+      for (const t of shown) {
+        const s = t.textContent ?? "";
+        const r = t.getBoundingClientRect();
+        if (s.startsWith(stem)) {
+          whole += 1;
+          expect(r.top - e.top, s).toBeGreaterThanOrEqual(band.y1);
+          continue;
+        }
+        // A cut name keeps three characters and its number, in its domain.
+        expect(s).toMatch(new RegExp(`^${rest}\\u2026 \\d$`));
+        cuts += 1;
+        const d = domains.find((x) => x.index === Number(s.slice(-1)) - 1);
+        if (!d) throw new Error(`${s} has its domain`);
+        expect(r.left - e.left, s).toBeGreaterThanOrEqual(d.x0 - 0.5);
+        expect(r.right - e.left, s).toBeLessThanOrEqual(d.x1 + 0.5);
+      }
+      expect(whole, stem).toBeGreaterThan(0);
+      if (stem === "Transactivation domain") {
+        // Every name shows, whole or cut.
+        expect(whole + cuts).toBe(6);
+        expect(cuts).toBeGreaterThan(0);
+      } else {
+        // No cut fits: the names the rows do not hold are left out.
+        expect(cuts).toBe(0);
+        expect(whole).toBeLessThan(6);
+      }
+    }
   });
 
   it("draws no gridline for a grid colour that paints nothing, and reads var()", () => {
@@ -913,32 +1002,6 @@ describe("lollipop in a browser", () => {
     const top = values[values.length - 1] as number;
     expect(top).toBeGreaterThanOrEqual(0.3);
     expect(top).toBeLessThan(0.5);
-  });
-
-  it("keeps the number of a numbered domain when it cuts the name", () => {
-    // Before the fix both transactivation domains read "Transac" and an
-    // ellipsis at 800 px.
-    const el = container(800, 440);
-    instances.push(
-      createLollipop(el, {
-        data: {
-          columns: { position: [300], count: [1] },
-          meta: {
-            length: 393,
-            domains: [
-              { name: "Transactivation domain 1", start: 6, end: 30 },
-              { name: "Transactivation domain 2", start: 35, end: 59 },
-            ],
-          },
-        },
-      }),
-    );
-    const cut = svgTexts(el)
-      .map((t) => t.textContent ?? "")
-      .filter((s) => s.startsWith("Tra"));
-    expect(cut).toHaveLength(2);
-    expect(cut[0]).toMatch(/^Tra\S*\u2026 1$/);
-    expect(cut[1]).toMatch(/^Tra\S*\u2026 2$/);
   });
 
   it("shows no domain tooltip when domains are hidden", () => {
@@ -1132,7 +1195,9 @@ describe("lollipop count labels and legend rows on a short widget", () => {
     const texts = svgTexts(el).map((t) => t.textContent);
     for (const c of CLASSES) expect(texts).toContain(c);
     expect(texts.some((t) => /^\+\d+ more$/.test(t ?? ""))).toBe(false);
-    expect(counts(el)).toEqual(["0", "50"]);
+    // The stems take the room over them that no label needs, which holds
+    // a count label more.
+    expect(counts(el)).toEqual(["0", "20", "40"]);
   });
 
   it("keeps the count labels clear at 800 x 180 with a 16 px font", () => {
@@ -1315,11 +1380,11 @@ describe("lollipop labels at small sizes", () => {
 
   it("shows a label whose letters clear the domain band", () => {
     // The bound once counted the whole font box, with room for a
-    // descender: "P152fs" and "R158H" have none, and their letters cleared
-    // the band by 1.5 to 2 px, but they were left out.
+    // descender: "P152fs" has none, and its letters cleared the band by
+    // 1.5 to 2 px, but it was left out.
     for (const [w, h, fontSize, name] of [
       [900, 440, 20, "P152fs"],
-      [400, 260, 16, "R158H"],
+      [400, 260, 16, "P152fs"],
     ] as const) {
       const el = container(w, h);
       const plot = createLollipop(el, {
@@ -1845,9 +1910,6 @@ describe("lollipop counts in the heads", () => {
     const el = container(900, 440);
     instances.push(
       createLollipop(el, {
-        // A head of radius 14 holds "100" at the default count size with
-        // the wider fonts of some machines.
-        options: { maxHeadRadius: 14 },
         data: {
           columns: {
             position: [175, 248, 248],
@@ -1863,6 +1925,70 @@ describe("lollipop counts in the heads", () => {
       }),
     );
     expect(headCounts(el).map((t) => t.textContent)).toEqual(["100"]);
+  });
+
+  it("writes the count of each head with a quarter of the top count, in any font", () => {
+    // Before the fix a head of the default radius 11 was too small for
+    // "100" in fonts with wide digits, so the hotspots showed no count.
+    // Verdana has digits about as wide as the default font of Linux.
+    const data = {
+      columns: {
+        position: [60, 120, 180, 240, 300, 330, 360],
+        count: [100, 60, 30, 25, 24, 10, 1],
+        class: new Array<string>(7).fill("Missense"),
+      },
+      meta: { length: 393, classes: ["Missense"] },
+    };
+    for (const fontFamily of [defaultTheme.fontFamily, "Verdana"]) {
+      const el = container(900, 440);
+      const plot = createLollipop(el, {
+        data,
+        options: { theme: { fontFamily } },
+      });
+      const counts = headCounts(el);
+      const shown = counts.map((t) => t.textContent);
+      for (const c of ["100", "60", "30", "25"]) {
+        expect(shown, fontFamily).toContain(c);
+      }
+      const box = el.getBoundingClientRect();
+      for (const t of counts) {
+        // The count text keeps the size of the theme, and lies in its head.
+        expect(Number(t.getAttribute("font-size"))).toBeGreaterThanOrEqual(11);
+        const r = t.getBoundingClientRect();
+        const head = plot
+          .marks()
+          .heads.find(
+            (h) =>
+              Math.hypot(
+                h.x - (r.left + r.right) / 2 + box.left,
+                h.y - (r.top + r.bottom) / 2 + box.top,
+              ) < 2,
+          );
+        expect(head, `${t.textContent} in ${fontFamily}`).toBeDefined();
+        expect(r.width / 2 + 1).toBeLessThan((head as { r: number }).r);
+      }
+      plot.destroy();
+      el.remove();
+    }
+  });
+
+  it("grows a head past the largest radius for a wide count, up to twice it", () => {
+    const one = (count: number) => ({
+      columns: { position: [100], count: [count], class: ["Missense"] },
+      meta: { length: 393, classes: ["Missense"] },
+    });
+    const el = container(900, 440);
+    const plot = createLollipop(el, { data: one(12345) });
+    instances.push(plot);
+    expect(headCounts(el).map((t) => t.textContent)).toEqual(["12345"]);
+    const r = (plot.marks().heads[0] as { r: number }).r;
+    expect(r).toBeGreaterThan(11);
+    expect(r).toBeLessThanOrEqual(22);
+    // A count wider than a head twice the largest radius is not written,
+    // and the head keeps the largest radius.
+    plot.setData(one(123456789) as never);
+    expect(headCounts(el)).toEqual([]);
+    expect((plot.marks().heads[0] as { r: number }).r).toBeCloseTo(11, 5);
   });
 });
 
@@ -2244,5 +2370,142 @@ describe("lollipop count axis", () => {
       expect(n(t, "x2") - n(t, "x1")).toBe(4);
       expect(t.getAttribute("stroke")).toBe("#123456");
     }
+  });
+});
+
+describe("lollipop classes taken from the data", () => {
+  /** Variants with MAF classes and no meta.classes. */
+  const MAF = {
+    columns: {
+      position: [882, 635, 736, 300, 500, 700, 710, 720, 100],
+      count: [18, 3, 3, 1, 1, 1, 1, 1, 1],
+      class: [
+        "Missense_Mutation",
+        "Missense_Mutation",
+        "Missense_Mutation",
+        "Frame_Shift_Del",
+        "Frame_Shift_Del",
+        "Nonsense_Mutation",
+        "Splice_Site",
+        "Missense_Mutation",
+        "Splice_Site",
+      ],
+      label: ["R882H", "R635W", "R736H", "a", "b", "c", "d", "e", "f"],
+    },
+    meta: { length: 912, gene: "DNMT3A" },
+  };
+
+  /** The legend entries, as [label, swatch colour]. */
+  function legend(el: HTMLElement): [string, string][] {
+    return Array.from(el.querySelectorAll("svg g[data-legend-key]")).map(
+      (g) => [
+        g.querySelector("text")?.textContent ?? "",
+        (
+          g
+            .querySelector("circle, rect:not([fill='none'])")
+            ?.getAttribute("fill") ?? ""
+        ).toUpperCase(),
+      ],
+    );
+  }
+
+  /** Canvas pixels in the green of Missense_Mutation, at any opacity. */
+  function greenPixels(el: HTMLElement): number {
+    const canvas = el.querySelector("canvas") as HTMLCanvasElement;
+    const ctx = canvas.getContext("2d") as CanvasRenderingContext2D;
+    const d = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+    let n = 0;
+    for (let i = 0; i < d.length; i += 4) {
+      const [r, g, b] = [
+        d[i] as number,
+        d[i + 1] as number,
+        d[i + 2] as number,
+      ];
+      if (g > r + 40 && g > b + 10) n += 1;
+    }
+    return n;
+  }
+
+  it("colours the heads and draws the legend with no classes given", () => {
+    // Before the fix a lollipop with a class column and no meta.classes
+    // drew grey heads and no legend.
+    const el = container(900, 440);
+    instances.push(createLollipop(el, { data: MAF }));
+    expect(legend(el)).toEqual([
+      ["Missense_Mutation", "#009E73"],
+      ["Frame_Shift_Del", "#6A3D9A"],
+      ["Splice_Site", "#E69F00"],
+      ["Nonsense_Mutation", "#D55E00"],
+    ]);
+    expect(greenPixels(el)).toBeGreaterThan(200);
+  });
+
+  it("gives a class the colour the oncoplot gives it", () => {
+    const lolli = container(900, 440);
+    instances.push(createLollipop(lolli, { data: MAF }));
+    const onco = container(700, 300);
+    const classes = [
+      "Splice_Site",
+      "Nonsense_Mutation",
+      "Missense_Mutation",
+      "Frame_Shift_Del",
+    ];
+    instances.push(
+      createOncoplot(onco, {
+        data: {
+          columns: { codes: [1, 2, 3, 4, 0, 1, 2, 3] },
+          meta: {
+            nrows: 2,
+            ncols: 4,
+            genes: ["DNMT3A", "TET2"],
+            samples: ["S1", "S2", "S3", "S4"],
+            classes,
+          },
+        },
+      }),
+    );
+    const there = new Map(legend(onco));
+    for (const [name, colour] of legend(lolli)) {
+      expect(there.get(name)).toBe(colour);
+    }
+  });
+
+  it("keeps the classes and colours that are given, and a theme palette", () => {
+    const el = container(900, 440);
+    const plot = createLollipop(el, {
+      data: {
+        ...MAF,
+        meta: {
+          ...MAF.meta,
+          classes: [
+            "Splice_Site",
+            "Missense_Mutation",
+            "Frame_Shift_Del",
+            "Nonsense_Mutation",
+          ],
+          classColors: ["#111111", "#222222", "#333333", "#444444"],
+        },
+      },
+    });
+    instances.push(plot);
+    expect(legend(el)).toEqual([
+      ["Splice_Site", "#111111"],
+      ["Missense_Mutation", "#222222"],
+      ["Frame_Shift_Del", "#333333"],
+      ["Nonsense_Mutation", "#444444"],
+    ]);
+    const themed = container(900, 440);
+    instances.push(
+      createLollipop(themed, {
+        data: MAF,
+        options: { theme: { categorical: ["#aa0000", "#00aa00", "#0000aa"] } },
+      }),
+    );
+    expect(legend(themed).map(([, c]) => c)).toEqual([
+      "#AA0000",
+      "#00AA00",
+      "#0000AA",
+      "#AA0000",
+    ]);
   });
 });

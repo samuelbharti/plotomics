@@ -8,8 +8,8 @@ import type { PlotomicsInstance } from "../../src/core/index.js";
 import { canvasPNG, drawnPixels } from "./helpers.js";
 
 // Hi-C draws through WebGL, so these checks need a real browser: the matrix
-// must reach the canvas, the axis labels must state the right coordinates, and
-// an option change must reach the drawn cells.
+// reaches the canvas, the axis labels state the right coordinates, and an
+// option change reaches the drawn cells.
 
 function container(width: number, height: number) {
   const el = document.createElement("div");
