@@ -36,7 +36,9 @@ In a Shiny app, the selected points go back to the server as
 \code{data}. A click on a point selects it, and a drag with Shift held draws a
 lasso. For example, \code{volcanoOutput("volcano")} fills
 \code{input$volcano_selected}. The value updates after every selection and is
-\code{NULL} until the first one. A double-click clears the selection.
+\code{NULL} until the first one. A double-click clears the selection. A
+selection the plot takes from its link group (see \code{\link[=link_plots]{link_plots()}}) goes
+there too.
 }
 \examples{
 if (interactive() && requireNamespace("shiny", quietly = TRUE)) {

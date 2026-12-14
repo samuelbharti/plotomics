@@ -30,6 +30,14 @@ renderBioheatmap(expr, env = parent.frame(), quoted = FALSE)
 Output and render functions that put a \code{\link[=bioheatmap]{bioheatmap()}} widget in a Shiny app
 or an interactive R Markdown or Quarto document.
 }
+\details{
+In a Shiny app, the rows selected by a click on their labels go back to the
+server as \verb{input$<output_id>_selected}: a 0-based integer vector of the
+rows (the columns with \code{link_key = "column"}). For example,
+\code{bioheatmapOutput("hm")} fills \code{input$hm_selected}. The value updates after
+every selection and is \code{NULL} until the first one. A selection the plot
+takes from its link group (see \code{\link[=link_plots]{link_plots()}}) goes there too.
+}
 \examples{
 if (interactive() && requireNamespace("shiny", quietly = TRUE)) {
   ui <- shiny::fluidPage(bioheatmapOutput("hm"))

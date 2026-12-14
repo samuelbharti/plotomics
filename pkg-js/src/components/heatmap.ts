@@ -28,6 +28,12 @@
  * still shows, fainter the more rows share its pixel, and a pixel is grey only
  * when every cell under it is missing. The tooltip still reads the cell under
  * the cursor.
+ *
+ * A click on a row label selects the row, and the other rows fade under a
+ * veil. With a `linkGroup` the plot shares its selection and hover with the
+ * other plots of that group, which match rows by their labels, or columns
+ * with `linkKey: "column"` (see core/link.ts): a gene hovered in a linked
+ * volcano outlines its row here.
  */
 import {
   type PlotomicsData,
@@ -61,6 +67,14 @@ import {
   colorDomain,
   MIN_VIEW_SHARE,
   createResetButton,
+  type LinkChannel,
+  type LinkKeys,
+  type LinkMessage,
+  type LinkShape,
+  DEFAULT_LINK_CHANNELS,
+  createLinkLayer,
+  createLinkPort,
+  linkKeys,
 } from "../core/index.js";
 import { releaseRegl } from "../core/gl.js";
 import { guardDestroy, uniqueId } from "../core/dom.js";
@@ -88,6 +102,40 @@ export interface HeatmapOptions {
   showColorbar: boolean;
   /** Colour bar title. `null` gives "value", or "z-score" with `zScore` on. */
   legendTitle: string | null;
+  /**
+   * Called with the rows selected (the columns with `linkKey: "column"`),
+   * as 0-based indices. A click on a row label selects that row, a click
+   * with Shift, Ctrl or Cmd held adds it or takes it out, and a click on
+   * the one selected label clears the selection, with `[]`. It is also
+   * called when the plot shows a selection from its link group. In a Shiny
+   * app the selection goes to `input$<outputId>_selected`, and in Python to
+   * the `selected` trait.
+   */
+  onSelect: ((indices: number[]) => void) | null;
+  /**
+   * The link group of the plot. Plots in one group share a selection and a
+   * hover: a gene selected or hovered in a linked volcano shows in its
+   * row here, and a click on a row label selects it there (see
+   * `linkPlots`). `null` (the default) links the plot to none.
+   */
+  linkGroup: string | null;
+  /**
+   * The marks the plot links and selects: `"row"` (the default) the rows,
+   * keyed by their labels, or `"column"` the columns, keyed by theirs. A
+   * row or column with no label is keyed by its index counted from 0.
+   */
+  linkKey: "row" | "column";
+  /**
+   * What the plot shares with its link group: `"select"` and `"hover"`,
+   * both by default.
+   */
+  linkChannels: LinkChannel[];
+  /**
+   * Called with each link message the plot sends to its group: the
+   * selections and hovers its user makes. The Python binding passes them
+   * on through the kernel. JavaScript only.
+   */
+  onLink: ((message: LinkMessage) => void) | null;
   theme: Partial<PlotomicsTheme>;
 }
 
@@ -98,6 +146,11 @@ export interface HeatmapInstance extends PlotomicsInstance<HeatmapOptions> {
    * reset button does. Does nothing after `destroy()`.
    */
   resetView(): void;
+  /**
+   * The rows selected (the columns with `linkKey: "column"`), here or in
+   * the link group, as 0-based indices; empty when there are none.
+   */
+  readonly selectedIndices: number[];
 }
 
 export const defaultHeatmapOptions: HeatmapOptions = {
@@ -107,6 +160,11 @@ export const defaultHeatmapOptions: HeatmapOptions = {
   vmax: null,
   showColorbar: true,
   legendTitle: null,
+  onSelect: null,
+  linkGroup: null,
+  linkKey: "row",
+  linkChannels: [...DEFAULT_LINK_CHANNELS],
+  onLink: null,
   theme: {},
 };
 
@@ -134,6 +192,8 @@ const MISSING_COLOR = "#CCCCCC";
 const MAX_POOLED = 4;
 /** How long the view rests after a wheel step or a drag before pooling. */
 const SETTLE_MS = 120;
+/** The opacity of the veil over the rows outside a selection. */
+const VEIL_OPACITY = 0.7;
 
 // ---------------------------------------------------------------------------
 // Pure helpers (unit-tested without a GPU; see test/heatmap.test.ts)
@@ -467,6 +527,18 @@ export const createHeatmap: PlotomicsFactory<
   let viewW = 1; // width in [0,1]
   let viewH = 1; // height in [0,1]
 
+  // The rows (or columns, with linkKey "column") selected, and the same as
+  // a set; null with none.
+  let selected: number[] = [];
+  let selectedSet: Set<number> | null = null;
+  // Linked plots (see core/link.ts). The keys of the selection the link
+  // group shares, as last sent or received; null when it has none.
+  let groupKeys: string[] | null = null;
+  // The key the group hovers, which the plot outlines, and the key this
+  // plot sent last as hovered.
+  let hoverKey: string | null = null;
+  let sentHover: string | null = null;
+
   el.style.position = el.style.position || "relative";
   const canvas = document.createElement("canvas");
   canvas.style.cssText = "position:absolute;display:block;";
@@ -486,6 +558,8 @@ export const createHeatmap: PlotomicsFactory<
   }
   plot.box.append(canvas, svg);
   const tooltip: Tooltip = createTooltip(el, theme);
+  // The outline of the row the link group hovers, over the other layers.
+  const linkLayer = createLinkLayer(plot.box);
   // Over the matrix, in its top right corner.
   const resetButton = createResetButton(
     plot.box,
@@ -718,6 +792,7 @@ export const createHeatmap: PlotomicsFactory<
     canvas.height = Math.round(innerH() * ratio);
     svg.setAttribute("width", String(width));
     svg.setAttribute("height", String(height));
+    linkLayer.size(width, height);
     resetButton.place(
       { left: margin.left, top: margin.top, width: innerW(), height: innerH() },
       theme,
@@ -1045,10 +1120,20 @@ export const createHeatmap: PlotomicsFactory<
   }
 
   function applyData() {
+    const prevShape = shape;
     shape = readShape(
       data.meta,
       (data.columns.values as ArrayLike<number> | undefined)?.length ?? 0,
     );
+    // A selection names rows of the old matrix; drop it and say so. The
+    // same rows again, as a Shiny re-render sends them, keep it. A
+    // selection from the link group names keys, so it holds for a new
+    // matrix too.
+    if (groupKeys) {
+      setSelection(keys().rowsOf(groupKeys));
+    } else if (selected.length && !sameMarks(prevShape, shape)) {
+      setSelection([]);
+    }
     fitted.clear();
     scaled = computeScaled();
     // Reset the view to the full matrix on new data.
@@ -1073,6 +1158,8 @@ export const createHeatmap: PlotomicsFactory<
   function renderOverlay(...args: Parameters<typeof drawOverlay>) {
     drawOverlay(...args);
     hideUnreadableColours(el, theme, svg);
+    // The outline of a hover from the link group follows the view.
+    drawHover();
   }
 
   function drawOverlay() {
@@ -1083,6 +1170,8 @@ export const createHeatmap: PlotomicsFactory<
     const w = innerW();
     const h = innerH();
 
+    // The rows (or columns) outside a selection fade under a veil.
+    if (selectedSet && scaled.length) drawVeil(x0, y0, w, h, selectedSet);
     svg.appendChild(rect(x0, y0, w, h, "none", theme.axis, 1));
     if (scaled.length && (drawFailed || reglBroken)) {
       svg.appendChild(
@@ -1133,6 +1222,7 @@ export const createHeatmap: PlotomicsFactory<
       const lx = px + 0.35 * size;
       const t = text(lx, y0 + h + 14, label, theme.foreground, "end", size);
       t.setAttribute("transform", `rotate(-90 ${lx} ${y0 + h + 14})`);
+      if (byColumn()) markLabel(t, c);
       svg.appendChild(t);
     }
   }
@@ -1152,9 +1242,16 @@ export const createHeatmap: PlotomicsFactory<
       const py = y0 + ((uv - viewY) / viewH) * h;
       if (py < y0 - 1 || py > y0 + h + 1) continue;
       const label = fitLabel(rowLabels?.[r] ?? String(r + 1), maxW);
-      svg.appendChild(
-        text(x0 - 6, py + 0.35 * size, label, theme.foreground, "end", size),
+      const t = text(
+        x0 - 6,
+        py + 0.35 * size,
+        label,
+        theme.foreground,
+        "end",
+        size,
       );
+      if (!byColumn()) markLabel(t, r);
+      svg.appendChild(t);
     }
   }
 
@@ -1249,6 +1346,240 @@ export const createHeatmap: PlotomicsFactory<
         ),
       );
     }
+  }
+
+  // --- selection and linked plots ------------------------------------------
+  /** Whether the plot links and selects columns, not rows. */
+  const byColumn = () => opts.linkKey === "column";
+  /** The number of rows, or of columns with linkKey "column". */
+  const markCount = () => (byColumn() ? shape.ncols : shape.nrows);
+
+  /** Bold for a selected row's label, muted for the others. */
+  function markLabel(t: SVGTextElement, mark: number) {
+    if (!selectedSet) return;
+    if (selectedSet.has(mark)) t.setAttribute("font-weight", "bold");
+    else t.setAttribute("fill", theme.muted);
+  }
+
+  /**
+   * The px from the top (the left for columns) of the matrix area to the
+   * start of mark `m`, in the view of now, for an area `along` px long.
+   */
+  function markEdge(m: number, along: number): number {
+    const n = Math.max(1, markCount());
+    const start = byColumn() ? viewX : viewY;
+    const span = byColumn() ? viewW : viewH;
+    return ((m / n - start) / span) * along;
+  }
+
+  /** The marks in view, first and last. */
+  function marksInView(): [number, number] {
+    const n = markCount();
+    const start = byColumn() ? viewX : viewY;
+    const span = byColumn() ? viewW : viewH;
+    return [
+      Math.max(0, Math.floor(start * n)),
+      Math.min(n - 1, Math.ceil((start + span) * n) - 1),
+    ];
+  }
+
+  /** Veil the runs of rows (or columns) in view that are not selected. */
+  function drawVeil(
+    x0: number,
+    y0: number,
+    w: number,
+    h: number,
+    chosen: Set<number>,
+  ) {
+    const along = byColumn() ? w : h;
+    const [first, last] = marksInView();
+    // One path for every run of marks not selected, so a large matrix
+    // adds one element, not one per run. A run covers only the whole
+    // pixels it fills: a selected mark that shares a pixel with others
+    // keeps that pixel clear, also where many marks share each pixel.
+    let d = "";
+    let from = -1;
+    const veil = (a: number, b: number) => {
+      const p = Math.max(0, Math.ceil(markEdge(a, along)));
+      const q = Math.min(along, Math.floor(markEdge(b, along)));
+      if (!(q > p)) return;
+      d += byColumn()
+        ? `M${x0 + p},${y0}h${q - p}v${h}h${p - q}Z`
+        : `M${x0},${y0 + p}h${w}v${q - p}h${-w}Z`;
+    };
+    for (let m = first; m <= last + 1; m += 1) {
+      const free = m <= last && !chosen.has(m);
+      if (free && from < 0) from = m;
+      if (!free && from >= 0) {
+        veil(from, m);
+        from = -1;
+      }
+    }
+    if (!d) return;
+    const path = document.createElementNS(SVG_NS, "path");
+    path.setAttribute("d", d);
+    path.setAttribute("fill", theme.background);
+    path.setAttribute("fill-opacity", String(VEIL_OPACITY));
+    path.setAttribute("data-plotomics-veil", "");
+    svg.appendChild(path);
+  }
+
+  const link = createLinkPort({
+    receive(message) {
+      if (message.channel === "select") {
+        groupKeys = message.keys.length ? message.keys : null;
+        if (markCount())
+          setSelection(groupKeys ? keys().rowsOf(groupKeys) : []);
+      } else if (message.channel === "hover") {
+        hoverKey = message.key;
+        drawHover();
+      }
+    },
+    sent: (message) => opts.onLink?.(message),
+  });
+
+  // The keys of the rows or columns, kept for the shape and the axis.
+  let keyCache: {
+    shape: MatrixShape;
+    byColumn: boolean;
+    keys: LinkKeys;
+  } | null = null;
+  function keys(): LinkKeys {
+    if (
+      !keyCache ||
+      keyCache.shape !== shape ||
+      keyCache.byColumn !== byColumn()
+    ) {
+      const labels = byColumn() ? shape.colLabels : shape.rowLabels;
+      keyCache = {
+        shape,
+        byColumn: byColumn(),
+        keys: linkKeys(labels ?? null, markCount()),
+      };
+    }
+    return keyCache.keys;
+  }
+
+  /**
+   * Make `marks` the selection, draw it and tell `onSelect`; with
+   * `share`, send it to the link group as the user's.
+   */
+  function setSelection(marks: number[], share = false) {
+    const same =
+      marks.length === selected.length &&
+      marks.every((m, i) => m === selected[i]);
+    if (same) return;
+    selected = marks;
+    selectedSet = marks.length ? new Set(marks) : null;
+    renderOverlay();
+    opts.onSelect?.(marks.slice());
+    if (!share || !link.has("select")) return;
+    const k = keys();
+    const sent: string[] = [];
+    for (const m of marks) {
+      const key = k.keyOf(m);
+      if (key !== null) sent.push(key);
+    }
+    if (!sent.length && groupKeys === null) return;
+    groupKeys = sent.length ? sent : null;
+    link.send({ channel: "select", keys: sent });
+  }
+
+  /** Send the row (or column) hovered here to the link group, by its key. */
+  function shareHover(mark: number | null) {
+    if (!link.has("hover")) return;
+    const key = mark === null ? null : keys().keyOf(mark);
+    if (key === sentHover) return;
+    sentHover = key;
+    link.send({ channel: "hover", key });
+  }
+
+  /**
+   * The row (or column) whose label is under the pointer, or -1: the
+   * labels of rows sit left of the matrix, those of columns under it.
+   */
+  function labelUnder(clientX: number, clientY: number): number {
+    const n = markCount();
+    if (!n || !scaled.length) return -1;
+    const p = plot.pointer(clientX, clientY);
+    const w = innerW();
+    const h = innerH();
+    const inRows =
+      !byColumn() &&
+      p.x >= 0 &&
+      p.x < margin.left &&
+      p.y >= margin.top &&
+      p.y < margin.top + h;
+    const inCols =
+      byColumn() &&
+      p.y > margin.top + h &&
+      p.y <= height &&
+      p.x >= margin.left &&
+      p.x < margin.left + w;
+    if (!inRows && !inCols) return -1;
+    const f = inRows ? (p.y - margin.top) / h : (p.x - margin.left) / w;
+    const start = inRows ? viewY : viewX;
+    const span = inRows ? viewH : viewW;
+    return Math.min(n - 1, Math.max(0, Math.floor((start + f * span) * n)));
+  }
+
+  /** Outline the row (or column) of the key the group hovers, with its label. */
+  function drawHover() {
+    const shapes: LinkShape[] = [];
+    const rows =
+      hoverKey !== null && markCount() ? keys().rowsOf([hoverKey]) : [];
+    const m = rows[0];
+    const [first, last] = marksInView();
+    const x0 = margin.left;
+    const y0 = margin.top;
+    const w = innerW();
+    const h = innerH();
+    const show = m !== undefined && m >= first && m <= last;
+    if (show) {
+      const along = byColumn() ? w : h;
+      const p = Math.max(0, markEdge(m, along));
+      const q = Math.min(along, markEdge(m + 1, along));
+      // At least 2 px, so a row thinner than a pixel still shows.
+      const mid = (p + q) / 2;
+      const a = q - p < 2 ? mid - 1 : p;
+      const b = q - p < 2 ? mid + 1 : q;
+      shapes.push(
+        byColumn()
+          ? { x: x0 + a, y: y0, width: b - a, height: h }
+          : { x: x0, y: y0 + a, width: w, height: b - a },
+      );
+    }
+    linkLayer.draw(shapes, theme.foreground, theme.background);
+    if (!show) return;
+    // The label of the row, bold over a backing, also where the labels
+    // are thinned out.
+    const labels = byColumn() ? shape.colLabels : shape.rowLabels;
+    const size = sizes.label;
+    const along = byColumn() ? w : h;
+    const centre = (markEdge(m, along) + markEdge(m + 1, along)) / 2;
+    const maxW = byColumn() ? margin.bottom - 18 : margin.left - 10;
+    const label = fitLabel(labels?.[m] || String(m + 1), maxW);
+    if (!label) return;
+    const tw = labelWidth(label, size);
+    const ax = byColumn() ? x0 + centre + 0.35 * size : x0 - 6;
+    const ay = byColumn() ? y0 + h + 14 : y0 + centre + 0.35 * size;
+    const g = document.createElementNS(SVG_NS, "g");
+    if (byColumn()) g.setAttribute("transform", `rotate(-90 ${ax} ${ay})`);
+    g.appendChild(
+      rect(
+        ax - tw - 3,
+        ay - 0.85 * size - 1,
+        tw + 6,
+        1.15 * size + 3,
+        theme.background,
+        "none",
+        0,
+      ),
+    );
+    const t = text(ax, ay, label, theme.foreground, "end", size);
+    t.setAttribute("font-weight", "bold");
+    g.appendChild(t);
+    linkLayer.element.appendChild(g);
   }
 
   // --- SVG element helpers -------------------------------------------------
@@ -1359,11 +1690,43 @@ export const createHeatmap: PlotomicsFactory<
     // The reset button covers the cell under it.
     if (resetButton.element.contains(e.target as Node | null)) {
       tooltip.hide();
+      shareHover(null);
       return;
     }
     showTip(e.clientX, e.clientY);
+    // The row (or column) under the pointer, in the matrix or its label,
+    // goes to the link group; a label is clicked to select its row.
+    const label = labelUnder(e.clientX, e.clientY);
+    plot.box.style.cursor = label >= 0 ? "pointer" : "";
+    const at = label >= 0 ? null : pointerUV(e.clientX, e.clientY);
+    const mark =
+      label >= 0
+        ? label
+        : at && markCount()
+          ? Math.min(
+              markCount() - 1,
+              Math.floor((byColumn() ? at.u : at.v) * markCount()),
+            )
+          : null;
+    shareHover(mark);
   };
-  const onLeave = () => tooltip.hide();
+  const onLeave = () => {
+    tooltip.hide();
+    shareHover(null);
+  };
+  const onClick = (e: MouseEvent) => {
+    const m = labelUnder(e.clientX, e.clientY);
+    if (m < 0) return;
+    let marks: number[];
+    if (e.shiftKey || e.ctrlKey || e.metaKey) {
+      marks = selectedSet?.has(m)
+        ? selected.filter((r) => r !== m)
+        : [...selected, m].sort((a, b) => a - b);
+    } else {
+      marks = selected.length === 1 && selected[0] === m ? [] : [m];
+    }
+    setSelection(marks, true);
+  };
   // A double-click goes back to the whole matrix.
   const onDblClick = () => resetView();
 
@@ -1408,6 +1771,7 @@ export const createHeatmap: PlotomicsFactory<
   window.addEventListener("mouseup", onUp);
   el.addEventListener("mousemove", onMove);
   el.addEventListener("mouseleave", onLeave);
+  el.addEventListener("click", onClick);
 
   function doResize(w: number, h: number) {
     fitBox(w, h);
@@ -1421,6 +1785,7 @@ export const createHeatmap: PlotomicsFactory<
   {
     const m = measure(el);
     doResize(m.width, m.height);
+    link.join(opts.linkGroup, opts.linkChannels);
     if (data.columns.values) applyData();
   }
 
@@ -1435,6 +1800,17 @@ export const createHeatmap: PlotomicsFactory<
       theme = resolveTheme(opts.theme);
       sizes = textSizes(theme);
       fitted.clear();
+      // Another link group shares another selection, and the other axis
+      // has other marks.
+      if (opts.linkGroup !== prev.linkGroup) groupKeys = null;
+      if (opts.linkKey !== prev.linkKey) {
+        groupKeys = null;
+        const had = selected.length > 0;
+        selected = [];
+        selectedSet = null;
+        if (had) opts.onSelect?.([]);
+      }
+      link.join(opts.linkGroup, opts.linkChannels);
       if (rampName() !== matrixRamp(prev.colormap, prev.zScore)) rebuildLUT();
       // Re-normalize when anything affecting the color domain changed.
       if (
@@ -1457,6 +1833,9 @@ export const createHeatmap: PlotomicsFactory<
     },
     resetView() {
       resetView();
+    },
+    get selectedIndices() {
+      return selected.slice();
     },
     exportSVG() {
       // Hybrid figure: rasterized GPU matrix as an <image> + vector overlay.
@@ -1507,6 +1886,8 @@ export const createHeatmap: PlotomicsFactory<
       window.removeEventListener("mouseup", onUp);
       el.removeEventListener("mousemove", onMove);
       el.removeEventListener("mouseleave", onLeave);
+      el.removeEventListener("click", onClick);
+      link.leave();
       tooltip.destroy();
       if (settleTimer !== null) clearTimeout(settleTimer);
       dropPooled();
@@ -1521,6 +1902,18 @@ export const createHeatmap: PlotomicsFactory<
 };
 
 // ---- small utilities ------------------------------------------------------
+/** Whether two shapes have the same rows and columns, with the same labels. */
+function sameMarks(a: MatrixShape, b: MatrixShape): boolean {
+  const same = (p?: string[], q?: string[]) =>
+    p === q ||
+    (!!p && !!q && p.length === q.length && p.every((v, i) => v === q[i]));
+  return (
+    a.nrows === b.nrows &&
+    a.ncols === b.ncols &&
+    same(a.rowLabels, b.rowLabels) &&
+    same(a.colLabels, b.colLabels)
+  );
+}
 /**
  * A texture of the matrix, the plans it was pooled by, and its scale and
  * offset from data to texture coordinates.

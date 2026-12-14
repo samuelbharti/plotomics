@@ -6,7 +6,8 @@
 #' optional axis frame are drawn as vector overlays. Lasso selection is on: a
 #' drag with Shift held draws a lasso, and so does a drag from the circle that
 #' a click on empty space shows. With `mouse_mode = "lasso"` every drag draws
-#' one. A click on a point selects it.
+#' one. A click on a point selects it. Selected points keep their colours and
+#' the others fade.
 #'
 #' @param data A data frame with numeric columns `x` and `y` (the embedding
 #'   coordinates). An optional `color` column sets the colours: a character or
@@ -80,6 +81,12 @@
 #'   resize the widget or render it again.
 #' @param width,height Widget dimensions (any valid CSS size).
 #' @param element_id Optional explicit DOM id.
+#' @param link_group Name of a link group: a selection or hover in this plot
+#'   then shows in the other plots of the group, as [link_plots()] describes.
+#'   `NULL` (the default) links the plot to none.
+#' @param link_key Name of the column of `data` whose values match marks
+#'   across linked plots, such as cell barcodes. `NULL` (the default) takes
+#'   the `label` column, or the row number when `data` has none.
 #' @return An `htmlwidget` object.
 #' @examples
 #' set.seed(1)
@@ -114,7 +121,9 @@ embedding <- function(data,
                       theme = NULL,
                       width = NULL,
                       height = NULL,
-                      element_id = NULL) {
+                      element_id = NULL,
+                      link_group = NULL,
+                      link_key = NULL) {
   if (!is.data.frame(data)) {
     stop("`data` must be a data frame.", call. = FALSE)
   }
@@ -191,6 +200,12 @@ embedding <- function(data,
   options$vcenter <- vcenter
   if (!is.null(categories)) options$categories <- as.list(categories)
   if (!is.null(theme)) options$theme <- theme
+  keys <- bv_link_key_column(data, link_key)
+  if (!is.null(keys)) {
+    columns$key <- keys
+    options$linkKey <- "key"
+  }
+  options$linkGroup <- bv_link_group(link_group)
 
   plotomics_widget(
     "embedding", columns,
@@ -227,6 +242,10 @@ bv_optional_number <- function(x, name) {
 #' `input$<output_id>_selected`: a 0-based integer vector of the selected rows.
 #' For example, `embeddingOutput("umap")` fills `input$umap_selected`. The value
 #' updates after every completed selection and is `NULL` until the first one.
+#' A selection the plot takes from its link group (see [link_plots()]) goes
+#' there too.
+#' A selection the plot takes from its link group (see [link_plots()]) goes
+#' there too.
 #'
 #' @param output_id Output variable to read from.
 #' @param width,height Element size, passed to

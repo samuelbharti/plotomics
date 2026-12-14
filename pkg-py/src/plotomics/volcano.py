@@ -17,6 +17,7 @@ from ._base import (
     _to_float32,
     pack_columns,
 )
+from .link import _link_scatter
 
 
 class Volcano(PlotomicsWidget):
@@ -78,6 +79,14 @@ class Volcano(PlotomicsWidget):
         update them, resize the widget or display it again.
     height:
         Initial widget height in CSS pixels.
+    link_group:
+        Name of a link group: a selection or hover in this plot then shows in
+        the other plots of the group, as :func:`~plotomics.link_plots`
+        describes. ``None`` (the default) links the plot to none.
+    link_key:
+        Name of the data column whose values match marks across linked
+        plots, such as gene names. ``None`` (the default) takes the ``label``
+        column, or the row number when the data has none.
 
     Notes
     -----
@@ -85,6 +94,7 @@ class Volcano(PlotomicsWidget):
     ``widget.selected`` then holds the 0-based rows of the selected points in
     the data, as a list of ints, and an empty list when a double-click clears
     the selection. Observe it with ``widget.observe(fn, names="selected")``.
+    A selection the plot takes from its link group goes there too.
 
     Examples
     --------
@@ -117,6 +127,8 @@ class Volcano(PlotomicsWidget):
         bounded_view: bool = True,
         theme: dict | None = None,
         height: int = 480,
+        link_group: str | None = None,
+        link_key: str | None = None,
         **kwargs: Any,
     ) -> None:
         x = _column(data, "x")
@@ -173,6 +185,7 @@ class Volcano(PlotomicsWidget):
             options["colors"] = dict(colors)
         if theme is not None:
             options["theme"] = theme
+        _link_scatter(options, json_columns, data, link_group, link_key, x_arr.size)
 
         super().__init__(
             buffer=buffer,

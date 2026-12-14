@@ -20,7 +20,9 @@ volcano(
   theme = NULL,
   width = NULL,
   height = NULL,
-  element_id = NULL
+  element_id = NULL,
+  link_group = NULL,
+  link_key = NULL
 )
 }
 \arguments{
@@ -81,6 +83,14 @@ resize the widget or render it again.}
 \item{width, height}{Widget dimensions (any valid CSS size).}
 
 \item{element_id}{Optional explicit DOM id.}
+
+\item{link_group}{Name of a link group: a selection or hover in this plot
+then shows in the other plots of the group, as \code{\link[=link_plots]{link_plots()}} describes.
+\code{NULL} (the default) links the plot to none.}
+
+\item{link_key}{Name of the column of \code{data} whose values match marks
+across linked plots, such as gene names. \code{NULL} (the default) takes
+the \code{label} column, or the row number when \code{data} has none.}
 }
 \value{
 An \code{htmlwidget} object.

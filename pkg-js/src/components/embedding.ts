@@ -10,6 +10,11 @@
  * labels, with a discrete legend) or continuous (numbers, with a sequential
  * colormap and a colorbar). Lasso selection is on, and the `onSelect` option
  * and the `selectedIndices` of the returned instance give the selected indices.
+ * A selection keeps the colours of its points and fades the others.
+ *
+ * With a `linkGroup` the plot shares its selection and hover with the other
+ * plots of that group, and with `"view"` in `linkChannels` its pan and zoom
+ * (see core/link.ts). Points match across plots by their key: `linkKey`.
  *
  * Pan and zoom stay inside the data unless `boundedView` is false, and a
  * double-click or the reset button in the top right corner of the plot area
@@ -67,8 +72,22 @@ import {
   colorDomain,
   formatValue,
   isDivergingRamp,
+  type LinkChannel,
+  type LinkKeys,
+  type LinkMessage,
+  type LinkShape,
+  type LinkView,
+  DEFAULT_LINK_CHANNELS,
+  LINK_FADE,
+  boundView,
+  createLinkLayer,
+  createLinkPort,
+  linkKeyColumn,
+  linkKeys,
+  sameView,
 } from "../core/index.js";
 import { fitAxisTicks } from "../core/ticks.js";
+import { pointIndex, whenIdle } from "../core/link.js";
 import {
   hideUnreadableColours,
   scatterBackground,
@@ -170,10 +189,38 @@ export interface EmbeddingOptions {
    */
   mouseMode: "panZoom" | "lasso";
   /**
-   * Called with the point indices after a lasso selection or deselection.
-   * JavaScript only: callbacks do not cross the bridge to R or Python.
+   * Called with the point indices after a lasso selection or deselection,
+   * and when the plot shows a selection from its link group. JavaScript
+   * only: callbacks do not cross the bridge to R or Python.
    */
   onSelect: ((indices: number[]) => void) | null;
+  /**
+   * The link group of the plot. Plots in one group share a selection and a
+   * hover, and with `"view"` in `linkChannels` the range in view: a lasso
+   * here fades the points of the other plots that it leaves out (see
+   * `linkPlots`). `null` (the default) links the plot to none.
+   */
+  linkGroup: string | null;
+  /**
+   * The data column that holds the key of each point, such as a cell
+   * barcode. The plots of a link group match points by it. `null` (the
+   * default) takes the `label` column, or the row number when there is
+   * none.
+   */
+  linkKey: string | null;
+  /**
+   * What the plot shares with its link group: `"select"`, `"hover"` and
+   * `"view"`. The default is `["select", "hover"]`. Add `"view"` to link two
+   * embeddings of the same coordinates: a pan or zoom in one then moves
+   * the other.
+   */
+  linkChannels: LinkChannel[];
+  /**
+   * Called with each link message the plot sends to its group: the
+   * selections, hovers and views its user makes. The Python binding passes
+   * them on through the kernel. JavaScript only.
+   */
+  onLink: ((message: LinkMessage) => void) | null;
   /**
    * Keep pan and zoom inside the data: zooming out stops at the view that
    * shows all of it, a pan stops at its edges, and zooming in stops at
@@ -206,6 +253,10 @@ export const defaultEmbeddingOptions: EmbeddingOptions = {
   aspect: "fill",
   mouseMode: "panZoom",
   onSelect: null,
+  linkGroup: null,
+  linkKey: null,
+  linkChannels: [...DEFAULT_LINK_CHANNELS],
+  onLink: null,
   boundedView: true,
   theme: {},
 };
@@ -215,7 +266,10 @@ export const defaultEmbeddingOptions: EmbeddingOptions = {
  * every component's handle has.
  */
 export interface EmbeddingInstance extends PlotomicsInstance<EmbeddingOptions> {
-  /** Indices of the points the lasso selected; empty when there are none. */
+  /**
+   * Indices of the points selected, by the lasso, a click or the link
+   * group; empty when there are none.
+   */
   readonly selectedIndices: number[];
   /**
    * Go back to the home view, the one that shows all the data, as a
@@ -258,6 +312,13 @@ const LEGEND_GAP = 8;
 const MAX_LEGEND_SHARE = 0.4;
 /** Gradient swatches sampled from the ramp for continuous coloring. */
 const CONTINUOUS_STEPS = 256;
+/** The most points a hover from the link group outlines. */
+const MAX_RINGS = 64;
+/**
+ * How long after a wheel step or the end of a drag a view change counts as
+ * the user's, in ms. Only those go to the link group.
+ */
+const USER_VIEW_MS = 400;
 /** Cap on discrete legend rows before collapsing into a "+N more" line. */
 const LEGEND_MAX = 20;
 /** Colour for a point whose colour value is missing, and its legend entry. */
@@ -629,6 +690,24 @@ export const createEmbedding: PlotomicsFactory<
   let fitData: { x: Float32Array; y: Float32Array } | null = null;
   let legend: LegendState = null;
   let selected: number[] = [];
+  // Linked plots (see core/link.ts). The keys of the selection the link
+  // group shares, as last sent or received; null when it has none.
+  let groupKeys: string[] | null = null;
+  // The key the group hovers, which the plot outlines, and the key this
+  // plot sent last as hovered.
+  let hoverKey: string | null = null;
+  let sentHover: string | null = null;
+  // The view last received, which the plot does not send back.
+  let receivedView: LinkView | null = null;
+  // When the user last zoomed, or ended a drag, in ms; whether a drag is
+  // under way; and whether a reset the user asked for is under way. Only
+  // the views these make go to the group.
+  let userViewAt = Number.NEGATIVE_INFINITY;
+  let userDragging = false;
+  let userReset = false;
+  // The data rows of the points of the last finished draw: what the
+  // scatterplot shows, which a selection from the group is mapped onto.
+  let shown: Int32Array = new Int32Array(0);
   // The number of points of the last draw, which the draw order is for.
   let drawnCount = 0;
   // New data waits for its render to decide on a fit: data that spans the
@@ -717,6 +796,11 @@ export const createEmbedding: PlotomicsFactory<
     // appears, or press-and-hold then drag (touch-friendly).
     lassoInitiator: true,
     lassoOnLongPress: true,
+    // A selection, made here or in a linked plot, keeps the colours of its
+    // points (see pointColorActive) and fades the others.
+    opacityInactiveScale: LINK_FADE,
+    pointOutlineWidth: 0,
+    pointSizeSelected: 0,
   });
   // The camera stays inside the view of all the data, the one the last
   // fit made, unless boundedView is false.
@@ -748,17 +832,25 @@ export const createEmbedding: PlotomicsFactory<
   scatterplot.subscribe("pointOver", (k: number) => {
     // A drag pans the view or draws a lasso: no tooltip until it ends.
     if (pressed) forgetHover();
-    else showTip(drawn[k] ?? k);
+    else {
+      showTip(drawn[k] ?? k);
+      shareHover(drawn[k] ?? k);
+    }
   });
-  scatterplot.subscribe("pointOut", () => tooltip.hide());
+  scatterplot.subscribe("pointOut", () => {
+    tooltip.hide();
+    shareHover(null);
+  });
   scatterplot.subscribe("select", ({ points }: { points: number[] }) => {
     // Report data rows, not the scatterplot's point numbers.
     selected = points.map((k) => drawn[k] ?? k);
     opts.onSelect?.(selected.slice());
+    shareSelection();
   });
   scatterplot.subscribe("deselect", () => {
     selected = [];
     opts.onSelect?.([]);
+    shareSelection();
   });
   scatterplot.subscribe("view", () => {
     // A view published after destroy() has no camera to read.
@@ -771,6 +863,7 @@ export const createEmbedding: PlotomicsFactory<
     renderOverlay();
     // The point the tooltip names has moved with the view.
     forgetHover();
+    shareView();
   });
   // A lasso stops the hover, and the tooltip would stay through it.
   scatterplot.subscribe("lassoStart", () => forgetHover());
@@ -782,7 +875,206 @@ export const createEmbedding: PlotomicsFactory<
   function forgetHover() {
     tooltip.hide();
     scatterplot.hover(-1, { preventEvent: true });
+    shareHover(null);
   }
+
+  // ---- linked plots ----
+  const link = createLinkPort({
+    receive(message) {
+      if (message.channel === "select") {
+        groupKeys = message.keys.length ? message.keys : null;
+        showGroupSelection();
+      } else if (message.channel === "hover") {
+        hoverKey = message.key;
+        drawHover();
+      } else {
+        showView(message.view);
+      }
+    },
+    sent: (message) => opts.onLink?.(message),
+  });
+  // The outline of the point the group hovers, over the other layers.
+  const linkLayer = createLinkLayer(plot.box);
+
+  // The keys of the rows, kept for the data and the key column.
+  let keyCache: {
+    data: PlotomicsData;
+    linkKey: string | null;
+    keys: LinkKeys;
+  } | null = null;
+  function keys(): LinkKeys {
+    if (
+      !keyCache ||
+      keyCache.data !== data ||
+      keyCache.linkKey !== opts.linkKey
+    ) {
+      const n = data.columns.x?.length ?? 0;
+      keyCache = {
+        data,
+        linkKey: opts.linkKey,
+        keys: linkKeys(linkKeyColumn(data, opts.linkKey, "embedding"), n),
+      };
+    }
+    return keyCache.keys;
+  }
+
+  // The drawn point of each row, kept for the points shown.
+  let pointCache: { shown: Int32Array; points: Int32Array } | null = null;
+  function pointsOfRows(): Int32Array {
+    if (!pointCache || pointCache.shown !== shown) {
+      const n = data.columns.x?.length ?? 0;
+      pointCache = { shown, points: pointIndex(shown, n) };
+    }
+    return pointCache.points;
+  }
+
+  // In a link group, the rows of each key are found while the page is idle,
+  // so the first hover or selection from the group does not wait for them.
+  let cancelWarm: (() => void) | null = null;
+  function warmKeys() {
+    if (cancelWarm || link.group === null) return;
+    cancelWarm = whenIdle(() => {
+      cancelWarm = null;
+      if (!destroyed && link.group !== null) keys().rowsOf([]);
+    });
+  }
+
+  /** Send the selection made here to the link group, as keys. */
+  function shareSelection() {
+    if (!link.has("select")) return;
+    const k = keys();
+    const sent: string[] = [];
+    for (const row of selected) {
+      const key = k.keyOf(row);
+      if (key !== null) sent.push(key);
+    }
+    // A plot with nothing selected and no group selection has nothing to
+    // clear.
+    if (!sent.length && groupKeys === null) return;
+    groupKeys = sent.length ? sent : null;
+    link.send({ channel: "select", keys: sent });
+  }
+
+  /** Send the point hovered here to the link group, by its key. */
+  function shareHover(row: number | null) {
+    if (!link.has("hover")) return;
+    const key = row === null ? null : keys().keyOf(row);
+    if (key === sentHover) return;
+    sentHover = key;
+    link.send({ channel: "hover", key });
+  }
+
+  /**
+   * Send the range in view to the link group, when the user panned, zoomed
+   * or reset it here. A view from the group, and one that follows a
+   * resize, is not sent.
+   */
+  function shareView() {
+    const user =
+      userDragging ||
+      userReset ||
+      performance.now() - userViewAt < USER_VIEW_MS;
+    userReset = false;
+    if (!link.has("view") || !user) return;
+    const view: LinkView = {
+      x: [xDomain[0], xDomain[1]],
+      y: [yDomain[0], yDomain[1]],
+    };
+    if (sameView(view, receivedView)) return;
+    link.send({ channel: "view", view });
+  }
+
+  /**
+   * Show the group's selection as the plot's own: the points with its keys
+   * keep their colours, the others fade, and `onSelect` hears the rows.
+   * Waits for the points to be drawn.
+   */
+  function showGroupSelection() {
+    if (destroyed || shown.length === 0) return;
+    const rows = groupKeys ? keys().rowsOf(groupKeys) : [];
+    const point = pointsOfRows();
+    const points: number[] = [];
+    const next: number[] = [];
+    for (const row of rows) {
+      const k = point[row] ?? -1;
+      if (k < 0) continue;
+      points.push(k);
+      next.push(row);
+    }
+    if (points.length) scatterplot.select(points, { preventEvent: true });
+    else scatterplot.deselect({ preventEvent: true });
+    const same =
+      next.length === selected.length &&
+      next.every((r, i) => r === selected[i]);
+    if (!same) {
+      selected = next;
+      opts.onSelect?.(selected.slice());
+    }
+  }
+
+  /** Move the camera to show the range `view` a linked plot shows. */
+  function showView(view: LinkView) {
+    if (destroyed || !fitData) return;
+    receivedView = view;
+    const w = innerW();
+    const h = innerH();
+    let x: [number, number] = [view.x[0], view.x[1]];
+    let y: [number, number] = [view.y[0], view.y[1]];
+    if (opts.aspect === "equal") [x, y] = equalAspectDomains(x, y, w, h);
+    const camera = frameView(x, y, baseX, baseY, w / h);
+    if (opts.boundedView !== false) boundView(camera, w / h, homeView);
+    void scatterplot.set({ cameraView: camera });
+    // regl-scatterplot moves its scales, and reports the view, only in a
+    // frame it draws after a camera move: a move by nothing, and a frame.
+    const cam = scatterplot.get("camera") as
+      | { translate?(by: [number, number]): void }
+      | undefined;
+    cam?.translate?.([0, 0]);
+    scatterplot.redraw();
+  }
+
+  /** Outline the points of the key the group hovers. */
+  function drawHover() {
+    const shapes: LinkShape[] = [];
+    const cols = data.columns;
+    if (hoverKey !== null && fitData && cols.x && cols.y) {
+      const m = margin();
+      const r = Math.max(4, opts.pointSize / 2 + 3);
+      for (const row of keys().rowsOf([hoverKey])) {
+        if (shapes.length >= MAX_RINGS) break;
+        const px = pxX(num(cols.x, row));
+        const py = pxY(num(cols.y, row));
+        if (
+          !(px >= m.left && px <= m.left + innerW()) ||
+          !(py >= m.top && py <= m.top + innerH())
+        ) {
+          continue;
+        }
+        shapes.push({ x: px, y: py, r });
+      }
+    }
+    linkLayer.draw(shapes, theme.foreground, theme.background);
+  }
+
+  // A pan or zoom by the user goes to the link group; one from it does not.
+  const onUserWheel = () => {
+    userViewAt = performance.now();
+  };
+  const onUserDown = () => {
+    userDragging = true;
+  };
+  const onUserUp = () => {
+    if (!userDragging) return;
+    userDragging = false;
+    userViewAt = performance.now();
+  };
+  canvas.addEventListener("wheel", onUserWheel, { passive: true });
+  canvas.addEventListener("mousedown", onUserDown);
+  canvas.addEventListener("touchstart", onUserDown, { passive: true });
+  window.addEventListener("mouseup", onUserUp);
+  window.addEventListener("touchend", onUserUp);
+  const onLeave = () => shareHover(null);
+  el.addEventListener("mouseleave", onLeave);
 
   const lastPointer = { x: 0, y: 0 };
   /** Whether a mouse button was down at the last move over the plot. */
@@ -804,6 +1096,7 @@ export const createEmbedding: PlotomicsFactory<
    */
   function resetView() {
     if (destroyed || !data.columns.x || atHome) return;
+    userReset = true;
     applyData(true);
   }
 
@@ -1007,6 +1300,7 @@ export const createEmbedding: PlotomicsFactory<
       layer.setAttribute("width", String(width));
       layer.setAttribute("height", String(height));
     }
+    linkLayer.size(width, height);
     // The reset button goes in the top right corner of the plot area, left
     // of the legend gutter.
     resetButton.place(
@@ -1069,6 +1363,7 @@ export const createEmbedding: PlotomicsFactory<
       if (!isStartView(scatterplot)) void scatterplot.reset();
       atHome = true;
       resetButton.show(false);
+      shown = drawn;
       legend = null;
       missingColor = false;
       fittedKey = "";
@@ -1198,9 +1493,13 @@ export const createEmbedding: PlotomicsFactory<
     pointColours = { colours: pointColor, ramp: mode === "continuous" };
     // The draw order goes in with the colours. A draw of a new number of
     // points drops it, so it goes in again after one.
+    const gl = glColours();
     scatterplot.set({
       colorBy,
-      pointColor: glColours(),
+      pointColor: gl,
+      // One colour per category, as for pointColor: regl-scatterplot
+      // reads a list here too, though its types name one colour.
+      pointColorActive: gl as never,
       pointSize: opts.pointSize,
       pointScaleMode: opts.pointScaleMode,
       opacity: opts.opacity,
@@ -1212,6 +1511,12 @@ export const createEmbedding: PlotomicsFactory<
       void scatterplot.set({ pointOrder: order });
     }
     drawnCount = px.length;
+    shown = drawn;
+    // A selection from the link group names keys, so it holds for new
+    // data too.
+    if (groupKeys) showGroupSelection();
+    drawHover();
+    warmKeys();
     return refit;
   }
 
@@ -1224,6 +1529,8 @@ export const createEmbedding: PlotomicsFactory<
   function renderOverlay(...args: Parameters<typeof drawOverlay>) {
     drawOverlay(...args);
     hideUnreadableColours(el, theme, under, svg);
+    // The outline of a hover from the link group follows the view.
+    drawHover();
   }
 
   function drawOverlay() {
@@ -1674,6 +1981,7 @@ export const createEmbedding: PlotomicsFactory<
     cameraBounds.update();
     const m = measure(el);
     doResize(m.width, m.height);
+    link.join(opts.linkGroup, opts.linkChannels);
     if (data.columns.x) applyData();
   }
 
@@ -1701,6 +2009,13 @@ export const createEmbedding: PlotomicsFactory<
       theme = resolveTheme(opts.theme);
       sizes = textSizes(theme);
       fitBox();
+      // Another link group shares another selection and view.
+      if (opts.linkGroup !== prev.linkGroup) {
+        groupKeys = null;
+        receivedView = null;
+      }
+      link.join(opts.linkGroup, opts.linkChannels);
+      if (drawnCount) warmKeys();
       const prevBase = baseAxisMargin;
       baseAxisMargin = axisMargins(sizes);
       // New text sizes start the axis margins again from their own; the
@@ -1749,9 +2064,11 @@ export const createEmbedding: PlotomicsFactory<
       // the element. A custom property the page changed since takes its new
       // value here, as the canvas plots take it when they draw again.
       if (pointColours.colours.length) {
+        const gl = glColours();
         void scatterplot.set({
           backgroundColor: scatterBackground(theme, el),
-          pointColor: glColours(),
+          pointColor: gl,
+          pointColorActive: gl as never,
         });
       }
       if (w === outerW && h === outerH) return;
@@ -1806,10 +2123,19 @@ export const createEmbedding: PlotomicsFactory<
       destroyed = true;
       loop.stop();
       refitAfterResize.cancel();
+      link.leave();
+      cancelWarm?.();
       el.removeEventListener("mousemove", onMove);
+      el.removeEventListener("mouseleave", onLeave);
       canvas.removeEventListener("dblclick", onDblClick);
+      canvas.removeEventListener("wheel", onUserWheel);
+      canvas.removeEventListener("mousedown", onUserDown);
+      canvas.removeEventListener("touchstart", onUserDown);
+      window.removeEventListener("mouseup", onUserUp);
+      window.removeEventListener("touchend", onUserUp);
       tooltip.destroy();
       scatterplot.destroy();
+      linkLayer.remove();
       plot.remove();
     },
   };

@@ -26,7 +26,9 @@ embedding(
   theme = NULL,
   width = NULL,
   height = NULL,
-  element_id = NULL
+  element_id = NULL,
+  link_group = NULL,
+  link_key = NULL
 )
 }
 \arguments{
@@ -120,6 +122,14 @@ resize the widget or render it again.}
 \item{width, height}{Widget dimensions (any valid CSS size).}
 
 \item{element_id}{Optional explicit DOM id.}
+
+\item{link_group}{Name of a link group: a selection or hover in this plot
+then shows in the other plots of the group, as \code{\link[=link_plots]{link_plots()}} describes.
+\code{NULL} (the default) links the plot to none.}
+
+\item{link_key}{Name of the column of \code{data} whose values match marks
+across linked plots, such as cell barcodes. \code{NULL} (the default) takes
+the \code{label} column, or the row number when \code{data} has none.}
 }
 \value{
 An \code{htmlwidget} object.
@@ -131,7 +141,8 @@ thousands to millions of cells stay interactive. The legend and an
 optional axis frame are drawn as vector overlays. Lasso selection is on: a
 drag with Shift held draws a lasso, and so does a drag from the circle that
 a click on empty space shows. With \code{mouse_mode = "lasso"} every drag draws
-one. A click on a point selects it.
+one. A click on a point selects it. Selected points keep their colours and
+the others fade.
 }
 \examples{
 set.seed(1)
