@@ -1,8 +1,10 @@
 /**
- * Synthetic data and options for the dev harness demos that tests check:
- * the oncoplot cohort, the lollipop protein, the Kaplan-Meier arms and the
- * IGV genome. They sit in their own module, not in main.ts, which mounts the
- * page, so a test can import them without a page to mount into.
+ * Generated data and options for the dev page demos that tests check: the
+ * oncoplot cohort, the lollipop protein, the Kaplan-Meier arms and the IGV
+ * genome. The dev page draws the lollipop protein as a scale test; its other
+ * plots draw the real data of real-data.ts. These sit in their own module,
+ * not in main.ts, which mounts the page, so a test can import them without
+ * a page to mount into.
  */
 import type { IgvOptions } from "../src/components/igv-config.js";
 import type { PlotomicsData } from "../src/core/index.js";
@@ -346,3 +348,18 @@ export const igvDemoOptions: Partial<IgvOptions> = {
     ],
   },
 };
+
+/** A source of uniform numbers in [0, 1). */
+export type Rand = () => number;
+
+/** mulberry32: a small seeded generator of uniform numbers in [0, 1). */
+export function seededRandom(seed: number): Rand {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}

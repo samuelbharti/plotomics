@@ -1,8 +1,9 @@
 /**
  * The script of the landing page: the copy buttons, and the live demo. Each
- * demo tab loads its plot on demand, in a chunk of its own. The first plot
- * loads when the demo scrolls into view, and a tab switch destroys the plot
- * it replaces, so one plot is live at a time.
+ * demo tab loads its plot on demand, in a chunk of its own, and the plot
+ * loads its data from data/ next to the page. The first plot loads when the
+ * demo scrolls into view, and a tab switch destroys the plot it replaces, so
+ * one plot is live at a time.
  */
 import type { PlotomicsInstance } from "../../pkg-js/src/core/index.js";
 import type { DemoMount } from "./demo-types.js";
@@ -95,12 +96,17 @@ function setupDemo(): void {
       const host = document.createElement("div");
       host.className = "demo-host";
       stage.append(host);
-      const made = mount(host, {
-        theme: { fontFamily, fontSize: 13 },
+      const made = await mount(host, {
+        theme: { fontFamily },
         say(text) {
           if (mine === ticket) status.textContent = text ?? note;
         },
       });
+      // Another tab opened while the data loaded: this plot is not wanted.
+      if (mine !== ticket) {
+        made.destroy();
+        return;
+      }
       plot = made;
       // Size the plot to its box now and on every change, as the R and
       // Python hosts do. The embedding draws nothing until it is sized.

@@ -1,22 +1,31 @@
 // Draws the gallery thumbnails of the landing page into docs/gallery/, one
-// WebP per component. Each component is rendered with seeded demo data in
+// WebP per component. Each component is rendered with the demo data in
 // headless Chromium and exported with its own exportPNG, so a thumbnail
 // shows what the component draws, axes and legends included. The IGV
 // thumbnail is its exportSVG drawn to a canvas, once a track name in the SVG
-// shows that igv.js has loaded the tracks. The data and the per-component
-// setup are in docs/landing/gallery.ts.
+// shows that igv.js has loaded the tracks. The per-component setup is in
+// docs/landing/gallery.ts.
 //
 //   node scripts/landing-thumbnails.mjs [name ...]
 //
-// With no names it draws all 17. Nothing here needs the network: the IGV
-// demo reads the files in pkg-js/dev/fixtures.
+// With no names it draws all 17. The data comes from docs/data, served at
+// data/ as on the landing page. Only the IGV thumbnail needs the network:
+// igv.js loads hg38 from igv.org and a CTCF track from ENCODE.
 //
 // Playwright and esbuild come from pkg-js. The browser comes from
 // Playwright's usual folder, or from PLAYWRIGHT_BROWSERS_PATH. Install it
 // once with:
 //   pnpm --filter plotomics exec playwright install --only-shell chromium
 
-import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import {
+  cp,
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  rm,
+  writeFile,
+} from "node:fs/promises";
 import { createServer } from "node:http";
 import { createRequire } from "node:module";
 import os from "node:os";
@@ -43,11 +52,13 @@ const work = await mkdtemp(path.join(os.tmpdir(), "plotomics-thumbs-"));
 const TYPES = {
   ".html": "text/html; charset=utf-8",
   ".js": "text/javascript; charset=utf-8",
+  ".json": "application/json",
+  ".jpg": "image/jpeg",
 };
 
 try {
-  // The page: the gallery entry, and the IGV fixtures next to it, where
-  // demo-data.ts looks for them.
+  // The page: the gallery entry, and the data files in data/, where
+  // real-data.ts looks for them.
   await build({
     entryPoints: [path.join(repo, "docs/landing/gallery.ts")],
     outfile: path.join(work, "gallery.js"),
@@ -56,13 +67,12 @@ try {
     target: ["es2020"],
     logLevel: "warning",
   });
-  await cp(
-    path.join(repo, "pkg-js/dev/fixtures"),
-    path.join(work, "fixtures"),
-    {
-      recursive: true,
-    },
-  );
+  await mkdir(path.join(work, "data"));
+  for (const f of await readdir(path.join(repo, "docs/data"))) {
+    if (!f.endsWith(".md")) {
+      await cp(path.join(repo, "docs/data", f), path.join(work, "data", f));
+    }
+  }
   await writeFile(
     path.join(work, "index.html"),
     '<!doctype html><meta charset="utf-8"><body style="margin:0;background:#fff">' +

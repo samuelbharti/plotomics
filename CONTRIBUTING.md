@@ -51,8 +51,10 @@ per-datum SVG/DOM for the data layer:
 4. **Unit test**: `pkg-js/test/<name>.test.ts` for the pure helpers.
 
 5. **Dev demo**: add a `demos.<name>` entry in `pkg-js/dev/main.ts`
-   with synthetic data at scale (≥100k where meaningful) so it can be eyeballed
-   via `pnpm --filter plotomics dev`.
+   that draws real data from `docs/data`, with a title and a subtitle, and
+   a `"<name> scale test"` entry at scale (≥100k where meaningful), sampled
+   from that data with jitter, so both can be checked by eye via
+   `pnpm --filter plotomics dev`.
 
 6. **R wrapper**
    - `pkg-r/R/<name>.R`: exported `<name>()` constructor calling
