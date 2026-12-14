@@ -8,6 +8,7 @@ import {
   normalizeToUnit,
   paddedExtent,
   resolveColorMode,
+  valueOrder,
 } from "../src/components/embedding.js";
 
 describe("embedding helpers", () => {
@@ -31,8 +32,10 @@ describe("embedding helpers", () => {
     expect(resolveColorMode(new Float32Array([1, 2]), "auto")).toBe(
       "continuous",
     );
-    // Force overrides detection.
-    expect(resolveColorMode(["cl1"], "continuous")).toBe("continuous");
+    // Force overrides detection, but text has no place on a ramp: it
+    // stays categorical.
+    expect(resolveColorMode(["cl1"], "continuous")).toBe("categorical");
+    expect(resolveColorMode([1, 2], "continuous")).toBe("continuous");
     expect(resolveColorMode([1, 2], "categorical")).toBe("categorical");
     // No column, or no value in it, colours nothing.
     expect(resolveColorMode(undefined, "auto")).toBeNull();
@@ -238,5 +241,17 @@ describe("embedding category edge cases", () => {
   it("colours nothing for a column with no value", () => {
     expect(resolveColorMode([null, null] as unknown as string[])).toBeNull();
     expect(resolveColorMode([Number.NaN], "categorical")).toBeNull();
+  });
+});
+
+describe("embedding drawing order", () => {
+  it("draws missing values first and the highest value last", () => {
+    expect(valueOrder(new Float32Array([3, Number.NaN, 1, 2]))).toEqual([
+      1, 2, 3, 0,
+    ]);
+  });
+
+  it("keeps the row order of equal values", () => {
+    expect(valueOrder([1, 1, 0, 1])).toEqual([2, 0, 1, 3]);
   });
 });

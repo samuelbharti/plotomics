@@ -1,11 +1,15 @@
 import { describe, it, expect } from "vitest";
 import {
   fitTransform,
+  imageFrame,
   isCategorical,
   medianNeighbourDistance,
   numericExtent,
+  spatialDomain,
   spatialLevels,
+  spotExtent,
   spotRadius,
+  valueOrder,
 } from "../src/components/spatial.js";
 
 /** Spots on a square grid, with `step` between neighbours. */
@@ -352,5 +356,121 @@ describe("spatial spot spacing with spots far off", () => {
     const s = medianNeighbourDistance(small.xs, small.ys) as number;
     expect(l / 1e100).toBeCloseTo(1, 9);
     expect(s / 1e-100).toBeCloseTo(1, 9);
+  });
+});
+
+describe("spatial levels that leave out values", () => {
+  it("puts the values the given levels leave out after them", () => {
+    // A difference in case: "cluster 2" is not "Cluster 2".
+    const col = ["Cluster 10", "Cluster 2", "Cluster 1", null, "Cluster 2"];
+    expect(spatialLevels(col, ["Cluster 1", "cluster 2"])).toEqual([
+      "Cluster 1",
+      "cluster 2",
+      "Cluster 2",
+      "Cluster 10",
+    ]);
+    // Every value listed: the given levels, as given, once each.
+    expect(spatialLevels(["b", "a"], ["b", "a", "b"])).toEqual(["b", "a"]);
+    // Numbers keyed as text match their level.
+    expect(spatialLevels([1, 2, 0.5], ["1", "2"])).toEqual(["1", "2", "0.5"]);
+  });
+});
+
+describe("spatial colour range", () => {
+  const values = [-1, 0.5, 3];
+  it("spans the values on a sequential ramp", () => {
+    expect(
+      spatialDomain(values, {
+        colormap: "viridis",
+        vmin: null,
+        vmax: null,
+        vcenter: null,
+      }),
+    ).toEqual([-1, 3]);
+  });
+
+  it("centres a diverging ramp on 0, or on vcenter", () => {
+    expect(
+      spatialDomain(values, {
+        colormap: "rdbu",
+        vmin: null,
+        vmax: null,
+        vcenter: null,
+      }),
+    ).toEqual([-3, 3]);
+    expect(
+      spatialDomain(values, {
+        colormap: "ltcdiv",
+        vmin: null,
+        vmax: null,
+        vcenter: 1,
+      }),
+    ).toEqual([-1, 3]);
+  });
+
+  it("takes the limits given", () => {
+    expect(
+      spatialDomain(values, {
+        colormap: "viridis",
+        vmin: 0,
+        vmax: 2,
+        vcenter: null,
+      }),
+    ).toEqual([0, 2]);
+    // One limit on a diverging ramp is mirrored about the centre.
+    expect(
+      spatialDomain(values, {
+        colormap: "rdbu",
+        vmin: -2,
+        vmax: null,
+        vcenter: null,
+      }),
+    ).toEqual([-2, 2]);
+  });
+});
+
+describe("spatial drawing order", () => {
+  it("draws missing values first and the highest value last", () => {
+    expect(Array.from(valueOrder([3, null, 1, Number.NaN, 2]))).toEqual([
+      1, 3, 2, 4, 0,
+    ]);
+  });
+
+  it("keeps the row order of equal values", () => {
+    expect(Array.from(valueOrder([1, 1, 0, 1]))).toEqual([2, 0, 1, 3]);
+  });
+});
+
+describe("spatial frame without an image size", () => {
+  it("takes the given size, then the natural size, then the spots", () => {
+    const spots = { x0: 5, y0: 6, width: 10, height: 20 };
+    expect(imageFrame([600, 400], [300, 200], spots)).toEqual({
+      x0: 0,
+      y0: 0,
+      width: 600,
+      height: 400,
+    });
+    expect(imageFrame(null, [300, 200], spots)).toEqual({
+      x0: 0,
+      y0: 0,
+      width: 300,
+      height: 200,
+    });
+    // A size with no area, as from R or Python without one, is passed over.
+    expect(imageFrame([Number.NaN, 0], null, spots)).toEqual(spots);
+    expect(imageFrame(null, null, null)).toBeNull();
+  });
+
+  it("boxes the spots in image pixels, with room for the spots at the edge", () => {
+    expect(spotExtent([10, 20, null], [5, 15, 99], 2, 3)).toEqual({
+      x0: 17,
+      y0: 7,
+      width: 26,
+      height: 26,
+    });
+    // Spots on one line still get a box with an area.
+    const line = spotExtent([1, 2], [4, 4], 1, 0);
+    expect(line?.height).toBe(1);
+    expect(spotExtent([null], [1], 1, 0)).toBeNull();
   });
 });

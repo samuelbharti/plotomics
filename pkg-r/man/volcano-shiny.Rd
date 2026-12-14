@@ -30,6 +30,14 @@ renderVolcano(expr, env = parent.frame(), quoted = FALSE)
 Output and render functions that put a \code{\link[=volcano]{volcano()}} widget in a Shiny app or
 an interactive R Markdown or Quarto document.
 }
+\details{
+In a Shiny app, the selected points go back to the server as
+\verb{input$<output_id>_selected}: a 0-based integer vector of their rows in
+\code{data}. A click on a point selects it, and a drag with Shift held draws a
+lasso. For example, \code{volcanoOutput("volcano")} fills
+\code{input$volcano_selected}. The value updates after every selection and is
+\code{NULL} until the first one. A double-click clears the selection.
+}
 \examples{
 if (interactive() && requireNamespace("shiny", quietly = TRUE)) {
   ui <- shiny::fluidPage(volcanoOutput("v"))

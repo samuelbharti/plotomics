@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { page } from "vitest/browser";
 import { createEmbedding } from "../../src/components/embedding.js";
 import { createSpatial } from "../../src/components/spatial.js";
@@ -1586,5 +1586,159 @@ describe("embedding tooltip after the view moves", () => {
     await new Promise((res) => setTimeout(res, 300));
     // Before the fix the tooltip stayed through the lasso.
     expect(tip().style.opacity).not.toBe("1");
+  });
+});
+
+/** Pixels of the plot canvas in the colour `rgb`. */
+function pixelsOf(el: HTMLElement, rgb: number[]): number {
+  const c = el.querySelector("canvas") as HTMLCanvasElement;
+  const ctx = c.getContext("2d") as CanvasRenderingContext2D;
+  const d = ctx.getImageData(0, 0, c.width, c.height).data;
+  let n = 0;
+  for (let i = 0; i < d.length; i += 4) {
+    if (d[i] === rgb[0] && d[i + 1] === rgb[1] && d[i + 2] === rgb[2]) n += 1;
+  }
+  return n;
+}
+
+/** An SVG image of `w` by `h` pixels, as a data URL. */
+function svgImage(w: number, h: number): string {
+  const svg = `<svg xmlns='http://www.w3.org/2000/svg' width='${w}' height='${h}'><rect width='${w}' height='${h}' fill='#f4ecf0'/></svg>`;
+  return `data:image/svg+xml,${encodeURIComponent(svg)}`;
+}
+
+describe("spatial without an image size", () => {
+  const dark = [0x1a, 0x1a, 0x1a];
+
+  it("draws the spots with no image and no size", () => {
+    const el = container(300, 300);
+    instances.push(
+      flush(el, {
+        data: { columns: { x: [10, 20, 30], y: [10, 30, 20] } },
+        options: { showLegend: false, spotOpacity: 1 },
+      }),
+    );
+    // Before the fix nothing was drawn: there was no size to fit.
+    expect(pixelsOf(el, dark)).toBeGreaterThan(500);
+  });
+
+  it("fits the image at its natural size once it loads", async () => {
+    const el = container(400, 200);
+    instances.push(
+      flush(el, {
+        data: {
+          columns: { x: [50, 100], y: [25, 50] },
+          meta: { image: svgImage(200, 100), spotDiameter: 10 },
+        },
+        options: { showLegend: false, spotOpacity: 1 },
+      }),
+    );
+    // The 200 x 100 image fills the widget at scale 2, so the spot at
+    // (50, 25) lands at (100, 50).
+    await expect.poll(() => pixel(el, 100, 50), poll).toEqual(dark);
+    expect(pixel(el, 200, 100)).toEqual(dark);
+  });
+
+  it("places spots by the scale factor of the image", () => {
+    const el = container(400, 200);
+    instances.push(
+      flush(el, {
+        data: {
+          columns: { x: [200], y: [100] },
+          meta: {
+            imgWidth: 200,
+            imgHeight: 100,
+            scaleFactor: 0.5,
+            spotDiameter: 20,
+          },
+        },
+        options: { showLegend: false, spotOpacity: 1, showImage: false },
+      }),
+    );
+    // (200, 100) at half scale is (100, 50) on the image, (200, 100) here.
+    expect(pixel(el, 200, 100)).toEqual(dark);
+    // The diameter scales too: 20 units are 10 image px, 20 px here.
+    expect(pixel(el, 208, 100)).toEqual(dark);
+    expect(pixel(el, 214, 100)).not.toEqual(dark);
+  });
+});
+
+describe("spatial image that fails to load", () => {
+  it("says so on the plot and in the console, and draws the spots", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      const el = container(300, 300);
+      instances.push(
+        createSpatial(el, {
+          data: {
+            columns: { x: [20, 80], y: [20, 80] },
+            meta: {
+              image: "data:image/png;base64,AAAA",
+              imgWidth: 100,
+              imgHeight: 100,
+              spotDiameter: 10,
+            },
+          },
+          options: { showLegend: false, spotOpacity: 1 },
+        }),
+      );
+      await expect
+        .poll(() => svgTexts(el), poll)
+        .toContain("Image failed to load");
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(String(warn.mock.calls[0]?.[0])).toContain(
+        "the tissue image could not be loaded",
+      );
+      expect(pixelsOf(el, [0x1a, 0x1a, 0x1a])).toBeGreaterThan(50);
+    } finally {
+      warn.mockRestore();
+    }
+  });
+});
+
+describe("spatial values drawn high on top", () => {
+  // Two spots at one place: the high value 10 first, then the low value 1.
+  const data = {
+    columns: {
+      x: [50, 50, 0, 100],
+      y: [50, 50, 0, 100],
+      color: [10, 1, 0, 10],
+    },
+    meta: { imgWidth: 100, imgHeight: 100, spotDiameter: 10 },
+  };
+  const dist = (a: number[], hex: string) => {
+    const n = Number.parseInt(hex.slice(1, 7), 16);
+    const b = [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+    return Math.hypot(...a.map((v, i) => v - (b[i] as number)));
+  };
+
+  it("draws the higher value over the lower, or keeps the row order", () => {
+    const el = container(300, 300);
+    instances.push(
+      flush(el, {
+        data,
+        options: { showLegend: false, spotOpacity: 1, showImage: false },
+      }),
+    );
+    const high = ramp("viridis")(1);
+    const low = ramp("viridis")(0.1);
+    const top = pixel(el, 150, 150);
+    // Before the fix the low value, last in the rows, covered the high one.
+    expect(dist(top, high)).toBeLessThan(dist(top, low));
+
+    const rows = container(300, 300);
+    instances.push(
+      flush(rows, {
+        data,
+        options: {
+          showLegend: false,
+          spotOpacity: 1,
+          showImage: false,
+          highOnTop: false,
+        },
+      }),
+    );
+    const last = pixel(rows, 150, 150);
+    expect(dist(last, low)).toBeLessThan(dist(last, high));
   });
 });

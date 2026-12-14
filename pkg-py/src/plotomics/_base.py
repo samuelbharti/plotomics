@@ -368,14 +368,14 @@ class PlotomicsWidget(anywidget.AnyWidget):
     """Options of the plot, with the camelCase keys of the JavaScript."""
     _height = traitlets.Int(480).tag(sync=True)
     # JS -> Python: the latest selection from the component. Its shape depends on
-    # the component: a list of point indices for a lasso selection (Embedding),
-    # or a single clicked node id (a string) or None for a click selection
-    # (Network). Observe it with ``widget.observe(fn, names="selected")``.
+    # the component: a list of point indices for a lasso or click selection
+    # (Embedding, Volcano), or a single clicked node id (a string) or None for
+    # a click selection (Network). Observe it with ``widget.observe(fn, names="selected")``.
     selected = traitlets.Any(default_value=[]).tag(sync=True)
     """The latest selection in the browser.
 
-    A list of point indices for a lasso selection in an Embedding, or the id
-    of the clicked node (a string), or None, in a Network. Observe it with
+    A list of point indices for a selection in an Embedding or a Volcano, or
+    the id of the clicked node (a string), or None, in a Network. Observe it with
     ``widget.observe(fn, names="selected")``.
     """
     @traitlets.validate("options")

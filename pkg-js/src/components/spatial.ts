@@ -20,16 +20,28 @@
  * sits in a gutter right of the image, so it never covers the tissue.
  *
  * ## Data
- * - `columns.x`, `columns.y`  `number[]`  spot centres in IMAGE pixel
- *                                          coordinates (required)
+ * - `columns.x`, `columns.y`  `number[]`  spot centres (required); times
+ *                                          `meta.scaleFactor` they are image
+ *                                          pixel coordinates
  * - `columns.color`  `string[] | number[]`  strings categorical, numbers continuous
  * - `columns.label`  `string[]`  optional per-spot tooltip label
- * - `meta.image`         `string`  URL of the tissue image
- * - `meta.imgWidth` / `meta.imgHeight`  `number`  its natural size
- * - `meta.spotDiameter`  `number`  spot diameter in image pixels; when absent,
- *                                    the median distance from a spot to its
- *                                    nearest neighbour, so neighbours touch
- * - `meta.levels` / `meta.colors`  `string[]`  fix categorical order and colours
+ * - `meta.image`         `string`  URL of the tissue image, a data URL
+ *                                    included; without one the spots are
+ *                                    drawn on a plain panel
+ * - `meta.imgWidth` / `meta.imgHeight`  `number`  the size of the image in
+ *                                    pixels; when absent, its natural size
+ *                                    once it loads, and until then, or with
+ *                                    no image, the extent of the spots
+ * - `meta.scaleFactor`   `number`  image pixels per unit of x and y, as the
+ *                                    scale factor of a low-resolution Visium
+ *                                    image; 1 when absent
+ * - `meta.spotDiameter`  `number`  spot diameter in the units of x and y;
+ *                                    when absent, the median distance from a
+ *                                    spot to its nearest neighbour, so
+ *                                    neighbours touch
+ * - `meta.levels` / `meta.colors`  `string[]`  fix categorical order and
+ *                                    colours; values missing from the levels
+ *                                    follow them, in natural order
  */
 import {
   type PlotomicsData,
@@ -55,9 +67,12 @@ import {
   compositePNG,
   ramp,
   categoricalColors,
+  colorDomain,
+  isDivergingRamp,
   domainTicks,
   fitDomainTicks,
   formatTicks,
+  formatValue,
   isFlatRange,
 } from "../core/index.js";
 import {
@@ -74,6 +89,28 @@ export interface SpatialOptions {
   colorMode: SpatialColorMode;
   /** Sequential ramp used for continuous colouring. */
   colormap: RampName;
+  /**
+   * Low end of the continuous colour range. `null` (the default) takes the
+   * smallest value, and with a diverging colormap the range is symmetric
+   * about `vcenter`. A value below it takes the colour of the low end.
+   */
+  vmin: number | null;
+  /** High end of the continuous colour range, read as `vmin` is. */
+  vmax: number | null;
+  /**
+   * The value a diverging colormap ("rdbu", "ltcdiv") puts at its neutral
+   * middle: the automatic range is symmetric about it, and a `vmin` or
+   * `vmax` given alone is mirrored about it. `null` (the default) is 0. It
+   * changes nothing with a sequential colormap, or when both `vmin` and
+   * `vmax` are given.
+   */
+  vcenter: number | null;
+  /**
+   * With continuous colour, draw the spots with higher values over those
+   * with lower ones, so a few high spots stay in view where spots overlap.
+   * `false` draws them in row order.
+   */
+  highOnTop: boolean;
   /** Multiplier on the spot diameter; 1 draws spots at their true size. */
   spotScale: number;
   /** Spot fill opacity in [0, 1]. Lower it to read the histology underneath. */
@@ -90,6 +127,10 @@ export interface SpatialOptions {
 export const defaultSpatialOptions: SpatialOptions = {
   colorMode: "auto",
   colormap: "viridis",
+  vmin: null,
+  vmax: null,
+  vcenter: null,
+  highOnTop: true,
   spotScale: 1,
   spotOpacity: 0.85,
   showImage: true,
@@ -466,22 +507,153 @@ export function sortCategories(values: Iterable<unknown>): string[] {
 }
 
 /**
- * The levels of a categorical colour column: the given ones, else the
- * distinct values in natural order. Missing values are not a level.
+ * The levels of a categorical colour column: the given ones in their
+ * order, then the values of the column that they leave out, in natural
+ * order, so a spot whose value is not listed still has a colour and a
+ * legend row. Without given levels, the distinct values in natural order.
+ * Missing values are not a level.
  */
 export function spatialLevels(
   col: ArrayLike<unknown> | undefined,
   given?: readonly unknown[],
 ): string[] {
-  if (given?.length) return given.map(String);
+  const listed = (given ?? []).map(String);
+  const known = new Set(listed);
   const seen = new Map<string, unknown>();
   if (col) {
     for (let i = 0; i < col.length; i += 1) {
       const v = col[i];
-      if (!isMissing(v) && !seen.has(String(v))) seen.set(String(v), v);
+      if (isMissing(v)) continue;
+      const key = String(v);
+      if (!known.has(key) && !seen.has(key)) seen.set(key, v);
     }
   }
-  return sortCategories(seen.values());
+  return [...new Set(listed), ...sortCategories(seen.values())];
+}
+
+/**
+ * The range of values a continuous colour ramp spans. With no `vmin` or
+ * `vmax` and a sequential colormap it is the range of the values, and when
+ * they all have one value, both ends are that value, which the colour bar
+ * labels once. Otherwise it is the one {@link colorDomain} gives, centred
+ * on `vcenter` for a diverging colormap.
+ */
+export function spatialDomain(
+  values: ArrayLike<number>,
+  opts: Pick<SpatialOptions, "vmin" | "vmax" | "vcenter" | "colormap">,
+): [number, number] {
+  const diverging = isDivergingRamp(opts.colormap);
+  const vmin = finiteOrNull(opts.vmin);
+  const vmax = finiteOrNull(opts.vmax);
+  if (vmin === null && vmax === null && !diverging) {
+    return finiteExtent(values) ?? [0, 1];
+  }
+  return colorDomain(values, {
+    vmin,
+    vmax,
+    diverging,
+    center: finiteOrNull(opts.vcenter),
+  });
+}
+
+/** A finite number as it is; anything else, null and NaN included, null. */
+function finiteOrNull(v: unknown): number | null {
+  return typeof v === "number" && Number.isFinite(v) ? v : null;
+}
+
+/**
+ * The order to draw spots in: missing values first, then by value from
+ * low to high, so the highest spots end on top. Equal values keep their
+ * row order.
+ */
+export function valueOrder(
+  values: ArrayLike<unknown>,
+  n = values.length,
+): Int32Array {
+  const key = new Float64Array(n);
+  for (let i = 0; i < n; i += 1) {
+    const v = values[i];
+    key[i] =
+      typeof v === "number" && Number.isFinite(v)
+        ? v
+        : Number.NEGATIVE_INFINITY;
+  }
+  return Int32Array.from({ length: n }, (_, i) => i).sort(
+    (a, b) => (key[a] as number) - (key[b] as number) || a - b,
+  );
+}
+
+/** A box in image pixels: its left and top edges, width and height. */
+export interface ImageFrame {
+  x0: number;
+  y0: number;
+  width: number;
+  height: number;
+}
+
+/**
+ * The part of the image plane the plot fits into the widget. The size
+ * `given` in the data wins, then the `natural` size of the loaded image,
+ * each from the image's top left corner. Without either it is `spots`, the
+ * box around the spots, which a plot with no image size fits. Null when
+ * none of them has an area.
+ */
+export function imageFrame(
+  given: [number, number] | null,
+  natural: [number, number] | null,
+  spots: ImageFrame | null,
+): ImageFrame | null {
+  const area = (s: [number, number] | null) =>
+    s !== null && s[0] > 0 && s[1] > 0 && Number.isFinite(s[0] * s[1]);
+  if (given && area(given)) {
+    return { x0: 0, y0: 0, width: given[0], height: given[1] };
+  }
+  if (natural && area(natural)) {
+    return { x0: 0, y0: 0, width: natural[0], height: natural[1] };
+  }
+  if (spots && area([spots.width, spots.height])) return spots;
+  return null;
+}
+
+/**
+ * The box around the spots in image pixels: each coordinate times `scale`,
+ * the image pixels per unit, with `pad` image pixels added on each side so
+ * the spots at the edge are drawn whole. A spot with a missing coordinate
+ * is left out. Null with no spot; spots on one line, or at one place, get
+ * a box `2 * pad` across on the flat side, or 1 when `pad` is 0.
+ */
+export function spotExtent(
+  xs: ArrayLike<number | null>,
+  ys: ArrayLike<number | null>,
+  scale: number,
+  pad: number,
+): ImageFrame | null {
+  let x0 = Infinity;
+  let x1 = -Infinity;
+  let y0 = Infinity;
+  let y1 = -Infinity;
+  const n = Math.min(xs.length, ys.length);
+  for (let i = 0; i < n; i += 1) {
+    const x = xs[i];
+    const y = ys[i];
+    if (x == null || y == null || !Number.isFinite(x) || !Number.isFinite(y)) {
+      continue;
+    }
+    if (x < x0) x0 = x;
+    if (x > x1) x1 = x;
+    if (y < y0) y0 = y;
+    if (y > y1) y1 = y;
+  }
+  if (!(x0 <= x1 && y0 <= y1)) return null;
+  const p = Number.isFinite(pad) && pad > 0 ? pad : 0;
+  const side = (lo: number, hi: number): [number, number] => {
+    const a = lo * scale - p;
+    const b = hi * scale + p;
+    return b > a ? [a, b - a] : [a - 0.5, 1];
+  };
+  const [left, width] = side(x0, x1);
+  const [top, height] = side(y0, y1);
+  return { x0: left, y0: top, width, height };
 }
 
 // ---------------------------------------------------------------------------
@@ -505,8 +677,12 @@ export const createSpatial: PlotomicsFactory<SpatialOptions> = (
   /** Width of the legend gutter right of the image, 0 without a legend. */
   let gutter = 0;
   let fit: FitTransform = { scale: 1, offsetX: 0, offsetY: 0 };
+  /** The box of the image plane the plot shows, in screen px. */
+  let panel = { left: 0, top: 0, width: 0, height: 0 };
   let image: HTMLImageElement | null = null;
   let imageUrl = "";
+  /** The URL of the image that failed to load, which the plot then says. */
+  let failedUrl = "";
 
   el.style.position = el.style.position || "relative";
   const canvas = document.createElement("canvas");
@@ -533,8 +709,57 @@ export const createSpatial: PlotomicsFactory<SpatialOptions> = (
   const ys = () => (data.columns.y as ArrayLike<number>) ?? [];
   const colorCol = () => data.columns.color as unknown[] | undefined;
   const labels = () => (data.columns.label as string[]) ?? [];
-  const imgW = () => (data.meta?.imgWidth as number) ?? 1;
-  const imgH = () => (data.meta?.imgHeight as number) ?? 1;
+  /** Image pixels per unit of x and y. */
+  const scaleFactor = (): number => {
+    const s = data.meta?.scaleFactor;
+    return typeof s === "number" && Number.isFinite(s) && s > 0 ? s : 1;
+  };
+  // The box around the spots, kept until the data or the spot scale changes.
+  let spotBoxOf: {
+    data: PlotomicsData;
+    spotScale: number;
+    box: ImageFrame | null;
+  } | null = null;
+  /** The box around the spots in image px, with room for a spot's radius. */
+  function spotBox(): ImageFrame | null {
+    if (
+      !spotBoxOf ||
+      spotBoxOf.data !== data ||
+      spotBoxOf.spotScale !== opts.spotScale
+    ) {
+      const sf = scaleFactor();
+      spotBoxOf = {
+        data,
+        spotScale: opts.spotScale,
+        box: spotExtent(xs(), ys(), sf, (spotD() * sf * opts.spotScale) / 2),
+      };
+    }
+    return spotBoxOf.box;
+  }
+  /**
+   * The part of the image plane the plot shows (see imageFrame), and
+   * whether it is the image's own box, where the image is drawn.
+   */
+  function frame(): { box: ImageFrame; ofImage: boolean } {
+    const w = data.meta?.imgWidth;
+    const h = data.meta?.imgHeight;
+    const given: [number, number] | null =
+      typeof w === "number" && typeof h === "number" ? [w, h] : null;
+    const natural: [number, number] | null = image
+      ? [image.naturalWidth, image.naturalHeight]
+      : null;
+    const own = imageFrame(given, natural, null);
+    if (own) return { box: own, ofImage: true };
+    return {
+      box: imageFrame(null, null, spotBox()) ?? {
+        x0: 0,
+        y0: 0,
+        width: 1,
+        height: 1,
+      },
+      ofImage: false,
+    };
+  }
   // The diameter derived from the spacing, kept until new data arrives.
   let derived: { data: PlotomicsData; diameter: number } | null = null;
   /** Spot diameter in image px: the given one, else from the spacing. */
@@ -574,15 +799,18 @@ export const createSpatial: PlotomicsFactory<SpatialOptions> = (
     if (x == null || y == null || !Number.isFinite(x) || !Number.isFinite(y)) {
       return null;
     }
-    return [fit.offsetX + x * fit.scale, fit.offsetY + y * fit.scale];
+    const k = scaleFactor() * fit.scale;
+    return [fit.offsetX + x * k, fit.offsetY + y * k];
   }
 
   // ---- image loading ----
   function ensureImage() {
-    const url = (data.meta?.image as string) ?? "";
+    const given = data.meta?.image;
+    const url = typeof given === "string" ? given : "";
     if (url === imageUrl) return;
     imageUrl = url;
     image = null;
+    failedUrl = "";
     if (!url) {
       render();
       return;
@@ -607,8 +835,16 @@ export const createSpatial: PlotomicsFactory<SpatialOptions> = (
     };
     im.onerror = () => {
       if (imageUrl !== url) return;
-      if (im.crossOrigin) load(url, false);
-      else render();
+      if (im.crossOrigin) {
+        load(url, false);
+        return;
+      }
+      // The spots are still drawn, on the empty panel, which says so.
+      failedUrl = url;
+      console.warn(
+        `plotomics spatial: the tissue image could not be loaded from ${shortUrl(url)}; the spots are drawn without it.`,
+      );
+      render();
     };
     im.src = url;
   }
@@ -620,7 +856,7 @@ export const createSpatial: PlotomicsFactory<SpatialOptions> = (
     lastPointer.y = e.clientY;
     const { x: mx, y: my } = plot.pointer(e.clientX, e.clientY);
     const x = xs();
-    const r = spotRadius(spotD(), fit.scale, opts.spotScale);
+    const r = spotRadius(spotD() * scaleFactor(), fit.scale, opts.spotScale);
     const hitR = Math.max(r, 3);
     let best = -1;
     let bestD = Infinity;
@@ -641,13 +877,15 @@ export const createSpatial: PlotomicsFactory<SpatialOptions> = (
     const cv = col ? col[best] : undefined;
     const lab = labels()[best];
     const head = lab ? `<b>${esc(lab)}</b><br/>` : "";
+    // A category reads as its legend row does; a number on the ramp in
+    // full, to six significant digits.
     const body = !col
       ? ""
       : isMissing(cv)
         ? "NA"
-        : typeof cv === "string"
-          ? esc(cv)
-          : `${(cv as number).toFixed(2)}`;
+        : typeof cv === "string" || isCategorical(col, opts.colorMode)
+          ? esc(String(cv))
+          : formatValue(cv as number);
     tooltip.show(head + body, lastPointer.x, lastPointer.y);
   }
   function onLeave() {
@@ -702,8 +940,9 @@ export const createSpatial: PlotomicsFactory<SpatialOptions> = (
       // doing arithmetic on those strings yields NaN and took the panel down.
       const nums = col as unknown as ArrayLike<number>;
       // The colour bar states values the spots have: when they all have
-      // one value, lo equals hi, and the bar labels that value once.
-      const [lo, hi] = finiteExtent(nums) ?? [0, 1];
+      // one value, lo equals hi, and the bar labels that value once. A
+      // diverging colormap centres on vcenter (see spatialDomain).
+      const [lo, hi] = spatialDomain(nums, opts);
       let missing = false;
       for (let i = 0; i < x.length; i += 1) {
         const v = nums[i] as number;
@@ -713,26 +952,36 @@ export const createSpatial: PlotomicsFactory<SpatialOptions> = (
     }
     const layout = opts.showLegend ? legendLayout(legendState) : null;
     gutter = layout?.gutter ?? 0;
-    fit = fitTransform(width - gutter, height, imgW(), imgH());
+    // One transform from image px to the plot box, for the image and the
+    // spots, with the box the plot shows filling the room left of the
+    // legend.
+    const { box, ofImage } = frame();
+    fit = fitTransform(width - gutter, height, box.width, box.height);
+    fit.offsetX -= box.x0 * fit.scale;
+    fit.offsetY -= box.y0 * fit.scale;
+    panel = {
+      left: fit.offsetX + box.x0 * fit.scale,
+      top: fit.offsetY + box.y0 * fit.scale,
+      width: box.width * fit.scale,
+      height: box.height * fit.scale,
+    };
     ctx.clearRect(0, 0, width, height);
     if (setCanvasColour(ctx, "fillStyle", theme.background, el)) {
       ctx.fillRect(0, 0, width, height);
     }
 
-    const dw = imgW() * fit.scale;
-    const dh = imgH() * fit.scale;
-
-    // Tissue underlay. While the image is still loading, a neutral panel keeps
-    // the spots from floating on the page background.
+    // Tissue underlay. With no image, while it is still loading, or when
+    // it failed to load, a neutral panel keeps the spots from floating on
+    // the page background.
     if (opts.showImage) {
-      if (image && withImage) {
+      if (imageUrl && image && withImage && ofImage) {
         ctx.globalAlpha = opts.imageOpacity;
-        ctx.drawImage(image, fit.offsetX, fit.offsetY, dw, dh);
+        ctx.drawImage(image, panel.left, panel.top, panel.width, panel.height);
         ctx.globalAlpha = 1;
       } else if (setCanvasColour(ctx, "fillStyle", theme.grid, el)) {
         // A grid colour that paints nothing, such as "none", draws no
         // panel; var() and currentColor take the plot element's value.
-        ctx.fillRect(fit.offsetX, fit.offsetY, dw, dh);
+        ctx.fillRect(panel.left, panel.top, panel.width, panel.height);
       }
     }
 
@@ -740,7 +989,7 @@ export const createSpatial: PlotomicsFactory<SpatialOptions> = (
       renderOverlay(null);
       return;
     }
-    const r = spotRadius(spotD(), fit.scale, opts.spotScale);
+    const r = spotRadius(spotD() * scaleFactor(), fit.scale, opts.spotScale);
 
     ctx.globalAlpha = opts.spotOpacity;
     // Each palette and theme colour as the canvas reads it, var() and
@@ -778,15 +1027,20 @@ export const createSpatial: PlotomicsFactory<SpatialOptions> = (
       const { lo, hi } = legendState;
       const fn = ramp(opts.colormap);
       // Spots of a flat range take the middle of the ramp, where the
-      // colour bar labels their value.
+      // colour bar labels their value. A value past an end of the range
+      // takes the colour of that end.
       const flat = isFlatRange(lo, hi);
-      for (let i = 0; i < x.length; i += 1) {
+      // The highest values go last, on top, and the missing ones first.
+      const order = opts.highOnTop ? valueOrder(nums, x.length) : null;
+      for (let k = 0; k < x.length; k += 1) {
+        const i = order ? (order[k] as number) : k;
         const v = nums[i] as number;
         if (isMissing(v) || !Number.isFinite(v)) {
           dot(i, MISSING_COLOR);
           continue;
         }
-        dot(i, fn(flat ? 0.5 : (v - lo) / (hi - lo)));
+        const t = flat ? 0.5 : (v - lo) / (hi - lo);
+        dot(i, fn(Math.min(1, Math.max(0, t))));
       }
     } else {
       const fill = read(theme.foreground);
@@ -956,7 +1210,9 @@ export const createSpatial: PlotomicsFactory<SpatialOptions> = (
 
   function drawOverlay(layout: LegendLayout) {
     while (svg.firstChild) svg.removeChild(svg.firstChild);
-    if (!width || !height || !layout) return;
+    if (!width || !height) return;
+    drawImageNote();
+    if (!layout) return;
     const fs = sizes.label;
     const sw = swatchSize();
     // The left edge of the legend, in the gutter right of the image.
@@ -1038,6 +1294,32 @@ export const createSpatial: PlotomicsFactory<SpatialOptions> = (
   /** Side of a legend swatch: 9 px next to the default 11 px labels. */
   function swatchSize(): number {
     return Math.round((sizes.label * 9) / 11);
+  }
+
+  /**
+   * A short note at the top of the panel when the tissue image failed to
+   * load, over a box in the background colour so it reads over the spots.
+   */
+  function drawImageNote() {
+    if (!failedUrl || failedUrl !== imageUrl || !opts.showImage) return;
+    const fs = sizes.label;
+    const note = fitText(IMAGE_FAILED, panel.width - 8, fs, theme.fontFamily);
+    if (!note) return;
+    const w = textWidth(note, fs, theme.fontFamily) + 8;
+    const cx = panel.left + panel.width / 2;
+    const top = Math.max(0, panel.top) + 4;
+    const back = document.createElementNS(SVG_NS, "rect");
+    back.setAttribute("x", String(cx - w / 2));
+    back.setAttribute("y", String(top));
+    back.setAttribute("width", String(w));
+    back.setAttribute("height", String(Math.round(fs * 1.5)));
+    back.setAttribute("rx", "3");
+    back.setAttribute("fill", theme.background);
+    back.setAttribute("fill-opacity", "0.85");
+    svg.appendChild(back);
+    svg.appendChild(
+      text(cx, top + Math.round(fs * 1.1), note, theme.foreground, "middle"),
+    );
   }
 
   /** A legend swatch beside the label whose baseline is at `y`. */
@@ -1176,12 +1458,18 @@ export const createSpatial: PlotomicsFactory<SpatialOptions> = (
 
 /** Colour of a spot whose colour value is missing. */
 const MISSING_COLOR = "#BDBDBD";
+/** The note on the panel when the tissue image failed to load. */
+const IMAGE_FAILED = "Image failed to load";
 const TAINTED =
   "plotomics spatial: the tissue image comes from another origin without " +
   "CORS headers, so the browser blocks exporting it; the export shows the " +
   "spots and legend without the image.";
 
 // ---- small utilities ----
+/** A URL short enough for a message: a long one, such as a data URL, is cut. */
+function shortUrl(url: string): string {
+  return url.length > 80 ? `${url.slice(0, 60)}...` : url;
+}
 function esc(s: string): string {
   return s.replace(/[&<>"']/g, (c) =>
     c === "&"

@@ -2,9 +2,17 @@
 
 from __future__ import annotations
 
+import base64
+import io
 import math
 import numbers
+import os
+import re
+import struct
+import warnings
+import zlib
 from decimal import Decimal
+from pathlib import Path
 from typing import Any, Literal
 
 import numpy as np
@@ -16,10 +24,12 @@ from ._base import (
     _check_choice,
     _column,
     _numeric_values,
+    _require_flag,
     _text_or_none,
     _to_float32,
     pack_columns,
 )
+from .embedding import _optional_number
 
 
 class Spatial(PlotomicsWidget):
@@ -52,30 +62,63 @@ class Spatial(PlotomicsWidget):
     ----------
     data:
         A pandas ``DataFrame`` or mapping of arrays with numeric ``x`` and
-        ``y`` columns that give the spot centres in image pixel coordinates.
-        Optional ``color`` and ``label`` columns. A missing ``color`` is drawn
-        grey and keyed "NA", and a spot with a missing ``x`` or ``y`` is not
-        drawn.
+        ``y`` columns that give the spot centres: times ``scale_factor``, they
+        are pixel coordinates on the image. Optional ``color`` and ``label``
+        columns. A missing ``color`` is drawn grey and keyed "NA", and a spot
+        with a missing ``x`` or ``y`` is not drawn.
     image:
-        URL or path of the tissue image, as the browser will fetch it.
+        The tissue image: a URL the browser fetches, the path of a local image
+        file (PNG, JPEG, GIF, WebP, BMP or SVG) as a string or a
+        ``pathlib.Path``, a PIL image, or a numpy array of pixels. A file, a
+        PIL image or an array is sent with the widget. An array has the shape
+        ``(height, width)`` for grey, or ``(height, width, 3)`` or
+        ``(height, width, 4)`` for RGB or RGBA, with ``uint8`` values, whole
+        numbers from 0 to 255, floats from 0 to 1, or bools. A string that
+        names no file is sent as a URL. ``None`` (the default) draws the spots
+        on a plain panel. When the image cannot be loaded, the plot says so
+        and draws the spots without it.
     img_width, img_height:
-        Natural size of that image in pixels.
+        Size of the image in pixels. ``None`` (the default) takes the size of
+        a PIL image or an array, else the natural size of the image once it
+        loads, and until then, or with no image, fits the spots.
+    scale_factor:
+        Image pixels per unit of ``x`` and ``y``, such as the
+        ``tissue_lowres_scalef`` of a Visium slide drawn over its
+        low-resolution image. 1 (the default) when the spots are in image
+        pixels already.
     spot_diameter:
-        Spot diameter in image pixels. ``None`` (the default) takes the
-        median distance from a spot to its nearest neighbour, so neighbouring
-        spots touch.
+        Spot diameter in the units of ``x`` and ``y``. ``None`` (the default)
+        takes the median distance from a spot to its nearest neighbour, so
+        neighbouring spots touch.
     levels, colors:
         Fix the categorical order and colours. ``None`` takes the categories of
         a pandas ``Categorical`` color, else the distinct values (text in
         natural order, "2" before "10"; numbers by value), and the theme
         palette. When ``levels`` is given, ``colors`` needs one entry per
-        level, and without ``levels`` at least one per level.
+        level, and without ``levels`` at least one per level. Values of
+        ``color`` missing from ``levels``, as a difference in case makes them,
+        follow the given levels in natural order, in palette colours, and a
+        warning names them.
     color_mode:
         ``"auto"``, ``"categorical"`` or ``"continuous"``.
     colormap:
         Colour ramp for continuous colouring: ``"viridis"``, ``"rdbu"``,
         ``"ltc"`` (an earthy teal to sand to rust sequential ramp) or
         ``"ltcdiv"`` (its diverging counterpart, neutral cream at the midpoint).
+    vmin, vmax:
+        Low and high ends of the continuous colour range. ``None`` (the
+        default) takes the range of the values, and with a diverging colormap
+        (``"rdbu"``, ``"ltcdiv"``) a range symmetric about ``vcenter``. A value
+        past an end takes the colour of that end.
+    vcenter:
+        The value a diverging colormap puts at its neutral middle. The
+        automatic range is symmetric about it, and a ``vmin`` or ``vmax`` given
+        alone is mirrored about it. ``None`` (the default) is 0. It changes
+        nothing with a sequential colormap, or when both ``vmin`` and ``vmax``
+        are given.
+    high_on_top:
+        With continuous colour, draw the spots with higher values over those
+        with lower ones. ``False`` draws them in row order.
     spot_scale:
         Multiplier on the spot diameter. 1 draws the true size.
     spot_opacity, image_opacity:
@@ -128,14 +171,19 @@ class Spatial(PlotomicsWidget):
         self,
         data: Any,
         *,
-        image: str,
-        img_width: float,
-        img_height: float,
+        image: Any = None,
+        img_width: float | None = None,
+        img_height: float | None = None,
+        scale_factor: float = 1.0,
         spot_diameter: float | None = None,
         levels: list[str] | None = None,
         colors: list[str] | None = None,
         color_mode: str = "auto",
         colormap: Literal["viridis", "rdbu", "ltc", "ltcdiv"] = "viridis",
+        vmin: float | None = None,
+        vmax: float | None = None,
+        vcenter: float | None = None,
+        high_on_top: bool = True,
         spot_scale: float = 1.0,
         spot_opacity: float = 0.85,
         image_opacity: float = 1.0,
@@ -149,10 +197,24 @@ class Spatial(PlotomicsWidget):
         yc = _column(data, "y")
         if xc is None or yc is None:
             raise ValueError("`data` must provide `x` and `y` columns.")
-        if not image:
-            raise ValueError("`image` must be a URL or path the browser can fetch.")
-        if img_width <= 0 or img_height <= 0:
-            raise ValueError("`img_width` and `img_height` must be positive.")
+        source, size = _image_source(image)
+        if (img_width is None) != (img_height is None):
+            raise ValueError("`img_width` and `img_height` have to be given together.")
+        if img_width is not None:
+            size_message = "`img_width` and `img_height` have to be positive numbers."
+            size = (
+                _positive(img_width, size_message),
+                _positive(img_height, size_message),
+            )
+        scale = _positive(
+            scale_factor, "`scale_factor` has to be a single positive number."
+        )
+        high_on_top = _require_flag(high_on_top, "high_on_top")
+        limits = {
+            "vmin": _optional_number(vmin, "vmin"),
+            "vmax": _optional_number(vmax, "vmax"),
+            "vcenter": _optional_number(vcenter, "vcenter"),
+        }
         diameter = None if spot_diameter is None else _spot_diameter(spot_diameter)
         _check_choice(colormap, "colormap", ("viridis", "rdbu", "ltc", "ltcdiv"))
         if color_mode not in ("auto", "categorical", "continuous"):
@@ -179,7 +241,9 @@ class Spatial(PlotomicsWidget):
             cats = _category_levels(col)
             if levels is None and cats is not None:
                 levels = cats
-            values = _numeric_values(col)
+            # float64, so a tooltip shows 248,956,422 as given, not the
+            # 248,956,416 float32 holds.
+            values = _numeric_values(col, np.float64)
             # Numeric colours ride the binary transport; categorical ones are
             # strings and travel as JSON, a missing value as null. Numbers
             # read as categories travel as JSON too, at full precision, so
@@ -187,12 +251,13 @@ class Spatial(PlotomicsWidget):
             if values is not None and color_mode != "categorical":
                 packed["color"] = values
             elif values is not None:
-                exact = _numeric_values(col, np.float64)
                 json_columns["color"] = [
-                    None if np.isnan(v) else float(v) for v in exact
+                    None if np.isnan(v) else float(v) for v in values
                 ]
             else:
                 json_columns["color"] = _text_or_none(col)
+            if levels_given and "color" in json_columns:
+                _warn_unlisted(json_columns["color"], levels)
             if not levels_given and colors is not None and values is None:
                 present = (
                     levels
@@ -210,11 +275,14 @@ class Spatial(PlotomicsWidget):
 
         buffer, schema = pack_columns(packed)
 
-        meta: dict[str, Any] = {
-            "image": str(image),
-            "imgWidth": float(img_width),
-            "imgHeight": float(img_height),
-        }
+        meta: dict[str, Any] = {"scaleFactor": scale}
+        # Left out when not given: no image draws the spots on a plain
+        # panel, and no size takes the image's own, or the extent of the
+        # spots.
+        if source is not None:
+            meta["image"] = source
+        if size is not None:
+            meta["imgWidth"], meta["imgHeight"] = size
         # Left out when not given, so the browser derives it from the spacing.
         if diameter is not None:
             meta["spotDiameter"] = diameter
@@ -226,12 +294,15 @@ class Spatial(PlotomicsWidget):
         options: dict[str, Any] = {
             "colorMode": color_mode,
             "colormap": colormap,
+            "highOnTop": high_on_top,
             "spotScale": spot_scale,
             "spotOpacity": spot_opacity,
             "imageOpacity": image_opacity,
             "showImage": show_image,
             "showLegend": show_legend,
         }
+        # Left out when None, so the browser takes them from the data.
+        options.update({k: v for k, v in limits.items() if v is not None})
         if theme is not None:
             options["theme"] = theme
 
@@ -271,3 +342,165 @@ def _spot_diameter(value: Any) -> float:
             "from the spot spacing."
         )
     return out
+
+
+def _positive(value: Any, message: str) -> float:
+    """``value`` as a positive finite float, or a ValueError with ``message``.
+
+    Takes what :func:`_spot_diameter` takes.
+    """
+    try:
+        return _spot_diameter(value)
+    except ValueError:
+        raise ValueError(message) from None
+
+
+def _level_text(value: Any) -> str:
+    """A colour value as the browser keys it: 2.0 as "2", as in R."""
+    if isinstance(value, float) and value.is_integer() and abs(value) < 1e21:
+        return str(int(value))
+    return str(value)
+
+
+def _warn_unlisted(values: list, levels: Any) -> None:
+    """Warn about values of ``color`` that ``levels`` leaves out.
+
+    The browser puts them after the given levels; the warning names them in
+    the words R uses.
+    """
+    listed = {str(v) for v in levels}
+    present = dict.fromkeys(_level_text(v) for v in values if v is not None)
+    absent = [v for v in present if v not in listed]
+    if absent:
+        warnings.warn(
+            f"`levels` leaves out {len(absent)} value(s) of `color`: "
+            f"{', '.join(absent[:10])}. They follow the given levels.",
+            stacklevel=3,
+        )
+
+
+_URL = re.compile(r"^(https?:|data:|blob:|//)", re.IGNORECASE)
+_IMAGE_MESSAGE = (
+    "`image` has to be a URL, the path of an image file, a PIL image, a numpy "
+    "array, or None."
+)
+
+
+def _image_source(image: Any) -> tuple[str | None, tuple[float, float] | None]:
+    """The image as the browser takes it, and its size when known here.
+
+    A URL, or a string that names no file, goes as it is. A file, a PIL
+    image or a numpy array goes as a base64 data URL, so the widget carries
+    it with it.
+    """
+    if image is None:
+        return None, None
+    if isinstance(image, np.ndarray):
+        png, width, height = _png_from_array(image)
+        return _data_url("image/png", png), (float(width), float(height))
+    if _is_pil_image(image):
+        buf = io.BytesIO()
+        picture = image
+        if picture.mode not in ("1", "L", "LA", "P", "RGB", "RGBA", "I", "I;16"):
+            picture = picture.convert("RGBA")
+        picture.save(buf, format="PNG")
+        width, height = image.size
+        return _data_url("image/png", buf.getvalue()), (float(width), float(height))
+    if isinstance(image, str) and image:
+        if _URL.match(image) or not os.path.isfile(image):
+            return image, None
+        return _file_url(Path(image)), None
+    if isinstance(image, os.PathLike):
+        path = Path(image)
+        if not path.is_file():
+            raise ValueError(f"`image` names no file: {path}.")
+        return _file_url(path), None
+    raise ValueError(_IMAGE_MESSAGE)
+
+
+def _is_pil_image(value: Any) -> bool:
+    """True for a PIL image, without importing PIL."""
+    return any(
+        cls.__module__.startswith("PIL.") and cls.__name__ == "Image"
+        for cls in type(value).__mro__
+    )
+
+
+def _data_url(media_type: str, data: bytes) -> str:
+    return f"data:{media_type};base64,{base64.b64encode(data).decode('ascii')}"
+
+
+def _file_url(path: Path) -> str:
+    """A local image file as a data URL, its type read from its first bytes."""
+    data = path.read_bytes()
+    if data.startswith(b"\x89PNG"):
+        media_type = "image/png"
+    elif data.startswith(b"\xff\xd8\xff"):
+        media_type = "image/jpeg"
+    elif data.startswith(b"GIF8"):
+        media_type = "image/gif"
+    elif data.startswith(b"RIFF") and data[8:12] == b"WEBP":
+        media_type = "image/webp"
+    elif data.startswith(b"BM"):
+        media_type = "image/bmp"
+    elif path.suffix.lower() == ".svg":
+        media_type = "image/svg+xml"
+    else:
+        raise ValueError(
+            "`image` has to be a PNG, JPEG, GIF, WebP, BMP or SVG file; "
+            f"{path.name} is none of them."
+        )
+    return _data_url(media_type, data)
+
+
+def _png_from_array(array: np.ndarray) -> tuple[bytes, int, int]:
+    """An array of pixels as PNG bytes, with its width and height."""
+    shape = array.shape
+    if array.ndim == 3 and shape[2] == 1:
+        array = array[:, :, 0]
+    if not (array.ndim == 2 or (array.ndim == 3 and array.shape[2] in (3, 4))):
+        raise ValueError(
+            "`image` as an array has to have the shape (height, width), "
+            f"(height, width, 3) or (height, width, 4); got {shape}."
+        )
+    height, width = array.shape[:2]
+    if height == 0 or width == 0:
+        raise ValueError("`image` as an array has to have at least one pixel.")
+    kind = array.dtype.kind
+    if kind == "b":
+        pixels = array.astype(np.uint8) * 255
+    elif kind in "iu":
+        if array.min() < 0 or array.max() > 255:
+            raise ValueError(
+                "`image` as an array of whole numbers has to hold values from 0 to 255."
+            )
+        pixels = array.astype(np.uint8)
+    elif kind == "f":
+        if not np.isfinite(array).all() or array.min() < 0 or array.max() > 1:
+            raise ValueError(
+                "`image` as an array of floats has to hold values from 0 to 1."
+            )
+        pixels = np.round(array * 255).astype(np.uint8)
+    else:
+        raise ValueError(
+            f"`image` as an array has to hold numbers; got dtype {array.dtype}."
+        )
+    channels = 1 if pixels.ndim == 2 else pixels.shape[2]
+    # PNG colour types: 0 grey, 2 RGB, 6 RGBA.
+    color_type = {1: 0, 3: 2, 4: 6}[channels]
+    rows = pixels.reshape(height, -1)
+    # Each row starts with filter type 0 (none).
+    raw = np.hstack([np.zeros((height, 1), np.uint8), rows]).tobytes()
+
+    def chunk(tag: bytes, body: bytes) -> bytes:
+        crc = zlib.crc32(tag + body) & 0xFFFFFFFF
+        return struct.pack(">I", len(body)) + tag + body + struct.pack(">I", crc)
+
+    header = struct.pack(">IIBBBBB", width, height, 8, color_type, 0, 0, 0)
+    png = (
+        b"\x89PNG\r\n\x1a\n"
+        + chunk(b"IHDR", header)
+        + chunk(b"IDAT", zlib.compress(raw, 6))
+        + chunk(b"IEND", b"")
+    )
+    return png, width, height

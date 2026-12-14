@@ -2,12 +2,14 @@ import { describe, expect, it, vi } from "vitest";
 import {
   afterQuiet,
   baseDomains,
+  boundCamera,
   boundView,
   createRenderLoop,
   isStartView,
   atView,
   frameView,
   holdCamera,
+  straightenView,
   toNdc,
 } from "../src/core/scatter.js";
 
@@ -327,3 +329,58 @@ describe("frameView", () => {
 function view1(): number[] {
   return [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
 }
+
+describe("turning the view", () => {
+  it("takes the turn out of a view and keeps each axis's scale and move", () => {
+    const cos = Math.cos(0.5);
+    const sin = Math.sin(0.5);
+    const view = view1();
+    view[0] = 2 * cos;
+    view[1] = 2 * sin;
+    view[4] = -3 * sin;
+    view[5] = 3 * cos;
+    view[12] = 0.25;
+    expect(straightenView(view)).toBe(true);
+    expect(view[0]).toBeCloseTo(2);
+    expect(view[5]).toBeCloseTo(3);
+    expect([view[1], view[4], view[12]]).toEqual([0, 0, 0.25]);
+    // A straight view is left as it is.
+    expect(straightenView(view)).toBe(false);
+  });
+
+  it("turns an unbounded view only while the plot allows it", () => {
+    const settings: boolean[] = [];
+    const camera = {
+      view: view1(),
+      tick: () => false,
+      setScaleBounds: () => {},
+      config: (s: { isRotate?: boolean }) => {
+        settings.push(!!s.isRotate);
+      },
+    };
+    const set = vi.fn(async () => {});
+    let axes = true;
+    const bounds = boundCamera(
+      {
+        set,
+        reset: () => {},
+        get: (property) => (property === "camera" ? camera : undefined),
+      },
+      {
+        bounded: () => false,
+        aspect: () => 1,
+        home: view1,
+        rotatable: () => !axes,
+      },
+    );
+    // A view turned before the axes were drawn is straightened.
+    camera.view[1] = 0.5;
+    bounds.update();
+    expect(settings).toEqual([false]);
+    expect(camera.view[1]).toBe(0);
+    expect(set).toHaveBeenCalledTimes(1);
+    axes = false;
+    bounds.update();
+    expect(settings).toEqual([false, true]);
+  });
+});

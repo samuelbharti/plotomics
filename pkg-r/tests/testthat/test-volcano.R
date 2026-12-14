@@ -97,3 +97,28 @@ test_that("volcano(label_top_n = Inf) labels every gene, as lollipop() does", {
   expect_equal(volcano(df, label_top_n = -Inf)$x$options$labelTopN, 0L)
   expect_equal(volcano(df, label_top_n = 2)$x$options$labelTopN, 2)
 })
+
+test_that("volcano() reads columns by their exact names", {
+  d <- data.frame(x = c(-2, 2), y = c(3, 4), label_text = c("A", "B"))
+  expect_no_warning(w <- volcano(d))
+  expect_false("label" %in% names(w$x$data$columns))
+})
+
+test_that("volcano() sends the genes to label whatever their statistics", {
+  d <- data.frame(x = c(-2, 0, 2), y = c(3, 0.1, 4),
+                  label = c("TP53", "GAPDH", "MYC"))
+  w <- volcano(d, select_labels = "GAPDH")
+  # One name still goes as an array.
+  json <- as.character(htmlwidgets:::toJSON(w$preRenderHook(w)$x$options))
+  expect_match(json, '"selectLabels":["GAPDH"]', fixed = TRUE)
+  expect_false("selectLabels" %in% names(volcano(d)$x$options))
+  expect_warning(
+    w <- volcano(d, select_labels = c("GAPDH", "BRCA1", NA)),
+    "`select_labels` names 1 gene\\(s\\) not in the `label` column: BRCA1"
+  )
+  expect_equal(as.character(w$x$options$selectLabels), c("GAPDH", "BRCA1"))
+  expect_error(volcano(d, select_labels = 1),
+               "`select_labels` has to be a character vector")
+  expect_error(volcano(d[c("x", "y")], select_labels = "MYC"),
+               "`data` has to have a `label` column")
+})

@@ -13,17 +13,23 @@
 #'   and a warning gives their count. Python gives the same warning.
 #' @param fc_threshold Absolute log2 fold-change cutoff for calling a hit.
 #' @param p_threshold P-value cutoff (applied on the `-log10` scale).
-#' @param point_size Point radius in pixels.
+#' @param point_size Point diameter in pixels.
 #' @param opacity Point opacity in `[0, 1]`.
 #' @param colors Optional named list of hex colors for the three point classes:
 #'   `up`, `down` and `ns` (not significant). `NULL` (the default) uses the
 #'   component's built-in palette.
 #' @param x_label,y_label Axis titles.
 #' @param show_threshold_lines Draw the fold-change and p-value threshold
-#'   guides. The y axis then always reaches the p-value guide.
+#'   guides. The axes then always reach the guides, also when no gene passes.
 #' @param label_top_n Number of top up- and down-regulated genes to label. `Inf`
 #'   labels every up- and down-regulated gene, as in [lollipop()], and `0`
-#'   labels none.
+#'   labels none. The up and down genes take turns for room, most significant
+#'   first, so neither side loses all its labels.
+#' @param select_labels Optional character vector of genes to label whatever
+#'   their p-value, fold change and `label_top_n`, matched against the `label`
+#'   column. Their labels are placed first, and one with no free place next to
+#'   its point is drawn over the others. A name not in `label` gives a
+#'   warning.
 #' @param bounded_view Keep pan and zoom inside the data: zooming out stops at
 #'   the view that shows all of it, a pan stops at its edges, and zooming in
 #'   stops at 1/10,000 of its range. `FALSE` lets the view move freely. Either
@@ -63,6 +69,7 @@ volcano <- function(data,
                     y_label = "-log10 p-value",
                     show_threshold_lines = TRUE,
                     label_top_n = 10,
+                    select_labels = NULL,
                     bounded_view = TRUE,
                     theme = NULL,
                     width = NULL,
@@ -77,9 +84,11 @@ volcano <- function(data,
   bv_require_nonempty(nrow(data), "data")
   bounded_view <- bv_require_flag(bounded_view, "bounded_view")
 
-  x <- bv_require_numeric(data$x, "x")
+  # [[ ]] reads a column by its exact name: `$` would take `x_umap` for a
+  # missing `x`.
+  x <- bv_require_numeric(data[["x"]], "x")
   bv_check_finite(x, "x")
-  y <- bv_require_numeric(data$y, "y")
+  y <- bv_require_numeric(data[["y"]], "y")
   # -log10(0) is Inf (p = 0). Those genes are kept and drawn at the top. JSON
   # has no Inf, so their rows go in `meta`. The warning counts only the rows
   # the browser leaves out, with the words Python uses.
@@ -98,9 +107,10 @@ volcano <- function(data,
   }
 
   columns <- list(x = x, y = y)
-  if (!is.null(data$label)) {
-    columns$label <- as.character(data$label)
+  if ("label" %in% names(data)) {
+    columns$label <- as.character(data[["label"]])
   }
+  select_labels <- bv_select_labels(select_labels, columns$label)
   meta <- list()
   if (length(y_inf) > 0L) meta$yInfinite <- I(as.integer(y_inf - 1L))
 
@@ -115,6 +125,7 @@ volcano <- function(data,
     labelTopN = label_top_n,
     boundedView = bounded_view
   )
+  if (!is.null(select_labels)) options$selectLabels <- select_labels
   if (!is.null(colors)) options$colors <- bv_colour(colors)
   if (!is.null(theme)) options$theme <- theme
 
@@ -122,14 +133,57 @@ volcano <- function(data,
     "volcano", columns,
     meta = meta,
     options = options,
-    width = width, height = height, element_id = element_id
+    width = width, height = height, element_id = element_id,
+    array_options = "selectLabels"
   )
+}
+
+#' Check the genes `select_labels` names
+#'
+#' @param select_labels The argument: `NULL`, or a character vector or factor.
+#' @param label The `label` column as text, or `NULL` when `data` has none.
+#' @return `NULL`, or the names as a character vector without `NA`.
+#' @keywords internal
+#' @noRd
+bv_select_labels <- function(select_labels, label) {
+  if (is.null(select_labels)) {
+    return(NULL)
+  }
+  if (!(is.character(select_labels) || is.factor(select_labels))) {
+    stop("`select_labels` has to be a character vector of gene labels.",
+      call. = FALSE
+    )
+  }
+  if (is.null(label)) {
+    stop(
+      "`select_labels` names genes by their `label`, so `data` has to have ",
+      "a `label` column.",
+      call. = FALSE
+    )
+  }
+  wanted <- unique(as.character(select_labels))
+  wanted <- wanted[!is.na(wanted)]
+  absent <- setdiff(wanted, label)
+  if (length(absent) > 0L) {
+    warning(sprintf(
+      "`select_labels` names %d gene(s) not in the `label` column: %s.",
+      length(absent), paste(utils::head(absent, 10L), collapse = ", ")
+    ), call. = FALSE)
+  }
+  wanted
 }
 
 #' Shiny bindings for volcano
 #'
 #' Output and render functions that put a [volcano()] widget in a Shiny app or
 #' an interactive R Markdown or Quarto document.
+#'
+#' In a Shiny app, the selected points go back to the server as
+#' `input$<output_id>_selected`: a 0-based integer vector of their rows in
+#' `data`. A click on a point selects it, and a drag with Shift held draws a
+#' lasso. For example, `volcanoOutput("volcano")` fills
+#' `input$volcano_selected`. The value updates after every selection and is
+#' `NULL` until the first one. A double-click clears the selection.
 #'
 #' @param output_id Output variable to read from.
 #' @param width,height Element size, passed to

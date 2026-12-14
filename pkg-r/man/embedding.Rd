@@ -11,6 +11,10 @@ embedding(
   opacity = 0.8,
   color_mode = c("auto", "categorical", "continuous"),
   colormap = c("viridis", "rdbu", "ltc", "ltcdiv"),
+  vmin = NULL,
+  vmax = NULL,
+  vcenter = NULL,
+  high_on_top = TRUE,
   mouse_mode = c("panZoom", "lasso"),
   aspect = c("fill", "equal"),
   padding = 0.04,
@@ -37,7 +41,7 @@ missing \code{color} is drawn grey and keyed "NA", and a row with a missing \cod
 or \code{y} is not drawn. An optional \code{label} column supplies per-point tooltip
 text.}
 
-\item{point_size}{Point radius in pixels. Under the default
+\item{point_size}{Point diameter in pixels. Under the default
 \code{point_scale_mode}, the renderer scales it with the camera and clamps it to
 one pixel on a widely scaled plot. Set \code{point_scale_mode = "constant"} to
 draw points at exactly this size.}
@@ -50,11 +54,26 @@ readable, but both floor at one pixel once the camera scale drops below
 \item{opacity}{Point opacity in \verb{[0, 1]}.}
 
 \item{color_mode}{How to read the \code{color} column. \code{"auto"} decides from its
-type, and \code{"categorical"} or \code{"continuous"} forces one of the two.}
+type, and \code{"categorical"} or \code{"continuous"} forces one of the two.
+\code{"continuous"} needs a numeric \code{color}.}
 
 \item{colormap}{Color ramp for continuous coloring: \code{"viridis"}, \code{"rdbu"},
 \code{"ltc"} (an earthy teal to sand to rust sequential ramp) or \code{"ltcdiv"}
 (its diverging counterpart, neutral cream at the midpoint).}
+
+\item{vmin, vmax}{Low and high ends of the continuous colour range. \code{NULL}
+(the default) takes the range of the values, and with a diverging
+colormap (\code{"rdbu"}, \code{"ltcdiv"}) a range symmetric about \code{vcenter}. A value
+past an end takes the colour of that end.}
+
+\item{vcenter}{The value a diverging colormap puts at its neutral middle.
+The automatic range is symmetric about it, and a \code{vmin} or \code{vmax} given
+alone is mirrored about it. \code{NULL} (the default) is 0. It changes nothing
+with a sequential colormap, or when both \code{vmin} and \code{vmax} are given.}
+
+\item{high_on_top}{With continuous colour, draw the points with higher
+values over those with lower ones, so a few high cells stay in view in a
+dense cloud. \code{FALSE} draws them in row order.}
 
 \item{mouse_mode}{What a plain drag does: \code{"panZoom"} (the default) pans and
 zooms, and \code{"lasso"} draws a selection.}
@@ -109,8 +128,10 @@ An \code{htmlwidget} object.
 \code{embedding()} draws a 2-D scatter of dimensionality-reduction output on the
 GPU. WebGL (via regl-scatterplot) renders the points, so hundreds of
 thousands to millions of cells stay interactive. The legend and an
-optional axis frame are drawn as vector overlays. Lasso selection is on: drag
-from empty space to select points.
+optional axis frame are drawn as vector overlays. Lasso selection is on: a
+drag with Shift held draws a lasso, and so does a drag from the circle that
+a click on empty space shows. With \code{mouse_mode = "lasso"} every drag draws
+one. A click on a point selects it.
 }
 \examples{
 set.seed(1)

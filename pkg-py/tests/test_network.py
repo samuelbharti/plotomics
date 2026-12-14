@@ -220,3 +220,23 @@ def test_network_sends_a_missing_edge_colour_as_null():
         "color": ["#d62728", float("nan")],
     }
     assert Network(nodes, edges).data["columns"]["color"] == ["#d62728", None]
+
+
+def test_network_starts_with_no_node_selected():
+    w = Network({"id": ["a", "b"]}, {"source": ["a"], "target": ["b"]})
+    # A click on the empty canvas sets None too, so no click yet reads None.
+    assert w.selected is None
+
+
+def test_network_writes_whole_number_groups_as_r_does():
+    pd = pytest.importorskip("pandas")
+    # pandas makes an integer column with a missing value float.
+    nodes = pd.DataFrame({"id": ["a", "b", "c"], "group": [1, None, 2],
+                          "label": [10, 11, None]})
+    w = Network(nodes, {"source": ["a"], "target": ["b"]})
+    assert w.data["meta"]["nodeGroup"] == ["1", None, "2"]
+    assert w.data["meta"]["nodeLabels"] == ["10", "11", None]
+    nodes["group"] = pd.Categorical([1.0, 2.5, 1.0], categories=[2.5, 1.0])
+    w = Network(nodes, {"source": ["a"], "target": ["b"]})
+    assert w.data["meta"]["nodeGroup"] == ["1", "2.5", "1"]
+    assert w.data["meta"]["nodeGroupLevels"] == ["2.5", "1"]

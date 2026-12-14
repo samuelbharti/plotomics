@@ -234,3 +234,22 @@ def test_volcano_label_top_n_inf_labels_every_gene_as_lollipop_does():
     # is not JSON.
     assert Volcano(d, label_top_n=float("nan")).options["labelTopN"] is None
     assert Volcano(d, label_top_n=np.nan).options["labelTopN"] is None
+
+
+def test_volcano_sends_the_genes_to_label_whatever_their_statistics():
+    d = {"x": [-2.0, 0.0, 2.0], "y": [3.0, 0.1, 4.0],
+         "label": ["TP53", "GAPDH", "MYC"]}
+    assert Volcano(d, select_labels="GAPDH").options["selectLabels"] == ["GAPDH"]
+    assert "selectLabels" not in Volcano(d).options
+    with pytest.warns(
+        UserWarning,
+        match=r"`select_labels` names 1 gene\(s\) not in the `label` column: BRCA1",
+    ):
+        w = Volcano(d, select_labels=["GAPDH", "BRCA1", None, "GAPDH"])
+    assert w.options["selectLabels"] == ["GAPDH", "BRCA1"]
+    with pytest.raises(ValueError, match="`select_labels` has to be a list"):
+        Volcano(d, select_labels=[1])
+    with pytest.raises(ValueError, match="`select_labels` has to be a list"):
+        Volcano(d, select_labels=3)
+    with pytest.raises(ValueError, match="`data` has to have a `label` column"):
+        Volcano({"x": d["x"], "y": d["y"]}, select_labels="MYC")

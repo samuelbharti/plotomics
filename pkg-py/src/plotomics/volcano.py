@@ -37,21 +37,28 @@ class Volcano(PlotomicsWidget):
     p_threshold:
         P-value cutoff (applied on the ``-log10`` scale).
     point_size, opacity:
-        Point radius (px) and opacity in ``[0, 1]``.
+        Point diameter (px) and opacity in ``[0, 1]``.
     x_label, y_label:
         Axis titles.
     label_top_n:
         Number of top up- and down-regulated genes to label. ``math.inf``
         labels every up- and down-regulated gene, as in ``Lollipop`` and as
         ``Inf`` does in R. ``0`` labels none, and so does NaN, as ``NA`` does
-        in R.
+        in R. The up and down genes take turns for room, most significant
+        first, so neither side loses all its labels.
+    select_labels:
+        Optional gene names (one string or a list of them) to label whatever
+        their p-value, fold change and ``label_top_n``, matched against the
+        ``label`` column. Their labels are placed first, and one with no free
+        place next to its point is drawn over the others. A name not in
+        ``label`` gives a warning.
     colors:
         Optional mapping that overrides the point colors for up, down and not
         significant (keys ``"up"``, ``"down"``, ``"ns"``). ``None`` keeps the
         defaults.
     show_threshold_lines:
-        Draw the fold-change and p-value threshold guide lines. The y axis then
-        always reaches the p-value guide.
+        Draw the fold-change and p-value threshold guide lines. The axes then
+        always reach the guides, also when no gene passes.
     bounded_view:
         Keep pan and zoom inside the data: zooming out stops at the view that
         shows all of it, a pan stops at its edges, and zooming in stops at
@@ -71,6 +78,13 @@ class Volcano(PlotomicsWidget):
         update them, resize the widget or display it again.
     height:
         Initial widget height in CSS pixels.
+
+    Notes
+    -----
+    A click on a point selects it, and a drag with Shift held draws a lasso.
+    ``widget.selected`` then holds the 0-based rows of the selected points in
+    the data, as a list of ints, and an empty list when a double-click clears
+    the selection. Observe it with ``widget.observe(fn, names="selected")``.
 
     Examples
     --------
@@ -97,6 +111,7 @@ class Volcano(PlotomicsWidget):
         x_label: str = "log2 fold change",
         y_label: str = "-log10 p-value",
         label_top_n: int = 10,
+        select_labels: Any = None,
         colors: dict | None = None,
         show_threshold_lines: bool = True,
         bounded_view: bool = True,
@@ -139,6 +154,7 @@ class Volcano(PlotomicsWidget):
         if label is not None:
             # A missing symbol crosses as null, as from R, never as "nan".
             json_columns["label"] = _text_or_none(label)
+        chosen = _select_labels(select_labels, json_columns.get("label"))
 
         options: dict[str, Any] = {
             "fcThreshold": fc_threshold,
@@ -151,6 +167,8 @@ class Volcano(PlotomicsWidget):
             "showThresholdLines": show_threshold_lines,
             "boundedView": bounded_view,
         }
+        if chosen is not None:
+            options["selectLabels"] = chosen
         if colors is not None:
             options["colors"] = dict(colors)
         if theme is not None:
@@ -164,3 +182,40 @@ class Volcano(PlotomicsWidget):
             _height=height,
             **kwargs,
         )
+
+
+def _select_labels(select_labels: Any, label: list[str | None] | None) -> Any:
+    """The gene names ``select_labels`` gives, checked as R checks them.
+
+    One string counts as one name. A missing entry (None, NaN) is dropped,
+    and a name given twice is sent once. A name the ``label`` column lacks
+    gives a warning, in the words R uses.
+    """
+    if select_labels is None:
+        return None
+    if isinstance(select_labels, str):
+        select_labels = [select_labels]
+    message = "`select_labels` has to be a list of gene labels."
+    try:
+        values = list(select_labels)
+    except TypeError:
+        raise ValueError(message) from None
+    texts = _text_or_none(values)
+    for value, text in zip(values, texts):
+        if text is not None and not isinstance(value, str):
+            raise ValueError(message)
+    if label is None:
+        raise ValueError(
+            "`select_labels` names genes by their `label`, so `data` has to "
+            "have a `label` column."
+        )
+    wanted = list(dict.fromkeys(t for t in texts if t is not None))
+    known = set(label)
+    absent = [name for name in wanted if name not in known]
+    if absent:
+        warnings.warn(
+            f"`select_labels` names {len(absent)} gene(s) not in the `label` "
+            f"column: {', '.join(absent[:10])}.",
+            stacklevel=3,
+        )
+    return wanted

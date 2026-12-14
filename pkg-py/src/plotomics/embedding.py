@@ -2,7 +2,12 @@
 
 from __future__ import annotations
 
+import math
+import numbers
+from decimal import Decimal
 from typing import Any, Literal
+
+import numpy as np
 
 from ._base import (
     STATIC,
@@ -22,8 +27,10 @@ class Embedding(PlotomicsWidget):
     """GPU-accelerated 2-D embedding scatter viewer (UMAP / t-SNE / PCA).
 
     Points render on the GPU via regl-scatterplot, so hundreds of thousands to
-    millions of cells stay interactive. Lasso selection is on: drag
-    from empty space to select points.
+    millions of cells stay interactive. Lasso selection is on: a drag with
+    Shift held draws a lasso, and so does a drag from the circle that a click
+    on empty space shows. With ``mouse_mode="lasso"`` every drag draws one. A
+    click on a point selects it.
 
     Parameters
     ----------
@@ -44,15 +51,30 @@ class Embedding(PlotomicsWidget):
         but both floor at one pixel once the camera scale drops below
         ``1 / point_size``. ``"constant"`` sizes points in literal pixels.
     point_size, opacity:
-        Point radius (px) and opacity in ``[0, 1]``.
+        Point diameter (px) and opacity in ``[0, 1]``.
     color_mode:
         ``"auto"`` decides between categorical and continuous from the type of
         the ``color`` column. ``"categorical"`` or ``"continuous"`` forces one
-        of the two.
+        of the two. ``"continuous"`` needs a numeric ``color``.
     colormap:
         Color ramp for continuous coloring: ``"viridis"``, ``"rdbu"``,
         ``"ltc"`` (an earthy teal to sand to rust sequential ramp) or
         ``"ltcdiv"`` (its diverging counterpart, neutral cream at the midpoint).
+    vmin, vmax:
+        Low and high ends of the continuous colour range. ``None`` (the
+        default) takes the range of the values, and with a diverging colormap
+        (``"rdbu"``, ``"ltcdiv"``) a range symmetric about ``vcenter``. A value
+        past an end takes the colour of that end.
+    vcenter:
+        The value a diverging colormap puts at its neutral middle. The
+        automatic range is symmetric about it, and a ``vmin`` or ``vmax`` given
+        alone is mirrored about it. ``None`` (the default) is 0. It changes
+        nothing with a sequential colormap, or when both ``vmin`` and ``vmax``
+        are given.
+    high_on_top:
+        With continuous colour, draw the points with higher values over those
+        with lower ones, so a few high cells stay in view in a dense cloud.
+        ``False`` draws them in row order.
     x_label, y_label:
         Axis titles (shown when ``show_axes=True``).
     aspect:
@@ -119,6 +141,10 @@ class Embedding(PlotomicsWidget):
         opacity: float = 0.8,
         color_mode: str = "auto",
         colormap: Literal["viridis", "rdbu", "ltc", "ltcdiv"] = "viridis",
+        vmin: float | None = None,
+        vmax: float | None = None,
+        vcenter: float | None = None,
+        high_on_top: bool = True,
         x_label: str = "UMAP 1",
         y_label: str = "UMAP 2",
         aspect: str = "fill",
@@ -143,6 +169,12 @@ class Embedding(PlotomicsWidget):
         _check_choice(colormap, "colormap", ("viridis", "rdbu", "ltc", "ltcdiv"))
         _check_choice(aspect, "aspect", ("fill", "equal"))
         bounded_view = _require_flag(bounded_view, "bounded_view")
+        high_on_top = _require_flag(high_on_top, "high_on_top")
+        limits = {
+            "vmin": _optional_number(vmin, "vmin"),
+            "vmax": _optional_number(vmax, "vmax"),
+            "vcenter": _optional_number(vcenter, "vcenter"),
+        }
 
         x_arr = _to_float32(x, "x")
         y_arr = _to_float32(y, "y")
@@ -158,11 +190,26 @@ class Embedding(PlotomicsWidget):
             # A pandas Categorical is the user stating the order they want, so
             # read it before np.asarray() flattens it to plain values.
             categories = _category_levels(color)
-            values = _numeric_values(color) if categories is None else None
-            if values is not None:
+            # float64, so a tooltip shows 248,956,422 as given, not the
+            # 248,956,416 float32 holds.
+            values = _numeric_values(color, np.float64) if categories is None else None
+            if values is None and color_mode == "continuous":
+                # Text has no place on a colour ramp.
+                raise ValueError(
+                    '`color` has to be numeric for `color_mode="continuous"`; '
+                    "it holds text."
+                )
+            if values is not None and color_mode != "categorical":
                 # Continuous: transport as a packed numeric column, NaN for
                 # a missing value.
                 numeric["color"] = values
+            elif values is not None:
+                # Numbers read as categories travel as JSON at full
+                # precision, so 0.1 is keyed "0.1", as from R. A missing
+                # value crosses as null and is keyed "NA".
+                json_columns["color"] = [
+                    None if math.isnan(v) else float(v) for v in values.tolist()
+                ]
             else:
                 # Categorical: transport as a JSON string column. A missing
                 # value crosses as null, which the browser keys as "NA".
@@ -180,6 +227,7 @@ class Embedding(PlotomicsWidget):
             "opacity": opacity,
             "colorMode": color_mode,
             "colormap": colormap,
+            "highOnTop": high_on_top,
             "xLabel": x_label,
             "yLabel": y_label,
             "aspect": aspect,
@@ -189,6 +237,8 @@ class Embedding(PlotomicsWidget):
             "mouseMode": mouse_mode,
             "boundedView": bounded_view,
         }
+        # Left out when None, so the browser takes them from the data.
+        options.update({k: v for k, v in limits.items() if v is not None})
         if categories is not None:
             options["categories"] = categories
         if theme is not None:
@@ -202,3 +252,28 @@ class Embedding(PlotomicsWidget):
             _height=height,
             **kwargs,
         )
+
+
+def _optional_number(value: Any, name: str) -> float | None:
+    """An optional number, such as a colour limit: None, or a finite float.
+
+    Any real number that is not a bool is taken: int, float, Fraction,
+    Decimal, a numpy scalar, or a numpy array of one value with no
+    dimensions. NaN, infinity, strings, bools and sequences stop with the
+    message R gives.
+    """
+    if value is None:
+        return None
+    if isinstance(value, np.ndarray) and value.ndim == 0:
+        value = value.item()
+    out = math.nan
+    if isinstance(value, (numbers.Real, Decimal)) and not isinstance(
+        value, (bool, np.bool_)
+    ):
+        try:
+            out = float(value)
+        except (TypeError, ValueError, OverflowError):
+            out = math.nan
+    if not math.isfinite(out):
+        raise ValueError(f"`{name}` has to be a single finite number, or None.")
+    return out

@@ -119,3 +119,37 @@ test_that("embedding() takes every ramp the browser draws", {
   }
   expect_error(embedding(df, colormap = "magma"))
 })
+
+test_that("embedding() reads columns by their exact names", {
+  d <- data.frame(x = 1:3, y = 1:3, color_group = c("a", "b", "a"),
+                  label_text = c("p", "q", "r"))
+  expect_no_warning(w <- embedding(d))
+  expect_false("color" %in% names(w$x$data$columns))
+  expect_false("label" %in% names(w$x$data$columns))
+  d <- data.frame(x_umap = 1:3, y = 1:3)
+  expect_error(embedding(d), "x")
+})
+
+test_that("embedding() stops on text coloured on a ramp", {
+  d <- data.frame(x = 1:3, y = 1:3, color = c("a", "b", "a"))
+  expect_error(embedding(d, color_mode = "continuous"),
+               "`color` has to be numeric for `color_mode = \"continuous\"`")
+  # Numbers read as categories keep a missing value as its own key.
+  d$color <- c(1, NA, 2)
+  expect_no_warning(embedding(d, color_mode = "categorical"))
+})
+
+test_that("embedding() forwards the colour limits and the drawing order", {
+  d <- data.frame(x = 1:3, y = 1:3, color = c(-1, 0, 2))
+  w <- embedding(d, colormap = "rdbu", vmin = -3, vcenter = 0.5)
+  expect_equal(w$x$options$vmin, -3)
+  expect_equal(w$x$options$vcenter, 0.5)
+  expect_false("vmax" %in% names(w$x$options))
+  expect_true(w$x$options$highOnTop)
+  w <- embedding(d, high_on_top = FALSE)
+  expect_false(w$x$options$highOnTop)
+  for (bad in list("1", NA_real_, Inf, c(1, 2), factor("1"))) {
+    expect_error(embedding(d, vmax = bad),
+                 "`vmax` has to be a single finite number, or NULL")
+  }
+})
