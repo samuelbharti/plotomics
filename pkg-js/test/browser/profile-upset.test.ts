@@ -329,7 +329,12 @@ describe("upset matrix", () => {
           columns: { size: [10] },
           meta: { sets: ["A", "B", "C"], membership: [1, 0, 1] },
         },
-        options: { dotRadius: 9, showSetSizes: false, showCounts: false },
+        options: {
+          dotRadius: 9,
+          showSetSizes: false,
+          showCounts: false,
+          barColor: "#1a1a1a",
+        },
       }),
     );
     const b = texts(el).find((t) => t.textContent === "B") as SVGTextElement;

@@ -33,6 +33,11 @@ class Upset(PlotomicsWidget):
     large ``A`` and ``B`` bars is evidence of mutual exclusivity, not an
     artefact.
 
+    Hovering a column keeps its bar, its dots, and the names and set sizes of
+    its sets at full strength, fades the rest, and gives its sets and its size
+    in a tooltip. Hovering a set name or its set-size bar keeps that set's
+    row and the columns that hold the set.
+
     Parameters
     ----------
     data:
@@ -66,7 +71,9 @@ class Upset(PlotomicsWidget):
         Matrix dot radius in pixels.
     bar_color, empty_dot_color:
         Fills for the bars and filled dots, and for dots not in the
-        intersection. ``None`` uses the theme.
+        intersection. ``None`` uses the theme: its axis colour, a dark grey,
+        for the bars, and a light grey between its grid and muted colours for
+        the empty dots.
     y_label:
         Axis label for the intersection bars.
     theme:

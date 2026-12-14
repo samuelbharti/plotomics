@@ -10,6 +10,11 @@
 #' `A` and `B` bars is evidence of mutual exclusivity, not an artefact.
 #' [upset_intersections()] computes them from a logical matrix.
 #'
+#' Hovering a column keeps its bar, its dots, and the names and set sizes of
+#' its sets at full strength, fades the rest, and gives its sets and its size in
+#' a tooltip. Hovering a set name or its set-size bar keeps that set's row and
+#' the columns that hold the set.
+#'
 #' @param data A data frame with a numeric `size` column, one row per
 #'   intersection, in the order to draw them. Sizes count elements, so each
 #'   has to be 0 or more. Columns are at least 3 px wide: when more
@@ -32,7 +37,9 @@
 #'   are drawn only when every one of them fits the width of its column.
 #' @param dot_radius Matrix dot radius in pixels.
 #' @param bar_color,empty_dot_color Fills for the bars and filled dots, and for
-#'   dots not in the intersection. `NULL` uses the theme.
+#'   dots not in the intersection. `NULL` uses the theme: its axis colour, a
+#'   dark grey, for the bars, and a light grey between its grid and muted
+#'   colours for the empty dots.
 #' @param y_label Axis label for the intersection bars.
 #' @param theme Optional named list of theme overrides.
 #'   Its `padding` entry is the space in px between the edge of the widget and

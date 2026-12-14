@@ -1,5 +1,9 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { createTreemap } from "../../src/components/treemap.js";
+import {
+  createTreemap,
+  mixBytes,
+  tintAmount,
+} from "../../src/components/treemap.js";
 import {
   type PlotomicsInstance,
   defaultTheme,
@@ -191,6 +195,11 @@ function canvasHex(el: HTMLElement, x: number, y: number): string {
   return rgbToHex([d[0] ?? 0, d[1] ?? 0, d[2] ?? 0]);
 }
 
+/** "#rrggbb" as RGB bytes. */
+function hexBytes(hex: string): number[] {
+  return [1, 3, 5].map((i) => Number.parseInt(hex.slice(i, i + 2), 16));
+}
+
 /** The tile label `name`: where its tile starts, in the plot area. */
 function tileAt(el: HTMLElement, name: string): { x: number; y: number } {
   const t = Array.from(el.querySelectorAll("svg text")).find(
@@ -216,17 +225,24 @@ describe("treemap palette", () => {
     // Before the fix the largest group took the first colour, and the
     // colours swapped when new data changed the sizes.
     const el = container();
-    const tm = createTreemap(el, { data: mk(1, 10, 5) });
+    const palette = ["#cc3311", "#0077bb", "#009988"];
+    const tm = createTreemap(el, {
+      data: mk(1, 10, 5),
+      options: { theme: { categorical: palette } },
+    });
     instances.push(tm);
-    const palette = defaultTheme.categorical.map((c) => c.toLowerCase());
+    // Each leaf is a tint of its group's colour.
+    const tints = palette.map((c) =>
+      rgbToHex(mixBytes(hexBytes(c), [255, 255, 255], tintAmount(2, true))),
+    );
     const colours = () =>
       ["a1", "b1", "c1"].map((n) => {
         const at = tileAt(el, n);
         return canvasHex(el, at.x, at.y);
       });
-    expect(colours()).toEqual(palette.slice(0, 3));
+    expect(colours()).toEqual(tints);
     tm.setData(mk(10, 1, 5));
-    expect(colours()).toEqual(palette.slice(0, 3));
+    expect(colours()).toEqual(tints);
   });
 });
 
@@ -670,5 +686,165 @@ describe("treemap tooltip values", () => {
         maximumFractionDigits: 9,
       }),
     );
+  });
+});
+
+describe("treemap tints and borders", () => {
+  const theme = {
+    categorical: ["#cc3311", "#0077bb"],
+    background: "#ffffff",
+    foreground: "#111111",
+  };
+  const white = [255, 255, 255];
+  const tint = (c: string, t: number, toward = white) =>
+    rgbToHex(mixBytes(hexBytes(c), toward, t));
+
+  /** The label `name` and the point of the canvas just under its text. */
+  function label(el: HTMLElement, name: string) {
+    const t = Array.from(el.querySelectorAll("svg text")).find(
+      (s) => s.textContent === name,
+    ) as SVGTextElement;
+    const canvas = el.querySelector("canvas") as HTMLCanvasElement;
+    const top = Number.parseFloat(canvas.style.top);
+    return {
+      text: t,
+      x: Number(t.getAttribute("x")),
+      y: Number(t.getAttribute("y")) - top,
+    };
+  }
+
+  it("draws a top-level header in its colour and its tiles in a lighter tint", () => {
+    // Before the change the tiles took the full colour, as did the frame
+    // around them.
+    const el = container();
+    instances.push(
+      createTreemap(el, { data: pathways(true), options: { theme } }),
+    );
+    for (const [name, colour] of [
+      ["Pathway one", "#cc3311"],
+      ["Pathway two", "#0077bb"],
+    ] as const) {
+      const h = label(el, name);
+      // Left of the text, inside the strip.
+      expect(canvasHex(el, h.x - 2, h.y - 4), name).toBe(colour);
+    }
+    for (const [name, colour] of [
+      ["g4", "#cc3311"],
+      ["g9", "#0077bb"],
+    ] as const) {
+      const at = tileAt(el, name);
+      expect(canvasHex(el, at.x, at.y), name).toBe(
+        tint(colour, tintAmount(2, true)),
+      );
+    }
+  });
+
+  it("draws a 1 px border in the background colour around every tile", () => {
+    // Before the change the gaps between tiles showed the group colour.
+    const el = container();
+    instances.push(
+      createTreemap(el, { data: pathways(true), options: { theme } }),
+    );
+    const leaves = Array.from(el.querySelectorAll("svg text"))
+      .map((t) => t.textContent ?? "")
+      .filter((s) => /^g\d$/.test(s));
+    expect(leaves.length).toBeGreaterThan(3);
+    for (const name of leaves) {
+      const at = tileAt(el, name);
+      // A tile label starts 4 px right of its tile.
+      const x0 = at.x - 2 - 4;
+      expect(canvasHex(el, x0 - 1, at.y), name).toBe("#ffffff");
+      expect(canvasHex(el, x0, at.y), name).not.toBe("#ffffff");
+    }
+  });
+
+  it("tints each level down a step lighter", () => {
+    // root > A > (B0, B1) > four leaves each.
+    const id = ["root", "A", "B0", "B1"];
+    const parent = ["", "root", "A", "A"];
+    const value = [0, 0, 0, 0];
+    const labels = ["All", "Level one", "Level two a", "Level two b"];
+    for (const b of ["B0", "B1"]) {
+      for (let c = 0; c < 4; c += 1) {
+        id.push(`${b}C${c}`);
+        parent.push(b);
+        value.push(c + 3);
+        labels.push(`${b.toLowerCase()}c${c}`);
+      }
+    }
+    const el = document.createElement("div");
+    el.style.cssText = "width:900px;height:480px;";
+    document.body.appendChild(el);
+    instances.push(
+      createTreemap(el, {
+        data: { columns: { id, parent, value }, meta: { labels } },
+        options: { theme },
+      }),
+    );
+    const top = label(el, "Level one");
+    expect(canvasHex(el, top.x - 2, top.y - 4)).toBe("#cc3311");
+    const sub = label(el, "Level two a");
+    expect(canvasHex(el, sub.x - 2, sub.y - 4)).toBe(
+      tint("#cc3311", tintAmount(2, false)),
+    );
+    const leaf = tileAt(el, "b0c3");
+    expect(canvasHex(el, leaf.x, leaf.y)).toBe(
+      tint("#cc3311", tintAmount(3, true)),
+    );
+  });
+
+  it("writes each label in dark text or white, whichever reads on its tile", () => {
+    // Before the change every label was white with a dark halo.
+    const el = container();
+    instances.push(
+      createTreemap(el, {
+        data: pathways(true),
+        options: { theme: { ...theme, categorical: ["#202060", "#f0e442"] } },
+      }),
+    );
+    expect(label(el, "Pathway one").text.getAttribute("fill")).toBe("#ffffff");
+    expect(label(el, "Pathway two").text.getAttribute("fill")).toBe("#111111");
+    // The tints of both are light enough for dark text.
+    expect(label(el, "g4").text.getAttribute("fill")).toBe("#111111");
+    expect(label(el, "g9").text.getAttribute("fill")).toBe("#111111");
+    for (const t of Array.from(el.querySelectorAll("svg text"))) {
+      expect(t.getAttribute("stroke")).toBeNull();
+    }
+  });
+
+  it("mixes the tints toward a dark background", () => {
+    const el = container();
+    instances.push(
+      createTreemap(el, {
+        data: pathways(true),
+        options: {
+          theme: { ...theme, background: "#000000", foreground: "#eeeeee" },
+        },
+      }),
+    );
+    const at = tileAt(el, "g9");
+    expect(canvasHex(el, at.x, at.y)).toBe(
+      tint("#0077bb", tintAmount(2, true), [0, 0, 0]),
+    );
+    // White reads on the dark tile; on the light theme default it would
+    // be dark text.
+    expect(label(el, "g9").text.getAttribute("fill")).toBe("#ffffff");
+  });
+
+  it("keeps the ramp for colorBy value, with readable text", () => {
+    const el = container();
+    instances.push(
+      createTreemap(el, {
+        data: pathways(true),
+        options: { theme, colorBy: "value", colormap: "viridis" },
+      }),
+    );
+    const fn = ramp("viridis");
+    // The largest leaf takes the light end of the ramp and dark text; the
+    // headers take the axis colour and white text.
+    const at = tileAt(el, "g9");
+    expect(canvasHex(el, at.x, at.y)).toBe(fn(1));
+    expect(label(el, "g9").text.getAttribute("fill")).toBe("#111111");
+    expect(label(el, "Pathway one").text.getAttribute("fill")).toBe("#ffffff");
   });
 });

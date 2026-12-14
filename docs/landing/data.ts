@@ -704,7 +704,8 @@ export function sbs96(seed = 25): PlotomicsData {
 
 /**
  * Exclusive intersections of six gene sets, with one pair, TP53 and PIK3CA,
- * far rarer together than either alone.
+ * far rarer together than either alone. The twelve largest, so in a
+ * thumbnail each column is wide enough for the count above its bar.
  */
 export function geneSets(seed = 26): PlotomicsData {
   const rand = seededRandom(seed);
@@ -719,7 +720,7 @@ export function geneSets(seed = 26): PlotomicsData {
     rows.push({ m, size });
   }
   rows.sort((a, b) => b.size - a.size);
-  const top = rows.slice(0, 16);
+  const top = rows.slice(0, 12);
   return {
     columns: { size: top.map((r) => r.size) },
     meta: {

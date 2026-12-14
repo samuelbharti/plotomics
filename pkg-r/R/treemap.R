@@ -4,10 +4,12 @@
 #' [d3-hierarchy](https://github.com/d3/d3-hierarchy) builds the hierarchy from
 #' a flat edge list (`stratify` and `treemap`), and the tiles are drawn on a
 #' canvas, so thousands of leaves stay interactive. Tile labels and a drill-down
-#' breadcrumb are a vector overlay. Every group is framed, and named in a header
-#' strip when its tile has room. The tooltip gives a tile's value and its share
-#' of its parent and of the total. Click a tile to zoom one level down, and
-#' click the breadcrumb to zoom back out.
+#' breadcrumb are a vector overlay. Every group is set off by a gap, and named in
+#' a header strip when its tile has room. Tiles have 1 px borders in the
+#' background colour, and every label is dark or white, whichever reads on its
+#' tile. The tooltip gives a tile's value and its share of its parent and of the
+#' total. Click a tile to zoom one level down, and click the breadcrumb to zoom
+#' back out.
 #'
 #' @param data A data frame describing a tree as an edge list. Required columns:
 #'   `id` (unique node id) and `parent` (id of the parent, `NA` or `""` for a
@@ -19,9 +21,13 @@
 #'   tiles show leaf counts. An optional `label` column supplies display names.
 #' @param tile Tiling algorithm: `"squarify"` (golden-ratio rectangles) or
 #'   `"binary"` (balanced binary partition).
-#' @param padding_inner Padding between sibling tiles, in pixels.
-#' @param color_by Color leaves by `"parent"` (top-level ancestor, categorical)
-#'   or by `"value"` (a sequential or diverging ramp).
+#' @param padding_inner Padding between sibling tiles, in pixels. It shows the
+#'   background, so the default of 1 draws a 1 px border between tiles.
+#' @param color_by Color the tiles by `"parent"` (their top-level group) or by
+#'   `"value"` (a sequential or diverging ramp). With `"parent"`, the header
+#'   strip of a group right under the root takes the group's palette colour,
+#'   and the groups and tiles inside take tints of it, mixed toward the
+#'   background a step further each level down, so the levels read as layers.
 #' @param colormap Ramp used when `color_by = "value"`: `"viridis"`, `"rdbu"`,
 #'   `"ltc"` (an earthy teal to sand to rust sequential ramp) or `"ltcdiv"`
 #'   (its diverging counterpart, neutral cream at the midpoint). The ramp

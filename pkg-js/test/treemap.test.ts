@@ -2,7 +2,11 @@ import { describe, it, expect } from "vitest";
 import {
   buildRows,
   buildHierarchy,
+  contrastRatio,
   formatShare,
+  mixBytes,
+  textOnTile,
+  tintAmount,
   negativeLeaves,
   topAncestorId,
   topLevelIds,
@@ -210,5 +214,44 @@ describe("treemap sizes and groups", () => {
     expect(top.get("g2")).toBe("P1");
     expect(top.get("g3")).toBe("P2");
     expect(top.get("P2")).toBe("P2");
+  });
+});
+
+describe("treemap tints and text", () => {
+  it("keeps the full colour for a top-level header and tints each level below", () => {
+    expect(tintAmount(1, false)).toBe(0);
+    expect(tintAmount(2, false)).toBeCloseTo(0.15, 10);
+    expect(tintAmount(3, false)).toBeCloseTo(0.3, 10);
+    expect(tintAmount(9, false)).toBeCloseTo(0.45, 10);
+  });
+
+  it("makes a leaf lighter than the group around it, and lighter the deeper it is", () => {
+    for (let d = 1; d < 9; d += 1) {
+      expect(tintAmount(d, true)).toBeGreaterThan(tintAmount(d - 1, false));
+      expect(tintAmount(d + 1, true)).toBeGreaterThanOrEqual(
+        tintAmount(d, true),
+      );
+    }
+    expect(tintAmount(2, true)).toBeCloseTo(0.5, 10);
+    expect(tintAmount(9, true)).toBeCloseTo(0.7, 10);
+    // A lone root is a leaf at depth 0, tinted as one right under the root.
+    expect(tintAmount(0, true)).toBe(tintAmount(1, true));
+  });
+
+  it("mixes a colour toward another", () => {
+    expect(mixBytes([0, 114, 178], [255, 255, 255], 0)).toEqual([0, 114, 178]);
+    expect(mixBytes([0, 114, 178], [255, 255, 255], 0.5)).toEqual([
+      128, 185, 217,
+    ]);
+    expect(mixBytes([200, 100, 0], [0, 0, 0], 1)).toEqual([0, 0, 0]);
+  });
+
+  it("picks the text colour with more contrast", () => {
+    expect(contrastRatio([0, 0, 0], [255, 255, 255])).toBeCloseTo(21, 5);
+    const dark = [26, 26, 26];
+    expect(textOnTile([255, 255, 255], dark)).toBe("dark");
+    expect(textOnTile([240, 228, 66], dark)).toBe("dark");
+    expect(textOnTile([0, 0, 0], dark)).toBe("light");
+    expect(textOnTile([0, 114, 178], dark)).toBe("light");
   });
 });
