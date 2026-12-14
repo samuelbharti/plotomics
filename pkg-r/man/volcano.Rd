@@ -15,6 +15,7 @@ volcano(
   y_label = "-log10 p-value",
   show_threshold_lines = TRUE,
   label_top_n = 10,
+  select_labels = NULL,
   bounded_view = TRUE,
   theme = NULL,
   width = NULL,
@@ -34,7 +35,7 @@ and a warning gives their count. Python gives the same warning.}
 
 \item{p_threshold}{P-value cutoff (applied on the \code{-log10} scale).}
 
-\item{point_size}{Point radius in pixels.}
+\item{point_size}{Point diameter in pixels.}
 
 \item{opacity}{Point opacity in \verb{[0, 1]}.}
 
@@ -45,11 +46,18 @@ component's built-in palette.}
 \item{x_label, y_label}{Axis titles.}
 
 \item{show_threshold_lines}{Draw the fold-change and p-value threshold
-guides. The y axis then always reaches the p-value guide.}
+guides. The axes then always reach the guides, also when no gene passes.}
 
 \item{label_top_n}{Number of top up- and down-regulated genes to label. \code{Inf}
 labels every up- and down-regulated gene, as in \code{\link[=lollipop]{lollipop()}}, and \code{0}
-labels none.}
+labels none. The up and down genes take turns for room, most significant
+first, so neither side loses all its labels.}
+
+\item{select_labels}{Optional character vector of genes to label whatever
+their p-value, fold change and \code{label_top_n}, matched against the \code{label}
+column. Their labels are placed first, and one with no free place next to
+its point is drawn over the others. A name not in \code{label} gives a
+warning.}
 
 \item{bounded_view}{Keep pan and zoom inside the data: zooming out stops at
 the view that shows all of it, a pan stops at its edges, and zooming in

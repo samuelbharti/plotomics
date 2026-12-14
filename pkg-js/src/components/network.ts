@@ -85,11 +85,15 @@ import {
   type LabelCandidate,
   buildGraph,
   clearLabels,
+  copyPositions,
   groupColorResolver,
   groupLegend,
   groupOrder,
+  layoutChanged,
+  type LayoutOptions,
   needsLayout,
   runForceAtlas2,
+  sameLayoutData,
 } from "./network-core.js";
 
 // Re-export the pure helpers so consumers (and lib/index.ts) get the whole
@@ -104,12 +108,16 @@ export {
   LABEL_GAP,
   buildGraph,
   clearLabels,
+  copyPositions,
   extractEdges,
   groupColorResolver,
   groupLegend,
   groupOrder,
+  layoutChanged,
+  type LayoutOptions,
   needsLayout,
   runForceAtlas2,
+  sameLayoutData,
 } from "./network-core.js";
 
 export interface NetworkOptions {
@@ -803,7 +811,7 @@ export const createNetwork: PlotomicsFactory<
     renderer?.setSetting("labelColor", { color: hover.label });
   }
 
-  function buildAndLayout(): {
+  function buildAndLayout(layout = true): {
     graph: Graph;
     dropped: EdgeDrops;
     colorFor: (group: string | undefined) => string;
@@ -817,7 +825,9 @@ export const createNetwork: PlotomicsFactory<
       directed: opts.directed,
       colorFor,
     });
-    if (needsLayout(data, opts.layout)) runForceAtlas2(g, opts.iterations);
+    if (layout && needsLayout(data, opts.layout)) {
+      runForceAtlas2(g, opts.iterations);
+    }
     return { graph: g, dropped, colorFor };
   }
 
@@ -841,21 +851,14 @@ export const createNetwork: PlotomicsFactory<
     );
   }
 
-  function makeRenderer() {
-    renderer?.kill();
-    // Sigma draws its first frame while it is created, before the
-    // listeners below are on, so the labels of the old renderer go now,
-    // and those of the first frame are drawn once the listeners are on.
-    frameLabels.clear();
+  /**
+   * The renderer's settings that follow the options and the theme, and
+   * that a restyle sets again in place.
+   */
+  function styleSettings() {
     const labelSize = textSizes(theme).label;
-    hover = hoverColours(theme, el);
-    hoverEdge = sigmaColour(opts.defaultNodeColor);
-    renderer = new Sigma(graph, host, {
+    return {
       stagePadding: stagePadding(),
-      // The padding can take the whole element, which leaves sigma's
-      // container no width or height. Sigma would throw there; with this
-      // setting it draws 1 px canvases, which the host hides.
-      allowInvalidContainer: true,
       defaultNodeColor: sigmaColour(opts.defaultNodeColor),
       defaultEdgeColor: defaultEdge(),
       labelColor: { color: hover.label },
@@ -866,6 +869,24 @@ export const createNetwork: PlotomicsFactory<
       // crowded. A label whose letters would still run into those of
       // another is left out, the label of the smaller node first.
       labelGridCellSize: Math.round((100 * labelSize) / 11),
+      labelRenderedSizeThreshold: opts.labelThreshold,
+    };
+  }
+
+  function makeRenderer() {
+    renderer?.kill();
+    // Sigma draws its first frame while it is created, before the
+    // listeners below are on, so the labels of the old renderer go now,
+    // and those of the first frame are drawn once the listeners are on.
+    frameLabels.clear();
+    hover = hoverColours(theme, el);
+    hoverEdge = sigmaColour(opts.defaultNodeColor);
+    renderer = new Sigma(graph, host, {
+      ...styleSettings(),
+      // The padding can take the whole element, which leaves sigma's
+      // container no width or height. Sigma would throw there; with this
+      // setting it draws 1 px canvases, which the host hides.
+      allowInvalidContainer: true,
       defaultDrawNodeLabel: frameLabels.collect,
       // The hovered label goes on the side its label is on.
       defaultDrawNodeHover: (context, data, settings) =>
@@ -876,7 +897,6 @@ export const createNetwork: PlotomicsFactory<
           hover.box,
           frameLabels.wasLeft((data as { key?: string }).key ?? ""),
         ),
-      labelRenderedSizeThreshold: opts.labelThreshold,
       renderLabels: true,
       // Directed graphs draw arrowheads via sigma's arrow edge program.
       ...(opts.directed
@@ -1148,6 +1168,43 @@ export const createNetwork: PlotomicsFactory<
     makeRenderer();
   }
 
+  /**
+   * Build the graph again from the data and the options of now, with the
+   * nodes where they are drawn now, and hand it to the renderer: no layout
+   * runs, and the camera stays. For new colours, labels, groups, sizes or
+   * text, and for any option that leaves the nodes where they are. With
+   * `report`, the edges left out are counted again, for new data.
+   */
+  function restyle(report: boolean) {
+    if (!renderer) {
+      applyData();
+      return;
+    }
+    hovered = null;
+    neighborSet = new Set();
+    tooltip.hide();
+    const built = buildAndLayout(false);
+    copyPositions(graph, built.graph);
+    graph = built.graph;
+    legend = groupLegend(
+      graph,
+      sigmaColour(opts.defaultNodeColor),
+      groupLevels(),
+      built.colorFor,
+    );
+    drawnColours = readColours();
+    if (report) reportDropped(built.dropped);
+    hover = hoverColours(theme, el);
+    hoverEdge = sigmaColour(opts.defaultNodeColor);
+    // The legend gutter can change width, and the graph's room with it.
+    layout();
+    renderer.setSettings(styleSettings());
+    renderer.setGraph(graph);
+    renderer.resize();
+    applyBounds();
+    renderer.refresh();
+  }
+
   // Initial render.
   {
     const m = measure(el);
@@ -1157,14 +1214,22 @@ export const createNetwork: PlotomicsFactory<
 
   const instance: NetworkInstance = {
     setData(next) {
+      const prev = data;
       data = next;
-      applyData();
+      // Data that places the nodes alike, as a Shiny app that draws the
+      // plot again sends, keeps the layout and the view.
+      if (renderer && sameLayoutData(prev, next)) restyle(true);
+      else applyData();
     },
     setOptions(next) {
+      const prev: LayoutOptions = { ...opts };
       opts = mergeOptions(opts, next);
       theme = resolveTheme(opts.theme);
       fitBox();
-      applyData();
+      // Only an option that moves the nodes lays the graph out again; any
+      // other restyles it in place, and the view stays.
+      if (layoutChanged(data, prev, opts)) applyData();
+      else restyle(false);
     },
     resize(w, h) {
       fitBox(w, h);

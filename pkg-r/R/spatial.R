@@ -24,24 +24,48 @@
 #' together with a million single cells.
 #'
 #' @param data A data frame with numeric `x` and `y` columns that give the spot
-#'   centres in image pixel coordinates. Optional `color` (character or numeric)
-#'   and `label` (tooltip text) columns.
-#' @param image URL or path of the tissue image, as the browser will fetch it.
-#' @param img_width,img_height Natural size of that image in pixels.
-#' @param spot_diameter Spot diameter in image pixels. `NULL` (the default)
-#'   takes the median distance from a spot to its nearest neighbour, so
-#'   neighbouring spots touch.
+#'   centres: times `scale_factor`, they are pixel coordinates on the image.
+#'   Optional `color` (character or numeric) and `label` (tooltip text)
+#'   columns.
+#' @param image The tissue image: the path of a local image file (PNG, JPEG,
+#'   GIF, WebP, BMP or SVG), which is read and sent with the widget, or a URL
+#'   the browser fetches. A path to no file is sent as a URL, so a Shiny app
+#'   can name a file in its `www/` folder. `NULL` (the default) draws the
+#'   spots on a plain panel. When the image cannot be loaded, the plot says
+#'   so and draws the spots without it.
+#' @param img_width,img_height Size of the image in pixels. `NULL` (the
+#'   default) takes its natural size once it loads, and until then, or with
+#'   no image, fits the spots.
+#' @param scale_factor Image pixels per unit of `x` and `y`, such as the
+#'   `tissue_lowres_scalef` of a Visium slide drawn over its low-resolution
+#'   image. 1 (the default) when the spots are in image pixels already.
+#' @param spot_diameter Spot diameter in the units of `x` and `y`. `NULL` (the
+#'   default) takes the median distance from a spot to its nearest neighbour,
+#'   so neighbouring spots touch.
 #' @param levels,colors Character vectors fixing the categorical order and
 #'   colours. `NULL` takes the levels of a factor `color`, else the distinct
 #'   values (text in natural order, "2" before "10"; numbers by value), and the
 #'   theme palette. When `levels` is given, `colors` needs one entry per level,
-#'   and without `levels` at least one per level. A missing `color` is drawn
-#'   grey and keyed "NA", and a spot with a missing `x` or `y` is not drawn.
+#'   and without `levels` at least one per level. Values of `color` missing
+#'   from `levels`, as a difference in case makes them, follow the given
+#'   levels in natural order, in palette colours, and a warning names them. A
+#'   missing `color` is drawn grey and keyed "NA", and a spot with a missing
+#'   `x` or `y` is not drawn.
 #' @param color_mode `"auto"` (detect from the column type), `"categorical"` or
 #'   `"continuous"`.
 #' @param colormap Colour ramp for continuous colouring: `"viridis"`,
 #'   `"rdbu"`, `"ltc"` (an earthy teal to sand to rust sequential ramp) or
 #'   `"ltcdiv"` (its diverging counterpart, neutral cream at the midpoint).
+#' @param vmin,vmax Low and high ends of the continuous colour range. `NULL`
+#'   (the default) takes the range of the values, and with a diverging
+#'   colormap (`"rdbu"`, `"ltcdiv"`) a range symmetric about `vcenter`. A value
+#'   past an end takes the colour of that end.
+#' @param vcenter The value a diverging colormap puts at its neutral middle.
+#'   The automatic range is symmetric about it, and a `vmin` or `vmax` given
+#'   alone is mirrored about it. `NULL` (the default) is 0. It changes nothing
+#'   with a sequential colormap, or when both `vmin` and `vmax` are given.
+#' @param high_on_top With continuous colour, draw the spots with higher
+#'   values over those with lower ones. `FALSE` draws them in row order.
 #' @param spot_scale Multiplier on the spot diameter. 1 draws the true size.
 #' @param spot_opacity,image_opacity Opacities in `[0, 1]`. Lower the spot
 #'   opacity to read the histology underneath.
@@ -79,14 +103,19 @@
 #'         spot_diameter = 8)
 #' @export
 spatial <- function(data,
-                    image,
-                    img_width,
-                    img_height,
+                    image = NULL,
+                    img_width = NULL,
+                    img_height = NULL,
+                    scale_factor = 1,
                     spot_diameter = NULL,
                     levels = NULL,
                     colors = NULL,
                     color_mode = c("auto", "categorical", "continuous"),
                     colormap = c("viridis", "rdbu", "ltc", "ltcdiv"),
+                    vmin = NULL,
+                    vmax = NULL,
+                    vcenter = NULL,
+                    high_on_top = TRUE,
                     spot_scale = 1,
                     spot_opacity = 0.85,
                     image_opacity = 1,
@@ -105,13 +134,28 @@ spatial <- function(data,
   bv_require_nonempty(nrow(data), "data")
   color_mode <- match.arg(color_mode)
   colormap <- match.arg(colormap)
-  if (missing(image) || !nzchar(as.character(image)[1])) {
-    stop("`image` must be a URL or path the browser can fetch.", call. = FALSE)
+  image <- bv_image_source(image)
+  if (is.null(img_width) != is.null(img_height)) {
+    stop("`img_width` and `img_height` have to be given together.",
+      call. = FALSE
+    )
   }
-  if (!is.numeric(img_width) || !is.numeric(img_height) ||
-        img_width <= 0 || img_height <= 0) {
-    stop("`img_width` and `img_height` must be positive.", call. = FALSE)
+  positive <- function(v) {
+    is.numeric(v) && !is.factor(v) && length(v) == 1L && is.finite(v) &&
+      v > 0
   }
+  if (!is.null(img_width) && !(positive(img_width) && positive(img_height))) {
+    stop("`img_width` and `img_height` have to be positive numbers.",
+      call. = FALSE
+    )
+  }
+  if (!positive(scale_factor)) {
+    stop("`scale_factor` has to be a single positive number.", call. = FALSE)
+  }
+  high_on_top <- bv_require_flag(high_on_top, "high_on_top")
+  vmin <- bv_optional_number(vmin, "vmin")
+  vmax <- bv_optional_number(vmax, "vmax")
+  vcenter <- bv_optional_number(vcenter, "vcenter")
   if (!is.null(spot_diameter) &&
         (!is.numeric(spot_diameter) || length(spot_diameter) != 1L ||
            !is.finite(spot_diameter) || spot_diameter <= 0)) {
@@ -122,32 +166,49 @@ spatial <- function(data,
     )
   }
 
-  x <- bv_require_numeric(data$x, "x")
-  y <- bv_require_numeric(data$y, "y")
+  # [[ ]] reads a column by its exact name: `$` would take `x_umap` for a
+  # missing `x`.
+  x <- bv_require_numeric(data[["x"]], "x")
+  y <- bv_require_numeric(data[["y"]], "y")
   bv_check_finite(x, "x")
   bv_check_finite(y, "y")
 
   columns <- list(x = x, y = y)
   levels_given <- !is.null(levels)
-  if (!is.null(data$color)) {
-    columns$color <- if (is.numeric(data$color)) {
-      as.numeric(data$color)
+  if ("color" %in% names(data)) {
+    color <- data[["color"]]
+    columns$color <- if (is.numeric(color)) {
+      as.numeric(color)
     } else {
-      as.character(data$color)
+      as.character(color)
     }
     # Numbers drawn on a colour ramp warn about a missing or infinite value,
     # as in Python; numbers read as categories key it "NA".
-    if (is.numeric(data$color) && color_mode != "categorical") {
+    if (is.numeric(color) && color_mode != "categorical") {
       bv_check_finite(columns$color, "color")
     }
     # Levels not given: a factor states them (as in embedding()), else the
     # browser takes the distinct values. `colors` then needs at least one
     # entry per level; extra entries are not used.
-    if (!levels_given && is.factor(data$color)) {
-      levels <- levels(data$color)
+    if (!levels_given && is.factor(color)) {
+      levels <- levels(color)
     }
-    if (!levels_given && !is.null(colors) && !is.numeric(data$color)) {
-      n_levels <- if (is.factor(data$color)) {
+    # Given levels that leave out values of `color` (a difference in case,
+    # say): the browser puts those after them, and says so here.
+    if (levels_given && (!is.numeric(color) || color_mode == "categorical")) {
+      absent <- setdiff(
+        unique(columns$color[!is.na(columns$color)]),
+        as.character(levels)
+      )
+      if (length(absent) > 0L) {
+        warning(sprintf(
+          "`levels` leaves out %d value(s) of `color`: %s. They follow the given levels.",
+          length(absent), paste(utils::head(absent, 10L), collapse = ", ")
+        ), call. = FALSE)
+      }
+    }
+    if (!levels_given && !is.null(colors) && !is.numeric(color)) {
+      n_levels <- if (is.factor(color)) {
         length(levels)
       } else {
         length(unique(stats::na.omit(columns$color)))
@@ -160,13 +221,18 @@ spatial <- function(data,
       }
     }
   }
-  if (!is.null(data$label)) columns$label <- as.character(data$label)
+  if ("label" %in% names(data)) {
+    columns$label <- as.character(data[["label"]])
+  }
 
-  meta <- list(
-    image = as.character(image)[1],
-    imgWidth = as.numeric(img_width)[1],
-    imgHeight = as.numeric(img_height)[1]
-  )
+  meta <- list(scaleFactor = as.numeric(scale_factor))
+  # Left out when not given: no image draws the spots on a plain panel,
+  # and no size takes the image's own, or the extent of the spots.
+  if (!is.null(image)) meta$image <- image
+  if (!is.null(img_width)) {
+    meta$imgWidth <- as.numeric(img_width)
+    meta$imgHeight <- as.numeric(img_height)
+  }
   # Left out when not given, so the browser derives it from the spacing.
   if (!is.null(spot_diameter)) meta$spotDiameter <- as.numeric(spot_diameter)
   # I() so a single level or colour still crosses as a JSON array.
@@ -180,12 +246,17 @@ spatial <- function(data,
   options <- list(
     colorMode = color_mode,
     colormap = colormap,
+    highOnTop = high_on_top,
     spotScale = spot_scale,
     spotOpacity = spot_opacity,
     imageOpacity = image_opacity,
     showImage = show_image,
     showLegend = show_legend
   )
+  # Left out when NULL, so the browser takes them from the data.
+  options$vmin <- vmin
+  options$vmax <- vmax
+  options$vcenter <- vcenter
   if (!is.null(theme)) options$theme <- theme
 
   plotomics_widget(
@@ -194,6 +265,81 @@ spatial <- function(data,
     options = options,
     width = width, height = height, element_id = element_id
   )
+}
+
+#' The tissue image as the browser takes it
+#'
+#' A URL, or a path to no file, goes as it is. A local image file is read and
+#' sent as a base64 data URL, so the widget carries it with it.
+#'
+#' @param image The `image` argument.
+#' @return `NULL`, or the URL to send.
+#' @keywords internal
+#' @noRd
+bv_image_source <- function(image) {
+  if (is.null(image)) {
+    return(NULL)
+  }
+  if (!is.character(image) || length(image) != 1L || is.na(image) ||
+        !nzchar(image)) {
+    stop(
+      "`image` has to be a URL, the path of an image file, or NULL.",
+      call. = FALSE
+    )
+  }
+  url <- grepl("^(https?:|data:|blob:|//)", image, ignore.case = TRUE)
+  if (url || !file.exists(image) || dir.exists(image)) {
+    return(image)
+  }
+  bytes <- readBin(image, "raw", n = file.size(image))
+  paste0("data:", bv_image_type(bytes, image), ";base64,", bv_base64(bytes))
+}
+
+#' The media type of an image file, from its first bytes
+#'
+#' @param bytes The file's bytes.
+#' @param path The file's path, for SVG (text) and the error message.
+#' @return A media type such as `"image/png"`.
+#' @keywords internal
+#' @noRd
+bv_image_type <- function(bytes, path) {
+  starts <- function(sig, at = 0L) {
+    length(bytes) >= at + length(sig) &&
+      all(bytes[at + seq_along(sig)] == sig)
+  }
+  if (starts(as.raw(c(0x89, 0x50, 0x4e, 0x47)))) return("image/png")
+  if (starts(as.raw(c(0xff, 0xd8, 0xff)))) return("image/jpeg")
+  if (starts(charToRaw("GIF8"))) return("image/gif")
+  if (starts(charToRaw("RIFF")) && starts(charToRaw("WEBP"), 8L)) {
+    return("image/webp")
+  }
+  if (starts(charToRaw("BM"))) return("image/bmp")
+  if (grepl("\\.svg$", path, ignore.case = TRUE)) return("image/svg+xml")
+  stop(sprintf(
+    "`image` has to be a PNG, JPEG, GIF, WebP, BMP or SVG file; %s is none of them.",
+    basename(path)
+  ), call. = FALSE)
+}
+
+#' Base64 text of raw bytes, as a data URL holds them
+#'
+#' @param bytes A raw vector.
+#' @return One string.
+#' @keywords internal
+#' @noRd
+bv_base64 <- function(bytes) {
+  n <- length(bytes)
+  if (n == 0L) {
+    return("")
+  }
+  chars <- c(LETTERS, letters, 0:9, "+", "/")
+  pad <- (3L - n %% 3L) %% 3L
+  m <- matrix(c(as.integer(bytes), integer(pad)), nrow = 3L)
+  v <- m[1L, ] * 65536L + m[2L, ] * 256L + m[3L, ]
+  idx <- rbind(v %/% 262144L, (v %/% 4096L) %% 64L, (v %/% 64L) %% 64L, v %% 64L)
+  out <- chars[as.vector(idx) + 1L]
+  if (pad > 0L) out[length(out) - seq_len(pad) + 1L] <- "="
+  paste(out, collapse = "")
 }
 
 #' Shiny bindings for spatial

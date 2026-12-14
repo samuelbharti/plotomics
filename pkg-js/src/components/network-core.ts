@@ -371,6 +371,73 @@ export function buildGraph(
   return { graph, dropped };
 }
 
+/** Whether two columns hold the same values, NaN matching NaN. */
+function sameValues(p: unknown, q: unknown): boolean {
+  if (p === q) return true;
+  const a = p as ArrayLike<unknown> | undefined;
+  const b = q as ArrayLike<unknown> | undefined;
+  if (!a || !b || a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i += 1) {
+    const x = a[i];
+    const y = b[i];
+    if (x !== y && !(Number.isNaN(x) && Number.isNaN(y))) return false;
+  }
+  return true;
+}
+
+/**
+ * Whether two datasets place the nodes alike: the same node ids, given
+ * coordinates and edges, weights included, so a graph built from one can
+ * keep the layout of the other. Labels, groups, sizes and colours may
+ * differ.
+ */
+export function sameLayoutData(a: PlotomicsData, b: PlotomicsData): boolean {
+  for (const name of ["id", "x", "y", "source", "target", "weight"]) {
+    if (!sameValues(a.columns[name], b.columns[name])) return false;
+  }
+  return (
+    JSON.stringify(a.meta?.edges ?? null) ===
+    JSON.stringify(b.meta?.edges ?? null)
+  );
+}
+
+/** The options that decide where the nodes of a network go. */
+export interface LayoutOptions {
+  layout: NetworkLayout;
+  iterations: number;
+  directed: boolean;
+}
+
+/**
+ * Whether going from options `prev` to `next` moves the nodes of `data`,
+ * so the graph has to be laid out again: a new `directed`, which changes
+ * the edges, a `layout` that turns ForceAtlas2 on or off for the data, or
+ * new `iterations` while it runs.
+ */
+export function layoutChanged(
+  data: PlotomicsData,
+  prev: LayoutOptions,
+  next: LayoutOptions,
+): boolean {
+  if (!!prev.directed !== !!next.directed) return true;
+  const ran = needsLayout(data, prev.layout);
+  const runs = needsLayout(data, next.layout);
+  if (ran !== runs) return true;
+  return runs && prev.iterations !== next.iterations;
+}
+
+/** Give each node of `to` the x and y of the node of `from` with its id. */
+export function copyPositions(
+  from: graphology.default,
+  to: graphology.default,
+): void {
+  to.forEachNode((node) => {
+    if (!from.hasNode(node)) return;
+    to.setNodeAttribute(node, "x", from.getNodeAttribute(node, "x"));
+    to.setNodeAttribute(node, "y", from.getNodeAttribute(node, "y"));
+  });
+}
+
 /** Run a bounded ForceAtlas2 layout in place. No-op for empty/edgeless graphs.
  * Iterations are clamped to a sane range. Mutates node x/y. */
 export function runForceAtlas2(

@@ -7,7 +7,9 @@ import {
   preparePoints,
   tooltipHtml,
   placeLabels,
+  labelOrder,
   roomForPoints,
+  xRange,
   yRange,
 } from "../src/components/volcano.js";
 
@@ -178,5 +180,78 @@ describe("volcano room for large points", () => {
     const [a, b] = roomForPoints([0, 1], 0, 1, 10, 100);
     expect(-a).toBeCloseTo(b - 1, 10);
     expect(-a * (100 / (b - a))).toBeCloseTo(10, 10);
+  });
+});
+
+describe("volcano fold-change lines and tooltips", () => {
+  it("widens x to show the fold-change lines when no gene reaches them", () => {
+    expect(xRange([-0.5, 0.25], 1)).toEqual([-1.08, 1.08]);
+    // No line shown: the padded range of the genes, short of the line.
+    const own = xRange([-0.5, 0.25]);
+    expect(own[1]).toBeLessThan(1);
+    expect(xRange([-0.5, 0.25], 0)).toEqual(own);
+    // A gene past the line keeps its own range.
+    expect(xRange([-3, 0.25], 1)).toEqual(xRange([-3, 0.25]));
+  });
+
+  it("reads small and large values to six significant digits", () => {
+    const html = tooltipHtml("A", -0.000842, 1234567.5);
+    expect(html).toContain("log2FC: -0.000842");
+    expect(html).toContain("-log10p: 1,234,567.5");
+  });
+});
+
+describe("volcano labels to place", () => {
+  // Classes: 0 down, 1 other, 2 up.
+  const classes = [2, 2, 2, 0, 0, 1];
+  const y = [9, 8, 7, 3, 2, 10];
+
+  it("lets the up and down genes take turns, most significant first", () => {
+    expect(labelOrder(classes, y, 2).order).toEqual([0, 3, 1, 4]);
+    // Infinity labels every up and down gene; NaN none.
+    expect(labelOrder(classes, y, Infinity).order).toEqual([0, 3, 1, 4, 2]);
+    expect(labelOrder(classes, y, Number.NaN).order).toEqual([]);
+  });
+
+  it("puts the chosen genes first, whatever their class, and lists each once", () => {
+    const chosen = (i: number) => i === 5 || i === 4;
+    expect(labelOrder(classes, y, 1, chosen)).toEqual({
+      order: [4, 5, 0, 3],
+      forced: 2,
+    });
+    expect(labelOrder(classes, y, 0, chosen).order).toEqual([4, 5]);
+  });
+
+  it("leaves out the genes with no label", () => {
+    const labelled = (i: number) => i !== 0;
+    expect(labelOrder(classes, y, 1, undefined, labelled).order).toEqual([
+      1, 3,
+    ]);
+  });
+});
+
+describe("volcano forced labels", () => {
+  const bounds = { left: 0, right: 200, top: 0, bottom: 100 };
+
+  it("draws a forced label over the others when no corner is free", () => {
+    const items = Array.from({ length: 5 }, (_, k) => ({
+      x: 100,
+      y: 50,
+      width: 40,
+      force: k === 4,
+    }));
+    const spots = placeLabels(items, bounds, 11);
+    expect(spots.filter(Boolean)).toHaveLength(5);
+    expect(spots[4]).toEqual({ x: 104, y: 46, anchor: "start" });
+  });
+
+  it("keeps a forced label inside the plot when it can", () => {
+    const [spot] = placeLabels(
+      [{ x: 190, y: 50, width: 40, force: true }],
+      bounds,
+      11,
+      [bounds],
+    );
+    expect(spot).toEqual({ x: 186, y: 46, anchor: "end" });
   });
 });

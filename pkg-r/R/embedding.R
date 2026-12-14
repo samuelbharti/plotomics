@@ -3,8 +3,10 @@
 #' `embedding()` draws a 2-D scatter of dimensionality-reduction output on the
 #' GPU. WebGL (via regl-scatterplot) renders the points, so hundreds of
 #' thousands to millions of cells stay interactive. The legend and an
-#' optional axis frame are drawn as vector overlays. Lasso selection is on: drag
-#' from empty space to select points.
+#' optional axis frame are drawn as vector overlays. Lasso selection is on: a
+#' drag with Shift held draws a lasso, and so does a drag from the circle that
+#' a click on empty space shows. With `mouse_mode = "lasso"` every drag draws
+#' one. A click on a point selects it.
 #'
 #' @param data A data frame with numeric columns `x` and `y` (the embedding
 #'   coordinates). An optional `color` column sets the colours: a character or
@@ -16,7 +18,7 @@
 #'   missing `color` is drawn grey and keyed "NA", and a row with a missing `x`
 #'   or `y` is not drawn. An optional `label` column supplies per-point tooltip
 #'   text.
-#' @param point_size Point radius in pixels. Under the default
+#' @param point_size Point diameter in pixels. Under the default
 #'   `point_scale_mode`, the renderer scales it with the camera and clamps it to
 #'   one pixel on a widely scaled plot. Set `point_scale_mode = "constant"` to
 #'   draw points at exactly this size.
@@ -27,9 +29,21 @@
 #' @param opacity Point opacity in `[0, 1]`.
 #' @param color_mode How to read the `color` column. `"auto"` decides from its
 #'   type, and `"categorical"` or `"continuous"` forces one of the two.
+#'   `"continuous"` needs a numeric `color`.
 #' @param colormap Color ramp for continuous coloring: `"viridis"`, `"rdbu"`,
 #'   `"ltc"` (an earthy teal to sand to rust sequential ramp) or `"ltcdiv"`
 #'   (its diverging counterpart, neutral cream at the midpoint).
+#' @param vmin,vmax Low and high ends of the continuous colour range. `NULL`
+#'   (the default) takes the range of the values, and with a diverging
+#'   colormap (`"rdbu"`, `"ltcdiv"`) a range symmetric about `vcenter`. A value
+#'   past an end takes the colour of that end.
+#' @param vcenter The value a diverging colormap puts at its neutral middle.
+#'   The automatic range is symmetric about it, and a `vmin` or `vmax` given
+#'   alone is mirrored about it. `NULL` (the default) is 0. It changes nothing
+#'   with a sequential colormap, or when both `vmin` and `vmax` are given.
+#' @param high_on_top With continuous colour, draw the points with higher
+#'   values over those with lower ones, so a few high cells stay in view in a
+#'   dense cloud. `FALSE` draws them in row order.
 #' @param mouse_mode What a plain drag does: `"panZoom"` (the default) pans and
 #'   zooms, and `"lasso"` draws a selection.
 #' @param x_label,y_label Axis titles (shown when `show_axes = TRUE`).
@@ -85,6 +99,10 @@ embedding <- function(data,
                       opacity = 0.8,
                       color_mode = c("auto", "categorical", "continuous"),
                       colormap = c("viridis", "rdbu", "ltc", "ltcdiv"),
+                      vmin = NULL,
+                      vmax = NULL,
+                      vcenter = NULL,
+                      high_on_top = TRUE,
                       mouse_mode = c("panZoom", "lasso"),
                       aspect = c("fill", "equal"),
                       padding = 0.04,
@@ -110,30 +128,45 @@ embedding <- function(data,
   point_scale_mode <- match.arg(point_scale_mode)
   bv_require_nonempty(nrow(data), "data")
   bounded_view <- bv_require_flag(bounded_view, "bounded_view")
+  high_on_top <- bv_require_flag(high_on_top, "high_on_top")
+  vmin <- bv_optional_number(vmin, "vmin")
+  vmax <- bv_optional_number(vmax, "vmax")
+  vcenter <- bv_optional_number(vcenter, "vcenter")
 
-  x <- bv_require_numeric(data$x, "x")
+  # [[ ]] reads a column by its exact name: `$` would take `x_umap` for a
+  # missing `x`.
+  x <- bv_require_numeric(data[["x"]], "x")
   bv_check_finite(x, "x")
-  y <- bv_require_numeric(data$y, "y")
+  y <- bv_require_numeric(data[["y"]], "y")
   bv_check_finite(y, "y")
 
   columns <- list(x = x, y = y)
   categories <- NULL
-  if (!is.null(data$color)) {
+  if ("color" %in% names(data)) {
+    color <- data[["color"]]
     # Preserve type: numeric -> continuous, character/factor -> categorical.
-    if (is.numeric(data$color)) {
-      col <- bv_require_numeric(data$color, "color")
-      bv_check_finite(col, "color")
+    if (is.numeric(color)) {
+      col <- bv_require_numeric(color, "color")
+      if (color_mode != "categorical") bv_check_finite(col, "color")
       columns$color <- col
     } else {
+      # Text has no place on a colour ramp.
+      if (color_mode == "continuous") {
+        stop(
+          "`color` has to be numeric for `color_mode = \"continuous\"`; ",
+          "it holds text.",
+          call. = FALSE
+        )
+      }
       # A factor is someone stating the order they want. Send the levels along
-      # so the browser assigns colors by level rather than by whichever
+      # so the browser assigns colors by level, not by whichever
       # category the first row happens to hold.
-      if (is.factor(data$color)) categories <- levels(data$color)
-      columns$color <- as.character(data$color)
+      if (is.factor(color)) categories <- levels(color)
+      columns$color <- as.character(color)
     }
   }
-  if (!is.null(data$label)) {
-    columns$label <- as.character(data$label)
+  if ("label" %in% names(data)) {
+    columns$label <- as.character(data[["label"]])
   }
 
   options <- list(
@@ -149,8 +182,13 @@ embedding <- function(data,
     yLabel = y_label,
     showAxes = show_axes,
     showLegend = show_legend,
+    highOnTop = high_on_top,
     boundedView = bounded_view
   )
+  # Left out when NULL, so the browser takes them from the data.
+  options$vmin <- vmin
+  options$vmax <- vmax
+  options$vcenter <- vcenter
   if (!is.null(categories)) options$categories <- as.list(categories)
   if (!is.null(theme)) options$theme <- theme
 
@@ -159,6 +197,25 @@ embedding <- function(data,
     options = options,
     width = width, height = height, element_id = element_id
   )
+}
+
+#' Check an optional number such as a colour limit
+#'
+#' @param x The value given: `NULL`, or one finite number.
+#' @param name Argument name used in the error message.
+#' @return `NULL`, or `x` as a plain double.
+#' @keywords internal
+#' @noRd
+bv_optional_number <- function(x, name) {
+  if (is.null(x)) {
+    return(NULL)
+  }
+  if (!is.numeric(x) || is.factor(x) || length(x) != 1L || !is.finite(x)) {
+    stop(sprintf("`%s` has to be a single finite number, or NULL.", name),
+      call. = FALSE
+    )
+  }
+  as.numeric(x)
 }
 
 #' Shiny bindings for embedding

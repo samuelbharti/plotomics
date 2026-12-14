@@ -5,6 +5,9 @@ from __future__ import annotations
 from collections import Counter
 from typing import Any
 
+import numpy as np
+import traitlets
+
 from ._base import (
     STATIC,
     PlotomicsWidget,
@@ -103,8 +106,13 @@ class Network(PlotomicsWidget):
     Notes
     -----
     Clicking a node sets ``widget.selected`` to the clicked node id (a
-    string); clicking the empty canvas sets it to ``None``. Observe it with
+    string); clicking the empty canvas sets it to ``None``, which is also its
+    value before the first click. Observe it with
     ``widget.observe(fn, names="selected")``.
+
+    A group or a label that is a whole number given as a float, as pandas
+    makes an integer column with a missing value, is sent without its
+    ".0": ``1.0`` reads "1", as in R.
 
     Examples
     --------
@@ -119,6 +127,11 @@ class Network(PlotomicsWidget):
     """
 
     _esm = STATIC / "network.js"
+
+    # A click selects one node, so no click yet is None, as a click on the
+    # empty canvas makes it, not an empty list.
+    selected = traitlets.Any(default_value=None, allow_none=True).tag(sync=True)
+    """The id of the clicked node (a string), or None."""
 
     def __init__(
         self,
@@ -223,15 +236,18 @@ class Network(PlotomicsWidget):
         label = _column(nodes, "label")
         # A missing label or group stays missing (JSON null), not "nan".
         if label is not None:
-            meta["nodeLabels"] = _text_or_none(label)
+            meta["nodeLabels"] = _r_text(label)
         group = _column(nodes, "group")
         if group is not None:
-            meta["nodeGroup"] = _text_or_none(group)
+            meta["nodeGroup"] = _r_text(group)
             # A pandas Categorical states the order of its categories: the
             # legend and the colours follow it, as they follow R's levels.
             levels = _category_levels(group)
             if levels is not None:
-                meta["nodeGroupLevels"] = levels
+                cats = getattr(getattr(group, "dtype", None), "categories", None)
+                meta["nodeGroupLevels"] = (
+                    _r_text(list(cats)) if cats is not None else levels
+                )
 
         options: dict[str, Any] = {
             "layout": layout,
@@ -258,6 +274,24 @@ class Network(PlotomicsWidget):
             _height=height,
             **kwargs,
         )
+
+
+def _r_text(values: Any) -> list[str | None]:
+    """As ``_text_or_none``, with a whole-number float as R writes it.
+
+    pandas turns an integer column with a missing value into floats, so its
+    group 1 would read "1.0"; R's ``as.character()`` gives "1".
+    """
+    out = _text_or_none(values)
+    for i, v in enumerate(values):
+        if (
+            out[i] is not None
+            and isinstance(v, (float, np.floating))
+            and float(v).is_integer()
+            and abs(float(v)) < 1e15
+        ):
+            out[i] = str(int(v))
+    return out
 
 
 def _validate_len(arr: Any, expected: int, name: str) -> Any:

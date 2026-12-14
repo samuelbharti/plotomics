@@ -3,12 +3,15 @@ import {
   type LabelBox,
   buildGraph,
   clearLabels,
+  copyPositions,
   extractEdges,
   groupColorResolver,
   groupLegend,
   groupOrder,
+  layoutChanged,
   needsLayout,
   runForceAtlas2,
+  sameLayoutData,
   edgeWidths,
 } from "../src/components/network-core.js";
 import type { PlotomicsData } from "../src/core/index.js";
@@ -500,5 +503,76 @@ describe("network labels that keep clear of each other", () => {
       );
     }
     expect(kept.length).toBeGreaterThan(50);
+  });
+});
+
+describe("network restyle without a new layout", () => {
+  const data = (
+    extra: Partial<PlotomicsData["columns"]> = {},
+  ): PlotomicsData => ({
+    columns: {
+      id: ["a", "b", "c"],
+      source: ["a", "b"],
+      target: ["b", "c"],
+      ...extra,
+    },
+    meta: {},
+  });
+
+  it("keeps the layout for new labels, groups, sizes and colours", () => {
+    expect(sameLayoutData(data(), data({ size: [1, 2, 3] }))).toBe(true);
+    expect(
+      sameLayoutData(
+        { ...data(), meta: { nodeGroup: ["x", "y", "z"] } },
+        { ...data(), meta: { nodeGroup: ["z", "y", "x"] } },
+      ),
+    ).toBe(true);
+    // NaN in a column matches NaN.
+    expect(
+      sameLayoutData(
+        data({ weight: [Number.NaN, 1] }),
+        data({ weight: [Number.NaN, 1] }),
+      ),
+    ).toBe(true);
+  });
+
+  it("lays out again for new nodes, edges, weights or coordinates", () => {
+    expect(sameLayoutData(data(), data({ id: ["a", "b", "d"] }))).toBe(false);
+    expect(sameLayoutData(data(), data({ target: ["c", "c"] }))).toBe(false);
+    expect(
+      sameLayoutData(data({ weight: [1, 2] }), data({ weight: [1, 3] })),
+    ).toBe(false);
+    expect(sameLayoutData(data({ x: [0, 1, 2] }), data())).toBe(false);
+    expect(
+      sameLayoutData({ ...data(), meta: { edges: [["a", "b"]] } }, data()),
+    ).toBe(false);
+  });
+
+  it("lays out again only for options that move the nodes", () => {
+    const free = data();
+    const placed = data({ x: [0, 1, 2], y: [0, 1, 0] });
+    const base = {
+      layout: "forceatlas2" as const,
+      iterations: 200,
+      directed: false,
+    };
+    expect(layoutChanged(free, base, { ...base })).toBe(false);
+    expect(layoutChanged(free, base, { ...base, directed: true })).toBe(true);
+    expect(layoutChanged(free, base, { ...base, iterations: 50 })).toBe(true);
+    // Given coordinates run no layout, so iterations change nothing.
+    expect(layoutChanged(placed, base, { ...base, iterations: 50 })).toBe(
+      false,
+    );
+    expect(layoutChanged(free, base, { ...base, layout: "precomputed" })).toBe(
+      true,
+    );
+  });
+
+  it("copies the positions of the nodes the new graph shares", () => {
+    const from = build(data({ x: [0, 1, 2], y: [5, 6, 7] }));
+    const to = build(data());
+    copyPositions(from, to);
+    expect(to.getNodeAttribute("c", "x")).toBe(2);
+    expect(to.getNodeAttribute("c", "y")).toBe(7);
   });
 });

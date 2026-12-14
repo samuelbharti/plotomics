@@ -6,14 +6,19 @@
 \usage{
 spatial(
   data,
-  image,
-  img_width,
-  img_height,
+  image = NULL,
+  img_width = NULL,
+  img_height = NULL,
+  scale_factor = 1,
   spot_diameter = NULL,
   levels = NULL,
   colors = NULL,
   color_mode = c("auto", "categorical", "continuous"),
   colormap = c("viridis", "rdbu", "ltc", "ltcdiv"),
+  vmin = NULL,
+  vmax = NULL,
+  vcenter = NULL,
+  high_on_top = TRUE,
   spot_scale = 1,
   spot_opacity = 0.85,
   image_opacity = 1,
@@ -27,23 +32,38 @@ spatial(
 }
 \arguments{
 \item{data}{A data frame with numeric \code{x} and \code{y} columns that give the spot
-centres in image pixel coordinates. Optional \code{color} (character or numeric)
-and \code{label} (tooltip text) columns.}
+centres: times \code{scale_factor}, they are pixel coordinates on the image.
+Optional \code{color} (character or numeric) and \code{label} (tooltip text)
+columns.}
 
-\item{image}{URL or path of the tissue image, as the browser will fetch it.}
+\item{image}{The tissue image: the path of a local image file (PNG, JPEG,
+GIF, WebP, BMP or SVG), which is read and sent with the widget, or a URL
+the browser fetches. A path to no file is sent as a URL, so a Shiny app
+can name a file in its \verb{www/} folder. \code{NULL} (the default) draws the
+spots on a plain panel. When the image cannot be loaded, the plot says
+so and draws the spots without it.}
 
-\item{img_width, img_height}{Natural size of that image in pixels.}
+\item{img_width, img_height}{Size of the image in pixels. \code{NULL} (the
+default) takes its natural size once it loads, and until then, or with
+no image, fits the spots.}
 
-\item{spot_diameter}{Spot diameter in image pixels. \code{NULL} (the default)
-takes the median distance from a spot to its nearest neighbour, so
-neighbouring spots touch.}
+\item{scale_factor}{Image pixels per unit of \code{x} and \code{y}, such as the
+\code{tissue_lowres_scalef} of a Visium slide drawn over its low-resolution
+image. 1 (the default) when the spots are in image pixels already.}
+
+\item{spot_diameter}{Spot diameter in the units of \code{x} and \code{y}. \code{NULL} (the
+default) takes the median distance from a spot to its nearest neighbour,
+so neighbouring spots touch.}
 
 \item{levels, colors}{Character vectors fixing the categorical order and
 colours. \code{NULL} takes the levels of a factor \code{color}, else the distinct
 values (text in natural order, "2" before "10"; numbers by value), and the
 theme palette. When \code{levels} is given, \code{colors} needs one entry per level,
-and without \code{levels} at least one per level. A missing \code{color} is drawn
-grey and keyed "NA", and a spot with a missing \code{x} or \code{y} is not drawn.}
+and without \code{levels} at least one per level. Values of \code{color} missing
+from \code{levels}, as a difference in case makes them, follow the given
+levels in natural order, in palette colours, and a warning names them. A
+missing \code{color} is drawn grey and keyed "NA", and a spot with a missing
+\code{x} or \code{y} is not drawn.}
 
 \item{color_mode}{\code{"auto"} (detect from the column type), \code{"categorical"} or
 \code{"continuous"}.}
@@ -51,6 +71,19 @@ grey and keyed "NA", and a spot with a missing \code{x} or \code{y} is not drawn
 \item{colormap}{Colour ramp for continuous colouring: \code{"viridis"},
 \code{"rdbu"}, \code{"ltc"} (an earthy teal to sand to rust sequential ramp) or
 \code{"ltcdiv"} (its diverging counterpart, neutral cream at the midpoint).}
+
+\item{vmin, vmax}{Low and high ends of the continuous colour range. \code{NULL}
+(the default) takes the range of the values, and with a diverging
+colormap (\code{"rdbu"}, \code{"ltcdiv"}) a range symmetric about \code{vcenter}. A value
+past an end takes the colour of that end.}
+
+\item{vcenter}{The value a diverging colormap puts at its neutral middle.
+The automatic range is symmetric about it, and a \code{vmin} or \code{vmax} given
+alone is mirrored about it. \code{NULL} (the default) is 0. It changes nothing
+with a sequential colormap, or when both \code{vmin} and \code{vmax} are given.}
+
+\item{high_on_top}{With continuous colour, draw the spots with higher
+values over those with lower ones. \code{FALSE} draws them in row order.}
 
 \item{spot_scale}{Multiplier on the spot diameter. 1 draws the true size.}
 

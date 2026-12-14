@@ -113,9 +113,11 @@ network <- function(nodes,
   layout <- match.arg(layout)
   bv_require_nonempty(nrow(nodes), "nodes")
 
-  id <- as.character(nodes$id)
-  source <- as.character(edges$source)
-  target <- as.character(edges$target)
+  # [[ ]] reads a column by its exact name: `$` would take `x_pos` for a
+  # missing `x`, or `group_id` for a missing `group`.
+  id <- as.character(nodes[["id"]])
+  source <- as.character(edges[["source"]])
+  target <- as.character(edges[["target"]])
 
   # Structural integrity: unique node ids and edges that reference real nodes.
   dup <- unique(id[duplicated(id)])
@@ -131,7 +133,7 @@ network <- function(nodes,
       paste(dangling, collapse = ", ")
     ), call. = FALSE)
   }
-  if (layout == "precomputed" && (is.null(nodes$x) || is.null(nodes$y))) {
+  if (layout == "precomputed" && (is.null(nodes[["x"]]) || is.null(nodes[["y"]]))) {
     stop(
       "network layout \"precomputed\" requires `x` and `y` columns in `nodes`.",
       call. = FALSE
@@ -143,38 +145,40 @@ network <- function(nodes,
     source = source,
     target = target
   )
-  if (!is.null(nodes$x) && !is.null(nodes$y)) {
-    x <- bv_require_numeric(nodes$x, "x")
+  if (!is.null(nodes[["x"]]) && !is.null(nodes[["y"]])) {
+    x <- bv_require_numeric(nodes[["x"]], "x")
     bv_check_finite(x, "x")
-    y <- bv_require_numeric(nodes$y, "y")
+    y <- bv_require_numeric(nodes[["y"]], "y")
     bv_check_finite(y, "y")
     columns$x <- x
     columns$y <- y
   }
-  if (!is.null(nodes$size)) {
-    size <- bv_require_numeric(nodes$size, "size")
+  if (!is.null(nodes[["size"]])) {
+    size <- bv_require_numeric(nodes[["size"]], "size")
     bv_check_finite(size, "size")
     columns$size <- size
   }
-  if (!is.null(edges$weight)) {
-    weight <- bv_require_numeric(edges$weight, "weight")
+  if (!is.null(edges[["weight"]])) {
+    weight <- bv_require_numeric(edges[["weight"]], "weight")
     bv_check_finite(weight, "weight")
     columns$weight <- weight
   }
-  if (!is.null(edges$color)) {
-    columns$color <- bv_colour(as.character(edges$color))
+  if (!is.null(edges[["color"]])) {
+    columns$color <- bv_colour(as.character(edges[["color"]]))
   }
 
   meta <- list()
-  if (!is.null(nodes$label)) {
-    meta$nodeLabels <- as.character(nodes$label)
+  if (!is.null(nodes[["label"]])) {
+    meta$nodeLabels <- as.character(nodes[["label"]])
   }
-  if (!is.null(nodes$group)) {
-    meta$nodeGroup <- as.character(nodes$group)
+  if (!is.null(nodes[["group"]])) {
+    meta$nodeGroup <- as.character(nodes[["group"]])
     # A factor is someone stating the order they want. Send the levels along
     # so the browser orders the legend and the colours by them, not by the
     # group the first node happens to have.
-    if (is.factor(nodes$group)) meta$nodeGroupLevels <- levels(nodes$group)
+    if (is.factor(nodes[["group"]])) {
+      meta$nodeGroupLevels <- levels(nodes[["group"]])
+    }
   }
 
   options <- list(

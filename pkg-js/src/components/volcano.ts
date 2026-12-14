@@ -49,6 +49,8 @@ import {
   createResetButton,
   createRenderLoop,
   afterQuiet,
+  fitText,
+  formatValue,
 } from "../core/index.js";
 import { guardDestroy } from "../core/dom.js";
 import { fitAxisTicks } from "../core/ticks.js";
@@ -66,16 +68,36 @@ export interface VolcanoOptions {
   fcThreshold: number;
   /** p-value cutoff (compared on the -log10 scale). */
   pThreshold: number;
+  /** Point diameter in pixels. */
   pointSize: number;
   opacity: number;
   colors: { up: string; down: string; ns: string };
   xLabel: string;
   yLabel: string;
-  /** Draw the dashed fold-change and p-value threshold lines. The y axis
-   * then always reaches the p-value line. */
+  /** Draw the dashed fold-change and p-value threshold lines. The axes
+   * then always reach the lines, also when no gene passes. */
   showThresholdLines: boolean;
-  /** Label the N most significant up- and down-regulated genes. */
+  /**
+   * Label the N most significant up- and down-regulated genes. The up and
+   * down genes take turns for room, most significant first, so neither side
+   * loses all its labels.
+   */
   labelTopN: number;
+  /**
+   * Genes to label whatever their p-value, fold change and `labelTopN`:
+   * values of the `label` column. Their labels are placed first, and one
+   * with no free place next to its point is drawn over the others. A gene
+   * outside the current view keeps no label.
+   */
+  selectLabels: string[] | null;
+  /**
+   * Called with the data rows (0-based) of the points selected, by a click
+   * on a point or a lasso drawn with Shift held, and with `[]` when the
+   * selection is cleared, as a double-click does. In a Shiny app the
+   * selection goes to `input$<outputId>_selected`, and in Python to the
+   * `selected` trait.
+   */
+  onSelect: ((indices: number[]) => void) | null;
   /**
    * Keep pan and zoom inside the data: zooming out stops at the view that
    * shows all of it, a pan stops at its edges, and zooming in stops at
@@ -89,6 +111,8 @@ export interface VolcanoOptions {
 
 /** The handle {@link createVolcano} returns. */
 export interface VolcanoInstance extends PlotomicsInstance<VolcanoOptions> {
+  /** Data rows (0-based) of the selected points; empty when there are none. */
+  readonly selectedIndices: number[];
   /**
    * Go back to the home view, the one that shows all the data, as a
    * double-click or the reset button does. Does nothing at the home view,
@@ -107,6 +131,8 @@ export const defaultVolcanoOptions: VolcanoOptions = {
   yLabel: "-log10 p-value",
   showThresholdLines: true,
   labelTopN: 10,
+  selectLabels: null,
+  onSelect: null,
   boundedView: true,
   theme: {},
 };
@@ -183,6 +209,24 @@ export function symmetricExtent(col: Column, pad = 0.04): [number, number] {
   const [lo, hi] = paddedExtent(col, pad);
   const m = Math.max(Math.abs(lo), Math.abs(hi));
   return [-m, m];
+}
+
+/**
+ * The x range a fit shows: the symmetric extent of the fold changes, wide
+ * enough that the fold-change lines at +/- `fcThreshold`, when the plot
+ * draws them, sit inside it with 4% of the axis past each, also when no
+ * gene reaches them.
+ */
+export function xRange(
+  x: ArrayLike<number>,
+  fcThreshold?: number,
+): [number, number] {
+  const range = symmetricExtent(x as Column);
+  if (shownThreshold(fcThreshold)) {
+    const half = fcThreshold * 1.08;
+    if (half > range[1]) return [-half, half];
+  }
+  return range;
 }
 
 export type Category = 0 | 1 | 2; // 0 down, 1 ns, 2 up
@@ -362,10 +406,13 @@ function finiteExtent(values: ArrayLike<number>): [number, number] {
   return lo <= hi ? [lo, hi] : [Number.NaN, Number.NaN];
 }
 
-/** Tooltip HTML for one point; the label is escaped. */
+/**
+ * Tooltip HTML for one point; the label is escaped. The values read to six
+ * significant digits, so a small -log10 p does not read 0.00.
+ */
 export function tooltipHtml(label: string, x: number, y: number): string {
-  const yText = y === Infinity ? "Inf (p = 0)" : y.toFixed(2);
-  return `<b>${escapeHTML(label)}</b><br/>log2FC: ${x.toFixed(2)}<br/>-log10p: ${yText}`;
+  const yText = y === Infinity ? "Inf (p = 0)" : formatValue(y);
+  return `<b>${escapeHTML(label)}</b><br/>log2FC: ${formatValue(x)}<br/>-log10p: ${yText}`;
 }
 
 /** A label box in pixels, for overlap checks. */
@@ -381,11 +428,12 @@ export interface LabelBox {
  * four corners around its point (right-above first) and takes the first one
  * that stays inside `bounds` and clears every label placed before it, and
  * every box in `taken`, such as the reset button; a label with no free
- * corner is left out. Labels are placed in the order given, so pass the
- * most important first.
+ * corner is left out, unless it is `force`d: it then takes the first corner
+ * inside `bounds`, or the first corner, over the labels there. Labels are
+ * placed in the order given, so pass the most important first.
  */
 export function placeLabels(
-  items: { x: number; y: number; width: number }[],
+  items: { x: number; y: number; width: number; force?: boolean }[],
   bounds: LabelBox,
   fontSize: number,
   taken: readonly LabelBox[] = [],
@@ -402,6 +450,16 @@ export function placeLabels(
     [-gap, below, "end"],
   ];
   return items.map((it) => {
+    // The first corner inside the bounds, and the first of all, for a
+    // forced label with no free corner.
+    type Corner = {
+      box: LabelBox;
+      x: number;
+      y: number;
+      anchor: "start" | "end";
+    };
+    let inside: Corner | null = null;
+    let first: Corner | null = null;
     for (const [dx, dy, anchor] of tries) {
       const bx = it.x + dx;
       const by = it.y + dy;
@@ -411,6 +469,7 @@ export function placeLabels(
         top: by - fontSize * 0.8,
         bottom: by + fontSize * 0.2,
       };
+      first ??= { box, x: bx, y: by, anchor };
       if (
         box.left < bounds.left ||
         box.right > bounds.right ||
@@ -419,6 +478,7 @@ export function placeLabels(
       ) {
         continue;
       }
+      inside ??= { box, x: bx, y: by, anchor };
       const hit = placed.some(
         (p) =>
           box.left < p.right + 1 &&
@@ -430,8 +490,57 @@ export function placeLabels(
       placed.push(box);
       return { x: bx, y: by, anchor };
     }
-    return null;
+    const forced = it.force ? (inside ?? first) : null;
+    if (!forced) return null;
+    placed.push(forced.box);
+    return { x: forced.x, y: forced.y, anchor: forced.anchor };
   });
+}
+
+/**
+ * The points to label, as indices into the drawn points, most important
+ * first: the `chosen` ones, then the top `topN` up and the top `topN` down
+ * by -log10 p, taking turns (the most significant up, then down, and so
+ * on), so each side gets room. A point is listed once. `classes` is each
+ * point's class (0 down, 1 other, 2 up), `y` its -log10 p, and `chosen`
+ * whether a point is one the caller asked to label.
+ */
+export function labelOrder(
+  classes: ArrayLike<number>,
+  y: ArrayLike<number>,
+  topN: number,
+  chosen: (i: number) => boolean = () => false,
+  labelled: (i: number) => boolean = () => true,
+): { order: number[]; forced: number } {
+  const picked: number[] = [];
+  const up: number[] = [];
+  const down: number[] = [];
+  for (let i = 0; i < classes.length; i += 1) {
+    if (!labelled(i)) continue;
+    if (chosen(i)) picked.push(i);
+    if (classes[i] === 2) up.push(i);
+    else if (classes[i] === 0) down.push(i);
+  }
+  // Most significant first; p = 0 (Infinity) sorts to the front.
+  const byY = (a: number, b: number) => {
+    const ya = y[a] as number;
+    const yb = y[b] as number;
+    return ya === yb ? 0 : ya < yb ? 1 : -1;
+  };
+  // Infinity labels every up and down gene; NaN and null label none.
+  const n = topN > 0 ? Math.floor(topN) : 0;
+  const ups = up.sort(byY).slice(0, n);
+  const downs = down.sort(byY).slice(0, n);
+  const order = [...picked];
+  const seen = new Set(picked);
+  for (let k = 0; k < Math.max(ups.length, downs.length); k += 1) {
+    for (const i of [ups[k], downs[k]]) {
+      if (i === undefined || seen.has(i)) continue;
+      seen.add(i);
+      order.push(i);
+    }
+  }
+  return { order, forced: picked.length };
 }
 
 /** Nice axis tick values for a domain. */
@@ -490,6 +599,14 @@ export const createVolcano: PlotomicsFactory<
   let fitting = false;
   // The height of the plot area the camera was last placed for, in px.
   let cameraHeight = 0;
+  // New data waits for its render to decide on a fit: data that spans the
+  // ranges of the data of the last fit keeps the view, as a Shiny app that
+  // draws the plot again sends the same data.
+  let dataPending = false;
+  // The ranges of the last fit, leaving out the size of the plot area.
+  let fittedKey = "";
+  // Data rows of the selected points.
+  let selected: number[] = [];
 
   const xScale = scaleLinear().domain(xDomain);
   const yScale = scaleLinear().domain(yDomain);
@@ -535,10 +652,13 @@ export const createVolcano: PlotomicsFactory<
   });
   // The camera stays inside the view of all the data, the one the last
   // fit made, unless boundedView is false.
+  // The axes, lines and labels do not turn with the points, so the view
+  // never turns.
   const cameraBounds = boundCamera(scatterplot, {
     bounded: () => opts.boundedView !== false,
     aspect: () => innerW() / innerH(),
     home: () => homeView,
+    rotatable: () => false,
   });
   // A pan or zoom made while a fit runs waits, and applies on top of the
   // fitted view once the fit is done.
@@ -562,6 +682,15 @@ export const createVolcano: PlotomicsFactory<
     else showTip(i);
   });
   scatterplot.subscribe("pointOut", () => tooltip.hide());
+  scatterplot.subscribe("select", ({ points }: { points: number[] }) => {
+    // Report data rows, not the scatterplot's point numbers.
+    selected = points.map((k) => pts.rows[k] ?? k);
+    opts.onSelect?.(selected.slice());
+  });
+  scatterplot.subscribe("deselect", () => {
+    selected = [];
+    opts.onSelect?.([]);
+  });
   scatterplot.subscribe("view", () => {
     // A view published after destroy() has no camera to read.
     if (destroyed) return;
@@ -594,7 +723,8 @@ export const createVolcano: PlotomicsFactory<
   function showTip(i: number) {
     const row = pts.rows[i];
     if (row === undefined) return;
-    const label = str(data.columns.label, row) ?? `#${row}`;
+    // Rows count from 1, as a data frame's do.
+    const label = str(data.columns.label, row) ?? `#${row + 1}`;
     tooltip.show(
       tooltipHtml(label, pts.x[i] as number, pts.y[i] as number),
       lastPointer.x,
@@ -633,6 +763,7 @@ export const createVolcano: PlotomicsFactory<
   let fitParts: {
     pts: VolcanoPoints;
     line: number | undefined;
+    fcLine: number | undefined;
     x: [number, number];
     y: [number, number];
     xLo: number;
@@ -653,13 +784,20 @@ export const createVolcano: PlotomicsFactory<
     const line = opts.showThresholdLines
       ? -Math.log10(opts.pThreshold)
       : undefined;
-    if (!fitParts || fitParts.pts !== pts || fitParts.line !== line) {
+    const fcLine = opts.showThresholdLines ? opts.fcThreshold : undefined;
+    if (
+      !fitParts ||
+      fitParts.pts !== pts ||
+      fitParts.line !== line ||
+      fitParts.fcLine !== fcLine
+    ) {
       const [xLo, xHi] = finiteExtent(pts.x);
       const [yLo, yHi] = finiteExtent(pts.yDraw);
       fitParts = {
         pts,
         line,
-        x: symmetricExtent(pts.x),
+        fcLine,
+        x: xRange(pts.x, fcLine),
         y: yRange(pts.yDraw, line),
         xLo,
         xHi,
@@ -675,6 +813,12 @@ export const createVolcano: PlotomicsFactory<
     // The x range stays centred on 0.
     const half = Math.max(Math.abs(x0), Math.abs(x1));
     return [[-half, half], roomForPoints([...f.y], f.yLo, f.yHi, room, h)];
+  }
+
+  /** The ranges of a fit now, leaving out the size of the plot area. */
+  function fitKey(): string {
+    const f = fitParts;
+    return f ? [f.x, f.y, f.xLo, f.xHi, f.yLo, f.yHi].join(",") : "";
   }
 
   /**
@@ -833,8 +977,9 @@ export const createVolcano: PlotomicsFactory<
 
   async function render(fit: boolean) {
     fitting = fit;
+    let fitted = false;
     try {
-      await renderPoints(fit);
+      fitted = await renderPoints(fit);
     } finally {
       fitting = false;
     }
@@ -842,7 +987,7 @@ export const createVolcano: PlotomicsFactory<
     // base ranges. Fit again at the new one, unless the view has moved; a
     // view that moved keeps its place, with a home view for the new size.
     if (
-      fit &&
+      fitted &&
       !destroyed &&
       pts.rows.length > 0 &&
       (innerW() !== fitSize[0] || innerH() !== fitSize[1])
@@ -852,7 +997,11 @@ export const createVolcano: PlotomicsFactory<
     }
   }
 
-  async function renderPoints(fit: boolean) {
+  /** Draw the points; whether it fitted the view to them. */
+  async function renderPoints(fitAsked: boolean): Promise<boolean> {
+    let fit = fitAsked;
+    const fresh = dataPending;
+    dataPending = false;
     const cols = data.columns;
     pts =
       cols.x && cols.y
@@ -872,12 +1021,19 @@ export const createVolcano: PlotomicsFactory<
       if (!isStartView(scatterplot)) void scatterplot.reset();
       atHome = true;
       resetButton.show(false);
+      fittedKey = "";
       renderOverlay();
-      return;
+      return false;
     }
     const fitW = innerW();
     const fitH = innerH();
     const ranges = fitRanges(fitW, fitH);
+    // New data over other ranges is fitted; over the same ranges the view
+    // stays where it is.
+    if (!fit && fresh && fitKey() !== fittedKey) {
+      fit = true;
+      fitting = true;
+    }
     if (fit && ranges) {
       [xDomain, yDomain] = ranges;
       [baseX, baseY] = baseDomains(ranges[0], ranges[1], fitW, fitH);
@@ -886,6 +1042,7 @@ export const createVolcano: PlotomicsFactory<
       homeView = Float32Array.from(START_VIEW);
       cameraBounds.update();
       atHome = true;
+      fittedKey = fitKey();
     } else {
       // New options can move the fit, as a new p threshold does: the home
       // view follows them, and the view keeps its place.
@@ -912,11 +1069,12 @@ export const createVolcano: PlotomicsFactory<
     renderOverlay();
     if (fit) {
       await fitView(scatterplot, xScale, yScale, xBase, yBase);
-      if (destroyed) return;
+      if (destroyed) return false;
     }
     // Colours go in just before the points they belong to.
     applyColors();
     await scatterplot.draw(points);
+    return fit;
   }
 
   /**
@@ -1037,12 +1195,12 @@ export const createVolcano: PlotomicsFactory<
       ),
     );
 
-    // axis titles
+    // axis titles, each cut to the length of its axis
     svg.appendChild(
       text(
         margin.left + innerW() / 2,
         height - Math.round(sizes.axisTitle * 0.6),
-        opts.xLabel,
+        fitText(opts.xLabel, innerW(), sizes.axisTitle, theme.fontFamily),
         theme.foreground,
         "middle",
         sizes.axisTitle,
@@ -1056,7 +1214,7 @@ export const createVolcano: PlotomicsFactory<
       const yTitle = text(
         titleX,
         margin.top + innerH() / 2,
-        opts.yLabel,
+        fitText(opts.yLabel, innerH(), sizes.axisTitle, theme.fontFamily),
         theme.foreground,
         "middle",
         sizes.axisTitle,
@@ -1092,32 +1250,28 @@ export const createVolcano: PlotomicsFactory<
 
   function renderLabels() {
     const cols = data.columns;
-    if (!opts.labelTopN || !cols.label || pts.rows.length === 0) return;
+    const wanted = new Set((opts.selectLabels ?? []).map(String));
+    if (!cols.label || pts.rows.length === 0) return;
+    if (!opts.labelTopN && wanted.size === 0) return;
     const yThresh = -Math.log10(opts.pThreshold);
-    const up: number[] = [];
-    const down: number[] = [];
+    const classes = new Uint8Array(pts.rows.length);
     for (let i = 0; i < pts.rows.length; i += 1) {
-      // A gene with no label (NA from R) takes no label slot or space.
-      if (!str(cols.label, pts.rows[i] as number)) continue;
-      const c = classify(
+      classes[i] = classify(
         pts.x[i] as number,
         pts.y[i] as number,
         opts.fcThreshold,
         yThresh,
       );
-      if (c === 2) up.push(i);
-      else if (c === 0) down.push(i);
     }
-    // Most significant first; p = 0 (Infinity) sorts to the front.
-    const byY = (a: number, b: number) => {
-      const ya = pts.y[a] as number;
-      const yb = pts.y[b] as number;
-      return ya === yb ? 0 : ya < yb ? 1 : -1;
-    };
-    const chosen = [
-      ...up.sort(byY).slice(0, opts.labelTopN),
-      ...down.sort(byY).slice(0, opts.labelTopN),
-    ];
+    const labelOf = (i: number) => str(cols.label, pts.rows[i] as number);
+    // A gene with no label (NA from R) takes no label slot or space.
+    const { order: chosen, forced } = labelOrder(
+      classes,
+      pts.y,
+      opts.labelTopN,
+      (i) => wanted.has(labelOf(i) ?? ""),
+      (i) => !!labelOf(i),
+    );
     const bounds = {
       left: margin.left,
       right: width - margin.right,
@@ -1130,22 +1284,25 @@ export const createVolcano: PlotomicsFactory<
       y: number;
       width: number;
       label: string;
+      force: boolean;
     }[] = [];
-    for (const i of chosen) {
+    chosen.forEach((i, k) => {
       const x = pxX(pts.x[i] as number);
       const y = pxY(pts.yDraw[i] as number);
       // Points outside the current view keep no label.
-      if (!Number.isFinite(x) || x < bounds.left || x > bounds.right) continue;
-      if (!Number.isFinite(y) || y < bounds.top || y > bounds.bottom) continue;
-      const label = str(cols.label, pts.rows[i] as number) ?? "";
+      if (!Number.isFinite(x) || x < bounds.left || x > bounds.right) return;
+      if (!Number.isFinite(y) || y < bounds.top || y > bounds.bottom) return;
+      const label = labelOf(i) ?? "";
       items.push({
         i,
         x,
         y,
         width: textWidth(label, sizes.label, theme.fontFamily),
         label,
+        // The genes asked for by name are always labelled.
+        force: k < forced,
       });
-    }
+    });
     // No label goes under the reset button.
     const button = resetButton.box;
     const taken = button
@@ -1245,8 +1402,18 @@ export const createVolcano: PlotomicsFactory<
 
   const instance: VolcanoInstance = {
     setData(next) {
+      const prevData = data;
       data = next;
-      applyData();
+      // A selection names rows of the old data; drop it and say so, so
+      // Shiny's input and Python's trait do not keep stale rows. A Shiny
+      // re-render sends the same points again, and then it still holds.
+      if (selected.length && !samePoints(prevData, next)) {
+        scatterplot.deselect({ preventEvent: true });
+        selected = [];
+        opts.onSelect?.([]);
+      }
+      dataPending = true;
+      applyData(false);
     },
     setOptions(next) {
       const prevOpts = opts;
@@ -1279,11 +1446,13 @@ export const createVolcano: PlotomicsFactory<
       // fits again. No other option changes the data range, so the current
       // pan/zoom stays.
       // A new point size changes the room kept for the points at the
-      // edges, so it fits again too. Away from home the view keeps its
-      // place, and the home view follows the new fit, so a zoom out
+      // edges, and a new fold-change cutoff moves its lines, which the x
+      // range holds, so they fit again too. Away from home the view keeps
+      // its place, and the home view follows the new fit, so a zoom out
       // reaches it.
       const refit =
         opts.pThreshold !== prevOpts.pThreshold ||
+        opts.fcThreshold !== prevOpts.fcThreshold ||
         opts.showThresholdLines !== prevOpts.showThresholdLines ||
         opts.pointSize !== prevOpts.pointSize;
       applyData(refit && atHome);
@@ -1303,6 +1472,9 @@ export const createVolcano: PlotomicsFactory<
       if (w === outerW && h === outerH) return;
       doResize(w, h);
       refitAfterResize();
+    },
+    get selectedIndices() {
+      return selected.slice();
     },
     resetView() {
       resetView();
@@ -1378,6 +1550,19 @@ function str(col: Column | undefined, i: number): string | undefined {
   if (!col) return undefined;
   const v = (col as unknown[])[i];
   return v == null ? undefined : String(v);
+}
+/** Whether two payloads hold the same x and y values, row for row. */
+function samePoints(a: PlotomicsData, b: PlotomicsData): boolean {
+  const same = (p?: Column, q?: Column) => {
+    if (!p || !q || p.length !== q.length) return false;
+    for (let i = 0; i < p.length; i += 1) {
+      const x = (p as ArrayLike<unknown>)[i];
+      const y = (q as ArrayLike<unknown>)[i];
+      if (x !== y && !(Number.isNaN(x) && Number.isNaN(y))) return false;
+    }
+    return true;
+  };
+  return same(a.columns.x, b.columns.x) && same(a.columns.y, b.columns.y);
 }
 function mergeOptions(
   base: VolcanoOptions,

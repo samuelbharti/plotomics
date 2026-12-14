@@ -205,3 +205,17 @@ test_that("network() sends an R colour name for the edges as hex", {
   w <- network(nodes, edges, default_edge_color = "#d62728")
   expect_equal(w$x$options$defaultEdgeColor, "#d62728")
 })
+
+test_that("network() reads columns by their exact names", {
+  nodes <- data.frame(id = c("a", "b"), x_pos = c(0, 1), y_pos = c(0, 1),
+                      size_rank = c(1, 2), group_id = c("G1", "G2"),
+                      label_text = c("A", "B"))
+  edges <- data.frame(source = "a", target = "b", weight_raw = 2,
+                      color_hint = "red")
+  expect_no_warning(w <- network(nodes, edges))
+  expect_false(any(c("x", "y", "size", "weight", "color") %in%
+                     names(w$x$data$columns)))
+  expect_false(any(c("nodeGroup", "nodeLabels") %in% names(w$x$data$meta)))
+  expect_error(network(nodes, edges, layout = "precomputed"),
+               "requires `x` and `y` columns")
+})
