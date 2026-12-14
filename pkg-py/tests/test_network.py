@@ -240,3 +240,15 @@ def test_network_writes_whole_number_groups_as_r_does():
     w = Network(nodes, {"source": ["a"], "target": ["b"]})
     assert w.data["meta"]["nodeGroup"] == ["1", "2.5", "1"]
     assert w.data["meta"]["nodeGroupLevels"] == ["2.5", "1"]
+
+
+def test_network_sends_legend_position_and_rejects_a_bad_one():
+    nodes = {"id": ["a", "b"], "group": ["G1", "G2"]}
+    edges = {"source": ["a"], "target": ["b"]}
+    assert Network(nodes, edges).options["legendPosition"] == "right"
+    for p in ("top", "bottom", "none"):
+        w = Network(nodes, edges, legend_position=p)
+        assert w.options["legendPosition"] == p
+    for bad in ("left", ["top"], None, 1):
+        with pytest.raises(ValueError, match="`legend_position` has to be one of"):
+            Network(nodes, edges, legend_position=bad)

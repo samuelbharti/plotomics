@@ -61,7 +61,7 @@ test_that("volcano() omits colors/theme when NULL and defaults threshold on", {
 test_that("volcano() keeps p = 0 rows and warns only about missing values", {
   df <- data.frame(x = c(1, 2, 3), y = c(2, Inf, 4))
   expect_silent(w <- volcano(df))
-  # 0-based row of the Inf, since JSON sends Inf as null. It must reach the
+  # 0-based row of the Inf, since JSON sends Inf as null. It has to reach the
   # browser as an array, also when there is only one.
   expect_equal(as.integer(w$x$data$meta$yInfinite), 1L)
   json <- jsonlite::toJSON(w$preRenderHook(w)$x, auto_unbox = TRUE)
@@ -121,4 +121,23 @@ test_that("volcano() sends the genes to label whatever their statistics", {
                "`select_labels` has to be a character vector")
   expect_error(volcano(d[c("x", "y")], select_labels = "MYC"),
                "`data` has to have a `label` column")
+})
+
+test_that("volcano() sends legend_position, and a bad one is an error", {
+  df <- data.frame(x = c(-2, 2), y = c(3, 4))
+  expect_equal(volcano(df)$x$options$legendPosition, "none")
+  for (p in c("top", "bottom", "right")) {
+    expect_equal(volcano(df, legend_position = p)$x$options$legendPosition, p)
+  }
+  for (bad in list("left", c("top", "right"), NA_character_, 1, NULL)) {
+    expect_error(volcano(df, legend_position = bad),
+      '`legend_position` has to be one of "top", "bottom", "right" or "none".',
+      fixed = TRUE
+    )
+  }
+  # It comes after the arguments of earlier releases, before the titles.
+  expect_equal(
+    utils::tail(names(formals(volcano)), 4),
+    c("legend_position", "title", "subtitle", "caption")
+  )
 })

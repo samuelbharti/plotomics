@@ -253,3 +253,18 @@ def test_volcano_sends_the_genes_to_label_whatever_their_statistics():
         Volcano(d, select_labels=3)
     with pytest.raises(ValueError, match="`data` has to have a `label` column"):
         Volcano({"x": d["x"], "y": d["y"]}, select_labels="MYC")
+
+
+def test_volcano_sends_legend_position_and_rejects_a_bad_one():
+    d = {"x": [-2.0, 2.0], "y": [3.0, 4.0]}
+    assert Volcano(d).options["legendPosition"] == "none"
+    for p in ("top", "bottom", "right"):
+        assert Volcano(d, legend_position=p).options["legendPosition"] == p
+    for bad in ("left", ["top"], None, 1):
+        with pytest.raises(
+            ValueError,
+            match=re.escape(
+                '`legend_position` has to be one of "top", "bottom", "right" or "none".'
+            ),
+        ):
+            Volcano(d, legend_position=bad)

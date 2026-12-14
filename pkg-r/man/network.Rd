@@ -21,6 +21,7 @@ network(
   width = NULL,
   height = NULL,
   element_id = NULL,
+  legend_position = "right",
   title = NULL,
   subtitle = NULL,
   caption = NULL
@@ -70,8 +71,8 @@ the graph is undirected and a reciprocal pair collapses to one line.}
 \item{palette}{Optional character vector of hex colors that replaces the
 default categorical palette of the node groups.}
 
-\item{show_legend}{Draw a legend of the node groups, in a gutter on the
-right, when \code{nodes} has a \code{group} column.}
+\item{show_legend}{Draw a legend of the node groups, where
+\code{legend_position} puts it, when \code{nodes} has a \code{group} column.}
 
 \item{bounded_view}{Keep pan and zoom inside the graph: zooming out stops at
 the view that shows all of it, a pan stops at its edges, and zooming in
@@ -98,6 +99,13 @@ resize the widget or render it again.}
 
 \item{element_id}{Optional explicit DOM id.}
 
+\item{legend_position}{Where the legend of the node groups goes:
+\code{"right"}, the default, in a column right of the graph; \code{"top"}, in a row
+above it; \code{"bottom"}, in a row under it; or \code{"none"}, which draws no
+legend, as \code{show_legend = FALSE} does. Hovering a legend entry fades the
+nodes, edges and labels of the other groups. A click keeps one group
+picked out until a second click on it or a click on empty space.}
+
 \item{title, subtitle, caption}{Optional text around the plot, each a
 single string. The title goes at the top left in semibold, and the
 subtitle under it in a muted colour, on up to two lines. The caption goes
@@ -116,10 +124,13 @@ nodes have no coordinates, a bounded ForceAtlas2 layout places them in the
 browser; otherwise the given \code{x} and \code{y} are used. Categorical node groups
 take the theme's palette: Paul Tol's bright palette (colour-blind safe) for
 up to 7 groups, and a 20-colour palette past 7. Hovering over a node
-highlights it and its neighbors, and zoom and pan use sigma's camera. When
-the nodes have groups, a legend of the groups sits in a gutter on the
-right. In a Shiny app, clicking a node sets \verb{input$<id>_selected} to the
-clicked node id, and clicking the empty canvas clears it.
+fades the rest of the graph and keeps the node, its neighbors and their
+edges in full colour, and zoom and pan use sigma's camera. When the nodes
+have groups, a legend of the groups sits where \code{legend_position} puts it.
+Node labels have a halo in the theme background colour, so they stay
+readable over edges and other nodes. In a Shiny app, clicking a node sets
+\verb{input$<id>_selected} to the clicked node id, and clicking the empty canvas
+clears it.
 }
 \examples{
 set.seed(1)
