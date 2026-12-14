@@ -939,16 +939,19 @@ describe("treemap breadcrumb on a deep path", () => {
         options: { theme: { fontSize: 16 } },
       }),
     );
-    // A click on a gene opens its group, three levels down.
+    // A click opens the next group down, so three open the group of the
+    // genes, three levels down.
     const canvas = el.querySelector("canvas") as HTMLCanvasElement;
     const r = canvas.getBoundingClientRect();
-    canvas.dispatchEvent(
-      new MouseEvent("click", {
-        clientX: r.left + r.width / 2,
-        clientY: r.top + r.height / 2,
-        bubbles: true,
-      }),
-    );
+    for (let k = 0; k < 3; k += 1) {
+      canvas.dispatchEvent(
+        new MouseEvent("click", {
+          clientX: r.left + r.width / 2,
+          clientY: r.top + r.height / 2,
+          bubbles: true,
+        }),
+      );
+    }
     const crumbs = () =>
       svgTexts(el)
         .filter((t) => t.style.cursor === "pointer")

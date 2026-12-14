@@ -35,7 +35,11 @@ violin, in the order to draw them.}
 
 \item{grids}{Optional numeric matrix, features x \code{grid}, giving each feature
 its own y range. Without it every row shares \code{grid}, which lets one highly
-expressed feature compress the rest into flat lines.}
+expressed feature compress the rest into flat lines. Its rows go to the
+features in the order the rows are drawn: \code{features} when given, else the
+levels of a factor \code{feature} column, else the order in which the features
+first appear in \code{data}. \code{violin_density(per_feature_grid = TRUE)} returns
+them in that last order.}
 
 \item{median}{Optional numeric vector, one median per violin, drawn as a tick.}
 
@@ -55,9 +59,10 @@ comparable within a feature.}
 
 \item{show_median, show_feature_labels}{Toggle the median tick and row labels.}
 
-\item{show_value_axis}{Draw each row's value axis on the right, with the
-highest value of its grid and, on rows tall enough for two labels, the
-lowest.}
+\item{show_value_axis}{Draw each row's value axis on the right: round
+values along the row's grid, as many as keep a line and a half of text
+between their labels, and the one nearest the middle on a row too short
+for two.}
 
 \item{theme}{Optional named list of theme overrides.
 Its \code{padding} entry is the space in px between the edge of the widget and

@@ -17,6 +17,7 @@ from ._base import (
     _column,
     _na_text,
     _not_in,
+    _require_flag,
     _text_or_none,
     _to_float32,
     pack_columns,
@@ -27,10 +28,10 @@ class Violin(PlotomicsWidget):
     """Stacked violin plot, with one row per feature and one violin per group.
 
     A box plot hides bimodality, which in single-cell data is usually the whole
-    story: a gene expressed in half a cluster and silent in the other half has
-    can have the same median as one expressed weakly everywhere. The violin shows the
-    shape, and with the rows stacked on a shared x axis, a marker panel reads
-    down the page.
+    story: a gene expressed in half a cluster and silent in the other half
+    can have the same median as one expressed weakly everywhere. The violin
+    shows the shape, and with the rows stacked on a shared x axis, a marker
+    panel reads down the page.
 
     The widget draws the densities it is given and estimates none itself. Each
     violin arrives as a vector of density values on a shared grid, because the
@@ -48,7 +49,12 @@ class Violin(PlotomicsWidget):
     grids:
         Optional array shaped (features, len(grid)) giving each feature its own
         y range. Without it every row shares ``grid``, which lets one highly
-        expressed feature compress the rest into flat lines.
+        expressed feature compress the rest into flat lines. Its rows go to the
+        features in the order the rows are drawn: ``features`` when given, else
+        the categories of a pandas Categorical ``feature`` column, else the
+        order in which the features first appear in the data.
+        ``violin_density(per_feature_grid=True)`` returns them in that last
+        order.
     density:
         Array shaped (violins, len(grid)) of density values.
         :func:`violin_density` computes them from raw values the way R
@@ -78,8 +84,9 @@ class Violin(PlotomicsWidget):
     show_median, show_feature_labels:
         Toggle the median tick and the row labels.
     show_value_axis:
-        Draw each row's value axis on the right, with the highest value of
-        its grid and, on rows tall enough for two labels, the lowest.
+        Draw each row's value axis on the right: round values along the row's
+        grid, as many as keep a line and a half of text between their labels,
+        and the one nearest the middle on a row too short for two.
     theme:
         Optional theme overrides, forwarded to the JS renderer.
         Its ``padding`` entry is the space in px between the edge of the widget
@@ -228,7 +235,10 @@ class Violin(PlotomicsWidget):
 
 
 def violin_density(
-    values: Mapping[str, Any], n: int = 64, adjust: float = 1.0
+    values: Mapping[str, Any],
+    n: int = 64,
+    adjust: float = 1.0,
+    per_feature_grid: bool = False,
 ) -> dict[str, Any]:
     """Kernel densities for :class:`Violin`, on one grid shared by all violins.
 
@@ -248,14 +258,22 @@ def violin_density(
         Number of grid points.
     adjust:
         Bandwidth multiplier, as in R's ``density()``.
+    per_feature_grid:
+        Give each feature its own grid, from the smallest to the largest of
+        its own values, and evaluate its violins there. The violins of one
+        feature stay comparable, and a feature with large values no longer
+        flattens the rest. Pass the ``grids`` it returns to :class:`Violin`.
 
     Returns
     -------
     dict
         ``data`` (``feature`` and ``group`` lists), ``grid`` (``n`` points
-        from the smallest to the largest value), ``density`` (violins x
-        ``n``; a violin with fewer than two distinct values is all zeros)
-        and ``median`` (NaN for a violin with no values), ready for
+        from the smallest to the largest value), ``grids`` (with
+        ``per_feature_grid=True``, an array with one row of ``n`` points per
+        feature, in the order the features first appear; else ``None``),
+        ``density`` (violins x ``n``, each violin on the grid of its feature;
+        a violin with fewer than two distinct values is all zeros) and
+        ``median`` (NaN for a violin with no values), ready for
         :class:`Violin`.
 
     Examples
@@ -268,9 +286,20 @@ def violin_density(
     (2, 64)
     >>> Violin(d["data"], grid=d["grid"], density=d["density"],
     ...        median=d["median"])  # doctest: +SKIP
+
+    A feature with large values keeps its own range:
+
+    >>> d = violin_density({"A|x": rng.normal(0, 1, 50),
+    ...                     "B|x": rng.normal(100, 10, 50)},
+    ...                    per_feature_grid=True)
+    >>> d["grids"].shape
+    (2, 64)
+    >>> Violin(d["data"], grid=d["grid"], grids=d["grids"],
+    ...        density=d["density"], median=d["median"])  # doctest: +SKIP
     """
     if not isinstance(values, Mapping) or len(values) == 0:
         raise ValueError("`values` must be a named list of numeric vectors.")
+    per_feature_grid = _require_flag(per_feature_grid, "per_feature_grid")
     n = int(n)
     if n < 2:
         raise ValueError("`n` must be at least 2.")
@@ -288,21 +317,39 @@ def violin_density(
         hi = lo + 1.0
     grid = np.linspace(lo, hi, n)
 
+    parts = [name.split("|") for name in names]
+    feature = [p[0] for p in parts]
+
+    # The ends of each feature's grid, as R finds them: its own range, or the
+    # shared one. A feature with no finite value keeps the shared range, and
+    # one with a single value spans 1 from it.
+    feats = list(dict.fromkeys(feature))
+    ends = dict.fromkeys(feats, (lo, hi))
+    grids = None
+    if per_feature_grid:
+        for f in feats:
+            own = np.concatenate([v for v, k in zip(vecs, feature) if k == f])
+            if own.size:
+                a, b = float(own.min()), float(own.max())
+                ends[f] = (a, b + 1.0 if a == b else b)
+        grids = np.vstack([np.linspace(*ends[f], n) for f in feats])
+
     density = np.zeros((len(vecs), n))
     median = np.full(len(vecs), np.nan)
     for i, v in enumerate(vecs):
         if v.size:
             median[i] = float(np.median(v))
         if v.size >= 2 and np.unique(v).size >= 2:
-            density[i] = _r_density(v, lo, hi, n, adjust)
+            a, b = ends[feature[i]]
+            density[i] = _r_density(v, a, b, n, adjust)
 
-    parts = [name.split("|") for name in names]
     return {
         "data": {
-            "feature": [p[0] for p in parts],
+            "feature": feature,
             "group": [p[1] if len(p) > 1 else "" for p in parts],
         },
         "grid": grid,
+        "grids": grids,
         "density": density,
         "median": median,
     }

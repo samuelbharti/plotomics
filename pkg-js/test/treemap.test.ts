@@ -2,9 +2,12 @@ import { describe, it, expect } from "vitest";
 import {
   buildRows,
   buildHierarchy,
+  formatShare,
+  negativeLeaves,
   topAncestorId,
   topLevelIds,
   tileFitsLabel,
+  treeProblem,
   valueExtent,
   type TreeRow,
 } from "../src/components/treemap.js";
@@ -135,6 +138,69 @@ describe("treemap sizes and groups", () => {
     // Leaves only: 3 + 5 + 2. Before, the root and pathway values were added.
     expect(root.value).toBe(10);
     expect(root.children?.find((c) => c.data.id === "P1")?.value).toBe(8);
+  });
+
+  it("puts several rows with no parent under one root", () => {
+    // Before the fix two roots made stratify throw, and the plot was blank.
+    const rows = buildRows({
+      columns: {
+        id: ["P1", "P2", "g1", "g2"],
+        parent: ["", "", "P1", "P2"],
+        value: [0, 0, 3, 4],
+      },
+    });
+    const root = buildHierarchy(rows, "Pathways");
+    expect(root.data.label).toBe("Pathways");
+    expect(root.data.index).toBe(-1);
+    expect(root.value).toBe(7);
+    expect(root.children?.map((c) => c.data.id).sort()).toEqual(["P1", "P2"]);
+    // The added root never takes an id of the data.
+    const clash = buildRows({
+      columns: { id: ["\u0000root", "b"], parent: ["", ""], value: [1, 2] },
+    });
+    const top = buildHierarchy(clash);
+    expect(top.data.label).toBe("All");
+    expect(top.children).toHaveLength(2);
+    // One row with no parent stays the root, with its own name.
+    expect(buildHierarchy(buildRows(sampleData()), "Pathways").data.label).toBe(
+      "All",
+    );
+  });
+
+  it("names what keeps rows from forming a tree", () => {
+    const rows = (id: string[], parent: string[]) =>
+      buildRows({ columns: { id, parent } });
+    expect(treeProblem(rows(["r", "a", "b"], ["", "b", "a"]))).toBe(
+      "the parent chain has a cycle at 'a'",
+    );
+    expect(treeProblem(rows(["a", "b"], ["b", "a"]))).toMatch(/cycle/);
+    expect(treeProblem(rows(["r", "a"], ["", "x"]))).toBe(
+      "the parent 'x' of 'a' is not among the ids",
+    );
+    expect(treeProblem(rows(["r", "r"], ["", "r"]))).toBe(
+      "the id 'r' is used twice",
+    );
+    expect(treeProblem(rows(["p", "q", "a"], ["", "", "p"]))).toBeNull();
+    expect(treeProblem(buildRows(sampleData()))).toBeNull();
+  });
+
+  it("counts the leaves below 0, and keeps the row order", () => {
+    const data = sampleData();
+    (data.columns as Record<string, unknown>).value = [-1, 0, -2, 3, -5, 2];
+    // The root and P2 are internal; only g2 is a leaf below 0.
+    expect(negativeLeaves(data)).toBe(1);
+    expect(negativeLeaves(sampleData())).toBe(0);
+    expect(buildRows(sampleData()).map((r) => r.index)).toEqual([
+      0, 1, 2, 3, 4, 5,
+    ]);
+  });
+
+  it("prints a share as a percentage", () => {
+    expect(formatShare(1, 4)).toBe("25.0%");
+    expect(formatShare(3, 3)).toBe("100.0%");
+    expect(formatShare(1, 3000)).toBe("0.033%");
+    expect(formatShare(0, 5)).toBe("0%");
+    expect(formatShare(1, 0)).toBe("NA");
   });
 
   it("maps every node to its top-level group on the full tree", () => {

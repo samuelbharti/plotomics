@@ -20,6 +20,10 @@
  * the caller's decision, and for SBS96 the canonical order is part of the
  * convention.
  *
+ * A group name too long for its block is cut with an ellipsis. Hovering a
+ * block shows its group, its number of bars and their total; hovering a bar
+ * shows its label, or its place counted from 1 when it has none.
+ *
  * ## Data
  * - `columns.value`  `number[]`  bar height (required); a negative value
  *   draws down from the zero line, and a value that is not finite (null from
@@ -457,6 +461,20 @@ export const createProfile: PlotomicsFactory<ProfileOptions> = (
     lastPointer.y = e.clientY;
     const { x: mx, y: my } = plot.pointer(e.clientX, e.clientY);
     const v = values();
+    if (
+      opts.showHeader &&
+      mx >= layout.left &&
+      my >= layout.headerTop &&
+      my <= layout.headerTop + profileText(sizes).headerH
+    ) {
+      const at = Math.floor((mx - layout.left) / layout.slot);
+      const run = groupRuns(groupCol()).find(
+        (r) => r.start <= at && at <= r.end,
+      );
+      if (run) tooltip.show(blockTip(run, v), lastPointer.x, lastPointer.y);
+      else tooltip.hide();
+      return;
+    }
     if (my < layout.plotTop || my > layout.baseline || mx < layout.left) {
       tooltip.hide();
       return;
@@ -466,7 +484,7 @@ export const createProfile: PlotomicsFactory<ProfileOptions> = (
       tooltip.hide();
       return;
     }
-    const lab = barLabels()[i] ?? String(i);
+    const lab = barLabels()[i] ?? String(i + 1);
     const g = groupCol()[i] ?? "";
     // The share is of the finite total, as the bars and the axis use. With
     // a negative value, or a total of 0, shares are not defined.
@@ -481,6 +499,24 @@ export const createProfile: PlotomicsFactory<ProfileOptions> = (
       `<b>${esc(lab)}</b> ${esc(g)}<br/>${body}`,
       lastPointer.x,
       lastPointer.y,
+    );
+  }
+  /** The tooltip of a block of the banner: its group, bars and total. */
+  function blockTip(run: GroupRun, v: ArrayLike<number>): string {
+    const bars = run.end - run.start + 1;
+    let total = 0;
+    for (let k = run.start; k <= run.end; k += 1) {
+      const x = v[k] as number;
+      if (Number.isFinite(x)) total += x;
+    }
+    // A share of the finite total, as the bars give theirs.
+    const share = sharesDefined(v)
+      ? ` (${((100 * total) / finiteTotal(v)).toFixed(1)}%)`
+      : "";
+    return (
+      `<b>${esc(run.group ?? "NA")}</b><br/>` +
+      `${bars} ${bars === 1 ? "bar" : "bars"}<br/>` +
+      `total ${formatValue(total)}${share}`
     );
   }
   function onLeave() {
@@ -664,15 +700,17 @@ export const createProfile: PlotomicsFactory<ProfileOptions> = (
         const x1 = layout.left + (run.end + 1) * layout.slot;
         const gi = glist.indexOf(run.group);
         const bg = gi >= 0 ? (gcols[gi] as string) : theme.foreground;
-        if (
-          run.group != null &&
-          x1 - x0 > textWidth(run.group, sizes.label) + 8
-        ) {
+        // A name too long for its block is cut with an ellipsis. An ellipsis
+        // alone names nothing, so then the block stays bare; its tooltip
+        // gives the name.
+        const name =
+          run.group == null ? "" : fit(run.group, x1 - x0 - 8, sizes.label);
+        if (name && name !== "\u2026") {
           svg.appendChild(
             text(
               (x0 + x1) / 2,
               layout.headerTop + tx.headerH / 2 + midline(sizes.label),
-              run.group,
+              name,
               readableOn(
                 colourBytes(bg, el),
                 textFallback("foreground", theme.background, el),

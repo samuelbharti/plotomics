@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
+  cornerText,
+  groupThousands,
+  isMember,
   layoutUpset,
   membershipRow,
   finiteMax,
@@ -18,6 +21,28 @@ describe("upset helpers", () => {
     const mem = [1, 0, 1, 0, 1, 0];
     expect(membershipRow(mem, 0, 3)).toEqual([true, false, true]);
     expect(membershipRow(mem, 1, 3)).toEqual([false, true, false]);
+  });
+
+  it("reads any value other than 0 as a member, and a missing one as not", () => {
+    // Before the fix only exactly 1 drew a dot: 2, true and 0.5 drew none.
+    expect(
+      [2, true, 0.5, 1, -1, Number.POSITIVE_INFINITY].map(isMember),
+    ).toEqual([true, true, true, true, true, true]);
+    expect([0, false, null, undefined, Number.NaN].map(isMember)).toEqual([
+      false,
+      false,
+      false,
+      false,
+      false,
+    ]);
+    expect(membershipRow([2, 0, true, null, 0.5, Number.NaN], 1, 2)).toEqual([
+      true,
+      false,
+    ]);
+    expect(membershipRow([2, 0, true, null, 0.5, Number.NaN], 2, 2)).toEqual([
+      true,
+      false,
+    ]);
   });
 
   it("returns an empty row rather than throwing on a malformed matrix", () => {
@@ -102,6 +127,51 @@ describe("upset helpers", () => {
     });
     expect(l.rowH).toBeGreaterThan(0);
     expect(l.colW).toBeGreaterThan(0);
+    expect(l.shown).toBe(0);
+  });
+
+  it("draws the first columns that fit when there are too many", () => {
+    // Before the fix 1,500 columns took 1 px each and ran off the canvas.
+    const opts = { barFraction: 0.55, showSetSizes: false };
+    const l = layoutUpset(600, 400, 12, 1500, opts);
+    const room = 600 - l.left - 2;
+    expect(l.shown).toBe(Math.floor(room / 3));
+    expect(l.shown).toBeLessThan(1500);
+    expect(l.colW).toBeGreaterThanOrEqual(3);
+    // Every drawn column ends inside the plot.
+    expect(l.left + l.shown * l.colW).toBeLessThanOrEqual(600 - 2 + 1e-9);
+    // Columns that fit are all drawn.
+    const few = layoutUpset(600, 400, 4, 20, opts);
+    expect(few.shown).toBe(20);
+    expect(few.colW).toBeCloseTo((600 - few.left - 2) / 20, 10);
+  });
+});
+
+describe("upset corner note", () => {
+  it("says how many intersections are drawn when not all fit", () => {
+    expect(cornerText(174, 1500, 999999)).toBe(
+      `first 174 of ${(1500).toLocaleString()} intersections \u00b7 ${(999999).toLocaleString()} total`,
+    );
+    expect(cornerText(174, 1500, undefined)).toBe(
+      `first 174 of ${(1500).toLocaleString()} intersections`,
+    );
+    expect(cornerText(174, 1500, 50, true)).toBe(
+      `first 174 of ${(1500).toLocaleString()} \u00b7 50 total`,
+    );
+    expect(cornerText(20, 20, 100)).toBe("100 total");
+    expect(cornerText(20, 20, null)).toBeNull();
+  });
+
+  it("prints set sizes with thousands separators", () => {
+    // Before the fix a set size read "2520345".
+    expect(groupThousands("2520345")).toBe((2520345).toLocaleString());
+    expect(groupThousands("12345.5")).toBe(
+      (12345.5).toLocaleString(undefined, { minimumFractionDigits: 1 }),
+    );
+    // Four digits stay as the bar axis prints them.
+    for (const label of ["5000", "999", "2.5M", "1.5k", "3e+9", "NA", "-12"]) {
+      expect(groupThousands(label)).toBe(label);
+    }
   });
 });
 

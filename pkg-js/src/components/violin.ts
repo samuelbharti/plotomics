@@ -20,15 +20,21 @@
  * - `columns.group`    `string[]`  column key per violin (required)
  * - `meta.grid`      `number[]`  shared evaluation grid, ascending (required)
  * - `meta.grids`     `number[]`  optional per-feature grids, features x grid,
- *                                row-major. Present means each row gets its own
- *                                y range, which is what a marker panel usually
- *                                wants: one highly expressed gene otherwise
- *                                compresses every other row into a line.
+ *                                row-major, in the order of the rows (see
+ *                                `meta.features`). Present means each row gets
+ *                                its own y range, which is what a marker panel
+ *                                usually wants: one highly expressed gene
+ *                                otherwise compresses every other row into a
+ *                                line.
  * - `meta.density`   `number[]`  violins x grid, row-major (required)
  * - `meta.features`  `string[]`  row order; defaults to order of appearance
  * - `meta.groups`    `string[]`  column order; defaults to order of appearance
  * - `meta.groupColors` `string[]`  one colour per group
  * - `meta.median`    `number[]`  per-violin median, drawn as a tick
+ *
+ * A violin whose density is 0 everywhere, as for a group whose values are
+ * all equal (a gene silent in a whole cluster), is drawn as a short line at
+ * its median. A missing feature or group name (null) reads "NA".
  */
 import {
   type PlotomicsData,
@@ -54,10 +60,12 @@ import {
   fitDomainTicks,
   formatTick,
   formatTicks,
+  formatValue,
 } from "../core/index.js";
 import { guardDestroy } from "../core/dom.js";
 import {
   canvasColours,
+  colourBytes,
   hideUnreadableColours,
   plainColour,
   setCanvasColour,
@@ -83,11 +91,18 @@ export interface ViolinOptions {
    * honest default: within a gene, the groups stay comparable.
    */
   scalePerViolin: boolean;
-  /** Draw the median tick. */
+  /**
+   * Draw the median tick, in white or a dark grey, whichever reads on the
+   * violin.
+   */
   showMedian: boolean;
   /** Draw the per-row feature labels. */
   showFeatureLabels: boolean;
-  /** Draw each row's value axis, with its lowest and highest grid value. */
+  /**
+   * Draw each row's value axis on the right: round values along the row's
+   * grid, as many as keep a line and a half of text between their labels,
+   * and the one nearest the middle on a row too short for two.
+   */
   showValueAxis: boolean;
   theme: Partial<PlotomicsTheme>;
 }
@@ -350,6 +365,31 @@ export function violinValueTicks(
 }
 
 /**
+ * The colour of a median tick that reads on a violin filled with `fill`,
+ * drawn at `alpha` over `background` (bytes from colourBytes; null for a
+ * background that paints nothing, taken as white): white on a dark or
+ * mid-tone violin, a dark grey on a light one, by Rec. 601 luma, as the
+ * profile banner picks its text colour.
+ */
+export function medianTickColour(
+  fill: readonly number[],
+  alpha: number,
+  background: readonly number[] | null,
+): string {
+  const a = alpha * ((fill[3] ?? 255) / 255);
+  const bg = background ?? [255, 255, 255];
+  const mix = (k: number) => a * (fill[k] ?? 0) + (1 - a) * (bg[k] ?? 255);
+  const luma = (299 * mix(0) + 587 * mix(1) + 114 * mix(2)) / 1000;
+  return luma > 150 ? "#233038" : "#ffffff";
+}
+
+/** Whether a density row has no value above 0: a violin with no width. */
+export function isFlat(row: readonly number[]): boolean {
+  for (const v of row) if (v > 0) return false;
+  return true;
+}
+
+/**
  * Largest density in a set of rows, used to put every violin in a row on one
  * scale. Returns 1 for empty or degenerate input so nothing divides by zero.
  */
@@ -510,7 +550,7 @@ export const createViolin: PlotomicsFactory<ViolinOptions> = (el, initial) => {
       m === undefined
         ? ""
         : Number.isFinite(m)
-          ? `<br/>median ${m.toFixed(2)}`
+          ? `<br/>median ${formatValue(m)}`
           : "<br/>no data";
     // R sends a missing name as null, and Python now does too; it reads
     // "NA", as in the dot plot and the legend keys.
@@ -545,8 +585,8 @@ export const createViolin: PlotomicsFactory<ViolinOptions> = (el, initial) => {
     const f = features();
     const g = groups();
     const gr = grid();
-    const longest = (labels: string[]) =>
-      labels.reduce((m, s) => Math.max(m, tw(s, sizes.label)), 0);
+    const longest = (labels: (string | null)[]) =>
+      labels.reduce((m, s) => Math.max(m, tw(s ?? "NA", sizes.label)), 0);
     const gutters = {
       sizes,
       rowLabel: opts.showFeatureLabels ? longest(f) : 0,
@@ -580,6 +620,7 @@ export const createViolin: PlotomicsFactory<ViolinOptions> = (el, initial) => {
     // Each colour as the canvas reads it, var() and currentColor included;
     // null for one that paints nothing, whose violins are left out.
     const read = canvasColours(el);
+    const backBytes = background ? colourBytes(background) : null;
     const med = medians();
     const grs = grids();
     const halfW =
@@ -626,10 +667,28 @@ export const createViolin: PlotomicsFactory<ViolinOptions> = (el, initial) => {
 
       for (let c = 0; c < g.length; c += 1) {
         const row = rows[c] as number[];
+        const i = idx[c] as number;
+        const cx = layout.left + (c + 0.5) * layout.cellW;
+        const fill = read(cols[c] ?? theme.foreground);
+        const m =
+          med && i >= 0 && i < med.length ? (med[i] as number) : Number.NaN;
+        // A violin with no width, as for values that are all equal, is a
+        // short line at its median in the violin's colour, so the group
+        // still shows where its values sit.
+        if (i >= 0 && isFlat(row)) {
+          if (fill && Number.isFinite(m)) {
+            ctx.strokeStyle = fill;
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(cx - halfW * 0.5, toY(m));
+            ctx.lineTo(cx + halfW * 0.5, toY(m));
+            ctx.stroke();
+          }
+          continue;
+        }
         const scale = opts.scalePerViolin ? maxDensity([row]) : rowMax;
         const poly = violinPolygon(rowGrid, row, scale);
         if (!poly.length) continue;
-        const cx = layout.left + (c + 0.5) * layout.cellW;
         ctx.beginPath();
         for (let k = 0; k < poly.length; k += 1) {
           const p = poly[k] as { x: number; y: number };
@@ -639,25 +698,20 @@ export const createViolin: PlotomicsFactory<ViolinOptions> = (el, initial) => {
           else ctx.lineTo(px, py);
         }
         ctx.closePath();
-        const fill = read(cols[c] ?? theme.foreground);
-        if (fill) {
-          ctx.fillStyle = fill;
-          ctx.globalAlpha = 0.85;
-          ctx.fill();
-          ctx.globalAlpha = 1;
-        }
+        if (!fill) continue;
+        ctx.fillStyle = fill;
+        ctx.globalAlpha = 0.85;
+        ctx.fill();
+        ctx.globalAlpha = 1;
 
-        const i = idx[c] as number;
-        if (
-          opts.showMedian &&
-          background &&
-          med &&
-          i >= 0 &&
-          i < med.length &&
-          Number.isFinite(med[i] as number)
-        ) {
-          const my = toY(med[i] as number);
-          ctx.strokeStyle = background;
+        // The median tick takes a colour that reads on the violin, so it
+        // shows on any page background, a clear one included.
+        if (opts.showMedian && Number.isFinite(m)) {
+          const bytes = colourBytes(fill);
+          const my = toY(m);
+          ctx.strokeStyle = bytes
+            ? medianTickColour(bytes, 0.85, backBytes)
+            : "#ffffff";
           ctx.lineWidth = 1.5;
           ctx.beginPath();
           ctx.moveTo(cx - halfW * 0.35, my);
@@ -694,7 +748,7 @@ export const createViolin: PlotomicsFactory<ViolinOptions> = (el, initial) => {
           text(
             layout.left - 7,
             layout.top + (r + 0.5) * layout.rowH + 0.35 * label,
-            fit(f[r] ?? "", layout.left - 9, label),
+            fit(f[r] ?? "NA", layout.left - 9, label),
             theme.foreground,
             "end",
             label,
@@ -756,7 +810,7 @@ export const createViolin: PlotomicsFactory<ViolinOptions> = (el, initial) => {
       const t = text(
         x,
         y,
-        fit(g[c] ?? "", colRoom, label),
+        fit(g[c] ?? "NA", colRoom, label),
         theme.foreground,
         "end",
         label,

@@ -632,6 +632,155 @@ describe("violin value axis and missing medians", () => {
   });
 });
 
+describe("violin medians", () => {
+  /**
+   * Where the value `v` of row 0 and the middle of column `group` are, in
+   * the plot's own coordinates. The row's value axis runs from 2 px under
+   * the top of the row to 2 px over its bottom, the band the violins are
+   * drawn in, over a grid from `lo` to `hi`; the group labels sit under the
+   * middle of their column.
+   */
+  function at(
+    el: HTMLElement,
+    group: string,
+    v: number,
+    lo: number,
+    hi: number,
+  ) {
+    const svg = el.querySelector("svg") as SVGSVGElement;
+    const axis = Array.from(svg.querySelectorAll("line")).find(
+      (l) => l.getAttribute("x1") === l.getAttribute("x2"),
+    ) as SVGLineElement;
+    const top = Number(axis.getAttribute("y1"));
+    const bottom = Number(axis.getAttribute("y2"));
+    // The group labels are the turned ones.
+    const label = Array.from(svg.querySelectorAll("text[transform]")).find(
+      (t) => t.textContent === group,
+    ) as SVGTextElement;
+    return {
+      x: Number(label.getAttribute("x")),
+      y: bottom - ((v - lo) / (hi - lo)) * (bottom - top),
+    };
+  }
+
+  /** The pixel within 2 px of `y`, above or below, farthest from `from`. */
+  function farthest(el: HTMLElement, x: number, y: number, from: number[]) {
+    let best = pixel(el, x, y);
+    for (let dy = -2; dy <= 2; dy += 1) {
+      const p = pixel(el, x, y + dy);
+      if (far(p, from) > far(best, from)) best = p;
+    }
+    return best;
+  }
+
+  const grid = Array.from({ length: 41 }, (_, k) => k / 10);
+  const bump = grid.map((g) => Math.exp(-((g - 2) ** 2) / 0.5));
+
+  it("draws a violin whose values are all equal as a line at its median", () => {
+    // Before the fix such a group, a gene silent in a cluster, drew nothing.
+    const el = container(600, 300);
+    instances.push(
+      createViolin(el, {
+        data: {
+          columns: { feature: ["A", "A"], group: ["x", "y"] },
+          meta: {
+            grid,
+            density: [...bump, ...grid.map(() => 0)],
+            median: [2, 1],
+            groupColors: ["#0072B2", "#D55E00"],
+          },
+        },
+      }),
+    );
+    const p = at(el, "y", 1, 0, 4);
+    const line = farthest(el, p.x, p.y, [255, 255, 255]);
+    expect(far(line, [0xd5, 0x5e, 0x00])).toBeLessThan(40);
+    // Nothing is drawn off the line, as there is no violin.
+    expect(far(pixel(el, p.x, p.y - 10), [255, 255, 255])).toBeLessThan(12);
+  });
+
+  it("draws the median tick in a colour that reads on the violin", () => {
+    // Before the fix the tick took the background colour: none on a clear
+    // background, and white on a pale violin on a white one.
+    for (const background of ["transparent", "#ffffff"]) {
+      const el = container(600, 300);
+      instances.push(
+        createViolin(el, {
+          data: {
+            columns: { feature: ["A", "A"], group: ["x", "y"] },
+            meta: {
+              grid,
+              density: [...bump, ...bump],
+              median: [2, 2],
+              groupColors: ["#0072B2", "#F0E442"],
+            },
+          },
+          options: { theme: { background } },
+        }),
+      );
+      const dark = at(el, "x", 2, 0, 4);
+      const light = at(el, "y", 2, 0, 4);
+      // The violin around each tick, 6 px above it.
+      const darkFill = pixel(el, dark.x, dark.y - 6);
+      const lightFill = pixel(el, light.x, light.y - 6);
+      const darkTick = farthest(el, dark.x, dark.y, darkFill);
+      const lightTick = farthest(el, light.x, light.y, lightFill);
+      expect(far(darkTick, darkFill), background).toBeGreaterThan(80);
+      expect(far(lightTick, lightFill), background).toBeGreaterThan(80);
+      // White on the blue violin, dark on the yellow one.
+      expect(Math.min(...darkTick)).toBeGreaterThan(200);
+      expect(Math.max(...lightTick)).toBeLessThan(120);
+    }
+  });
+
+  const wide = Array.from({ length: 41 }, (_, k) => k * 50);
+  const hump = wide.map((g) => Math.exp(-((g - 1000) ** 2) / 50000));
+
+  it("gives the median in full in the tooltip", () => {
+    // Before the fix 1057 read "1057.00" and 0.004 read "0.00".
+    const el = container(600, 300);
+    instances.push(
+      createViolin(el, {
+        data: {
+          columns: { feature: ["A", "A"], group: ["x", "y"] },
+          meta: {
+            grid: wide,
+            density: [...hump, ...hump],
+            median: [1057, 0.004],
+          },
+        },
+      }),
+    );
+    const o = boxOffset(el);
+    const x = at(el, "x", 1000, 0, 2000);
+    const y = at(el, "y", 1000, 0, 2000);
+    expect(hoverAt(el, x.x + o.x, x.y + o.y)).toContain(
+      `median ${(1057).toLocaleString()}`,
+    );
+    expect(hoverAt(el, y.x + o.x, y.y + o.y)).toContain("median 0.004");
+  });
+
+  it("writes NA for a missing name", () => {
+    // Before the fix the missing names were blank on the axes.
+    const el = container(600, 300);
+    instances.push(
+      createViolin(el, {
+        data: {
+          columns: {
+            feature: [null, null] as unknown as string[],
+            group: ["x", null] as unknown as string[],
+          },
+          meta: { grid: wide, density: [...hump, ...hump], median: [1, 1] },
+        },
+      }),
+    );
+    expect(svgTexts(el).filter((t) => t === "NA")).toHaveLength(2);
+    const y = at(el, "NA", 1000, 0, 2000);
+    const o = boxOffset(el);
+    expect(hoverAt(el, y.x + o.x, y.y + o.y)).toContain("NA in NA");
+  });
+});
+
 describe("violin row separators", () => {
   const data = {
     columns: {
