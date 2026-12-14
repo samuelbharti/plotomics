@@ -6,11 +6,13 @@
  *
  *   ┌──────────┬──────────────────────────┐
  *   │  (blank) │   column dendrogram (SVG) │
+ *   │          │   column annotation strips│  ← names to the right
  *   ├──────────┼──────────────────────────┤
- *   │  row     │                           │
- *   │  dendro  │   HEATMAP  (canvas/GPU)   │  ← col labels below
+ *   │  row     │                           │  row annotation strips,
+ *   │  dendro  │   HEATMAP  (canvas/GPU)   │  then row labels
  *   │  (SVG)   │                           │
- *   └──────────┴──────────────────────────┘   ← colorbar legend (SVG)
+ *   └──────────┴──────────────────────────┘   ← col labels and strip names below
+ *                                              colour bar and legend on the right
  *
  * The repo's rule for speed holds here: the data layer (every cell) is drawn on
  * a canvas, never as one DOM node per cell. Each cell is one ImageData pixel in
@@ -19,8 +21,14 @@
  * outnumber the pixels, they are first mean-pooled to one block per pixel (see
  * `poolMean` in the core). A lone outlier row then still shows, fainter the
  * more rows share its pixel, and a pixel is grey only when every cell under it
- * is missing. The overlay has few elements (dendrograms, labels, colorbar,
- * title) and is drawn in crisp vector SVG, so figures export cleanly.
+ * is missing. The annotation strips are cells too, drawn on a second canvas.
+ * The overlay has few elements (dendrograms, labels, colorbar, legend, title)
+ * and is drawn in crisp vector SVG, so figures export cleanly.
+ *
+ * A split cuts the rows or the columns into groups, with a gap of a few px
+ * between two groups: a number cuts the dendrogram into that many groups,
+ * and a label per row or column groups them by label, each group clustered
+ * on its own.
  *
  * Clustering (agglomerative, with ml-hclust) takes at least O(n^2), so only
  * axes with <= MAX_CLUSTER_N leaves are clustered automatically. For a larger
@@ -37,6 +45,7 @@ import {
   type PlotomicsTheme,
   type RampName,
   type TextSizes,
+  type PNGLayer,
   resolveTheme,
   defaultTheme,
   textSizes,
@@ -46,7 +55,9 @@ import {
   isDivergingRamp,
   matrixRamp,
   colorDomain,
-  poolMean,
+  categoricalColors,
+  evenBlocks,
+  poolBlocks,
   fitDomainTicks,
   formatTicks,
   formatValue,
@@ -67,17 +78,48 @@ import {
   MAX_CLUSTER_N,
   cellAt,
   clusterVectors,
-  dendrogramPositions,
   identityOrder,
   normalizePrecomputed,
   toColVectors,
   toRowVectors,
   zScoreByRow,
 } from "./clustermap-cluster.js";
+import {
+  type AnnotationTrack,
+  type AxisGroup,
+  type ClustermapAnnotation,
+  type DendrogramCut,
+  type RGBTriple,
+  type SplitPositions,
+  cutDendrogram,
+  labelGroups,
+  positionAt,
+  readAnnotations,
+  splitLabels,
+  splitPositions,
+  stopRamp,
+} from "./clustermap-groups.js";
 import { guardDestroy, uniqueId } from "../core/dom.js";
-import { hideUnreadableColours } from "../core/paint.js";
+import {
+  canvasColours,
+  colourBytes,
+  hideUnreadableColours,
+} from "../core/paint.js";
 
 export type { Linkage, Metric } from "./clustermap-cluster.js";
+export type { ClustermapAnnotation } from "./clustermap-groups.js";
+
+/**
+ * How to split the rows or the columns of a clustermap into groups: a
+ * number of groups to cut the dendrogram into, a group label per row or
+ * column, or those labels with the group order as `{ values, levels }`.
+ * `null` does not split.
+ */
+export type ClustermapSplit =
+  | number
+  | (string | number | null)[]
+  | { values: (string | number | null)[]; levels?: string[] | null }
+  | null;
 
 export interface ClustermapOptions {
   /** Distance metric for clustering. */
@@ -128,6 +170,41 @@ export interface ClustermapOptions {
   /** Title of the colorbar legend. */
   legendTitle: string;
   theme: Partial<PlotomicsTheme>;
+  /**
+   * Split the rows into groups, `splitGap` px from each other. A number k cuts
+   * the row dendrogram into k groups, as R's `cutree()` does: the
+   * dendrogram stays whole, grey above the cut, and the branches of each
+   * group take a colour of the theme's categorical palette. A cut needs a
+   * row dendrogram, so it does nothing when the rows are not clustered or
+   * their precomputed linkage is a bare leaf order. An array gives each row
+   * a group label, in the order of the matrix rows: the rows are clustered
+   * inside each group, each group gets a dendrogram of its own, in its
+   * colour, and the groups take the order in which their labels first
+   * appear, with a missing label (null) last. `{ values, levels }` gives the
+   * group order too. With a precomputed row linkage, the rows of each group
+   * keep its order and no dendrogram is drawn. `null` (the default) does not
+   * split.
+   */
+  rowSplit: ClustermapSplit;
+  /** Split the columns into groups, as `rowSplit` splits the rows. */
+  colSplit: ClustermapSplit;
+  /**
+   * The gap between two groups of a split, in px. The gaps take at most a
+   * quarter of the heatmap's height or width.
+   */
+  splitGap: number;
+  /**
+   * Annotation variables of the rows, each drawn as a strip of coloured
+   * cells right of the heatmap, named under it, with its colours in the
+   * legend.
+   */
+  rowAnnotations: ClustermapAnnotation[];
+  /**
+   * Annotation variables of the columns, each drawn as a strip of coloured
+   * cells above the heatmap, named on its right, with its colours in the
+   * legend.
+   */
+  colAnnotations: ClustermapAnnotation[];
 }
 
 export const defaultClustermapOptions: ClustermapOptions = {
@@ -145,6 +222,11 @@ export const defaultClustermapOptions: ClustermapOptions = {
   showLabels: true,
   legendTitle: "value",
   theme: {},
+  rowSplit: null,
+  colSplit: null,
+  splitGap: 4,
+  rowAnnotations: [],
+  colAnnotations: [],
 };
 
 const SVG_NS = "http://www.w3.org/2000/svg";
@@ -171,6 +253,16 @@ const DEFAULT_SIZES = textSizes(defaultTheme);
 /** Fill for a missing cell, and its colour bar swatch. */
 const MISSING_RGB: [number, number, number] = [0xcc, 0xcc, 0xcc];
 const MISSING_COLOR = "#CCCCCC";
+/** Space between two annotation strips, in px. */
+const STRIP_GAP = 2;
+/** Space between the heatmap and its annotation strips, in px. */
+const STRIP_PAD = 4;
+/** Space between two legend entries of annotations, in px. */
+const BLOCK_GAP = 10;
+/** Space between two columns of the legend, in px. */
+const COLUMN_GAP = 14;
+/** The ramp of a numeric annotation without colours: light to dark purple. */
+const ANNOTATION_RAMP = ["#EFEDF5", "#9E9AC8", "#54278F"];
 
 // ---------------------------------------------------------------------------
 // Pure layout helper (kept here, exercised via the factory + tests)
@@ -188,6 +280,15 @@ export function labelStep(cellPx: number, minPx: number): number {
   return k <= MAX_LABEL_EVERY ? Math.max(1, k) : 0;
 }
 
+/**
+ * The room annotation strips take beside the heatmap, in px: `count`
+ * strips of `size` px, 2 px between two and 4 px from the heatmap. 0 for
+ * none.
+ */
+export function stripsExtent(count: number, size: number): number {
+  return count > 0 ? STRIP_PAD + count * size + (count - 1) * STRIP_GAP : 0;
+}
+
 export interface Layout {
   rowDendroW: number;
   colDendroH: number;
@@ -196,6 +297,10 @@ export interface Layout {
   heat: { x: number; y: number; w: number; h: number };
   /** Left edge of the colour bar, in the right-hand gutter. */
   colorbarX: number;
+  /** Width of the row annotation strips right of the heatmap. */
+  rowStripsW: number;
+  /** Height of the column annotation strips above the heatmap. */
+  colStripsH: number;
 }
 
 /**
@@ -203,7 +308,9 @@ export interface Layout {
  * longest label (0 when no label is drawn), the dendrogram bands are 60 px,
  * and the colour bar sits in its own gutter on the right, so the heatmap
  * keeps the height. The caps on the label gutters scale with the label size
- * in `sizes`.
+ * in `sizes`. Row annotation strips sit between the heatmap and the row
+ * labels, and column annotation strips between the column dendrogram and
+ * the heatmap.
  */
 export function computeLayout(
   width: number,
@@ -222,6 +329,8 @@ export function computeLayout(
   /** Width of the colour bar gutter: the bar, its tick labels and title. */
   colorbarW = COLORBAR_W,
   sizes: TextSizes = DEFAULT_SIZES,
+  /** Room for annotation strips: right of the heatmap, and above it. */
+  strips: { rowW: number; colH: number } = { rowW: 0, colH: 0 },
 ): Layout {
   const k = sizes.label / DEFAULT_SIZES.label;
   const rowDendroW = opts.showRowDendrogram && opts.hasRowDendro ? DENDRO : 0;
@@ -248,9 +357,11 @@ export function computeLayout(
           ),
         )
       : PAD;
+  const rowStripsW = Math.max(0, strips.rowW);
+  const colStripsH = Math.max(0, strips.colH);
   const x = EDGE + rowDendroW;
-  const y = EDGE + colDendroH;
-  const w = Math.max(1, width - x - labelW - colorbarW);
+  const y = EDGE + colDendroH + colStripsH;
+  const w = Math.max(1, width - x - rowStripsW - labelW - colorbarW);
   const h = Math.max(1, height - y - labelH);
   return {
     rowDendroW,
@@ -258,7 +369,9 @@ export function computeLayout(
     labelW,
     labelH,
     heat: { x, y, w, h },
-    colorbarX: x + w + labelW + 4,
+    colorbarX: x + w + rowStripsW + labelW + 4,
+    rowStripsW,
+    colStripsH,
   };
 }
 
@@ -289,8 +402,10 @@ export const createClustermap: PlotomicsFactory<ClustermapOptions> = (
   let display: Float32Array = new Float32Array(0); // possibly z-scored values
   let rowOrder: number[] = [];
   let colOrder: number[] = [];
-  let rowDendro: Dendrogram | null = null;
-  let colDendro: Dendrogram | null = null;
+  let rowAxis: AxisModel = emptyAxis(0);
+  let colAxis: AxisModel = emptyAxis(0);
+  let rowTracks: AnnotationTrack[] = [];
+  let colTracks: AnnotationTrack[] = [];
   let rowLabels: string[] = [];
   let colLabels: string[] = [];
   let colorLo = 0;
@@ -306,8 +421,7 @@ export const createClustermap: PlotomicsFactory<ClustermapOptions> = (
   let rowCache: AxisCache | null = null;
   let colCache: AxisCache | null = null;
   // The cells pooled for the image size last asked for, until they change.
-  let pooledImage: { w: number; h: number; canvas: HTMLCanvasElement } | null =
-    null;
+  let pooledImage: { key: string; image: GroupedImage } | null = null;
 
   // DOM: display canvas for the heatmap + full-size SVG overlay. A small
   // offscreen canvas holds one pixel per cell and is upscaled onto the display.
@@ -315,6 +429,10 @@ export const createClustermap: PlotomicsFactory<ClustermapOptions> = (
   const canvas = document.createElement("canvas");
   canvas.style.cssText =
     "position:absolute;display:block;image-rendering:pixelated;";
+  // The annotation strips, over the whole plot box; hidden without strips.
+  const stripCanvas = document.createElement("canvas");
+  stripCanvas.style.cssText =
+    "position:absolute;left:0;top:0;display:none;image-rendering:pixelated;";
   const cellCanvas = document.createElement("canvas"); // offscreen (nrows×ncols)
   const svg = document.createElementNS(SVG_NS, "svg") as SVGSVGElement;
   svg.style.cssText =
@@ -330,7 +448,7 @@ export const createClustermap: PlotomicsFactory<ClustermapOptions> = (
     outerH = h;
     ({ width, height } = plot.fit(w, h, theme));
   }
-  plot.box.append(canvas, svg);
+  plot.box.append(canvas, stripCanvas, svg);
   const tooltip: Tooltip = createTooltip(el, theme);
 
   // Whether each axis has a label gutter in the current layout.
@@ -343,6 +461,10 @@ export const createClustermap: PlotomicsFactory<ClustermapOptions> = (
     hasColDendro: false,
     showLabels: false,
   });
+  // Where the groups of each axis sit in the current layout.
+  let rowPos: SplitPositions = splitPositions(0, [], 0);
+  let colPos: SplitPositions = splitPositions(0, [], 0);
+  let legend: LegendPlan = { width: COLORBAR_W, blocks: [] };
 
   // ---- input parsing ----
   function readMeta(): {
@@ -396,8 +518,9 @@ export const createClustermap: PlotomicsFactory<ClustermapOptions> = (
       display = new Float32Array(0);
       rowOrder = [];
       colOrder = [];
-      rowDendro = null;
-      colDendro = null;
+      rowAxis = emptyAxis(0);
+      colAxis = emptyAxis(0);
+      readTracks();
       relayout();
       return;
     }
@@ -416,60 +539,118 @@ export const createClustermap: PlotomicsFactory<ClustermapOptions> = (
     rowLabels = meta.rowLabels;
     colLabels = meta.colLabels;
 
-    // Row ordering: precomputed > cluster > identity, reused when nothing
-    // the rows depend on changed.
-    const rowKey = JSON.stringify([
+    // Each axis: precomputed > cluster > identity, inside each group of a
+    // split by labels, reused when nothing the axis depends on changed.
+    rowCache = orderAxis(
       nrows,
-      ncols,
-      opts.metric,
-      opts.linkage,
-      opts.zScore,
+      () => toRowVectors(display, nrows, ncols),
       opts.clusterRows,
-      meta.rowLinkage ?? null,
-    ]);
-    if (rowCache?.key !== rowKey) {
-      const rowPre = normalizePrecomputed(meta.rowLinkage, nrows);
-      const res = rowPre
-        ? rowPre
-        : opts.clusterRows && nrows <= MAX_CLUSTER_N && nrows >= 2
-          ? clusterVectors(
-              toRowVectors(display, nrows, ncols),
-              opts.metric,
-              opts.linkage,
-            )
-          : { order: identityOrder(nrows), dendrogram: null };
-      rowCache = { key: rowKey, order: res.order, dendro: res.dendrogram };
-    }
-    rowOrder = rowCache.order;
-    rowDendro = rowCache.dendro;
-
-    const colKey = JSON.stringify([
-      nrows,
+      meta.rowLinkage,
+      splitLabels(opts.rowSplit, nrows),
+      rowCache,
+    );
+    colCache = orderAxis(
       ncols,
-      opts.metric,
-      opts.linkage,
-      opts.zScore,
+      () => toColVectors(display, nrows, ncols),
       opts.clusterCols,
-      meta.colLinkage ?? null,
-    ]);
-    if (colCache?.key !== colKey) {
-      const colPre = normalizePrecomputed(meta.colLinkage, ncols);
-      const res = colPre
-        ? colPre
-        : opts.clusterCols && ncols <= MAX_CLUSTER_N && ncols >= 2
-          ? clusterVectors(
-              toColVectors(display, nrows, ncols),
-              opts.metric,
-              opts.linkage,
-            )
-          : { order: identityOrder(ncols), dendrogram: null };
-      colCache = { key: colKey, order: res.order, dendro: res.dendrogram };
-    }
-    colOrder = colCache.order;
-    colDendro = colCache.dendro;
+      meta.colLinkage,
+      splitLabels(opts.colSplit, ncols),
+      colCache,
+    );
+    rowAxis = axisModel(rowCache, nrows, opts.rowSplit);
+    colAxis = axisModel(colCache, ncols, opts.colSplit);
+    rowOrder = rowAxis.order;
+    colOrder = colAxis.order;
+    readTracks();
 
     paintCells();
     relayout();
+  }
+
+  /**
+   * The leaf order and dendrograms of an axis of `n`, from `cache` when the
+   * inputs are those it was made from. With `labels`, each group of the
+   * split is ordered on its own.
+   */
+  function orderAxis(
+    n: number,
+    vectors: () => number[][],
+    cluster: boolean,
+    linkage: unknown,
+    labels: ReturnType<typeof splitLabels>,
+    cache: AxisCache | null,
+  ): AxisCache {
+    const key = JSON.stringify([
+      nrows,
+      ncols,
+      opts.metric,
+      opts.linkage,
+      opts.zScore,
+      cluster,
+      linkage ?? null,
+      labels,
+    ]);
+    if (cache?.key === key) return cache;
+    const pre = normalizePrecomputed(linkage, n);
+    if (!labels) {
+      const res = pre
+        ? pre
+        : cluster && n <= MAX_CLUSTER_N && n >= 2
+          ? clusterVectors(vectors(), opts.metric, opts.linkage)
+          : { order: identityOrder(n), dendrogram: null };
+      return {
+        key,
+        order: res.order,
+        trees: res.dendrogram
+          ? [{ d: res.dendrogram, offset: 0, group: -1 }]
+          : [],
+        groups: null,
+      };
+    }
+    const { names, members } = labelGroups(labels);
+    const order: number[] = [];
+    const trees: AxisTree[] = [];
+    const groups: AxisGroup[] = [];
+    let all: number[][] | null = null;
+    let slot: Int32Array | null = null;
+    if (pre) {
+      slot = new Int32Array(n);
+      pre.order.forEach((leaf, s) => {
+        (slot as Int32Array)[leaf] = s;
+      });
+    }
+    members.forEach((m, g) => {
+      let local = m;
+      if (slot) {
+        const at = slot;
+        local = [...m].sort((a, b) => (at[a] as number) - (at[b] as number));
+      } else if (cluster && m.length >= 2 && m.length <= MAX_CLUSTER_N) {
+        if (!all) all = vectors();
+        const vs = all;
+        const res = clusterVectors(
+          m.map((i) => vs[i] as number[]),
+          opts.metric,
+          opts.linkage,
+        );
+        local = res.order.map((i) => m[i] as number);
+        if (res.dendrogram) {
+          trees.push({ d: res.dendrogram, offset: order.length, group: g });
+        }
+      }
+      groups.push({
+        start: order.length,
+        count: m.length,
+        name: names[g] ?? "",
+      });
+      for (const i of local) order.push(i);
+    });
+    return { key, order, trees, groups };
+  }
+
+  /** Re-read the annotation variables for the current shape. */
+  function readTracks() {
+    rowTracks = nrows > 0 ? readAnnotations(opts.rowAnnotations, nrows) : [];
+    colTracks = ncols > 0 ? readAnnotations(opts.colAnnotations, ncols) : [];
   }
 
   /**
@@ -515,7 +696,6 @@ export const createClustermap: PlotomicsFactory<ClustermapOptions> = (
       }
     }
     ctx.putImageData(img, 0, 0);
-    drawCanvas();
   }
 
   function colorFn(): (t: number) => [number, number, number] {
@@ -524,26 +704,47 @@ export const createClustermap: PlotomicsFactory<ClustermapOptions> = (
   }
 
   /**
-   * The cells as an image to scale to `w` x `h` px: the one pixel per cell
-   * canvas while every row and column has a pixel, else the cells
-   * mean-pooled to one block per pixel, in the drawn order.
+   * The cells as an image to scale onto groups `rowPx` px tall and `colPx`
+   * px wide: the one pixel per cell canvas while every row and column of
+   * each group has a pixel, else the cells mean-pooled to one block per
+   * pixel inside each group, in the drawn order. Each group's cells are a
+   * run of rows (or columns) of the image, from `rowOff` (or `colOff`),
+   * `rowN` (or `colN`) long.
    */
-  function cellImage(w: number, h: number): HTMLCanvasElement {
-    if (nrows <= h && ncols <= w) return cellCanvas;
-    if (pooledImage && pooledImage.w === w && pooledImage.h === h) {
-      return pooledImage.canvas;
+  function cellImage(rowPx: number[], colPx: number[]): GroupedImage {
+    const rowN = rowAxis.groups.map((g, i) =>
+      Math.min(g.count, Math.max(1, Math.floor(rowPx[i] ?? 1))),
+    );
+    const colN = colAxis.groups.map((g, i) =>
+      Math.min(g.count, Math.max(1, Math.floor(colPx[i] ?? 1))),
+    );
+    const whole =
+      rowN.every((v, i) => v === rowAxis.groups[i]?.count) &&
+      colN.every((v, i) => v === colAxis.groups[i]?.count);
+    if (whole) {
+      return {
+        canvas: cellCanvas,
+        rowOff: rowAxis.groups.map((g) => g.start),
+        rowN,
+        colOff: colAxis.groups.map((g) => g.start),
+        colN,
+      };
     }
-    const outR = Math.min(nrows, Math.max(1, h));
-    const outC = Math.min(ncols, Math.max(1, w));
-    const pooled = poolMean(
+    const key = `${rowN.join(",")}|${colN.join(",")}`;
+    if (pooledImage && pooledImage.key === key) return pooledImage.image;
+    const rows = groupBlocks(rowAxis.groups, rowN, nrows);
+    const cols = groupBlocks(colAxis.groups, colN, ncols);
+    const pooled = poolBlocks(
       display,
       nrows,
       ncols,
-      outR,
-      outC,
+      rows.blocks,
+      cols.blocks,
       rowOrder,
       colOrder,
     );
+    const outR = rows.blocks.count;
+    const outC = cols.blocks.count;
     const out = document.createElement("canvas");
     out.width = outC;
     out.height = outR;
@@ -565,8 +766,37 @@ export const createClustermap: PlotomicsFactory<ClustermapOptions> = (
       }
       ctx.putImageData(img, 0, 0);
     }
-    pooledImage = { w, h, canvas: out };
-    return out;
+    const image: GroupedImage = {
+      canvas: out,
+      rowOff: rows.offsets,
+      rowN,
+      colOff: cols.offsets,
+      colN,
+    };
+    pooledImage = { key, image };
+    return image;
+  }
+
+  /**
+   * Where each group of an axis `length` CSS px long sits at `k` image px
+   * per CSS px: its first pixel and its pixel count.
+   */
+  function groupPixels(
+    pos: SplitPositions,
+    groups: AxisGroup[],
+    length: number,
+    k: number,
+  ): { at: number[]; px: number[] } {
+    const at: number[] = [];
+    const px: number[] = [];
+    groups.forEach((g, i) => {
+      const start = pos.starts[i] as number;
+      const end = i === groups.length - 1 ? length : start + g.count * pos.cell;
+      const a = Math.round(start * k);
+      at.push(a);
+      px.push(Math.max(0, Math.round(end * k) - a));
+    });
+    return { at, px };
   }
 
   function drawCanvas() {
@@ -583,24 +813,230 @@ export const createClustermap: PlotomicsFactory<ClustermapOptions> = (
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     if (nrows === 0 || ncols === 0) return;
     // Nearest-neighbour scaling from one pixel per cell, or per pooled block
-    // when the cells outnumber the pixels.
-    const src = cellImage(canvas.width, canvas.height);
+    // when the cells outnumber the pixels, one block per pair of groups.
+    const rowsAt = groupPixels(rowPos, rowAxis.groups, h, canvas.height / h);
+    const colsAt = groupPixels(colPos, colAxis.groups, w, canvas.width / w);
+    const src = cellImage(rowsAt.px, colsAt.px);
     ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(
-      src,
-      0,
-      0,
-      src.width,
-      src.height,
-      0,
-      0,
-      canvas.width,
-      canvas.height,
-    );
+    rowAxis.groups.forEach((_, i) => {
+      colAxis.groups.forEach((_, j) => {
+        const dw = colsAt.px[j] as number;
+        const dh = rowsAt.px[i] as number;
+        if (dw <= 0 || dh <= 0) return;
+        ctx.drawImage(
+          src.canvas,
+          src.colOff[j] as number,
+          src.rowOff[i] as number,
+          src.colN[j] as number,
+          src.rowN[i] as number,
+          colsAt.at[j] as number,
+          rowsAt.at[i] as number,
+          dw,
+          dh,
+        );
+      });
+    });
   }
 
-  function labelWidth(s: string, size = sizes.label): number {
-    return textWidth(s, size, theme.fontFamily);
+  // ---- annotation strips ----
+  /** Thickness of one annotation strip, in px. */
+  function stripSize(): number {
+    return Math.max(6, Math.round(sizes.label + 1));
+  }
+  /** Left edge of row strip `s`. */
+  function rowStripX(s: number): number {
+    return (
+      layout.heat.x + layout.heat.w + STRIP_PAD + s * (stripSize() + STRIP_GAP)
+    );
+  }
+  /** Top edge of column strip `s`. */
+  function colStripY(s: number): number {
+    return layout.heat.y - layout.colStripsH + s * (stripSize() + STRIP_GAP);
+  }
+
+  /** The column strips, then the row strips: the order of the legend. */
+  function allTracks(): AnnotationTrack[] {
+    return [...colTracks, ...rowTracks];
+  }
+
+  /**
+   * The colours of each strip: for categories, one per level, the colours
+   * given or the theme's categorical palette, which the strips without
+   * colours take up after the colours of the groups of a split, each where
+   * the strip before stopped; for numbers, the stops of its ramp.
+   */
+  function trackColours(): { row: string[][]; col: string[][] } {
+    const tracks = allTracks();
+    const groups = Math.max(rowAxis.groups.length, colAxis.groups.length);
+    let next = groups > 1 ? groups : 0;
+    let need = next;
+    for (const t of tracks) {
+      if (!t.numeric && !t.colors.length) need += t.levels.length;
+    }
+    const pal = categoricalColors(theme.categorical, need);
+    const out = tracks.map((t) => {
+      if (t.numeric) {
+        return t.colors.length >= 2 ? t.colors : ANNOTATION_RAMP;
+      }
+      if (t.colors.length) {
+        return t.levels.map((_, i) => t.colors[i % t.colors.length] as string);
+      }
+      const cols = t.levels.map((_, i) => pal[next + i] as string);
+      next += t.levels.length;
+      return cols;
+    });
+    return {
+      col: out.slice(0, colTracks.length),
+      row: out.slice(colTracks.length),
+    };
+  }
+
+  /**
+   * A numeric strip's colour range, and the colour of a value on its ramp
+   * as a canvas style.
+   */
+  function numericScale(
+    t: AnnotationTrack,
+    stops: string[],
+  ): { lo: number; hi: number; colour: (v: number) => string } {
+    const [lo, hi] = colorDomain(t.values, {});
+    const rgb: RGBTriple[] = [];
+    for (const c of stops) {
+      const b = colourBytes(c, el);
+      if (b) rgb.push([b[0], b[1], b[2]]);
+    }
+    const fn = stopRamp(rgb.length >= 2 ? rgb : rampStops(ANNOTATION_RAMP));
+    const span = hi - lo || 1;
+    return {
+      lo,
+      hi,
+      colour: (v: number) => {
+        const [r, g, b] = fn((v - lo) / span);
+        return `rgb(${r}, ${g}, ${b})`;
+      },
+    };
+  }
+
+  /**
+   * The colour of each row (or column) of a strip, in the matrix order, as
+   * a canvas style; null paints nothing.
+   */
+  function stripColours(
+    t: AnnotationTrack,
+    colours: string[],
+    read: (c: string) => string | null,
+  ): (string | null)[] {
+    const n = t.numeric ? t.values.length : t.codes.length;
+    const out: (string | null)[] = new Array(n);
+    if (t.numeric) {
+      const scale = numericScale(t, colours);
+      for (let i = 0; i < n; i += 1) {
+        const v = t.values[i] as number;
+        out[i] = Number.isFinite(v) ? scale.colour(v) : MISSING_COLOR;
+      }
+      return out;
+    }
+    const levels = colours.map((c) => read(c));
+    for (let i = 0; i < n; i += 1) {
+      const code = t.codes[i] as number;
+      out[i] = code >= 0 ? (levels[code] ?? null) : MISSING_COLOR;
+    }
+    return out;
+  }
+
+  /**
+   * Draw the annotation strips on `target`, a canvas over the whole plot
+   * box at `k` canvas px per CSS px. Neighbouring cells of one colour are
+   * one rectangle, and each cell's edges sit on whole canvas px.
+   */
+  function drawStrips(target: HTMLCanvasElement, k: number) {
+    const ctx = target.getContext("2d");
+    if (!ctx) return;
+    ctx.clearRect(0, 0, target.width, target.height);
+    if (nrows === 0 || ncols === 0) return;
+    const colours = trackColours();
+    const read = canvasColours(el);
+    const size = stripSize();
+    const { heat } = layout;
+    const fillRun = (
+      x0: number,
+      x1: number,
+      y0: number,
+      y1: number,
+      colour: string | null,
+    ) => {
+      if (!colour) return;
+      const a = Math.round(x0 * k);
+      const b = Math.round(y0 * k);
+      const w = Math.round(x1 * k) - a;
+      const h = Math.round(y1 * k) - b;
+      if (w <= 0 || h <= 0) return;
+      ctx.fillStyle = colour;
+      ctx.fillRect(a, b, w, h);
+    };
+    /** Each run of one colour along a group of an axis. */
+    const runs = (
+      groups: AxisGroup[],
+      pos: SplitPositions,
+      order: number[],
+      length: number,
+      cells: (string | null)[],
+      draw: (from: number, to: number, colour: string | null) => void,
+    ) => {
+      groups.forEach((g, i) => {
+        const start = pos.starts[i] as number;
+        const at = (p: number) =>
+          p >= g.count && i === groups.length - 1
+            ? length
+            : start + p * pos.cell;
+        let from = 0;
+        for (let p = 1; p <= g.count; p += 1) {
+          const here = cells[order[g.start + from] as number] ?? null;
+          const next =
+            p < g.count ? (cells[order[g.start + p] as number] ?? null) : null;
+          if (p === g.count || next !== here) {
+            draw(at(from), at(p), here);
+            from = p;
+          }
+        }
+      });
+    };
+    rowTracks.forEach((t, s) => {
+      const cells = stripColours(t, colours.row[s] ?? [], read);
+      const x = rowStripX(s);
+      runs(rowAxis.groups, rowPos, rowOrder, heat.h, cells, (a, b, c) =>
+        fillRun(x, x + size, heat.y + a, heat.y + b, c),
+      );
+    });
+    colTracks.forEach((t, s) => {
+      const cells = stripColours(t, colours.col[s] ?? [], read);
+      const y = colStripY(s);
+      runs(colAxis.groups, colPos, colOrder, heat.w, cells, (a, b, c) =>
+        fillRun(heat.x + a, heat.x + b, y, y + size, c),
+      );
+    });
+  }
+
+  /** Size the strip canvas to the plot box and draw the strips on it. */
+  function paintStrips() {
+    const any = nrows > 0 && ncols > 0 && rowTracks.length + colTracks.length;
+    if (!any || !width || !height) {
+      stripCanvas.style.display = "none";
+      stripCanvas.width = 0;
+      stripCanvas.height = 0;
+      return;
+    }
+    const ratio = dpr();
+    stripCanvas.style.display = "block";
+    stripCanvas.style.width = `${width}px`;
+    stripCanvas.style.height = `${height}px`;
+    stripCanvas.width = Math.max(1, Math.round(width * ratio));
+    stripCanvas.height = Math.max(1, Math.round(height * ratio));
+    drawStrips(stripCanvas, ratio);
+  }
+
+  function labelWidth(s: string, size = sizes.label, style = ""): number {
+    return textWidth(s, size, theme.fontFamily, style);
   }
   // The longest label of each label array, measured once per font.
   const longestCache = new WeakMap<string[], { font: string; w: number }>();
@@ -711,15 +1147,157 @@ export const createClustermap: PlotomicsFactory<ClustermapOptions> = (
       Math.max(COLORBAR_W, Math.ceil(need + 2)),
     );
   }
+  /**
+   * The colour bar's title as drawn: the text, cut to the widget height,
+   * its length, and the middle of its run up beside the bar, kept inside
+   * the widget.
+   */
+  function colorbarTitle(box: { y0: number; barH: number }): {
+    label: string;
+    length: number;
+    middle: number;
+  } {
+    const axisTitle = sizes.axisTitle;
+    const label = fitLabel(
+      opts.legendTitle + (opts.zScore ? " (row z-score)" : ""),
+      height - 8,
+      axisTitle,
+    );
+    const length = labelWidth(label, axisTitle);
+    const middle = Math.min(
+      Math.max(box.y0 + box.barH / 2, 4 + length / 2),
+      height - 4 - length / 2,
+    );
+    return { label, length, middle };
+  }
+
+  // ---- legend of the annotations ----
+  /** Height of one line of the annotation legend. */
+  function legendLine(): number {
+    return Math.ceil(1.45 * sizes.label);
+  }
+  /** Height of the ramp of a numeric annotation in the legend. */
+  function legendRampH(): number {
+    return Math.max(40, 3 * legendLine());
+  }
+  /**
+   * Place the legend entries of the annotations in the right-hand gutter of
+   * `l`: below the colour bar while they fit, then in columns to its right.
+   * Each entry is the variable's name over its levels and colours, or over
+   * a small colour bar for numbers. An entry too tall for a column keeps
+   * the levels that fit and ends with "+N more"; columns past the largest
+   * share of the widget are left out. The width covers the colour bar's
+   * gutter and every column.
+   */
+  function legendPlan(l: Layout): LegendPlan {
+    const box = colorbarBox(l);
+    const cbW = colorbarWidth(box.barH);
+    const tracks = allTracks();
+    if (!tracks.length || nrows === 0 || ncols === 0) {
+      return { width: cbW, blocks: [] };
+    }
+    const colours = trackColours();
+    const all = [...colours.col, ...colours.row];
+    const size = sizes.label;
+    const lh = legendLine();
+    const swatch = Math.round(0.9 * size);
+    const cap = Math.max(COLORBAR_W, Math.floor(width * MAX_COLORBAR_SHARE));
+    const title = colorbarTitle(box);
+    const top = Math.max(2, box.y0 - Math.ceil(0.5 * size));
+    const bottom = height - 2;
+    const blocks: LegendBlock[] = [];
+    // Offsets from the colour bar's left edge, which is 4 px into the
+    // gutter. The colour bar's column ends at its title.
+    let x = 0;
+    let colW = Math.min(
+      cbW - 4,
+      Math.ceil(
+        12 + 5 + colorbarTickWidth(box.barH) + 4 + 1.4 * sizes.axisTitle,
+      ),
+    );
+    let right = cbW;
+    let y =
+      Math.max(
+        box.y0 + box.barH + colorbarUnder(),
+        title.middle + title.length / 2,
+      ) + BLOCK_GAP;
+    let used = false;
+    tracks.forEach((t, k) => {
+      const colourList = all[k] ?? [];
+      let items: LegendItem[] = [];
+      let ramp: LegendBlock["ramp"] = null;
+      let bodyH: number;
+      let w = labelWidth(t.name, size, "600");
+      if (t.numeric) {
+        const scale = numericScale(t, colourList);
+        const fit = fitDomainTicks(scale.lo, scale.hi, legendRampH(), {
+          maxCount: 3,
+          minGapPx: 1.4 * size,
+          endGapPx: size + 2,
+        });
+        const labels = formatTicks(fit.ticks, fit.step);
+        ramp = { lo: scale.lo, hi: scale.hi, ticks: fit.ticks, labels };
+        let tw = 0;
+        for (const s of labels) tw = Math.max(tw, labelWidth(s));
+        w = Math.max(w, 10 + 5 + tw);
+        bodyH = legendRampH() + Math.ceil(0.6 * size);
+        if (t.missing) {
+          items = [{ label: "NA", color: MISSING_COLOR }];
+          bodyH += lh;
+        }
+      } else {
+        items = t.levels.map((lv, i) => ({
+          label: lv,
+          color: colourList[i] ?? MISSING_COLOR,
+        }));
+        if (t.missing) items.push({ label: "NA", color: MISSING_COLOR });
+        bodyH = items.length * lh;
+      }
+      for (const it of items) {
+        w = Math.max(w, swatch + 5 + labelWidth(it.label));
+      }
+      let h = lh + bodyH;
+      // A new column when this one has entries, or is the colour bar's,
+      // and the entry does not fit under them.
+      if (y + h > bottom && (used || x === 0)) {
+        x += colW + COLUMN_GAP;
+        colW = 0;
+        y = top;
+        used = false;
+      }
+      if (4 + x >= cap) return;
+      // Too tall for a whole column: keep the levels that fit.
+      if (y + h > bottom && !t.numeric) {
+        const fit = Math.max(1, Math.floor((bottom - y - lh) / lh));
+        if (fit < items.length) {
+          const kept = items.slice(0, Math.max(0, fit - 1));
+          kept.push({
+            label: `+${items.length - kept.length} more`,
+            color: null,
+          });
+          items = kept;
+          h = lh + items.length * lh;
+        }
+      }
+      const room = Math.max(0, cap - 4 - x);
+      w = Math.min(w, room);
+      blocks.push({ name: t.name, x, y, w, items, ramp, colours: colourList });
+      colW = Math.max(colW, w);
+      right = Math.max(right, Math.ceil(4 + x + w + 2));
+      y += h + BLOCK_GAP;
+      used = true;
+    });
+    return { width: Math.min(cap, right), blocks };
+  }
 
   // ---- layout + overlay ----
   function relayout() {
     const flags = {
       showRowDendrogram: opts.showRowDendrogram,
       showColDendrogram: opts.showColDendrogram,
-      hasRowDendro: !!rowDendro,
-      hasColDendro: !!colDendro,
-      showLabels: opts.showLabels,
+      hasRowDendro: rowAxis.trees.length > 0,
+      hasColDendro: colAxis.trees.length > 0,
+      showLabels: true,
     };
     // An axis gets a label gutter only when every k-th of its cells, for k
     // up to MAX_LABEL_EVERY, can be as tall or wide as the label size, so a
@@ -739,6 +1317,20 @@ export const createClustermap: PlotomicsFactory<ClustermapOptions> = (
       ncols * minCell <= width * MAX_LABEL_EVERY
         ? longest(colLabels)
         : 0;
+    // The names of the column strips go in the row-label gutter, and those
+    // of the row strips, turned upright, in the column-label band.
+    let colNamesW = 0;
+    for (const t of colTracks)
+      colNamesW = Math.max(colNamesW, labelWidth(t.name));
+    let rowNamesH = 0;
+    for (const t of rowTracks)
+      rowNamesH = Math.max(rowNamesH, labelWidth(t.name));
+    const strips = {
+      rowW: stripsExtent(rowTracks.length, stripSize()),
+      colH: stripsExtent(colTracks.length, stripSize()),
+    };
+    const rowCounts = rowAxis.groups.map((g) => g.count);
+    const colCounts = colAxis.groups.map((g) => g.count);
     // Take the first layout in which every gutter it keeps has cells big
     // enough for every k-th label and leaves the heatmap MIN_HEAT px or
     // more: both gutters, then the row gutter alone, the column gutter
@@ -755,30 +1347,36 @@ export const createClustermap: PlotomicsFactory<ClustermapOptions> = (
           width,
           height,
           flags,
-          rows ? rowW : 0,
-          cols ? colH : 0,
+          Math.max(rows ? rowW : 0, colNamesW),
+          Math.max(cols ? colH : 0, rowNamesH),
           cbW,
           sizes,
+          strips,
         );
-      // The heatmap's height, and so the colour bar's ticks, does not
-      // depend on the width of the colour bar gutter.
-      const l = frame(colorbarWidth(colorbarBox(frame(COLORBAR_W)).barH));
+      // The heatmap's height, and so the colour bar's ticks and the
+      // legend, does not depend on the width of the right-hand gutter.
+      const plan = legendPlan(frame(COLORBAR_W));
+      const l = frame(plan.width);
+      const rowCell = splitPositions(l.heat.h, rowCounts, opts.splitGap).cell;
+      const colCell = splitPositions(l.heat.w, colCounts, opts.splitGap).cell;
       const rowsOk =
-        !rows ||
-        (labelStep(l.heat.h / nrows, minCell) > 0 && l.heat.w >= MIN_HEAT);
+        !rows || (labelStep(rowCell, minCell) > 0 && l.heat.w >= MIN_HEAT);
       const colsOk =
-        !cols ||
-        (labelStep(l.heat.w / ncols, minCell) > 0 && l.heat.h >= MIN_HEAT);
+        !cols || (labelStep(colCell, minCell) > 0 && l.heat.h >= MIN_HEAT);
       if ((rowsOk && colsOk) || (!rows && !cols)) {
         layout = l;
+        legend = plan;
         rowLabelsOn = rows;
         colLabelsOn = cols;
         break;
       }
     }
+    rowPos = splitPositions(layout.heat.h, rowCounts, opts.splitGap);
+    colPos = splitPositions(layout.heat.w, colCounts, opts.splitGap);
     svg.setAttribute("width", String(width));
     svg.setAttribute("height", String(height));
     drawCanvas();
+    paintStrips();
     renderOverlay();
   }
 
@@ -790,6 +1388,13 @@ export const createClustermap: PlotomicsFactory<ClustermapOptions> = (
   function renderOverlay(...args: Parameters<typeof drawOverlay>) {
     drawOverlay(...args);
     hideUnreadableColours(el, theme, svg);
+  }
+
+  /** Offset of the middle of row (or column) `p` from the heatmap's edge. */
+  function cellMiddle(p: number, axis: AxisModel, pos: SplitPositions) {
+    const g = axis.groupOf[p] ?? 0;
+    const group = axis.groups[g] as AxisGroup;
+    return (pos.starts[g] as number) + (p - group.start + 0.5) * pos.cell;
   }
 
   function drawOverlay() {
@@ -809,85 +1414,101 @@ export const createClustermap: PlotomicsFactory<ClustermapOptions> = (
       return;
     }
     const { heat } = layout;
-    const cellW = heat.w / ncols;
-    const cellH = heat.h / nrows;
 
-    // Frame around the heatmap.
-    svg.appendChild(
-      rect(heat.x, heat.y, heat.w, heat.h, "none", theme.axis, 1),
-    );
-
-    if (opts.showColDendrogram && colDendro) {
-      renderDendrogram(colDendro, "top");
-    }
-    if (opts.showRowDendrogram && rowDendro) {
-      renderDendrogram(rowDendro, "left");
+    // A frame around the heatmap. A split has none: its gaps part the
+    // blocks.
+    if (rowAxis.groups.length === 1 && colAxis.groups.length === 1) {
+      svg.appendChild(
+        rect(heat.x, heat.y, heat.w, heat.h, "none", theme.axis, 1),
+      );
     }
 
-    if (opts.showLabels) renderLabels(cellW, cellH);
+    if (opts.showColDendrogram) renderDendrograms(colAxis, "top");
+    if (opts.showRowDendrogram) renderDendrograms(rowAxis, "left");
+
+    if (opts.showLabels) renderLabels();
+    renderStripNames();
     renderColorbar();
+    renderLegend();
   }
 
   /**
-   * Draw a dendrogram. `orientation` "top" spans the column band above the
-   * heatmap (leaves along x, heights growing upward); "left" spans the row band
-   * to the left (leaves along y, heights growing leftward).
+   * Draw the dendrograms of an axis. `orientation` "top" spans the column
+   * band above the heatmap (leaves along x, heights growing upward); "left"
+   * spans the row band to the left (leaves along y, heights growing
+   * leftward). The trees of a split by labels share one height scale. The
+   * branches are grey, and those of a group take its colour: below the cut
+   * of a split by a number, and the whole tree of a group otherwise.
    */
-  function renderDendrogram(d: Dendrogram, orientation: "top" | "left") {
-    const { pos, height: hgt } = dendrogramPositions(d);
-    let maxH = 0;
-    for (const v of hgt) if (v > maxH) maxH = v;
-    if (maxH === 0) maxH = 1;
+  function renderDendrograms(axis: AxisModel, orientation: "top" | "left") {
+    if (!axis.trees.length) return;
+    const pos = orientation === "top" ? colPos : rowPos;
     const { heat } = layout;
-    const stroke = theme.foreground;
-
-    if (orientation === "top") {
-      const leafToPx = (slot: number) => heat.x + (slot + 0.5) * (heat.w / d.n);
-      const bandTop = EDGE;
-      const bandBottom = heat.y - 2;
-      const bandH = Math.max(1, bandBottom - bandTop);
-      const hToPx = (h: number) => bandBottom - (h / maxH) * bandH;
-      for (let k = 0; k < d.merges.length; k += 1) {
-        const m = d.merges[k]!;
-        const id = d.n + k;
-        const xl = leafToPx(pos[m.left] as number);
-        const xr = leafToPx(pos[m.right] as number);
-        const yTop = hToPx(hgt[id] as number);
-        const yLeft = hToPx(hgt[m.left] as number);
-        const yRight = hToPx(hgt[m.right] as number);
-        // ⊓ bracket: verticals up from each child, horizontal join at the top.
-        svg.appendChild(line(xl, yLeft, xl, yTop, stroke, 1));
-        svg.appendChild(line(xr, yRight, xr, yTop, stroke, 1));
-        svg.appendChild(line(xl, yTop, xr, yTop, stroke, 1));
+    let maxH = 0;
+    for (const tree of axis.trees) {
+      for (const m of tree.d.merges) {
+        const h = Number(m.height);
+        if (Number.isFinite(h) && h > maxH) maxH = h;
       }
-    } else {
-      const leafToPx = (slot: number) => heat.y + (slot + 0.5) * (heat.h / d.n);
-      const bandLeft = EDGE;
-      const bandRight = heat.x - 2;
-      const bandW = Math.max(1, bandRight - bandLeft);
-      const hToPx = (h: number) => bandRight - (h / maxH) * bandW;
+    }
+    if (maxH === 0) maxH = 1;
+    const groupColours = categoricalColors(
+      theme.categorical,
+      axis.groups.length,
+    );
+    const grey = theme.muted;
+    const split = axis.groups.length > 1;
+    const top = orientation === "top";
+    // Leaves along the axis, heights across the band.
+    const along = (offset: number) => (top ? heat.x : heat.y) + offset;
+    const bandEnd = top ? heat.y - layout.colStripsH - 2 : heat.x - 2;
+    const bandLen = Math.max(1, bandEnd - EDGE);
+    const across = (h: number) =>
+      bandEnd - ((Number.isFinite(h) ? h : 0) / maxH) * bandLen;
+    const seg = (a1: number, c1: number, a2: number, c2: number, s: string) =>
+      top ? line(a1, c1, a2, c2, s, 1) : line(c1, a1, c2, a2, s, 1);
+    for (const tree of axis.trees) {
+      const { d, offset } = tree;
+      const total = d.n + d.merges.length;
+      const at = new Array<number>(total).fill(0);
+      const hgt = new Array<number>(total).fill(0);
+      d.order.forEach((leaf, slot) => {
+        at[leaf] = along(cellMiddle(offset + slot, axis, pos));
+      });
+      // The branches of a node: its group's colour, or grey above the cut.
+      const colourOf = (id: number): string => {
+        if (!split) return grey;
+        if (tree.group >= 0) return groupColours[tree.group] ?? grey;
+        const g = axis.cut ? (axis.cut.nodeGroup[id] ?? -1) : -1;
+        return g >= 0 ? (groupColours[g] ?? grey) : grey;
+      };
       for (let k = 0; k < d.merges.length; k += 1) {
-        const m = d.merges[k]!;
+        const m = d.merges[k] as Dendrogram["merges"][number];
         const id = d.n + k;
-        const yl = leafToPx(pos[m.left] as number);
-        const yr = leafToPx(pos[m.right] as number);
-        const xTip = hToPx(hgt[id] as number);
-        const xLeft = hToPx(hgt[m.left] as number);
-        const xRight = hToPx(hgt[m.right] as number);
-        svg.appendChild(line(xLeft, yl, xTip, yl, stroke, 1));
-        svg.appendChild(line(xRight, yr, xTip, yr, stroke, 1));
-        svg.appendChild(line(xTip, yl, xTip, yr, stroke, 1));
+        at[id] = ((at[m.left] as number) + (at[m.right] as number)) / 2;
+        hgt[id] = Number(m.height);
+        const aL = at[m.left] as number;
+        const aR = at[m.right] as number;
+        const cTop = across(hgt[id] as number);
+        const cL = across(hgt[m.left] as number);
+        const cR = across(hgt[m.right] as number);
+        const own = colourOf(id);
+        // ⊓ bracket: a stem from each child to the merge, and the join.
+        // A stem into a group's top node takes the group's colour.
+        svg.appendChild(seg(aL, cL, aL, cTop, colourOf(m.left)));
+        svg.appendChild(seg(aR, cR, aR, cTop, colourOf(m.right)));
+        svg.appendChild(seg(aL, cTop, aR, cTop, own));
       }
     }
   }
 
-  function renderLabels(cellW: number, cellH: number) {
+  function renderLabels() {
     const { heat } = layout;
     const size = sizes.label;
     // Column labels below the heatmap (rotated), when the layout made room:
     // every k-th one, counted from the first column drawn, when the columns
     // are narrower than the text.
-    const colEvery = labelStep(cellW, size);
+    const colEvery = labelStep(colPos.cell, size);
     if (colLabelsOn && colLabels.length === ncols && colEvery > 0) {
       for (let cx = 0; cx < ncols; cx += colEvery) {
         const label = fitLabel(
@@ -897,27 +1518,51 @@ export const createClustermap: PlotomicsFactory<ClustermapOptions> = (
         // Turned upright, a label's letters stand left of its baseline; the
         // baseline moves right by a third of the text size, so the letters
         // sit centred on the column.
-        const x = heat.x + (cx + 0.5) * cellW + 0.35 * size;
+        const x = heat.x + cellMiddle(cx, colAxis, colPos) + 0.35 * size;
         const y = heat.y + heat.h + 6;
         const t = text(x, y, label, theme.foreground, "end", size);
         t.setAttribute("transform", `rotate(-90 ${x} ${y})`);
         svg.appendChild(t);
       }
     }
-    // Row labels to the right of the heatmap, every k-th one when the rows
-    // are shorter than the text.
-    const rowEvery = labelStep(cellH, size);
+    // Row labels to the right of the heatmap and its strips, every k-th one
+    // when the rows are shorter than the text.
+    const rowEvery = labelStep(rowPos.cell, size);
     if (rowLabelsOn && rowLabels.length === nrows && rowEvery > 0) {
       for (let ry = 0; ry < nrows; ry += rowEvery) {
         const label = fitLabel(
           rowLabels[rowOrder[ry] as number] ?? "",
           layout.labelW - 8,
         );
-        const x = heat.x + heat.w + 6;
-        const y = heat.y + (ry + 0.5) * cellH + 0.35 * size;
+        const x = heat.x + heat.w + layout.rowStripsW + 6;
+        const y = heat.y + cellMiddle(ry, rowAxis, rowPos) + 0.35 * size;
         svg.appendChild(text(x, y, label, theme.foreground, "start", size));
       }
     }
+  }
+
+  /**
+   * The name of each annotation strip: under a row strip, turned upright,
+   * and right of a column strip, where the row labels go.
+   */
+  function renderStripNames() {
+    const { heat } = layout;
+    const size = sizes.label;
+    const half = stripSize() / 2;
+    rowTracks.forEach((t, s) => {
+      const x = rowStripX(s) + half + 0.35 * size;
+      const y = heat.y + heat.h + 6;
+      const label = fitLabel(t.name, layout.labelH - 8);
+      const node = text(x, y, label, theme.foreground, "end", size);
+      node.setAttribute("transform", `rotate(-90 ${x} ${y})`);
+      svg.appendChild(node);
+    });
+    colTracks.forEach((t, s) => {
+      const x = heat.x + heat.w + layout.rowStripsW + 6;
+      const y = colStripY(s) + half + 0.35 * size;
+      const label = fitLabel(t.name, layout.labelW - 8);
+      svg.appendChild(text(x, y, label, theme.foreground, "start", size));
+    });
   }
 
   /** A label cut with an ellipsis to fit `maxW` px at `size` px. */
@@ -933,19 +1578,10 @@ export const createClustermap: PlotomicsFactory<ClustermapOptions> = (
     return lo > 0 ? `${label.slice(0, lo)}\u2026` : "";
   }
 
-  function renderColorbar() {
-    // A vertical bar in the right-hand gutter, high values at the top, with
-    // the legend title running up beside it.
-    const { label: size, axisTitle } = sizes;
-    const barW = 12;
-    const x0 = layout.colorbarX;
-    const { y0, barH } = colorbarBox();
-    const toHex = ramp(rampName());
-
-    // Build a gradient from evenly-sampled stops (viridis/rdbu ramp).
-    const defs = document.createElementNS(SVG_NS, "defs");
+  /** A vertical gradient through `colours`, low at the bottom, in `defs`. */
+  function gradient(id: string, colours: (t: number) => string): SVGElement {
     const grad = document.createElementNS(SVG_NS, "linearGradient");
-    grad.setAttribute("id", gradId);
+    grad.setAttribute("id", id);
     // Bottom is low, top is high.
     grad.setAttribute("x1", "0");
     grad.setAttribute("y1", "1");
@@ -956,10 +1592,24 @@ export const createClustermap: PlotomicsFactory<ClustermapOptions> = (
       const t = i / STOPS;
       const s = document.createElementNS(SVG_NS, "stop");
       s.setAttribute("offset", `${(t * 100).toFixed(1)}%`);
-      s.setAttribute("stop-color", toHex(t));
+      s.setAttribute("stop-color", colours(t));
       grad.appendChild(s);
     }
-    defs.appendChild(grad);
+    return grad;
+  }
+
+  function renderColorbar() {
+    // A vertical bar in the right-hand gutter, high values at the top, with
+    // the legend title running up beside it.
+    const { label: size, axisTitle } = sizes;
+    const barW = 12;
+    const x0 = layout.colorbarX;
+    const box = colorbarBox();
+    const { y0, barH } = box;
+
+    // Build a gradient from evenly-sampled stops (viridis/rdbu ramp).
+    const defs = document.createElementNS(SVG_NS, "defs");
+    defs.appendChild(gradient(gradId, ramp(rampName())));
     svg.appendChild(defs);
 
     svg.appendChild(
@@ -990,21 +1640,20 @@ export const createClustermap: PlotomicsFactory<ClustermapOptions> = (
     // (once turned, its letters stand 1.1 times its size left of its
     // baseline), cut to the widget height and kept inside the widget.
     const tickW = Math.min(colorbarTickWidth(barH), room);
-    const label = fitLabel(
-      opts.legendTitle + (opts.zScore ? " (row z-score)" : ""),
-      height - 8,
-      axisTitle,
-    );
-    const titleW = labelWidth(label, axisTitle);
+    const head = colorbarTitle(box);
     const tx = Math.min(
       width - 0.3 * axisTitle - 1,
       lx + tickW + 4 + 1.1 * axisTitle,
     );
-    const ty = Math.min(
-      Math.max(y0 + barH / 2, 4 + titleW / 2),
-      height - 4 - titleW / 2,
+    const ty = head.middle;
+    const title = text(
+      tx,
+      ty,
+      head.label,
+      theme.foreground,
+      "middle",
+      axisTitle,
     );
-    const title = text(tx, ty, label, theme.foreground, "middle", axisTitle);
     title.setAttribute("transform", `rotate(-90 ${tx} ${ty})`);
     svg.appendChild(title);
     // A grey swatch for missing cells, when the matrix has any, below the
@@ -1018,7 +1667,117 @@ export const createClustermap: PlotomicsFactory<ClustermapOptions> = (
     }
   }
 
+  /**
+   * The legend of the annotations, as legendPlan placed it: each name over
+   * a swatch and a label per level, or over a small colour bar for numbers.
+   */
+  function renderLegend() {
+    const size = sizes.label;
+    const lh = legendLine();
+    const swatch = Math.round(0.9 * size);
+    const defs = legend.blocks.some((b) => b.ramp)
+      ? document.createElementNS(SVG_NS, "defs")
+      : null;
+    if (defs) svg.appendChild(defs);
+    legend.blocks.forEach((b, k) => {
+      const x = layout.colorbarX + b.x;
+      const name = text(
+        x,
+        b.y + 0.5 * lh + 0.35 * size,
+        fitLabel(b.name, b.w, size),
+        theme.foreground,
+        "start",
+        size,
+      );
+      name.setAttribute("font-weight", "600");
+      svg.appendChild(name);
+      let y = b.y + lh;
+      if (b.ramp && defs) {
+        const r = b.ramp;
+        const rampH = legendRampH();
+        const stops = b.colours.length >= 2 ? b.colours : ANNOTATION_RAMP;
+        const rgb: RGBTriple[] = [];
+        for (const c of stops) {
+          const bytes = colourBytes(c, el);
+          if (bytes) rgb.push([bytes[0], bytes[1], bytes[2]]);
+        }
+        const fn = stopRamp(rgb.length >= 2 ? rgb : rampStops(ANNOTATION_RAMP));
+        const id = `${gradId}-a${k}`;
+        defs.appendChild(
+          gradient(id, (t) => {
+            const [cr, cg, cb] = fn(t);
+            return `rgb(${cr}, ${cg}, ${cb})`;
+          }),
+        );
+        const top = y + Math.ceil(0.25 * size);
+        svg.appendChild(
+          rect(x, top, 10, rampH, `url(#${id})`, theme.axis, 0.75),
+        );
+        const span = r.hi - r.lo;
+        r.ticks.forEach((v, i) => {
+          const ty = top + (span > 0 ? (r.hi - v) / span : 0.5) * rampH;
+          svg.appendChild(rect(x + 10, ty - 0.5, 3, 1, theme.axis, "none", 0));
+          svg.appendChild(
+            text(
+              x + 15,
+              ty + 0.35 * size,
+              fitLabel(r.labels[i] ?? "", b.w - 15, size),
+              theme.muted,
+              "start",
+              size,
+            ),
+          );
+        });
+        y = top + rampH + Math.ceil(0.35 * size);
+      }
+      for (const it of b.items) {
+        if (it.color) {
+          svg.appendChild(
+            rect(x, y + (lh - swatch) / 2, swatch, swatch, it.color, "none", 0),
+          );
+        }
+        const lx = it.color ? x + swatch + 5 : x;
+        svg.appendChild(
+          text(
+            lx,
+            y + 0.5 * lh + 0.35 * size,
+            fitLabel(it.label, b.w - (lx - x), size),
+            it.color ? theme.foreground : theme.muted,
+            "start",
+            size,
+          ),
+        );
+        y += lh;
+      }
+    });
+  }
+
   // ---- pointer / tooltip ----
+  /** A strip's value for row (or column) `i` of the matrix, as text. */
+  function trackValue(t: AnnotationTrack, i: number): string {
+    if (t.numeric) return formatValue(t.values[i] as number);
+    const code = t.codes[i] as number;
+    return code >= 0 ? (t.levels[code] ?? "NA") : "NA";
+  }
+  /** The tooltip lines of a row's (or column's) group and strips. */
+  function aboutLines(
+    which: "row" | "column",
+    axis: AxisModel,
+    tracks: AnnotationTrack[],
+    p: number,
+    src: number,
+  ): string {
+    let html = "";
+    if (axis.groups.length > 1) {
+      const g = axis.groups[axis.groupOf[p] ?? 0];
+      html += `<br/>${which} group: ${escapeHtml(g?.name ?? "")}`;
+    }
+    for (const t of tracks) {
+      html += `<br/>${escapeHtml(t.name)}: ${escapeHtml(trackValue(t, src))}`;
+    }
+    return html;
+  }
+
   const lastPointer = { x: 0, y: 0 };
   const onMove = (e: MouseEvent) => {
     lastPointer.x = e.clientX;
@@ -1026,37 +1785,60 @@ export const createClustermap: PlotomicsFactory<ClustermapOptions> = (
     if (nrows === 0 || ncols === 0) return;
     const { x: px, y: py } = plot.pointer(e.clientX, e.clientY);
     const { heat } = layout;
-    if (
-      px < heat.x ||
-      px > heat.x + heat.w ||
-      py < heat.y ||
-      py > heat.y + heat.h
-    ) {
-      tooltip.hide();
-      return;
-    }
-    const cx = Math.min(
-      ncols - 1,
-      Math.max(0, Math.floor(((px - heat.x) / heat.w) * ncols)),
-    );
-    const ry = Math.min(
-      nrows - 1,
-      Math.max(0, Math.floor(((py - heat.y) / heat.h) * nrows)),
-    );
-    const srcRow = rowOrder[ry] as number;
-    const srcCol = colOrder[cx] as number;
-    const v = cellAt(display, ncols, srcRow, srcCol);
+    const inRows = py >= heat.y && py <= heat.y + heat.h;
+    const inCols = px >= heat.x && px <= heat.x + heat.w;
+    const ry = inRows ? positionAt(py - heat.y, rowPos, rowAxis.groups) : -1;
+    const cx = inCols ? positionAt(px - heat.x, colPos, colAxis.groups) : -1;
     // A missing label names the cell by its row or column number in the
     // data, counted from 1.
-    const rl = rowLabels[srcRow] || `row ${srcRow + 1}`;
-    const cl = colLabels[srcCol] || `col ${srcCol + 1}`;
-    tooltip.show(
-      `<b>${escapeHtml(rl)}</b> × <b>${escapeHtml(cl)}</b><br/>${
-        opts.zScore ? "z" : "value"
-      }: ${formatValue(v)}`,
-      e.clientX,
-      e.clientY,
-    );
+    const rowName = (src: number) => rowLabels[src] || `row ${src + 1}`;
+    const colName = (src: number) => colLabels[src] || `col ${src + 1}`;
+    if (ry >= 0 && cx >= 0) {
+      const srcRow = rowOrder[ry] as number;
+      const srcCol = colOrder[cx] as number;
+      const v = cellAt(display, ncols, srcRow, srcCol);
+      tooltip.show(
+        `<b>${escapeHtml(rowName(srcRow))}</b> × <b>${escapeHtml(colName(srcCol))}</b><br/>${
+          opts.zScore ? "z" : "value"
+        }: ${formatValue(v)}${aboutLines("row", rowAxis, rowTracks, ry, srcRow)}${aboutLines("column", colAxis, colTracks, cx, srcCol)}`,
+        e.clientX,
+        e.clientY,
+      );
+      return;
+    }
+    // A strip cell: the row or column it belongs to, and the value.
+    const size = stripSize();
+    const stripAt = (offset: number, count: number) => {
+      if (offset < STRIP_PAD) return -1;
+      const s = Math.floor((offset - STRIP_PAD) / (size + STRIP_GAP));
+      const inside = offset - STRIP_PAD - s * (size + STRIP_GAP) <= size;
+      return s >= 0 && s < count && inside ? s : -1;
+    };
+    const rs = ry >= 0 ? stripAt(px - heat.x - heat.w, rowTracks.length) : -1;
+    if (rs >= 0) {
+      const t = rowTracks[rs] as AnnotationTrack;
+      const src = rowOrder[ry] as number;
+      tooltip.show(
+        `<b>${escapeHtml(rowName(src))}</b>${aboutLines("row", rowAxis, [t], ry, src)}`,
+        e.clientX,
+        e.clientY,
+      );
+      return;
+    }
+    // Column strips count up from the heatmap: the last is nearest it.
+    const up = cx >= 0 ? stripAt(heat.y - py, colTracks.length) : -1;
+    const cs = up >= 0 ? colTracks.length - 1 - up : -1;
+    if (cs >= 0) {
+      const t = colTracks[cs] as AnnotationTrack;
+      const src = colOrder[cx] as number;
+      tooltip.show(
+        `<b>${escapeHtml(colName(src))}</b>${aboutLines("column", colAxis, [t], cx, src)}`,
+        e.clientX,
+        e.clientY,
+      );
+      return;
+    }
+    tooltip.hide();
   };
   const onLeave = () => tooltip.hide();
   el.addEventListener("mousemove", onMove);
@@ -1150,38 +1932,59 @@ export const createClustermap: PlotomicsFactory<ClustermapOptions> = (
         opts.linkage !== prev.linkage ||
         opts.zScore !== prev.zScore ||
         opts.clusterRows !== prev.clusterRows ||
-        opts.clusterCols !== prev.clusterCols;
+        opts.clusterCols !== prev.clusterCols ||
+        JSON.stringify(opts.rowSplit) !== JSON.stringify(prev.rowSplit) ||
+        JSON.stringify(opts.colSplit) !== JSON.stringify(prev.colSplit);
       if (recluster) applyData();
-      else if (
-        opts.colormap !== prev.colormap ||
-        opts.vmin !== prev.vmin ||
-        opts.vmax !== prev.vmax ||
-        opts.center !== prev.center
-      ) {
-        // A new ramp or colour range changes the colours and the domain,
-        // not the order.
-        computeColorDomain();
-        paintCells();
+      else {
+        readTracks();
+        if (
+          opts.colormap !== prev.colormap ||
+          opts.vmin !== prev.vmin ||
+          opts.vmax !== prev.vmax ||
+          opts.center !== prev.center
+        ) {
+          // A new ramp or colour range changes the colours and the domain,
+          // not the order.
+          computeColorDomain();
+          paintCells();
+        }
         relayout();
-      } else relayout();
+      }
     },
     resize(w, h) {
       doResize(w, h);
     },
     exportSVG() {
-      // Composite: rasterized heatmap as an <image>, vector overlay on top.
+      // Composite: rasterized heatmap and strips as <image>s, vector overlay
+      // on top.
       const out = svg.cloneNode(true) as SVGSVGElement;
-      if (nrows > 0 && ncols > 0) {
+      const image = (
+        source: HTMLCanvasElement,
+        x: number,
+        y: number,
+        w: number,
+        h: number,
+      ) => {
         const img = document.createElementNS(SVG_NS, "image");
-        const { x, y, w, h } = layout.heat;
         img.setAttribute("x", String(x));
         img.setAttribute("y", String(y));
         img.setAttribute("width", String(w));
         img.setAttribute("height", String(h));
         img.setAttribute("preserveAspectRatio", "none");
-        img.setAttribute("href", canvas.toDataURL("image/png"));
+        img.setAttribute("href", source.toDataURL("image/png"));
         img.setAttribute("image-rendering", "pixelated");
-        out.insertBefore(img, out.firstChild);
+        return img;
+      };
+      if (nrows > 0 && ncols > 0) {
+        if (stripCanvas.style.display !== "none") {
+          out.insertBefore(
+            image(stripCanvas, 0, 0, width, height),
+            out.firstChild,
+          );
+        }
+        const { x, y, w, h } = layout.heat;
+        out.insertBefore(image(canvas, x, y, w, h), out.firstChild);
       }
       return serializeSVG(
         padSVG(out, width, height, plot.padding, theme.background, el),
@@ -1190,9 +1993,43 @@ export const createClustermap: PlotomicsFactory<ClustermapOptions> = (
     async exportPNG(scale = 2) {
       // The cells come from one pixel per cell, or per pooled block when
       // the image has fewer pixels than cells, so they stay sharp at any
-      // scale; the dendrograms, labels and colour bar go over.
+      // scale; the strips are drawn again at that scale, and the
+      // dendrograms, labels and colour bar go over.
       const { x, y, w, h } = layout.heat;
       const k = dpr() * scale;
+      const layers: PNGLayer[] = [];
+      if (nrows > 0 && ncols > 0) {
+        const rowsAt = groupPixels(rowPos, rowAxis.groups, h, k);
+        const colsAt = groupPixels(colPos, colAxis.groups, w, k);
+        const src = cellImage(rowsAt.px, colsAt.px);
+        rowAxis.groups.forEach((_, i) => {
+          colAxis.groups.forEach((_, j) => {
+            const dw = colsAt.px[j] as number;
+            const dh = rowsAt.px[i] as number;
+            if (dw <= 0 || dh <= 0) return;
+            layers.push({
+              canvas: src.canvas,
+              source: {
+                x: src.colOff[j] as number,
+                y: src.rowOff[i] as number,
+                width: src.colN[j] as number,
+                height: src.rowN[i] as number,
+              },
+              x: x + (colsAt.at[j] as number) / k,
+              y: y + (rowsAt.at[i] as number) / k,
+              width: dw / k,
+              height: dh / k,
+            });
+          });
+        });
+        if (rowTracks.length + colTracks.length) {
+          const strips = document.createElement("canvas");
+          strips.width = Math.max(1, Math.round(width * k));
+          strips.height = Math.max(1, Math.round(height * k));
+          drawStrips(strips, k);
+          layers.push({ canvas: strips, x: 0, y: 0, width, height });
+        }
+      }
       return compositePNG({
         width,
         height,
@@ -1200,18 +2037,7 @@ export const createClustermap: PlotomicsFactory<ClustermapOptions> = (
         padding: plot.padding,
         background: theme.background,
         element: el,
-        layers:
-          nrows > 0 && ncols > 0
-            ? [
-                {
-                  canvas: cellImage(Math.round(w * k), Math.round(h * k)),
-                  x,
-                  y,
-                  width: w,
-                  height: h,
-                },
-              ]
-            : [],
+        layers,
         overlay: svg,
       });
     },
@@ -1228,12 +2054,135 @@ export const createClustermap: PlotomicsFactory<ClustermapOptions> = (
 };
 
 // ---- small utilities ----
-/** One axis's leaf order and dendrogram, with the inputs that made them. */
+/** A dendrogram drawn along an axis, from drawn position `offset`. */
+interface AxisTree {
+  d: Dendrogram;
+  offset: number;
+  /** The group whose tree it is, for a split by labels; else -1. */
+  group: number;
+}
+/** One axis's leaf order and dendrograms, with the inputs that made them. */
 interface AxisCache {
   key: string;
   order: number[];
-  dendro: Dendrogram | null;
+  trees: AxisTree[];
+  /** The groups of a split by labels, or null. */
+  groups: AxisGroup[] | null;
 }
+/** An axis as drawn: its order, groups, trees and the cut of a split by k. */
+interface AxisModel {
+  order: number[];
+  groups: AxisGroup[];
+  /** The group of each drawn position. */
+  groupOf: Int32Array;
+  trees: AxisTree[];
+  cut: DendrogramCut | null;
+}
+/** The cells as an image, with the run of each group in it. */
+interface GroupedImage {
+  canvas: HTMLCanvasElement;
+  rowOff: number[];
+  rowN: number[];
+  colOff: number[];
+  colN: number[];
+}
+/** One line of an annotation's legend: a swatch and its label. */
+interface LegendItem {
+  label: string;
+  /** The swatch colour; null for a line with no swatch. */
+  color: string | null;
+}
+/** An annotation's legend entry, placed in the right-hand gutter. */
+interface LegendBlock {
+  name: string;
+  /** Left edge from the colour bar's, and top, in px. */
+  x: number;
+  y: number;
+  /** Widest the text may be. */
+  w: number;
+  items: LegendItem[];
+  /** The small colour bar of a numeric annotation. */
+  ramp: { lo: number; hi: number; ticks: number[]; labels: string[] } | null;
+  colours: string[];
+}
+interface LegendPlan {
+  /** Width of the right-hand gutter: the colour bar and the legend. */
+  width: number;
+  blocks: LegendBlock[];
+}
+
+/** An axis of `n` with no group, tree or cut. */
+function emptyAxis(n: number): AxisModel {
+  return {
+    order: identityOrder(n),
+    groups: [{ start: 0, count: n, name: "" }],
+    groupOf: new Int32Array(n),
+    trees: [],
+    cut: null,
+  };
+}
+
+/**
+ * The axis as drawn from its order and trees: the groups of a split by
+ * labels, or of a cut into `split` groups when it is a number and the axis
+ * has a dendrogram, or one group.
+ */
+function axisModel(cache: AxisCache, n: number, split: unknown): AxisModel {
+  let groups = cache.groups;
+  let cut: DendrogramCut | null = null;
+  const tree = cache.trees[0];
+  if (
+    !groups &&
+    typeof split === "number" &&
+    cache.trees.length === 1 &&
+    tree &&
+    tree.group < 0
+  ) {
+    cut = cutDendrogram(tree.d, split);
+    groups = cut?.groups ?? null;
+  }
+  if (!groups || !groups.length) groups = [{ start: 0, count: n, name: "" }];
+  const groupOf = new Int32Array(n);
+  groups.forEach((g, i) => {
+    groupOf.fill(i, g.start, g.start + g.count);
+  });
+  return { order: cache.order, groups, groupOf, trees: cache.trees, cut };
+}
+
+/**
+ * Blocks over every drawn row (or column) of an axis: each group's rows
+ * spread evenly over its `out` blocks, the groups one after another. Also
+ * the first block of each group.
+ */
+function groupBlocks(
+  groups: AxisGroup[],
+  out: number[],
+  n: number,
+): { blocks: { count: number; index: Int32Array }; offsets: number[] } {
+  const index = new Int32Array(n);
+  const offsets: number[] = [];
+  let at = 0;
+  groups.forEach((g, i) => {
+    const count = out[i] as number;
+    const local = evenBlocks(g.count, count);
+    for (let r = 0; r < g.count; r += 1) {
+      index[g.start + r] = at + (local.index[r] as number);
+    }
+    offsets.push(at);
+    at += count;
+  });
+  return { blocks: { count: at, index }, offsets };
+}
+
+/** Hex colours as red, green and blue. */
+function rampStops(hex: string[]): RGBTriple[] {
+  return hex.map((h) => [
+    Number.parseInt(h.slice(1, 3), 16),
+    Number.parseInt(h.slice(3, 5), 16),
+    Number.parseInt(h.slice(5, 7), 16),
+  ]);
+}
+
 /** Whether two value arrays hold the same numbers (NaN equal to NaN). */
 function sameValues(a: Float32Array, b: Float32Array): boolean {
   if (a.length !== b.length) return false;

@@ -18,7 +18,9 @@ export { autoResize } from "../core/dom.js";
 export {
   createClustermap,
   defaultClustermapOptions,
+  type ClustermapAnnotation,
   type ClustermapOptions,
+  type ClustermapSplit,
   type Linkage,
   type Metric,
 } from "../components/clustermap.js";

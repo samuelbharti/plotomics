@@ -13,10 +13,14 @@ from ._base import (
     STATIC,
     PlotomicsWidget,
     _as_matrix,
+    _category_levels,
     _check_choice,
     _check_labels,
+    _level_colors,
+    _text_or_none,
     pack_columns,
 )
+from .oncoplot import _number_text
 
 _METRICS = ("euclidean", "correlation")
 _LINKAGES = ("average", "complete", "ward")
@@ -117,6 +121,46 @@ class Clustermap(PlotomicsWidget):
         update them, resize the widget or display it again.
     height:
         Initial widget height in CSS pixels.
+    row_split, col_split:
+        Split the rows or the columns into groups, with a gap of
+        ``split_gap`` px between two groups. A single whole number k cuts the
+        dendrogram into k groups, as R's ``cutree()`` does: the dendrogram
+        stays whole, grey above the cut, and the branches of each group take
+        a colour of the theme's categorical palette. A cut needs a dendrogram
+        on that axis: the axis has to be clustered, with at most 1000 rows or
+        columns, or have a ``row_linkage`` or ``col_linkage`` with merges.
+        Otherwise a sequence with one group label per row (or column), such
+        as a column of ``row_annotations``: the rows are clustered inside
+        each group, and each group gets a dendrogram of its own, in its
+        colour. A dict, or a pandas Series whose index names the rows, is
+        matched to the row (or column) labels. The groups follow the
+        categories of a pandas Categorical, else the sorted values; a missing
+        label makes the group ``"NA"``, drawn last. With a ``row_linkage``,
+        the rows of each group keep the order of the linkage and no
+        dendrogram is drawn. ``None`` (the default) does not split.
+    split_gap:
+        The gap between two groups of a split, in px: a single number of 0
+        or more. The gaps take at most a quarter of the heatmap's height or
+        width.
+    row_annotations, col_annotations:
+        Annotation variables of the rows or the columns: a pandas
+        ``DataFrame`` with one row per row (or column) of ``matrix``, each
+        column a variable, or a dict of sequences keyed by variable name. A
+        ``DataFrame`` index of names, or a Series in the dict whose index
+        names the rows, is matched to the row (or column) labels of
+        ``matrix``; otherwise the values are taken in order. Each variable is
+        drawn as a strip of coloured cells: row strips right of the heatmap,
+        named under it, and column strips above it, named on the right.
+        Text, a pandas Categorical or bool values take the theme's
+        categorical palette, in the order of the categories or of the sorted
+        values; numbers take a light to dark purple ramp. A missing value is
+        grey. Each variable gets an entry in the legend, under the colour
+        bar, and the tooltip gives its value.
+    annotation_colors:
+        Colours of the annotation variables: a dict keyed by variable name.
+        For categories, a dict of colours keyed by level, every level needing
+        one, or a list of colours in level order. For numbers, a list of two
+        or more colours, from the low end of the ramp to the high end.
 
     Examples
     --------
@@ -127,6 +171,19 @@ class Clustermap(PlotomicsWidget):
     ...     np.random.randn(20, 10) - 2,
     ... ])
     >>> Clustermap(mat, colormap="rdbu", z_score=True)  # doctest: +SKIP
+    >>> # Cut the rows into two groups, and draw two annotations of the samples.
+    >>> samples = {
+    ...     "batch": ["A"] * 5 + ["B"] * 5,
+    ...     "depth": list(range(10, 30, 2)),
+    ... }
+    >>> Clustermap(
+    ...     mat,
+    ...     colormap="rdbu",
+    ...     z_score=True,
+    ...     row_split=2,
+    ...     col_annotations=samples,
+    ...     annotation_colors={"batch": {"A": "#4E79A7", "B": "#F28E2B"}},
+    ... )  # doctest: +SKIP
     """
 
     _esm = STATIC / "clustermap.js"
@@ -154,6 +211,12 @@ class Clustermap(PlotomicsWidget):
         col_linkage: Any | None = None,
         theme: dict | None = None,
         height: int = 560,
+        row_split: Any | None = None,
+        col_split: Any | None = None,
+        split_gap: float = 4,
+        row_annotations: Any | None = None,
+        col_annotations: Any | None = None,
+        annotation_colors: Mapping[str, Any] | None = None,
         **kwargs: Any,
     ) -> None:
         if metric not in _METRICS:
@@ -189,11 +252,49 @@ class Clustermap(PlotomicsWidget):
             row_linkage = _validate_linkage(row_linkage, int(nrows), "row_linkage")
         if col_linkage is not None:
             col_linkage = _validate_linkage(col_linkage, int(ncols), "col_linkage")
-        for axis, size, on, given, arg in (
-            ("rows", nrows, cluster_rows, row_linkage, "row_linkage"),
-            ("columns", ncols, cluster_cols, col_linkage, "col_linkage"),
+        gap = _finite_or_none(split_gap, "split_gap", "a single number of 0 or more")
+        if gap is None or gap < 0:
+            raise ValueError("`split_gap` has to be a single number of 0 or more.")
+        # Labels name the rows and columns for a split or an annotation given
+        # by name.
+        rlabels = _check_labels(
+            row_labels if row_labels is not None else inferred_rows,
+            int(nrows),
+            "row_labels",
+        )
+        clabels = _check_labels(
+            col_labels if col_labels is not None else inferred_cols,
+            int(ncols),
+            "col_labels",
+        )
+        row_split = _split(
+            row_split, int(nrows), rlabels, "row", "row_split", cluster_rows,
+            row_linkage,
+        )
+        col_split = _split(
+            col_split, int(ncols), clabels, "column", "col_split", cluster_cols,
+            col_linkage,
+        )
+        for axis, size, on, given, arg, split in (
+            ("rows", nrows, cluster_rows, row_linkage, "row_linkage", row_split),
+            ("columns", ncols, cluster_cols, col_linkage, "col_linkage", col_split),
         ):
-            if on and given is None and size > _MAX_CLUSTER:
+            if not on or given is not None:
+                continue
+            if isinstance(split, dict):
+                # A split by labels clusters each group alone.
+                counts: dict[str | None, int] = {}
+                for v in split["values"]:
+                    counts[v] = counts.get(v, 0) + 1
+                largest = max(counts.values())
+                if largest > _MAX_CLUSTER:
+                    warnings.warn(
+                        f"A group of the split has {largest} {axis}, more than "
+                        f"the {_MAX_CLUSTER} that are clustered in the browser, "
+                        "so they keep their order.",
+                        stacklevel=2,
+                    )
+            elif size > _MAX_CLUSTER:
                 warnings.warn(
                     f"`matrix` has {size} {axis}, more than the {_MAX_CLUSTER} "
                     f"that are clustered in the browser, so the {axis} keep "
@@ -213,19 +314,30 @@ class Clustermap(PlotomicsWidget):
             {"values": values}, names={"values": "matrix"}
         )
 
+        if annotation_colors is not None and not isinstance(
+            annotation_colors, Mapping
+        ):
+            raise ValueError(
+                "`annotation_colors` has to be a dict of colours keyed by "
+                "annotation name."
+            )
+        colors = {str(k): v for k, v in (annotation_colors or {}).items()}
+        row_tracks = _annotations(
+            row_annotations, int(nrows), rlabels, "row", "row_annotations", colors
+        )
+        col_tracks = _annotations(
+            col_annotations, int(ncols), clabels, "column", "col_annotations", colors
+        )
+        named = {t["name"] for t in row_tracks + col_tracks}
+        unknown = [k for k in colors if k not in named]
+        if unknown:
+            raise ValueError(
+                "`annotation_colors` names no annotation: " + ", ".join(unknown[:5])
+            )
+
         meta: dict[str, Any] = {"nrows": int(nrows), "ncols": int(ncols)}
         # A label list of the wrong length would make the browser drop every
-        # label without a word, so it fails here, as in Heatmap.
-        rlabels = _check_labels(
-            row_labels if row_labels is not None else inferred_rows,
-            int(nrows),
-            "row_labels",
-        )
-        clabels = _check_labels(
-            col_labels if col_labels is not None else inferred_cols,
-            int(ncols),
-            "col_labels",
-        )
+        # label without a word, so it fails above, as in Heatmap.
         if rlabels is not None:
             meta["rowLabels"] = rlabels
         if clabels is not None:
@@ -252,6 +364,15 @@ class Clustermap(PlotomicsWidget):
         for key, value in (("vmin", vmin), ("vmax", vmax), ("center", center)):
             if value is not None:
                 options[key] = value
+        if row_split is not None:
+            options["rowSplit"] = row_split
+        if col_split is not None:
+            options["colSplit"] = col_split
+        options["splitGap"] = gap
+        if row_tracks:
+            options["rowAnnotations"] = row_tracks
+        if col_tracks:
+            options["colAnnotations"] = col_tracks
         if theme is not None:
             options["theme"] = theme
 
@@ -265,8 +386,13 @@ class Clustermap(PlotomicsWidget):
         )
 
 
-def _finite_or_none(value: Any, name: str) -> float | None:
-    """``value`` as a float, None when it is None, else a ValueError."""
+def _finite_or_none(
+    value: Any, name: str, what: str = "a single finite number"
+) -> float | None:
+    """``value`` as a float, None when it is None, else a ValueError.
+
+    ``what`` says what the value has to be, in the error.
+    """
     if isinstance(value, np.ndarray) and value.ndim == 0:
         value = value.item()
     if value is None:
@@ -278,8 +404,280 @@ def _finite_or_none(value: Any, name: str) -> float | None:
         except (TypeError, ValueError, OverflowError):
             number = math.nan
     if not math.isfinite(number):
-        raise ValueError(f"`{name}` has to be a single finite number.")
+        raise ValueError(f"`{name}` has to be {what}.")
     return number
+
+
+def _is_number(v: Any) -> bool:
+    """Whether ``v`` is one real number, and not a bool."""
+    return isinstance(v, numbers.Real) and not isinstance(v, (bool, np.bool_))
+
+
+def _by_name(
+    values: Any, labels: list[str | None] | None, owner: str, axis: str
+) -> list[Any] | None:
+    """The values of a dict or a pandas Series in the order of ``labels``.
+
+    A dict is matched by key. A Series is matched when its index names the
+    rows (or columns): an index of text, or one that shares a name with
+    ``labels``; a row-number index, as left by filtering a table, gives None,
+    so the values are read in order. None as well when ``labels`` is None or
+    ``values`` is neither.
+    """
+    if labels is None:
+        return None
+    keyed = None
+    if isinstance(values, Mapping):
+        keyed = {str(k): v for k, v in values.items()}
+    elif hasattr(values, "tolist") and hasattr(values, "index"):
+        index = values.index
+        if type(index).__name__ == "RangeIndex":
+            return None
+        names = [str(k) for k in index]
+        kind = getattr(getattr(index, "dtype", None), "kind", "O")
+        if kind in "iu" and not set(names) & set(labels):
+            return None
+        keyed = dict(zip(names, values.tolist()))
+    if keyed is None:
+        return None
+    missing = [lab for lab in labels if lab not in keyed]
+    if missing:
+        raise ValueError(
+            f"{owner} has no label for {axis}(s): "
+            + ", ".join(str(m) for m in missing[:5])
+        )
+    return [keyed[lab] for lab in labels]
+
+
+def _split(
+    split: Any,
+    n: int,
+    labels: list[str | None] | None,
+    axis: str,
+    arg: str,
+    cluster: bool,
+    linkage: Any,
+) -> int | dict[str, list[str | None]] | None:
+    """A split of one axis as the browser reads it, as R's ``clustermap()``.
+
+    A single whole number is a number of groups to cut the dendrogram into.
+    A sequence gives a group label per row (or column), sent with the group
+    order.
+    """
+    if split is None:
+        return None
+    if isinstance(split, np.ndarray) and split.ndim == 0:
+        split = split.item()
+    if _is_number(split):
+        k = float(split)
+        if not math.isfinite(k) or not k.is_integer() or k < 1:
+            raise ValueError(
+                f"`{arg}` has to be a whole number of groups, 1 or more, or one "
+                f"label per {axis}."
+            )
+        if k > n:
+            raise ValueError(
+                f"`{arg}` asks for {int(k)} groups, but `matrix` has {n} {axis}s."
+            )
+        if linkage is None:
+            tree = bool(cluster) and n <= _MAX_CLUSTER
+        else:
+            tree = isinstance(linkage, Mapping) and bool(linkage.get("merges"))
+        if k > 1 and not tree:
+            raise ValueError(
+                f"`{arg}` as a number cuts the {axis} dendrogram, and there is "
+                f"none: cluster the {axis}s (at most {_MAX_CLUSTER}), or pass a "
+                "linkage with merges."
+            )
+        return int(k)
+    if isinstance(split, str):
+        split = [split]
+    if isinstance(split, (bool, np.bool_)) or not hasattr(split, "__iter__"):
+        raise ValueError(
+            f"`{arg}` has to be a number of groups or a sequence of one label "
+            f"per {axis}."
+        )
+    levels = _category_levels(split)
+    raw = _by_name(split, labels, f"`{arg}`", axis)
+    if raw is None:
+        raw = list(split.values()) if isinstance(split, Mapping) else list(split)
+    if len(raw) != n:
+        raise ValueError(f"`{arg}` has {len(raw)} labels; `matrix` has {n} {axis}s.")
+    if levels is not None:
+        values = _text_or_none(raw)
+    else:
+        values, numeric = _labels_of(raw)
+        if numeric is not None:
+            levels = [
+                _number_text(v) for v in sorted({v for v in numeric if v is not None})
+            ]
+        else:
+            levels = sorted({v for v in values if v is not None})
+    return {"values": values, "levels": levels}
+
+
+def _labels_of(raw: list[Any]) -> tuple[list[str | None], list[float | None] | None]:
+    """Text of each label, and the labels as numbers when they all are.
+
+    Labels are numbers when every one that is not missing is a real number,
+    and not a bool; a whole number reads "1", not "1.0", as R writes it.
+    """
+    text = _text_or_none(raw)
+    nums: list[float | None] = []
+    for v, t in zip(raw, text):
+        if hasattr(v, "as_py"):
+            v = v.as_py()
+        if t is None:
+            nums.append(None)
+        elif _is_number(v):
+            nums.append(float(v))
+        else:
+            return text, None
+    if all(v is None for v in nums):
+        return text, None
+    return [None if v is None else _number_text(v) for v in nums], nums
+
+
+def _annotations(
+    ann: Any,
+    n: int,
+    labels: list[str | None] | None,
+    axis: str,
+    arg: str,
+    colors: dict[Any, Any],
+) -> list[dict[str, Any]]:
+    """Annotation variables of one axis as the browser reads them.
+
+    Each variable becomes a dict with ``name`` and ``values``, plus
+    ``levels`` for categories and ``colors`` when ``colors`` names it.
+    """
+    if ann is None:
+        return []
+    is_frame = hasattr(ann, "columns") and hasattr(ann, "index")
+    if not hasattr(ann, "columns") and not isinstance(ann, Mapping):
+        raise ValueError(
+            f"`{arg}` has to be a DataFrame with one row per {axis} of `matrix`, "
+            "or a dict of sequences keyed by variable name."
+        )
+    rows = None
+    if is_frame:
+        rows = _frame_rows(ann, n, labels, arg, axis)
+        columns = {str(c): ann[c] for c in ann.columns}
+    elif isinstance(ann, Mapping):
+        columns = {str(k): v for k, v in ann.items()}
+    else:
+        # A table without an index, such as a polars DataFrame, is read in
+        # order.
+        columns = {str(c): ann[c] for c in ann.columns}
+    out = []
+    for name, col in columns.items():
+        kind = getattr(getattr(col, "dtype", None), "kind", "")
+        if kind in ("m", "M"):
+            raise ValueError(
+                f"`{arg}` column '{name}' has to hold numbers, text, a category "
+                "or true and false values."
+            )
+        levels = _category_levels(col)
+        if rows is not None:
+            every = col.tolist() if hasattr(col, "tolist") else list(col)
+            raw = [every[i] for i in rows]
+        else:
+            if isinstance(col, (str, bytes)) or not hasattr(col, "__iter__"):
+                raise ValueError(
+                    f"`{arg}` entry '{name}' has to be a sequence of one value "
+                    f"per {axis}."
+                )
+            raw = _by_name(col, labels, f"`{arg}` entry '{name}'", axis)
+            if raw is None:
+                raw = col.tolist() if hasattr(col, "tolist") else list(col)
+            if len(raw) != n:
+                raise ValueError(
+                    f"`{arg}` entry '{name}' has {len(raw)} values; `matrix` "
+                    f"has {n} {axis}s."
+                )
+        given = colors.get(name)
+        if isinstance(given, str):
+            given = [given]
+        nums = None if levels is not None else _numbers_of(raw)
+        if nums is not None:
+            track: dict[str, Any] = {"name": name, "values": nums}
+            if given is not None:
+                if isinstance(given, Mapping):
+                    given = list(given.values())
+                given = [str(c) for c in given]
+                if len(given) < 2:
+                    raise ValueError(
+                        f"`annotation_colors` for '{name}' has to give two or "
+                        f"more colours, from low to high, as '{name}' holds "
+                        "numbers."
+                    )
+                track["colors"] = given
+            out.append(track)
+            continue
+        values = _text_or_none(raw)
+        if levels is None:
+            levels = sorted({v for v in values if v is not None})
+        track = {"name": name, "values": values, "levels": levels}
+        if given is not None:
+            track["colors"] = _level_colors(
+                given, levels, f"`annotation_colors` for '{name}'"
+            )
+        out.append(track)
+    return out
+
+
+def _frame_rows(
+    frame: Any, n: int, labels: list[str | None] | None, arg: str, axis: str
+) -> list[int]:
+    """The row of ``frame`` for each row (or column) of the matrix.
+
+    An index of names is matched to ``labels``; a row-number index, or a
+    matrix without labels, takes the rows in order.
+    """
+    index = frame.index
+    names = [str(k) for k in index]
+    kind = getattr(getattr(index, "dtype", None), "kind", "O")
+    by_name = (
+        labels is not None
+        and type(index).__name__ != "RangeIndex"
+        and (kind not in "iu" or bool(set(names) & set(labels)))
+    )
+    if by_name:
+        where = {}
+        for i, k in enumerate(names):
+            where.setdefault(k, i)
+        missing = [lab for lab in labels if lab not in where]
+        if missing:
+            raise ValueError(
+                f"`{arg}` has no row for {axis}(s): "
+                + ", ".join(str(m) for m in missing[:5])
+            )
+        return [where[lab] for lab in labels]
+    if len(names) != n:
+        raise ValueError(f"`{arg}` has {len(names)} rows; `matrix` has {n} {axis}s.")
+    return list(range(n))
+
+
+def _numbers_of(raw: list[Any]) -> list[float | None] | None:
+    """The values as numbers, a missing or infinite one None, or None for text.
+
+    Values are numbers when every value that is not missing (None, NaN,
+    pandas NA) is a real number, and not a bool.
+    """
+    out: list[float | None] = []
+    seen = False
+    for v, t in zip(raw, _text_or_none(raw)):
+        if hasattr(v, "as_py"):
+            v = v.as_py()
+        if t is None:
+            out.append(None)
+        elif _is_number(v):
+            x = float(v)
+            out.append(x if math.isfinite(x) else None)
+            seen = True
+        else:
+            return None
+    return out if seen else None
 
 
 def _scipy_linkage(z: np.ndarray, n: int, name: str) -> dict[str, Any]:
@@ -366,7 +764,7 @@ def _validate_linkage(linkage: Any, n: int, name: str) -> list[int] | dict[str, 
     if len(order) != n:
         raise ValueError(f"`{name}` order has {len(order)} entries; expected {n}.")
     # Integer leaf indices only: accept ints and whole-valued floats (e.g. 2.0),
-    # reject fractional floats and strings — matching the R wrapper, so
+    # reject fractional floats and strings, as the R wrapper does, so
     # "0","1" or 0.5 are not silently coerced by int().
     cleaned: list[int] = []
     for v in order:

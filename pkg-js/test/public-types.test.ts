@@ -32,7 +32,9 @@ const consumer = `
 import type {
   AnyFactory,
   AnyModel,
+  ClustermapAnnotation,
   ClustermapOptions,
+  ClustermapSplit,
   EmbeddingColorMode,
   EmbeddingInstance,
   EmbeddingOptions,
@@ -84,6 +86,8 @@ export type Checks = [
   Assert<Same<Metric, ClustermapOptions["metric"]>>,
   Assert<Same<ClustermapLinkage, Linkage>>,
   Assert<Same<ClustermapMetric, Metric>>,
+  Assert<Same<ClustermapSplit, ClustermapOptions["rowSplit"]>>,
+  Assert<Same<ClustermapAnnotation[], ClustermapOptions["colAnnotations"]>>,
   Assert<Same<EmbeddingColorMode, EmbeddingOptions["colorMode"]>>,
   Assert<Same<EmbeddingMode, EmbeddingColorMode>>,
   Assert<Same<NetworkLayout, NetworkOptions["layout"]>>,

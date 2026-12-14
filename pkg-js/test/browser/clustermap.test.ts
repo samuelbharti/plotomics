@@ -976,3 +976,394 @@ describe("clustermap colour range options", () => {
     expect(Math.max(...labels)).toBeLessThanOrEqual(7);
   });
 });
+
+// ---------------------------------------------------------------------------
+// Splits and annotation strips
+// ---------------------------------------------------------------------------
+
+/** Theme colours set here, so no test leans on the default palette. */
+const PALETTE = [
+  "#aa0000",
+  "#00aa00",
+  "#0000aa",
+  "#aaaa00",
+  "#00aaaa",
+  "#aa00aa",
+  "#555555",
+  "#999999",
+];
+const GREY = "#777777";
+const theme = { categorical: PALETTE, muted: GREY };
+
+/**
+ * Two blocks of rows over two blocks of columns: high where the blocks
+ * match, with a little structure inside each block.
+ */
+function twoBlocks(nrows: number, ncols: number) {
+  const values: number[] = [];
+  for (let r = 0; r < nrows; r += 1) {
+    for (let c = 0; c < ncols; c += 1) {
+      const match = r < nrows / 2 === c < ncols / 2;
+      values.push((match ? 5 : 0) + ((r * 7 + c * 3) % 5) * 0.1);
+    }
+  }
+  return {
+    columns: { values },
+    meta: {
+      nrows,
+      ncols,
+      rowLabels: Array.from({ length: nrows }, (_, i) => `r${i}`),
+      colLabels: Array.from({ length: ncols }, (_, j) => `c${j}`),
+    },
+  };
+}
+
+/** Runs of drawn (not clear) pixels down the middle of the heatmap canvas. */
+function drawnRuns(el: HTMLElement, fx = 0.5): number {
+  const c = el.querySelector("canvas") as HTMLCanvasElement;
+  const ctx = c.getContext("2d") as CanvasRenderingContext2D;
+  const x = Math.floor(fx * c.width);
+  const d = ctx.getImageData(x, 0, 1, c.height).data;
+  let runs = 0;
+  let inRun = false;
+  for (let y = 0; y < c.height; y += 1) {
+    const on = (d[y * 4 + 3] as number) > 0;
+    if (on && !inRun) runs += 1;
+    inRun = on;
+  }
+  return runs;
+}
+
+/** The strokes of the dendrogram lines. */
+function strokes(el: HTMLElement): Set<string> {
+  return new Set(
+    Array.from(el.querySelectorAll("svg line")).map(
+      (l) => l.getAttribute("stroke") ?? "",
+    ),
+  );
+}
+
+/** The RGB of the strip canvas under a point given in client px. */
+function stripPixel(el: HTMLElement, clientX: number, clientY: number) {
+  const c = el.querySelectorAll("canvas")[1] as HTMLCanvasElement;
+  const r = c.getBoundingClientRect();
+  const ctx = c.getContext("2d") as CanvasRenderingContext2D;
+  const d = ctx.getImageData(
+    Math.floor(((clientX - r.left) / r.width) * c.width),
+    Math.floor(((clientY - r.top) / r.height) * c.height),
+    1,
+    1,
+  ).data;
+  return [d[0] as number, d[1] as number, d[2] as number, d[3] as number];
+}
+
+/** The y of each row label in the overlay, by its text. */
+function labelYs(el: HTMLElement): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const t of Array.from(el.querySelectorAll("svg text"))) {
+    out.set(t.textContent ?? "", Number(t.getAttribute("y")));
+  }
+  return out;
+}
+
+describe("clustermap splits", () => {
+  it("cuts the rows into k groups with gaps, the branches in their colours", () => {
+    // Before, rowSplit was no option: one block, and every branch in the
+    // foreground colour.
+    const el = container();
+    const plot = createClustermap(el, {
+      data: twoBlocks(8, 6),
+      options: { rowSplit: 2, clusterCols: false, theme },
+    });
+    instances.push(plot);
+    expect(drawnRuns(el)).toBe(2);
+    // Below the cut each group's colour; above it, the muted grey.
+    expect(strokes(el)).toEqual(new Set([PALETTE[0], PALETTE[1], GREY]));
+    // The rows of each block stay together, one block a group.
+    const ys = labelYs(el);
+    const top = [0, 1, 2, 3].map((r) => ys.get(`r${r}`) as number);
+    const bottom = [4, 5, 6, 7].map((r) => ys.get(`r${r}`) as number);
+    expect(
+      Math.max(...top) < Math.min(...bottom) ||
+        Math.max(...bottom) < Math.min(...top),
+    ).toBe(true);
+    // The gap is 4 px: neighbouring labels across it are a row and 4 px
+    // from each other.
+    const sorted = [...top, ...bottom].sort((a, b) => a - b);
+    const cell = (sorted[1] as number) - (sorted[0] as number);
+    expect((sorted[4] as number) - (sorted[3] as number)).toBeCloseTo(
+      cell + 4,
+      6,
+    );
+    // Without the split, one block again.
+    plot.setOptions({ rowSplit: null });
+    expect(drawnRuns(el)).toBe(1);
+  });
+
+  it("keeps one block when the cut axis has no dendrogram", () => {
+    const el = container();
+    instances.push(
+      createClustermap(el, {
+        data: twoBlocks(8, 6),
+        options: { rowSplit: 2, clusterRows: false, theme },
+      }),
+    );
+    expect(drawnRuns(el)).toBe(1);
+  });
+
+  it("splits by labels, clusters inside each group and draws a tree per group", () => {
+    const el = container();
+    const labels = ["b", "a", "b", "a", "b", "a", "b", "a"];
+    const plot = createClustermap(el, {
+      data: twoBlocks(8, 6),
+      options: { rowSplit: labels, clusterCols: false, theme },
+    });
+    instances.push(plot);
+    expect(drawnRuns(el)).toBe(2);
+    let ys = labelYs(el);
+    const yOf = (rows: number[]) => rows.map((r) => ys.get(`r${r}`) as number);
+    // The groups in the order their labels first appear: "b" on top.
+    expect(Math.max(...yOf([0, 2, 4, 6]))).toBeLessThan(
+      Math.min(...yOf([1, 3, 5, 7])),
+    );
+    // One tree per group, each in its group's colour: nothing grey.
+    expect(strokes(el)).toEqual(new Set([PALETTE[0], PALETTE[1]]));
+    // Levels set the order of the groups.
+    plot.setOptions({ rowSplit: { values: labels, levels: ["a", "b"] } });
+    ys = labelYs(el);
+    expect(Math.max(...yOf([1, 3, 5, 7]))).toBeLessThan(
+      Math.min(...yOf([0, 2, 4, 6])),
+    );
+  });
+
+  it("splits the columns and keeps each label on its column", () => {
+    const el = container();
+    instances.push(
+      createClustermap(el, {
+        data: twoBlocks(6, 8),
+        options: { colSplit: 2, clusterRows: false, theme },
+      }),
+    );
+    const c = el.querySelector("canvas") as HTMLCanvasElement;
+    const ctx = c.getContext("2d") as CanvasRenderingContext2D;
+    const row = ctx.getImageData(0, Math.floor(c.height / 2), c.width, 1).data;
+    // A gap between the two groups of columns.
+    let clear = 0;
+    for (let x = 0; x < c.width; x += 1) if (row[x * 4 + 3] === 0) clear += 1;
+    expect(clear).toBeGreaterThan(0);
+    // The x of each column label, turned upright about its baseline.
+    const box = c.getBoundingClientRect();
+    const k = c.width / box.width;
+    for (const t of Array.from(el.querySelectorAll("svg text"))) {
+      if (!/^c\d$/.test(t.textContent ?? "")) continue;
+      const r = t.getBoundingClientRect();
+      const x = Math.floor(((r.left + r.right) / 2 - box.left) * k);
+      // Every label sits over drawn cells, none over the gap.
+      expect(row[x * 4 + 3]).toBeGreaterThan(0);
+    }
+  });
+
+  it("pools rows inside each group when they outnumber the pixels", () => {
+    // 3000 rows in two groups, a lone outlier row in each.
+    const nrows = 3000;
+    const ncols = 3;
+    const values = withRows(nrows, ncols, [700, 2300]);
+    const el = container();
+    instances.push(
+      createClustermap(el, {
+        data: { columns: { values }, meta: { nrows, ncols } },
+        options: {
+          clusterRows: false,
+          clusterCols: false,
+          showLabels: false,
+          rowSplit: Array.from({ length: nrows }, (_, i) =>
+            i < 1500 ? "a" : "b",
+          ),
+          theme,
+        },
+      }),
+    );
+    const canvas = el.querySelector("canvas") as HTMLCanvasElement;
+    expect(drawnRuns(el)).toBe(2);
+    // The gap is clear, which reads black here: not a lit row.
+    const shown = (rgb: number[]) => lit(rgb) && rgb.some((v) => v > 0);
+    expect(
+      columnRuns(canvas, canvas.width, canvas.height, canvas.width / 2, shown),
+    ).toBe(2);
+  });
+});
+
+describe("clustermap annotation strips", () => {
+  const flat = { clusterRows: false, clusterCols: false, theme };
+  const data = twoBlocks(4, 3);
+  const rowAnnotations = [{ name: "type", values: ["x", "y", "x", null] }];
+  const colAnnotations = [{ name: "dose", values: [1, 2, 3] }];
+
+  it("draws a strip per variable, named, with its colours in the legend", () => {
+    const el = container();
+    instances.push(
+      createClustermap(el, {
+        data,
+        options: { ...flat, rowAnnotations, colAnnotations },
+      }),
+    );
+    const heat = (
+      el.querySelector("canvas") as HTMLCanvasElement
+    ).getBoundingClientRect();
+    // The row strip: 4 px right of the heatmap, 12 px wide.
+    const rowAt = (r: number) =>
+      stripPixel(el, heat.right + 10, heat.top + ((r + 0.5) / 4) * heat.height);
+    expect(hex(rowAt(0).slice(0, 3))).toBe(PALETTE[0]);
+    expect(hex(rowAt(1).slice(0, 3))).toBe(PALETTE[1]);
+    expect(hex(rowAt(2).slice(0, 3))).toBe(PALETTE[0]);
+    // A missing value is grey.
+    expect(hex(rowAt(3).slice(0, 3))).toBe("#cccccc");
+    // The column strip, above the heatmap: darker for a larger dose.
+    const light = (c: number) => {
+      const [r, g, b] = stripPixel(
+        el,
+        heat.left + ((c + 0.5) / 3) * heat.width,
+        heat.top - 10,
+      );
+      return (r as number) + (g as number) + (b as number);
+    };
+    expect(light(0)).toBeGreaterThan(light(1));
+    expect(light(1)).toBeGreaterThan(light(2));
+    // Nothing is drawn between the heatmap and its strips.
+    expect(stripPixel(el, heat.right + 2, heat.top + 5)[3]).toBe(0);
+    const texts = svgTexts(el);
+    for (const s of ["type", "dose", "x", "y", "NA"]) {
+      expect(texts).toContain(s);
+    }
+    // A swatch per level in the legend.
+    const fills = Array.from(el.querySelectorAll("svg rect")).map((r) =>
+      r.getAttribute("fill"),
+    );
+    expect(fills).toContain(PALETTE[0]);
+    expect(fills).toContain(PALETTE[1]);
+  });
+
+  it("takes the colours given, and starts the palette after the split's groups", () => {
+    const el = container();
+    const plot = createClustermap(el, {
+      data,
+      options: {
+        ...flat,
+        rowAnnotations: [
+          {
+            name: "type",
+            values: ["x", "y", "x", "y"],
+            colors: ["#123456", "#654321"],
+          },
+        ],
+      },
+    });
+    instances.push(plot);
+    const rowAt = (r: number) => {
+      const h = (
+        el.querySelector("canvas") as HTMLCanvasElement
+      ).getBoundingClientRect();
+      return hex(
+        stripPixel(el, h.right + 10, h.top + ((r + 0.5) / 4) * h.height).slice(
+          0,
+          3,
+        ),
+      );
+    };
+    expect(rowAt(0)).toBe("#123456");
+    expect(rowAt(1)).toBe("#654321");
+    // Split by labels into two groups: their colours are the first two of
+    // the palette, so the strip takes the next ones.
+    plot.setOptions({
+      rowSplit: ["p", "p", "q", "q"],
+      rowAnnotations: [{ name: "type", values: ["x", "y", "x", "y"] }],
+    });
+    expect(rowAt(0)).toBe(PALETTE[2]);
+    expect(rowAt(1)).toBe(PALETTE[3]);
+  });
+
+  it("names the group and the annotation values in the tooltip", () => {
+    const el = container();
+    instances.push(
+      createClustermap(el, {
+        data,
+        options: {
+          ...flat,
+          rowSplit: ["p", "p", "q", "q"],
+          rowAnnotations,
+          colAnnotations,
+        },
+      }),
+    );
+    const tip = hoverCell(el, 0.5, 0.1);
+    expect(tip).toContain("r0 × c1");
+    expect(tip).toContain("row group: p");
+    expect(tip).toContain("type: x");
+    expect(tip).toContain("dose: 2");
+    expect(hoverCell(el, 0.1, 0.9)).toContain("type: NA");
+    // A strip cell names its row and value.
+    const heat = (
+      el.querySelector("canvas") as HTMLCanvasElement
+    ).getBoundingClientRect();
+    el.dispatchEvent(
+      new MouseEvent("mousemove", {
+        clientX: heat.right + 10,
+        clientY: heat.top + 2,
+        bubbles: true,
+      }),
+    );
+    const div = Array.from(el.children).find((c) => c.tagName === "DIV");
+    expect(div?.textContent).toContain("r0");
+    expect(div?.textContent).toContain("type: x");
+  });
+
+  it("exports the strips and the gaps", async () => {
+    const el = container();
+    const plot = createClustermap(el, {
+      data: twoBlocks(8, 6),
+      options: {
+        rowSplit: 2,
+        clusterCols: false,
+        theme,
+        colAnnotations: [
+          { name: "arm", values: ["u", "u", "u", "v", "v", "v"] },
+        ],
+      },
+    });
+    instances.push(plot);
+    const svgText = plot.exportSVG?.() ?? "";
+    expect(svgText.match(/<image/g)?.length).toBe(2);
+    const blob = (await plot.exportPNG?.(1)) as Blob;
+    const png = await createImageBitmap(blob);
+    const k = png.width / el.clientWidth;
+    const heat = (
+      el.querySelector("canvas") as HTMLCanvasElement
+    ).getBoundingClientRect();
+    const e = el.getBoundingClientRect();
+    const c = document.createElement("canvas");
+    c.width = png.width;
+    c.height = png.height;
+    const ctx = c.getContext("2d") as CanvasRenderingContext2D;
+    ctx.drawImage(png, 0, 0);
+    const at = (x: number, y: number) =>
+      Array.from(
+        ctx.getImageData(
+          Math.floor((x - e.left) * k),
+          Math.floor((y - e.top) * k),
+          1,
+          1,
+        ).data,
+      ).slice(0, 3);
+    // The column strip, above the first column; the split's two groups take
+    // the first two palette colours.
+    expect(hex(at(heat.left + 2, heat.top - 10))).toBe(PALETTE[2]);
+    // Down the middle of the heatmap, the gap shows the background.
+    const x = heat.left + heat.width / 2;
+    let white = 0;
+    for (let y = heat.top + 2; y < heat.bottom - 2; y += 0.5) {
+      const [r, g, b] = at(x, y);
+      if (r === 255 && g === 255 && b === 255) white += 1;
+    }
+    expect(white).toBeGreaterThan(0);
+  });
+});
