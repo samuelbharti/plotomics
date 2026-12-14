@@ -2,6 +2,18 @@
 
 ## Changes
 
+* `vignette("plotomics")` runs its examples: a volcano plot and a heatmap of
+  generated differential expression results, shaped like a DESeq2 test of
+  four samples against four, and the survival curves of `survival::lung`.
+* Four articles on the package website show single-cell data, differential
+  expression results, mutations from a MAF file and Shiny apps on real data.
+* Reference examples draw generated data shaped like real data, with a title
+  and a subtitle that says the data is generated.
+* Each widget copies only its own bundle into a page or a saved widget: a
+  `saveWidget()` folder of one `embedding()` is 0.35 MB where it was 3.30 MB.
+* `oncoplot_memo_sort(samples = )` sorts the given samples, as Python
+  `memo_sort()` does, with the samples that have no alteration in the genes
+  last, by name. It returned them unchanged.
 * `igv()`, `igvOutput()` and `renderIgv()` are in the package again; CRAN
   0.1.0 left them out for size. `genome = NULL` starts igv.js with no
   reference genome, R colour names in track colours are sent as hex, and
@@ -283,6 +295,11 @@
 
 ## Bug fixes
 
+* The `igv()` example loads the GRCh38 CTCF track ENCFF734CUT from the
+  ENCODE bucket on S3. It linked an hg19 file through a download URL that
+  answers 405 to the browser, so the track never drew.
+* `stack_plots()` no longer draws a `bioheatmap()`, `hic()` or `track()` of
+  1,000 values or more empty: each plot of a stack sends its data as JSON.
 * `NA`, `NaN` and `Inf` reach the browser as `null`, or as NaN in data sent as
   binary, and every plot now shows them as missing (a grey cell, an open ring,
   an "NA" legend key, or no mark) where they were drawn as 0, took the low end
