@@ -5,6 +5,7 @@
  */
 
 import { OKABE_ITO, PALETTE_20 } from "./theme.js";
+import { isFlatRange } from "./ticks.js";
 
 export type RGB = [number, number, number];
 
@@ -185,4 +186,67 @@ export function sampleRamp(name: RampName, n: number): string[] {
   const fn = ramp(name);
   if (n <= 1) return [fn(0.5)];
   return Array.from({ length: n }, (_, i) => fn(i / (n - 1)));
+}
+
+/**
+ * Resolve the color domain [lo, hi]. Explicit vmin/vmax win; otherwise the
+ * data min/max are used. For a diverging ramp the neutral midpoint lands on
+ * `center` (0 by default): the auto domain is symmetric around it, and a
+ * vmax above it or a vmin below it, given alone, is mirrored to its other
+ * side. Given both ends, they are used as they are. NaN/Inf values are
+ * skipped.
+ */
+export function colorDomain(
+  values: ArrayLike<number>,
+  opts: {
+    vmin?: number | null;
+    vmax?: number | null;
+    diverging?: boolean;
+    center?: number | null;
+  },
+): [number, number] {
+  let lo = opts.vmin ?? null;
+  let hi = opts.vmax ?? null;
+  const c =
+    opts.center != null && Number.isFinite(opts.center) ? opts.center : 0;
+  if (opts.diverging) {
+    if (lo == null && hi != null && hi > c) lo = 2 * c - hi;
+    else if (hi == null && lo != null && lo < c) hi = 2 * c - lo;
+  }
+  if (lo == null || hi == null) {
+    let dmin = Infinity;
+    let dmax = -Infinity;
+    const n = values.length;
+    for (let i = 0; i < n; i += 1) {
+      const v = values[i] as number;
+      if (!Number.isFinite(v)) continue;
+      if (v < dmin) dmin = v;
+      if (v > dmax) dmax = v;
+    }
+    if (!Number.isFinite(dmin) || !Number.isFinite(dmax)) {
+      dmin = 0;
+      dmax = 1;
+    }
+    if (opts.diverging && lo == null && hi == null) {
+      const m = Math.max(Math.abs(dmin - c), Math.abs(dmax - c)) || 1;
+      dmin = c - m;
+      dmax = c + m;
+    }
+    if (lo == null) lo = dmin;
+    if (hi == null) hi = dmax;
+  }
+  if (isFlatRange(lo, hi)) {
+    // Degenerate domain, or one whose ends differ only in their last digits
+    // (0.3 and 0.1 + 0.2): widen around its middle, so the shader division is
+    // well-defined and the cells take the middle of the ramp. From 2 ** 52 on,
+    // 0.5 is below the spacing of the numbers and the ends would not move, so
+    // the widening grows with the middle; at a quarter of the width
+    // isFlatRange allows, the domain stays flat and keeps one colour bar
+    // label.
+    const mid = lo / 2 + hi / 2;
+    const w = Math.max(0.5, Math.abs(mid) * 2.5e-13);
+    lo = mid - w;
+    hi = mid + w;
+  }
+  return [lo, hi];
 }

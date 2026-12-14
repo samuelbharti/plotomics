@@ -9,6 +9,7 @@ import {
   matrixRamp,
   rgbToHex,
   categoricalColors,
+  colorDomain,
 } from "../src/core/color.js";
 import { OKABE_ITO, PALETTE_20 } from "../src/core/theme.js";
 import {
@@ -149,5 +150,45 @@ describe("ramp roles", () => {
     expect(matrixRamp(null, false)).toBe("viridis");
     expect(matrixRamp("viridis", true)).toBe("viridis");
     expect(matrixRamp("ltc", false)).toBe("ltc");
+  });
+});
+
+describe("colorDomain", () => {
+  it("centres a diverging domain on 0 by default", () => {
+    expect(colorDomain([-0.5, 1, 3.5], { diverging: true })).toEqual([
+      -3.5, 3.5,
+    ]);
+    expect(colorDomain([2, 5, 9], { diverging: false })).toEqual([2, 9]);
+  });
+
+  it("centres a diverging domain on the given center", () => {
+    expect(colorDomain([0, 1, 4], { diverging: true, center: 1 })).toEqual([
+      -2, 4,
+    ]);
+    expect(
+      colorDomain([0, 4], { diverging: true, center: 1, vmax: 3 }),
+    ).toEqual([-1, 3]);
+    expect(
+      colorDomain([0, 4], { diverging: true, center: 1, vmin: 0 }),
+    ).toEqual([0, 2]);
+  });
+
+  it("uses both ends as given, and ignores a center for a sequential ramp", () => {
+    expect(
+      colorDomain([0, 9], { diverging: true, center: 1, vmin: -1, vmax: 5 }),
+    ).toEqual([-1, 5]);
+    expect(colorDomain([2, 9], { diverging: false, center: 4 })).toEqual([
+      2, 9,
+    ]);
+  });
+
+  it("treats a center that is not finite as 0", () => {
+    expect(
+      colorDomain([-1, 3], { diverging: true, center: Number.NaN }),
+    ).toEqual([-3, 3]);
+  });
+
+  it("widens a flat domain around its center", () => {
+    expect(colorDomain([2, 2], { diverging: true, center: 2 })).toEqual([1, 3]);
   });
 });

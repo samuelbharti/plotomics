@@ -6,6 +6,7 @@ import {
   fitZeroTicks,
   formatTick,
   formatTicks,
+  formatValue,
   isFlatRange,
   snapRatio,
   rangeTicks,
@@ -550,5 +551,38 @@ describe("formatTicks with exponent", () => {
     expect(
       formatTicks([0, 0.5], 0.5, { percent: true, exponent: true }),
     ).toEqual(["0%", "50%"]);
+  });
+});
+
+describe("formatValue", () => {
+  it("prints whole numbers in full, with separators", () => {
+    expect(formatValue(1057)).toBe((1057).toLocaleString());
+    expect(formatValue(248956422)).toBe((248956422).toLocaleString());
+    expect(formatValue(-3)).toBe("-3");
+  });
+
+  it("keeps six significant digits and two decimals or more", () => {
+    expect(formatValue(2000.07)).toBe((2000.07).toLocaleString());
+    expect(formatValue(2010.07)).not.toBe(formatValue(2000.07));
+    expect(formatValue(0.004)).toBe((0.004).toLocaleString());
+    expect(formatValue(0.00084)).toBe(
+      (0.00084).toLocaleString(undefined, { maximumFractionDigits: 5 }),
+    );
+    expect(formatValue(1234567.5)).toBe((1234567.5).toLocaleString());
+    expect(formatValue(Math.PI)).toBe(
+      (3.14159).toLocaleString(undefined, { maximumFractionDigits: 5 }),
+    );
+  });
+
+  it("uses the exponent form below a millionth", () => {
+    expect(formatValue(5e-7)).toBe("5e-7");
+    expect(formatValue(-2.5e-9)).toBe("-2.5e-9");
+  });
+
+  it("prints 0 for -0 and NA for a value that is not finite", () => {
+    expect(formatValue(-0)).toBe("0");
+    expect(formatValue(Number.NaN)).toBe("NA");
+    expect(formatValue(Number.POSITIVE_INFINITY)).toBe("NA");
+    expect(formatValue(Number.NEGATIVE_INFINITY)).toBe("NA");
   });
 });
