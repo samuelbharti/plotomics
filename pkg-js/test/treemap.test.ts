@@ -4,6 +4,7 @@ import {
   buildHierarchy,
   contrastRatio,
   formatShare,
+  gapShare,
   mixBytes,
   textOnTile,
   tintAmount,
@@ -253,5 +254,32 @@ describe("treemap tints and text", () => {
     expect(textOnTile([240, 228, 66], dark)).toBe("dark");
     expect(textOnTile([0, 0, 0], dark)).toBe("light");
     expect(textOnTile([0, 114, 178], dark)).toBe("light");
+  });
+});
+
+describe("treemap gaps between tiles", () => {
+  it("gives the share of a group that the gaps between its tiles cover", () => {
+    // Four equal tiles of 50 x 50 px: a 1 px gap takes 2 x 50 px of each.
+    expect(gapShare([1, 1, 1, 1], 4, 10000, 1)).toBeCloseTo(0.04, 10);
+    // A hundred tiles of 4 x 4 px: the gaps would take half the group.
+    expect(gapShare(new Array(100).fill(1), 100, 1600, 1)).toBeCloseTo(0.5, 10);
+    // Twice the gap, twice the share.
+    expect(gapShare([1, 1, 1, 1], 4, 10000, 2)).toBeCloseTo(0.08, 10);
+  });
+
+  it("weighs each tile by its value, and leaves out tiles of no value", () => {
+    // One tile of 3600 px² and one of 400 px²: sides of 60 and 20 px.
+    expect(gapShare([9, 1], 10, 4000, 1)).toBeCloseTo((2 * 80) / 4000, 10);
+    expect(gapShare([9, 1, 0, 0], 10, 4000, 1)).toBeCloseTo(
+      (2 * 80) / 4000,
+      10,
+    );
+  });
+
+  it("is 0 with no area, no value or no gap", () => {
+    expect(gapShare([1, 2], 3, 0, 1)).toBe(0);
+    expect(gapShare([0, 0], 0, 100, 1)).toBe(0);
+    expect(gapShare([1, 2], 3, 100, 0)).toBe(0);
+    expect(gapShare([], 0, 100, 1)).toBe(0);
   });
 });

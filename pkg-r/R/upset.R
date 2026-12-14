@@ -173,16 +173,20 @@ upset_intersections <- function(m, max_n = 40) {
   storage.mode(m) <- "logical"
   m[is.na(m)] <- FALSE
 
-  keys <- apply(m, 1L, function(r) paste0(as.integer(r), collapse = ""))
+  # One 0/1 key per element, pasted a column at a time: a vector call, where
+  # a call for each row is slow on the 20,000 genes of a genome.
+  keys <- do.call(paste0, lapply(seq_len(ncol(m)), function(j) {
+    as.integer(m[, j])
+  }))
   empty <- strrep("0", ncol(m))
-  keys <- keys[keys != empty]
-  if (length(keys) == 0L) {
+  hit <- keys[keys != empty]
+  if (length(hit) == 0L) {
     return(list(size = integer(0),
                 membership = matrix(FALSE, 0, ncol(m),
                                     dimnames = list(NULL, colnames(m))),
                 sets = colnames(m), set_sizes = colSums(m), total = nrow(m)))
   }
-  tab <- sort(table(keys), decreasing = TRUE)
+  tab <- sort(table(hit), decreasing = TRUE)
   if (!is.null(max_n) && length(tab) > max_n) {
     message(sprintf(paste0(
       "Kept the %d largest of %d intersections. Set `max_n` to a larger ",
@@ -191,9 +195,8 @@ upset_intersections <- function(m, max_n = 40) {
     tab <- utils::head(tab, max_n)
   }
 
-  memb <- t(vapply(names(tab), function(k) {
-    as.integer(strsplit(k, "", fixed = TRUE)[[1]]) == 1L
-  }, logical(ncol(m))))
+  # Each intersection's row: that of the first element with its key.
+  memb <- m[match(names(tab), keys), , drop = FALSE]
   dimnames(memb) <- list(NULL, colnames(m))
 
   list(size = as.integer(tab), membership = memb, sets = colnames(m),

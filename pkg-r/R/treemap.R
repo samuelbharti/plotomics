@@ -22,7 +22,10 @@
 #' @param tile Tiling algorithm: `"squarify"` (golden-ratio rectangles) or
 #'   `"binary"` (balanced binary partition).
 #' @param padding_inner Padding between sibling tiles, in pixels. It shows the
-#'   background, so the default of 1 draws a 1 px border between tiles.
+#'   background, so the default of 1 draws a 1 px border between tiles. In a
+#'   group whose tiles are so small that these borders would cover more than a
+#'   third of it, the tiles are drawn edge to edge, so a group of thousands of
+#'   tiles shows its colour, not the background.
 #' @param color_by Color the tiles by `"parent"` (their top-level group) or by
 #'   `"value"` (a sequential or diverging ramp). With `"parent"`, the header
 #'   strip of a group right under the root takes the group's palette colour,
@@ -124,30 +127,41 @@ treemap <- function(data,
     ), call. = FALSE)
   }
 
-  # Every node must reach the root by following parents; a self-parent or a
+  # Every node has to reach the root by following parents; a self-parent or a
   # cycle disjoint from the root passes the checks above but crashes d3.stratify.
-  # Each node is walked once: it is marked on the path while its chain is
-  # followed, and done once the chain reaches the root, so a later chain
-  # stops at it. That keeps the check linear in the number of rows.
   up <- match(parent, id)
   up[parent == ""] <- NA_integer_
-  state <- integer(length(id)) # 0 not seen, 1 on the path, 2 reaches the root
-  path <- integer(length(id))
-  for (start in seq_along(id)) {
-    len <- 0L
-    cur <- start
-    while (!is.na(cur) && state[cur] != 2L) {
-      if (state[cur] == 1L) {
-        stop(sprintf(
-          "treemap has a cycle in the parent chain (at '%s')", id[cur]
-        ), call. = FALSE)
+  # Every chain at once, as a vector: each step jumps twice as far up as the
+  # last, so after k steps a chain of fewer than 2^k links has ended. A chain
+  # still going after as many links as there are rows is in a cycle, or
+  # leads into one.
+  jump <- up
+  for (step in seq_len(ceiling(log2(length(id) + 1)))) {
+    if (all(is.na(jump))) break
+    jump <- jump[jump]
+  }
+  if (any(!is.na(jump))) {
+    # Name the cycle. Each chain is walked once: a node is marked while its
+    # chain is followed, and done once the chain reaches the root, so a later
+    # chain stops at it.
+    state <- integer(length(id)) # 0 not seen, 1 on the path, 2 reaches the root
+    path <- integer(length(id))
+    for (start in seq_along(id)) {
+      len <- 0L
+      cur <- start
+      while (!is.na(cur) && state[cur] != 2L) {
+        if (state[cur] == 1L) {
+          stop(sprintf(
+            "treemap has a cycle in the parent chain (at '%s')", id[cur]
+          ), call. = FALSE)
+        }
+        state[cur] <- 1L
+        len <- len + 1L
+        path[len] <- cur
+        cur <- up[cur]
       }
-      state[cur] <- 1L
-      len <- len + 1L
-      path[len] <- cur
-      cur <- up[cur]
+      state[path[seq_len(len)]] <- 2L
     }
-    state[path[seq_len(len)]] <- 2L
   }
 
   columns <- list(

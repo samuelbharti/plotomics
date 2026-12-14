@@ -32,7 +32,10 @@ tiles show leaf counts. An optional \code{label} column supplies display names.}
 \code{"binary"} (balanced binary partition).}
 
 \item{padding_inner}{Padding between sibling tiles, in pixels. It shows the
-background, so the default of 1 draws a 1 px border between tiles.}
+background, so the default of 1 draws a 1 px border between tiles. In a
+group whose tiles are so small that these borders would cover more than a
+third of it, the tiles are drawn edge to edge, so a group of thousands of
+tiles shows its colour, not the background.}
 
 \item{color_by}{Color the tiles by \code{"parent"} (their top-level group) or by
 \code{"value"} (a sequential or diverging ramp). With \code{"parent"}, the header

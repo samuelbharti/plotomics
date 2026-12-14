@@ -124,6 +124,26 @@ test_that("upset_intersections() keeps the 40 largest by default", {
   expect_silent(upset_intersections(m[1:10, ]))
 })
 
+test_that("upset_intersections() keys each element by its sets, at 30 sets", {
+  # The keys are pasted a column at a time; each intersection takes the row
+  # of its first element. Checked against a key pasted row by row.
+  set.seed(7)
+  m <- matrix(runif(3000 * 30) < 0.15, 3000, 30,
+              dimnames = list(NULL, sprintf("S%02d", 1:30)))
+  m[sample(length(m), 200)] <- NA
+  r <- upset_intersections(m, max_n = NULL)
+  m[is.na(m)] <- FALSE
+  keys <- apply(m, 1L, function(x) paste0(as.integer(x), collapse = ""))
+  keys <- keys[keys != strrep("0", 30)]
+  ref <- sort(table(keys), decreasing = TRUE)
+  expect_equal(r$size, as.integer(ref))
+  got <- apply(r$membership, 1L, function(x) paste0(as.integer(x), collapse = ""))
+  expect_equal(got, names(ref))
+  expect_equal(colnames(r$membership), sprintf("S%02d", 1:30))
+  expect_null(rownames(r$membership))
+  expect_equal(unname(r$set_sizes), unname(colSums(m)))
+})
+
 test_that("upset_intersections() handles empty and unnamed input", {
   expect_error(upset_intersections(matrix(TRUE, 1, 1)), "column names")
   m <- matrix(FALSE, nrow = 3, ncol = 2, dimnames = list(NULL, c("A", "B")))

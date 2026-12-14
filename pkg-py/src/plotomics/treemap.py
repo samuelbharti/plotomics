@@ -52,7 +52,10 @@ class Treemap(PlotomicsWidget):
         ``"binary"`` (balanced binary partition).
     padding_inner:
         Padding between sibling tiles, in pixels. It shows the background, so
-        the default of 1 draws a 1 px border between tiles.
+        the default of 1 draws a 1 px border between tiles. In a group whose
+        tiles are so small that these borders would cover more than a third
+        of it, the tiles are drawn edge to edge, so a group of thousands of
+        tiles shows its colour, not the background.
     color_by:
         Color the tiles by ``"parent"`` (their top-level group) or by
         ``"value"`` (a ramp). With ``"parent"``, the header strip of a group
