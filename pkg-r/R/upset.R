@@ -72,7 +72,7 @@
 #'     with the rows, every filled dot in a set or highlight colour takes a
 #'     thin ring in the bar colour. When one has less than 3:1 with the
 #'     background, every bar in a set or highlight colour takes a 1 px edge
-#'     in that colour. One faint colour edges them all, so no set looks
+#'     in the bar colour too. One faint colour edges them all, so no set looks
 #'     picked out. Dots under 3 px in radius and bars under 4 px across or
 #'     high get none, so their colour still shows.
 #'   * `"degree"` colours each intersection bar by the number of sets it

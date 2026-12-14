@@ -161,7 +161,7 @@ export interface UpsetOptions extends TitleOptions {
    *   foreground when `barColor` reads faintly too, if its radius is at
    *   least 3 px. When such a colour of a bar has a contrast below 3:1 with
    *   the background, every bar in a set or highlight colour takes a 1 px
-   *   edge in the same colour, if it is at least 4 px across and high. One
+   *   edge in the ring colour, if it is at least 4 px across and high. One
    *   faint colour edges them all, so no set looks picked out.
    * - "degree": each intersection bar takes a colour by the number of sets
    *   it joins, from a viridis ramp that runs light to dark on a light
@@ -2190,20 +2190,50 @@ const createUntitled: PlotomicsFactory<UpsetOptions> = (el, initial) => {
     const lowest = showCounts
       ? layout.barBaseline - 6 - Math.ceil(ASCENT * fontSizes.axisTitle) - 2
       : layout.barBaseline;
-    const yTitle = fit(opts.yLabel, lowest - 2 - frameTop, fontSizes.axisTitle);
-    const half = textWidth(yTitle, fontSizes.axisTitle) / 2;
-    svg.appendChild(
-      rotatedText(
-        titleX(fontSizes),
-        Math.max(
-          frameTop + 2 + half,
-          Math.min(layout.top + layout.barH / 2, lowest - half),
-        ),
-        yTitle,
-        theme.muted,
-        fontSizes.axisTitle,
-      ),
+    // When the panel is too short for the whole title up the side, the
+    // title lies flat on the line of the top tick, ending 12 px left of the
+    // widest tick label, if it fits whole there.
+    const up = lowest - 2 - frameTop;
+    const fullW = textWidth(opts.yLabel, fontSizes.axisTitle);
+    const tickW = tickLabels.reduce(
+      (m, s) => Math.max(m, textWidth(s, fontSizes.label)),
+      0,
     );
+    const flatEnd = layout.left - 8 - tickW - 12;
+    const topTickY = tickY(axis.top, axis.top);
+    const flatTop = topTickY - 0.5 * fontSizes.axisTitle;
+    if (
+      fullW > up &&
+      fullW <= flatEnd - 2 &&
+      flatTop >= frameTop + 2 &&
+      topTickY + 0.5 * fontSizes.axisTitle <= lowest
+    ) {
+      svg.appendChild(
+        text(
+          flatEnd,
+          topTickY + midline(fontSizes.axisTitle),
+          opts.yLabel,
+          theme.muted,
+          "end",
+          fontSizes.axisTitle,
+        ),
+      );
+    } else {
+      const yTitle = fit(opts.yLabel, up, fontSizes.axisTitle);
+      const half = textWidth(yTitle, fontSizes.axisTitle) / 2;
+      svg.appendChild(
+        rotatedText(
+          titleX(fontSizes),
+          Math.max(
+            frameTop + 2 + half,
+            Math.min(layout.top + layout.barH / 2, lowest - half),
+          ),
+          yTitle,
+          theme.muted,
+          fontSizes.axisTitle,
+        ),
+      );
+    }
 
     // Set names, between the counts and the matrix, shortened to fit.
     const nameRoom = Math.max(12, layout.nameW - 4);
