@@ -60,7 +60,9 @@
 #'   Its `categorical` entry is an ordered palette: the colours go to the strata
 #'   in order, and names on the colours are not matched to them. It can also
 #'   name a built-in palette: `"tol-bright"`, the default, `"tol-muted"`,
-#'   `"okabe-ito"`, `"tableau-10"` or `"palette-20"`.
+#'   `"okabe-ito"`, `"tableau-10"`, `"palette-20"`, `"palette-28"` or
+#'   `"palette-100"`. The default gives up to six strata the six hues of Paul
+#'   Tol's bright scheme, and more strata the 20-, 28- or 100-colour palette.
 #'   A colour given as a CSS custom property, such as
 #'   `background = "var(--bg)"`, takes the value the page gives it when the plot
 #'   draws. When the page later changes the property, the parts drawn on a

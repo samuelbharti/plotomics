@@ -192,17 +192,24 @@ describe("which groups of a split by labels are clustered", () => {
     expect(clusteredGroups(new Array(20).fill(100), 1000)).toEqual(
       new Array(20).fill(true),
     );
-    // Eight groups of 500 cost as much as one of 1000.
-    expect(clusteredGroups(new Array(8).fill(500), 1000)).toEqual(
-      new Array(8).fill(true),
+    // Four groups of 500 cost as much as one of 1000.
+    expect(clusteredGroups(new Array(4).fill(500), 1000)).toEqual(
+      new Array(4).fill(true),
     );
   });
 
-  it("clusters the smallest first while their sizes cubed fit the budget", () => {
+  it("clusters the smallest first while their sizes squared fit the budget", () => {
     // Two groups of 1000 would take twice as long as one: one is clustered.
     expect(clusteredGroups([1000, 1000], 1000)).toEqual([true, false]);
-    // 600 cubed and 800 cubed fit 1.25 times 1000 cubed; 900 cubed more
-    // does not.
+    // Five groups of 500 squared fill 1.25 times 1000 squared.
+    expect(clusteredGroups(new Array(8).fill(500), 1000)).toEqual([
+      ...new Array(5).fill(true),
+      ...new Array(3).fill(false),
+    ]);
+    // Two of 800 squared are past it; their cubes were not.
+    expect(clusteredGroups([800, 800], 1000)).toEqual([true, false]);
+    // 600 squared and 800 squared fit 1.25 times 1000 squared; 900 squared
+    // more does not.
     expect(clusteredGroups([900, 600, 800], 1000)).toEqual([false, true, true]);
     // A group of the most leaves still clusters beside small ones.
     expect(

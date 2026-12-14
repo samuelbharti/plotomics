@@ -153,3 +153,23 @@ test_that("embedding() forwards the colour limits and the drawing order", {
                  "`vmax` has to be a single finite number, or NULL")
   }
 })
+
+test_that("legend_position goes to the browser, and a bad one is an error", {
+  d <- data.frame(x = 1:3, y = 1:3, color = c("a", "b", "a"))
+  expect_equal(embedding(d)$x$options$legendPosition, "right")
+  for (p in c("top", "bottom", "data", "none")) {
+    expect_equal(embedding(d, legend_position = p)$x$options$legendPosition, p)
+  }
+  for (bad in list("left", c("top", "data"), NA_character_, 1, NULL)) {
+    expect_error(embedding(d, legend_position = bad),
+      paste0('`legend_position` has to be one of "right", "top", "bottom", ',
+             '"data" or "none".'),
+      fixed = TRUE
+    )
+  }
+  # It comes before the titles, which stay last.
+  expect_equal(
+    utils::tail(names(formals(embedding)), 4),
+    c("legend_position", "title", "subtitle", "caption")
+  )
+})

@@ -5,12 +5,15 @@
  * It is a specialization of the Volcano reference component. Points render on
  * the GPU through regl-scatterplot (hundreds of thousands to millions of
  * cells). A crisp SVG overlay carries the legend, in a gutter right of the
- * points, and an optional axis frame, whose gridlines sit in an SVG under the
- * points. The `color` column is either categorical (string cluster or cell-type
- * labels, with a discrete legend) or continuous (numbers, with a sequential
- * colormap and a colorbar). Lasso selection is on, and the `onSelect` option
- * and the `selectedIndices` of the returned instance give the selected indices.
- * A selection keeps the colours of its points and fades the others.
+ * points or in a band above or below them, and an optional axis frame, whose
+ * gridlines sit in an SVG under the points. The `color` column is either
+ * categorical (string cluster or cell-type labels, with a discrete legend, or
+ * with each cluster's name on the plot at its centre) or continuous (numbers,
+ * with a sequential colormap and a colorbar). Hovering a legend entry or a
+ * point fades the other clusters, and a click on an entry keeps the fade.
+ * Lasso selection is on, and the `onSelect` option and the `selectedIndices`
+ * of the returned instance give the selected indices. A selection keeps the
+ * colours of its points and fades the others.
  *
  * With a `linkGroup` the plot shares its selection and hover with the other
  * plots of that group, and with `"view"` in `linkChannels` its pan and zoom
@@ -18,7 +21,8 @@
  *
  * Pan and zoom stay inside the data unless `boundedView` is false, and a
  * double-click or the reset button in the top right corner of the plot area
- * goes back to the view of all the data (see core/view.ts). The file has the
+ * goes back to the view of all the data, in a short transition (see
+ * core/view.ts and core/transition.ts). The file has the
  * structure of the volcano: exported pure helpers plus a factory that returns a
  * PlotomicsInstance.
  *
@@ -52,12 +56,12 @@ import {
   fitDomainTicks,
   formatTicks,
   OKABE_ITO,
+  MISSING_GREY,
   ramp,
   sampleRamp,
   toNdc,
   baseDomains,
   fitView,
-  resizeView,
   isStartView,
   START_VIEW,
   type ViewMatrix,
@@ -85,6 +89,24 @@ import {
   linkKeyColumn,
   linkKeys,
   sameView,
+  type LegendBox,
+  type LegendHandle,
+  type LegendSpec,
+  layoutLegend,
+  drawLegend,
+  createEmphasis,
+  fromLegend,
+  FADED_OPACITY,
+  type DataLegendPosition,
+  type DataLabelHandle,
+  type GroupCentre,
+  DATA_LABEL_MIN_SHARE,
+  groupCentres,
+  placeDataLabels,
+  drawDataLabels,
+  type Transition,
+  animate,
+  onlyPaddingChanged,
 } from "../core/index.js";
 import { type TitleOptions, withTitles } from "../core/titles.js";
 import { fitAxisTicks } from "../core/ticks.js";
@@ -166,6 +188,21 @@ export interface EmbeddingOptions extends TitleOptions {
   showAxes: boolean;
   /** Draw the legend (discrete swatches, or a colorbar when continuous). */
   showLegend: boolean;
+  /**
+   * Where the legend of the clusters goes: `"right"` (the default), a column
+   * in a gutter right of the points; `"top"` or `"bottom"`, rows above or
+   * under the plot; `"data"`, each cluster's name on the plot at its
+   * centre, the median of its points, with no legend beside it; or
+   * `"none"`. A legend lists 20 clusters at most, the rest counted in a
+   * "+N more" entry. On the plot, names never overlap: where two would
+   * meet, the smaller cluster's name moves or is left out, and a cluster
+   * with fewer than 0.2% of the points gets none, nor do the points with no
+   * value. The names follow pan and zoom. Hovering an entry or a point
+   * fades the other clusters, and their names; a click on an entry keeps
+   * the fade until a second click on it or a click on empty space. A
+   * colour bar stays right of the points for every position but `"none"`.
+   */
+  legendPosition: DataLegendPosition;
   /**
    * Fraction of the data range added as padding around the fitted view. A
    * larger value zooms out further. Defaults to 0.04.
@@ -250,6 +287,7 @@ export const defaultEmbeddingOptions: EmbeddingOptions = {
   yLabel: "UMAP 2",
   showAxes: false,
   showLegend: true,
+  legendPosition: "right",
   padding: 0.04,
   aspect: "fill",
   mouseMode: "panZoom",
@@ -309,8 +347,17 @@ const MAX_RIGHT_SHARE = 0.2;
 const BARE_MARGIN = { top: 0, right: 0, bottom: 0, left: 0 };
 /** Room between the plot area and the legend in the gutter right of it. */
 const LEGEND_GAP = 8;
+/**
+ * How far the hover target of a legend entry reaches past its swatch and
+ * its text, in px. The legend keeps it inside the widget.
+ */
+const LEGEND_HIT = 2;
 /** The largest share of the widget's width the categorical legend takes. */
 const MAX_LEGEND_SHARE = 0.4;
+/** The largest share of the widget's height a legend above or below takes. */
+const LEGEND_BAND_SHARE = 0.2;
+/** How far the pointer may move between a press and a click, in px. */
+const CLICK_SLOP = 4;
 /** Gradient swatches sampled from the ramp for continuous coloring. */
 const CONTINUOUS_STEPS = 256;
 /** The most points a hover from the link group outlines. */
@@ -323,7 +370,7 @@ const USER_VIEW_MS = 400;
 /** Cap on discrete legend rows before collapsing into a "+N more" line. */
 const LEGEND_MAX = 20;
 /** Colour for a point whose colour value is missing, and its legend entry. */
-const MISSING_COLOR = "#BDBDBD";
+const MISSING_COLOR = MISSING_GREY;
 const MISSING_LABEL = "NA";
 
 // ---------------------------------------------------------------------------
@@ -724,6 +771,38 @@ const createUntitled: PlotomicsFactory<EmbeddingOptions, EmbeddingInstance> = (
   let drawn: Int32Array = new Int32Array(0);
   // Whether some drawn point has no colour value (drawn grey, keyed "NA").
   let missingColor = false;
+  // The category of each drawn point, by the scatterplot's point number, in
+  // categorical mode; null otherwise.
+  let pointCode: Int32Array | null = null;
+  // The centre of each cluster, worked out once for the data, the category
+  // order and the colour mode, when the names go on the plot.
+  let centreCache: {
+    data: PlotomicsData;
+    key: string;
+    centres: GroupCentre[];
+  } | null = null;
+  // The legend laid out for the room it has, and where it goes; the legend
+  // and the names on the plot as last drawn.
+  let legendBox: LegendBox | null = null;
+  let legendShown: LegendHandle | null = null;
+  let labelsShown: DataLabelHandle | null = null;
+  // The widths of the names on the plot, by text, size and font.
+  const labelWidths = new Map<string, number>();
+  // The point under the pointer, by the scatterplot's number; -1 for none.
+  let hoveredPoint = -1;
+  // The transition of a reset of the view under way, or null.
+  let resetMove: Transition | null = null;
+  /**
+   * The cluster emphasized from the legend or the points, which keeps its
+   * opacity while the others fade. A change sets the opacity of each
+   * cluster in the scatterplot, a list of one number per cluster, and the
+   * opacities of the legend and the names, and uploads no point.
+   */
+  const emphasis = createEmphasis((active) => {
+    legendShown?.setActive(active);
+    labelsShown?.setActive(active);
+    if (!destroyed) void scatterplot.set(readyOpacity());
+  });
   /**
    * The point colours of the last draw as given, with whether they came
    * from the ramp, which gives hex. A resize() reads the others again.
@@ -831,16 +910,20 @@ const createUntitled: PlotomicsFactory<EmbeddingOptions, EmbeddingInstance> = (
   }, 120);
 
   scatterplot.subscribe("pointOver", (k: number) => {
+    hoveredPoint = k;
     // A drag pans the view or draws a lasso: no tooltip until it ends.
     if (pressed) forgetHover();
     else {
       showTip(drawn[k] ?? k);
       shareHover(drawn[k] ?? k);
+      emphasis.hover(clusterOf(k));
     }
   });
   scatterplot.subscribe("pointOut", () => {
+    hoveredPoint = -1;
     tooltip.hide();
     shareHover(null);
+    emphasis.hover(null);
   });
   scatterplot.subscribe("select", ({ points }: { points: number[] }) => {
     // Report data rows, not the scatterplot's point numbers.
@@ -856,14 +939,19 @@ const createUntitled: PlotomicsFactory<EmbeddingOptions, EmbeddingInstance> = (
   scatterplot.subscribe("view", () => {
     // A view published after destroy() has no camera to read.
     if (destroyed) return;
+    const was = [...xDomain, ...yDomain];
     // Domains were mutated in place by the scatterplot; redraw the overlay.
     xDomain = xScale.domain() as [number, number];
     yDomain = yScale.domain() as [number, number];
     // The reset button shows while the view is away from home.
     syncHome();
     renderOverlay();
-    // The point the tooltip names has moved with the view.
-    forgetHover();
+    // The point the tooltip names has moved with the view. The scatterplot
+    // also reports views that did not move, and its reports come late, so
+    // one can arrive after the pointer found a point: such a view keeps the
+    // hover.
+    const now = [...xDomain, ...yDomain];
+    if (now.some((v, i) => v !== was[i])) forgetHover();
     shareView();
   });
   // A lasso stops the hover, and the tooltip would stay through it.
@@ -875,8 +963,86 @@ const createUntitled: PlotomicsFactory<EmbeddingOptions, EmbeddingInstance> = (
    */
   function forgetHover() {
     tooltip.hide();
-    scatterplot.hover(-1, { preventEvent: true });
+    // Without preventEvent: a "pointOut" follows, which ends a hover the
+    // scatterplot has reported but not yet delivered.
+    scatterplot.hover(-1);
+    hoveredPoint = -1;
     shareHover(null);
+    emphasis.hover(null);
+  }
+
+  /** The cluster of the scatterplot's point `k`, as the legend keys it. */
+  function clusterOf(k: number): string | null {
+    if (legend?.mode !== "categorical" || !pointCode) return null;
+    return legend.categories[pointCode[k] ?? -1] ?? null;
+  }
+
+  /**
+   * The opacity of the points, and the colours and opacity of the selected
+   * ones, for the emphasis of now. With categories each has its own
+   * opacity, from a list the scatterplot reads by the category of a point:
+   * the emphasized cluster keeps the plot's opacity and the others take
+   * FADED_OPACITY of it. A selection fades the points outside it by
+   * LINK_FADE on top, so a point outside both the selection and the
+   * emphasized cluster takes both fades. A colour that paints nothing
+   * takes an opacity of 0.
+   */
+  function opacityEncoding(): Record<string, unknown> {
+    const gl = glColours();
+    if (legend?.mode !== "categorical") {
+      return { opacityBy: null, opacity: opts.opacity, pointColorActive: gl };
+    }
+    const active = emphasis.active;
+    const opacity: number[] = [];
+    const selected: [number, number, number, number][] = [];
+    legend.categories.forEach((name, i) => {
+      const c = gl[i];
+      const rgba = (Array.isArray(c) ? c : scatterColour(c, el)) as [
+        number,
+        number,
+        number,
+        number,
+      ];
+      const fade = active === null || active === name ? 1 : FADED_OPACITY;
+      opacity.push(opts.opacity * fade * rgba[3]);
+      selected.push([rgba[0], rgba[1], rgba[2], fade * rgba[3]]);
+    });
+    return { opacityBy: "category", opacity, pointColorActive: selected };
+  }
+
+  /**
+   * The opacity encoding of now (see opacityEncoding), with the
+   * scatterplot made ready for it. regl-scatterplot compares a new list of
+   * opacities with its own as a set of values, and keeps its own when the
+   * two hold the same values, so a list that only moves its values between
+   * clusters, as a move of the emphasis from one cluster to another does,
+   * would not reach the points. A list one longer goes in first.
+   */
+  function readyOpacity(): Record<string, unknown> {
+    const enc = opacityEncoding();
+    if (!destroyed && Array.isArray(enc.opacity)) {
+      void scatterplot.set({ opacity: [...enc.opacity, 0] });
+    }
+    return enc;
+  }
+
+  /**
+   * Move the camera to `view` and draw a frame. The frame applies the move:
+   * it sets the domains of the scales from the camera and reports the view,
+   * which draws the axes, the names and the outlines again. A move with no
+   * frame asked for would leave the scales on the old view.
+   */
+  function moveCamera(view: ArrayLike<number>) {
+    void scatterplot.set({ cameraView: Float32Array.from(view) });
+    scatterplot.redraw();
+  }
+
+  /** Give the scatterplot a new size and keep the camera, as moveCamera does. */
+  function resizeCamera(w: number, h: number): Promise<void> {
+    return scatterplot.set({ width: w, height: h }).then(() => {
+      if (destroyed) return;
+      moveCamera(scatterplot.get("cameraView") as ArrayLike<number>);
+    });
   }
 
   // ---- linked plots ----
@@ -1024,14 +1190,7 @@ const createUntitled: PlotomicsFactory<EmbeddingOptions, EmbeddingInstance> = (
     if (opts.aspect === "equal") [x, y] = equalAspectDomains(x, y, w, h);
     const camera = frameView(x, y, baseX, baseY, w / h);
     if (opts.boundedView !== false) boundView(camera, w / h, homeView);
-    void scatterplot.set({ cameraView: camera });
-    // regl-scatterplot moves its scales, and reports the view, only in a
-    // frame it draws after a camera move: a move by nothing, and a frame.
-    const cam = scatterplot.get("camera") as
-      | { translate?(by: [number, number]): void }
-      | undefined;
-    cam?.translate?.([0, 0]);
-    scatterplot.redraw();
+    moveCamera(camera);
   }
 
   /** Outline the points of the key the group hovers. */
@@ -1059,9 +1218,11 @@ const createUntitled: PlotomicsFactory<EmbeddingOptions, EmbeddingInstance> = (
 
   // A pan or zoom by the user goes to the link group; one from it does not.
   const onUserWheel = () => {
+    resetMove?.cancel();
     userViewAt = performance.now();
   };
   const onUserDown = () => {
+    resetMove?.cancel();
     userDragging = true;
   };
   const onUserUp = () => {
@@ -1074,8 +1235,28 @@ const createUntitled: PlotomicsFactory<EmbeddingOptions, EmbeddingInstance> = (
   canvas.addEventListener("touchstart", onUserDown, { passive: true });
   window.addEventListener("mouseup", onUserUp);
   window.addEventListener("touchend", onUserUp);
-  const onLeave = () => shareHover(null);
+  const onLeave = () => {
+    shareHover(null);
+    emphasis.hover(null);
+  };
   el.addEventListener("mouseleave", onLeave);
+  // A click on empty space, not on a point and not at the end of a drag,
+  // clears the emphasis a click on a legend entry kept.
+  let pressAt: [number, number] | null = null;
+  const onPress = (e: MouseEvent) => {
+    pressAt = [e.clientX, e.clientY];
+  };
+  const onCanvasClick = (e: MouseEvent) => {
+    const at = pressAt;
+    pressAt = null;
+    if (fromLegend(e) || hoveredPoint >= 0) return;
+    if (at && Math.hypot(e.clientX - at[0], e.clientY - at[1]) > CLICK_SLOP) {
+      return;
+    }
+    if (emphasis.pinned !== null) emphasis.click(null);
+  };
+  canvas.addEventListener("mousedown", onPress);
+  canvas.addEventListener("click", onCanvasClick);
 
   const lastPointer = { x: 0, y: 0 };
   /** Whether a mouse button was down at the last move over the plot. */
@@ -1092,13 +1273,51 @@ const createUntitled: PlotomicsFactory<EmbeddingOptions, EmbeddingInstance> = (
   canvas.addEventListener("dblclick", onDblClick);
 
   /**
-   * Go back to the home view: fit all the data again, at the plot area and
-   * the options of now. At the home view there is nothing to do.
+   * Go back to the home view, the view of all the data in the plot area of
+   * now, in a transition of TRANSITION_MS: the range in view moves to that
+   * of the home view, and jumps there when the page asks for reduced
+   * motion. A pan or zoom, or new data, stops it where it is. A view turned
+   * with Alt and a drag jumps home. At the home view there is nothing to
+   * do. The points are not drawn again.
    */
   function resetView() {
-    if (destroyed || !data.columns.x || atHome) return;
-    userReset = true;
-    applyData(true);
+    if (destroyed || !data.columns.x || !fitData || atHome) return;
+    resetMove?.cancel();
+    const ranges = fitRanges(innerW(), innerH());
+    const view = scatterplot.get("cameraView") as ViewMatrix | undefined;
+    const home = Float32Array.from(homeView);
+    // Each view of the move goes to the link group, as the user's.
+    if (!ranges || !view || view[1] !== 0 || view[4] !== 0) {
+      userReset = true;
+      moveCamera(home);
+      return;
+    }
+    const from = [xDomain[0], xDomain[1], yDomain[0], yDomain[1]];
+    const to = [ranges[0][0], ranges[0][1], ranges[1][0], ranges[1][1]];
+    resetMove = animate(
+      from,
+      to,
+      (d, t) => {
+        if (destroyed) return;
+        userReset = true;
+        moveCamera(
+          t >= 1
+            ? home
+            : frameView(
+                [d[0] as number, d[1] as number],
+                [d[2] as number, d[3] as number],
+                baseX,
+                baseY,
+                innerW() / innerH(),
+              ),
+        );
+      },
+      {
+        onEnd: () => {
+          resetMove = null;
+        },
+      },
+    );
   }
 
   // The padded extents of the points, kept for the points and the padding
@@ -1151,9 +1370,11 @@ const createUntitled: PlotomicsFactory<EmbeddingOptions, EmbeddingInstance> = (
       baseY,
       innerW() / innerH(),
     );
+    // The bounds may have moved the camera into the new home view: a frame
+    // applies that, as moveCamera does.
     cameraBounds.update();
-    if (follow)
-      void scatterplot.set({ cameraView: Float32Array.from(homeView) });
+    if (follow) moveCamera(homeView);
+    else scatterplot.redraw();
     syncHome();
   }
 
@@ -1182,7 +1403,7 @@ const createUntitled: PlotomicsFactory<EmbeddingOptions, EmbeddingInstance> = (
       );
       const k = cameraHeight / h;
       for (const i of [0, 5, 12, 13]) view[i] = (view[i] as number) * k;
-      void scatterplot.set({ cameraView: view });
+      moveCamera(view);
     }
     cameraHeight = h;
     updateHome(atHome);
@@ -1208,11 +1429,21 @@ const createUntitled: PlotomicsFactory<EmbeddingOptions, EmbeddingInstance> = (
 
   // ---- pixel mapping (overlay) ----
   // Width of the gutter right of the plot area that holds the legend, with
-  // the gap before it; 0 with no legend.
+  // the gap before it, and the height of the band above or below the plot
+  // that holds it; 0 with no legend there.
   let gutter = 0;
+  let band = { top: 0, bottom: 0 };
+  /** The margins around the plot area without the legend's room. */
+  const baseMargin = () => (opts.showAxes ? axisMargin : BARE_MARGIN);
   const margin = () => {
-    const m = opts.showAxes ? axisMargin : BARE_MARGIN;
-    return gutter > 0 ? { ...m, right: m.right + gutter } : m;
+    const m = baseMargin();
+    if (!gutter && !band.top && !band.bottom) return m;
+    return {
+      top: m.top + band.top,
+      right: m.right + gutter,
+      bottom: m.bottom + band.bottom,
+      left: m.left,
+    };
   };
   const innerW = () => Math.max(1, width - margin().left - margin().right);
   const innerH = () => Math.max(1, height - margin().top - margin().bottom);
@@ -1284,7 +1515,7 @@ const createUntitled: PlotomicsFactory<EmbeddingOptions, EmbeddingInstance> = (
     if (left === axisMargin.left && right === axisMargin.right) return false;
     axisMargin = { ...axisMargin, left, right };
     layoutCanvas();
-    void resizeView(scatterplot, innerW(), innerH());
+    void resizeCamera(innerW(), innerH());
     return true;
   }
 
@@ -1397,6 +1628,7 @@ const createUntitled: PlotomicsFactory<EmbeddingOptions, EmbeddingInstance> = (
     const colorBy = "category" as const;
     let pointColor: string[];
     missingColor = false;
+    pointCode = null;
 
     if (mode === "categorical") {
       const { indices, categories, missing } = categoryToIndex(
@@ -1414,6 +1646,7 @@ const createUntitled: PlotomicsFactory<EmbeddingOptions, EmbeddingInstance> = (
       legend = { mode, categories, palette: pointColor, missing };
       // Integer category indices in the z channel; pointColor[z] selects the hue.
       z = indices;
+      pointCode = indices;
     } else if (mode === "continuous") {
       const values = pickNumbers(color as ArrayLike<unknown>, drawn);
       // A diverging colormap centres on vcenter, 0 by default.
@@ -1462,7 +1695,10 @@ const createUntitled: PlotomicsFactory<EmbeddingOptions, EmbeddingInstance> = (
     const key = extents ? `${extents.x},${extents.y}` : "";
     const refit =
       (gutterMoved && atHome) || fit || (fresh && key !== fittedKey);
-    if (refit) fitting = true;
+    if (refit) {
+      fitting = true;
+      resetMove?.cancel();
+    }
     if (refit && ranges) {
       fittedKey = key;
       // One unit is the same number of pixels on both axes of the
@@ -1498,12 +1734,12 @@ const createUntitled: PlotomicsFactory<EmbeddingOptions, EmbeddingInstance> = (
     scatterplot.set({
       colorBy,
       pointColor: gl,
-      // One colour per category, as for pointColor: regl-scatterplot
-      // reads a list here too, though its types name one colour.
-      pointColorActive: gl as never,
+      // One colour per category, as for pointColor, in pointColorActive:
+      // regl-scatterplot reads a list there too, though its types name one
+      // colour. With categories, one opacity per category too.
+      ...readyOpacity(),
       pointSize: opts.pointSize,
       pointScaleMode: opts.pointScaleMode,
-      opacity: opts.opacity,
       pointOrder: order,
     });
     await scatterplot.draw({ x: px, y: py, z }, { zDataType });
@@ -1538,6 +1774,8 @@ const createUntitled: PlotomicsFactory<EmbeddingOptions, EmbeddingInstance> = (
     for (const layer of [under, svg]) {
       while (layer.firstChild) layer.removeChild(layer.firstChild);
     }
+    legendShown = null;
+    labelsShown = null;
     if (!width || !height) return;
     // Axis margins widened for long tick labels apply to the plot area at
     // once. Its view follows on the next frame, and draws the overlay
@@ -1605,7 +1843,7 @@ const createUntitled: PlotomicsFactory<EmbeddingOptions, EmbeddingInstance> = (
     svg.appendChild(
       text(
         m.left + innerW() / 2,
-        height - Math.round(sizes.axisTitle * 0.6),
+        height - band.bottom - Math.round(sizes.axisTitle * 0.6),
         fitText(opts.xLabel, innerW(), sizes.axisTitle, theme.fontFamily),
         theme.foreground,
         "middle",
@@ -1634,155 +1872,219 @@ const createUntitled: PlotomicsFactory<EmbeddingOptions, EmbeddingInstance> = (
   }
 
   function renderLegend() {
-    if (legend?.mode === "categorical") {
-      renderCategoricalLegend(
-        legend.categories,
-        legend.palette,
-        legend.missing,
-      );
-    } else if (legend?.mode === "continuous") {
+    const position = legendPosition();
+    if (position === "none") return;
+    if (legend?.mode === "continuous") {
       renderColorbar(legend.domain);
+    } else if (legend?.mode === "categorical") {
+      if (position === "data") drawNames();
+      else if (legendBox) drawCategoricalLegend(legendBox, position);
     }
   }
 
   /**
-   * Width of the gutter right of the plot area that holds the legend: the
-   * legend's box and the gap before it, or 0 when no legend is drawn.
+   * Where the legend goes: "none" with showLegend off, and "right" for a
+   * position the plot does not know.
    */
-  function legendGutter(): number {
-    if (!opts.showLegend || !legend || !width || !height) return 0;
-    const box =
-      legend.mode === "categorical"
-        ? categoricalLayout(legend.categories, legend.palette, legend.missing)
-            .boxW
-        : colorbarLayout(legend.domain).boxW;
-    return LEGEND_GAP + box;
+  function legendPosition(): DataLegendPosition {
+    if (!opts.showLegend) return "none";
+    const p = opts.legendPosition;
+    return p === "top" || p === "bottom" || p === "none" || p === "data"
+      ? p
+      : "right";
   }
 
-  /**
-   * Size the gutter for the current legend. A new width resizes the plot
-   * area, as a resize of the widget does. Resolves to whether it changed.
-   */
-  async function updateGutter(): Promise<boolean> {
-    const next = legendGutter();
-    if (next === gutter) return false;
-    gutter = next;
-    layoutCanvas();
-    await resizeView(scatterplot, innerW(), innerH());
-    return true;
-  }
-
-  /** The rows of the categorical legend and the size of its box. */
-  function categoricalLayout(
-    allCategories: string[],
-    allPalette: string[],
+  /** The legend of the clusters, laid out for `position`. */
+  function legendSpec(
+    position: "right" | "top" | "bottom",
+    categories: string[],
+    palette: string[],
     missing: number,
-  ) {
-    const m = margin();
-    // The NA entry stays in view as the last row: when the list is cut, it
-    // follows the "+N more" line, so the grey points are always explained.
-    let categories = allCategories;
-    let palette = allPalette;
-    let tail: { label: string; colour: string } | null = null;
-    if (missing >= 0) {
-      categories = allCategories.filter((_, i) => i !== missing);
-      palette = allPalette.filter((_, i) => i !== missing);
-      tail = {
-        label: allCategories[missing] as string,
-        colour: allPalette[missing] as string,
-      };
-    }
-    const rowH = Math.round(sizes.label + 5);
-    const swatch = Math.round((sizes.label * 10) / 11);
-    const pad = 8;
-    const y0 = m.top + 6;
-    // Rows the plot height holds. When the list would run past it, fewer
-    // categories are listed and the rest go into the "+N more" line.
-    const fit = Math.max(
-      1,
-      Math.floor((height - m.bottom - y0 - pad * 2) / rowH),
-    );
-    const extra = tail ? 1 : 0;
-    const rowsFor = (cap: number) =>
-      Math.min(categories.length, cap) +
-      (categories.length > cap ? 1 : 0) +
-      extra;
-    let cap = LEGEND_MAX;
-    if (rowsFor(cap) > fit) cap = Math.max(1, fit - 1 - extra);
-    const shown = Math.min(categories.length, cap);
-    const rows = categories.slice(0, shown);
-    const overflow = categories.length - shown;
-    const labels = overflow > 0 ? [...rows, `+${overflow} more`] : rows;
-    if (tail) {
-      labels.push(tail.label);
-      palette = [...palette.slice(0, shown), MISSING_COLOR];
-    }
-    // The box takes at most a share of the widget's width, so a long
-    // category name is cut to fit.
-    const maxText = Math.max(
-      2 * sizes.label,
-      Math.floor(width * MAX_LEGEND_SHARE) - LEGEND_GAP - pad * 2 - swatch - 6,
-    );
-    const cut = labels.map((s) =>
-      fitText(s, maxText, sizes.label, theme.fontFamily),
-    );
-    const longest = cut.reduce(
-      (mx, s) => Math.max(mx, textWidth(s, sizes.label, theme.fontFamily)),
-      0,
-    );
+  ): LegendSpec {
+    const m = baseMargin();
+    const items = categories
+      .map((name, i) => ({
+        key: name,
+        label: name,
+        color: palette[i] ?? theme.muted,
+      }))
+      .filter((_, i) => i !== missing);
+    const na = categories[missing];
     return {
-      labels: cut,
-      palette,
-      tail,
-      overflow,
-      shown,
-      rowH,
-      swatch,
-      pad,
-      y0,
-      boxW: pad * 2 + swatch + 6 + Math.ceil(longest),
-      boxH: pad * 2 + cut.length * rowH,
+      items,
+      missing:
+        missing >= 0 && na !== undefined
+          ? { key: na, label: na, color: MISSING_COLOR }
+          : null,
+      position,
+      shape: "circle",
+      max: LEGEND_MAX,
+      maxWidth:
+        position === "right"
+          ? Math.floor(width * MAX_LEGEND_SHARE) - LEGEND_GAP
+          : width - m.left - m.right,
+      maxHeight:
+        position === "right"
+          ? height - m.top - m.bottom
+          : Math.floor(height * LEGEND_BAND_SHARE),
+      theme,
     };
   }
 
-  function renderCategoricalLegend(
-    allCategories: string[],
-    allPalette: string[],
-    missing: number,
-  ) {
-    const L = categoricalLayout(allCategories, allPalette, missing);
-    // In the gutter, right of the plot area, so it covers no point.
-    const x0 = width - margin().right + LEGEND_GAP;
-    svg.appendChild(legendBg(x0, L.y0, L.boxW, L.boxH));
-    for (let r = 0; r < L.labels.length; r += 1) {
-      const cy = L.y0 + L.pad + r * L.rowH;
-      const isOverflow = L.overflow > 0 && r === L.shown;
-      if (!isOverflow) {
-        svg.appendChild(
-          rect(
-            x0 + L.pad,
-            cy + 2,
-            L.swatch,
-            L.swatch,
-            (L.tail && r === L.labels.length - 1
-              ? L.tail.colour
-              : L.palette[r]) ?? theme.muted,
-            "none",
-            0,
-          ),
-        );
-      }
-      svg.appendChild(
-        text(
-          x0 + L.pad + L.swatch + 6,
-          cy + L.swatch,
-          L.labels[r] ?? "",
-          isOverflow ? theme.muted : theme.foreground,
-          "start",
-          sizes.label,
-        ),
-      );
+  /**
+   * The room the legend takes for the legend and the widget size of now:
+   * a gutter right of the plot area, or a band above or below it, with the
+   * gap that keeps it from the plot, and the laid-out legend. A colour bar
+   * takes a gutter, and names on the plot take no room.
+   */
+  function legendRoom(): {
+    gutter: number;
+    top: number;
+    bottom: number;
+    box: LegendBox | null;
+  } {
+    const none = { gutter: 0, top: 0, bottom: 0, box: null };
+    const position = legendPosition();
+    if (position === "none" || !legend || !width || !height) return none;
+    if (legend.mode === "continuous") {
+      return {
+        ...none,
+        gutter: LEGEND_GAP + colorbarLayout(legend.domain).boxW,
+      };
     }
+    if (position === "data") return none;
+    const box = layoutLegend(
+      legendSpec(position, legend.categories, legend.palette, legend.missing),
+    );
+    if (!(box.width > 0) || !(box.height > 0)) return none;
+    if (position === "right") {
+      return { ...none, gutter: LEGEND_GAP + box.width + LEGEND_HIT, box };
+    }
+    const room = box.height + LEGEND_GAP;
+    return position === "top"
+      ? { ...none, top: room, box }
+      : { ...none, bottom: room, box };
+  }
+
+  /**
+   * Lay the legend out for the widget of now and take its room. Returns
+   * whether the room changed, which resizes the plot area.
+   */
+  function takeLegendRoom(): boolean {
+    const room = legendRoom();
+    legendBox = room.box;
+    const moved =
+      room.gutter !== gutter ||
+      room.top !== band.top ||
+      room.bottom !== band.bottom;
+    gutter = room.gutter;
+    band = { top: room.top, bottom: room.bottom };
+    return moved;
+  }
+
+  /**
+   * Size the room of the current legend. A new size resizes the plot area,
+   * as a resize of the widget does. Resolves to whether it changed.
+   */
+  async function updateGutter(): Promise<boolean> {
+    if (!takeLegendRoom()) return false;
+    layoutCanvas();
+    await resizeCamera(innerW(), innerH());
+    return true;
+  }
+
+  /**
+   * Draw the legend of the clusters: in the gutter right of the plot area,
+   * level with its top, or in the band above or below it, level with its
+   * left edge. Hovering an entry emphasizes its cluster and a click keeps
+   * it.
+   */
+  function drawCategoricalLegend(box: LegendBox, position: DataLegendPosition) {
+    const m = margin();
+    const x =
+      position === "right"
+        ? width - m.right + LEGEND_GAP
+        : Math.max(m.left, LEGEND_HIT);
+    const y =
+      position === "top"
+        ? 0
+        : position === "bottom"
+          ? height - box.height
+          : m.top;
+    legendShown = drawLegend(svg, box, {
+      x,
+      y,
+      active: emphasis.active,
+      onHover: (key) => emphasis.hover(key),
+      onClick: (key) => emphasis.click(key),
+    });
+  }
+
+  /** The centre of each cluster, worked out once for the data. */
+  function centres(): GroupCentre[] {
+    if (legend?.mode !== "categorical" || !pointCode || !fitData) return [];
+    const key = JSON.stringify([opts.categories, opts.colorMode]);
+    if (!centreCache || centreCache.data !== data || centreCache.key !== key) {
+      const groups = legend.categories.length - (legend.missing >= 0 ? 1 : 0);
+      centreCache = {
+        data,
+        key,
+        centres: groupCentres(fitData.x, fitData.y, pointCode, groups),
+      };
+    }
+    return centreCache.centres;
+  }
+
+  /** The width of a name on the plot, kept by text, size and font. */
+  function nameWidth(s: string): number {
+    const key = `${sizes.label}|${theme.fontFamily}|${s}`;
+    let w = labelWidths.get(key);
+    if (w === undefined) {
+      w = textWidth(s, sizes.label, theme.fontFamily, "600");
+      labelWidths.set(key, w);
+    }
+    return w;
+  }
+
+  /**
+   * Each cluster's name at its centre in the view of now, where it does
+   * not overlap a larger cluster's name (see placeDataLabels).
+   */
+  function drawNames() {
+    if (legend?.mode !== "categorical") return;
+    const names = legend.categories;
+    const all = centres();
+    const least = DATA_LABEL_MIN_SHARE * (fitData?.x.length ?? 0);
+    const m = margin();
+    const placed = placeDataLabels(
+      all
+        .filter((c) => c.count >= least)
+        .map((c) => {
+          const name = names[c.group] ?? "";
+          return {
+            key: name,
+            text: name,
+            x: pxX(c.x),
+            y: pxY(c.y),
+            weight: c.count,
+          };
+        }),
+      {
+        left: m.left,
+        top: m.top,
+        right: m.left + innerW(),
+        bottom: m.top + innerH(),
+      },
+      sizes.label,
+      nameWidth,
+    );
+    labelsShown = drawDataLabels(
+      svg,
+      placed,
+      sizes.label,
+      theme,
+      emphasis.active,
+    );
   }
 
   /**
@@ -1971,9 +2273,9 @@ const createUntitled: PlotomicsFactory<EmbeddingOptions, EmbeddingInstance> = (
   function doResize(w: number, h: number) {
     fitBox(w, h);
     // The legend's rows, and so its width, follow the height.
-    gutter = legendGutter();
+    takeLegendRoom();
     layoutCanvas();
-    void resizeView(scatterplot, innerW(), innerH());
+    void resizeCamera(innerW(), innerH());
     renderOverlay();
   }
 
@@ -1999,6 +2301,8 @@ const createUntitled: PlotomicsFactory<EmbeddingOptions, EmbeddingInstance> = (
         selected = [];
         opts.onSelect?.([]);
       }
+      // The clusters of the old data are not those of the new.
+      emphasis.clear();
       dataPending = true;
       applyData(false);
     },
@@ -2009,6 +2313,14 @@ const createUntitled: PlotomicsFactory<EmbeddingOptions, EmbeddingInstance> = (
       opts = mergeOptions(opts, next);
       theme = resolveTheme(opts.theme);
       sizes = textSizes(theme);
+      // A new padding alone, as the titles send, changes the plot box and
+      // nothing else: it is handled as a resize, which keeps the points
+      // the scatterplot holds and moves a camera at home to the new home
+      // view.
+      if (onlyPaddingChanged(prev, opts)) {
+        doResize(outerW, outerH);
+        return;
+      }
       fitBox();
       // Another link group shares another selection and view.
       if (opts.linkGroup !== prev.linkGroup) {
@@ -2022,8 +2334,9 @@ const createUntitled: PlotomicsFactory<EmbeddingOptions, EmbeddingInstance> = (
       // New text sizes start the axis margins again from their own; the
       // overlay widens them as its tick labels need.
       if (!sameSides(baseAxisMargin, prevBase)) axisMargin = baseAxisMargin;
-      // The legend gutter follows showLegend and the text size.
-      gutter = legendGutter();
+      // The legend's room follows showLegend, its position and the text
+      // size.
+      takeLegendRoom();
       // aspect and padding decide the fitted range, so a change to either
       // refits. showAxes, the text size and the theme padding change the
       // plot area's size, which refits while the view is untouched, as a
@@ -2052,7 +2365,7 @@ const createUntitled: PlotomicsFactory<EmbeddingOptions, EmbeddingInstance> = (
         // could never work.
         pointSize: opts.pointSize,
         pointScaleMode: opts.pointScaleMode,
-        opacity: opts.opacity,
+        ...readyOpacity(),
       });
       // Re-layout in case showAxes toggled (it changes the canvas inset), then
       // recolor/redraw with the merged options — preserving the current view
@@ -2065,11 +2378,10 @@ const createUntitled: PlotomicsFactory<EmbeddingOptions, EmbeddingInstance> = (
       // the element. A custom property the page changed since takes its new
       // value here, as the canvas plots take it when they draw again.
       if (pointColours.colours.length) {
-        const gl = glColours();
         void scatterplot.set({
           backgroundColor: scatterBackground(theme, el),
-          pointColor: gl,
-          pointColorActive: gl as never,
+          pointColor: glColours(),
+          ...readyOpacity(),
         });
       }
       if (w === outerW && h === outerH) return;
@@ -2122,6 +2434,7 @@ const createUntitled: PlotomicsFactory<EmbeddingOptions, EmbeddingInstance> = (
     destroy() {
       releaseContainer(el);
       destroyed = true;
+      resetMove?.cancel();
       loop.stop();
       refitAfterResize.cancel();
       link.leave();
@@ -2129,6 +2442,8 @@ const createUntitled: PlotomicsFactory<EmbeddingOptions, EmbeddingInstance> = (
       el.removeEventListener("mousemove", onMove);
       el.removeEventListener("mouseleave", onLeave);
       canvas.removeEventListener("dblclick", onDblClick);
+      canvas.removeEventListener("mousedown", onPress);
+      canvas.removeEventListener("click", onCanvasClick);
       canvas.removeEventListener("wheel", onUserWheel);
       canvas.removeEventListener("mousedown", onUserDown);
       canvas.removeEventListener("touchstart", onUserDown);

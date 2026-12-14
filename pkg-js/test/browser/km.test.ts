@@ -1300,6 +1300,33 @@ describe("km after new data and new options", () => {
     km.setOptions({ yFromZero: false });
     expect(floor()).toBeGreaterThan(0);
   });
+
+  it("keeps the curves through new padding, and scans again for a new floor", () => {
+    // The strata and the curves come from the data alone: new padding
+    // reads no survival again, and the curves still answer a hover.
+    let reads = 0;
+    const counted = (d: PlotomicsData): PlotomicsData => ({
+      ...d,
+      columns: new Proxy(d.columns, {
+        get(target, key, receiver) {
+          if (key === "surv") reads += 1;
+          return Reflect.get(target, key, receiver);
+        },
+      }),
+    });
+    const el = container();
+    const km = createKm(el, { data: counted(arm(12, 0.8)) });
+    instances.push(km);
+    expect(reads).toBeGreaterThan(0);
+    reads = 0;
+    km.setOptions({ theme: { padding: 24 } });
+    expect(reads).toBe(0);
+    const between = (tickX(el, "6") + tickX(el, "12")) / 2;
+    expect(hoverAt(el, between, tickY(el, "50%"))).toContain("T 80%");
+    // The floor of the survival axis reads the options, and the survival.
+    km.setOptions({ yFromZero: false });
+    expect(reads).toBeGreaterThan(0);
+  });
 });
 
 describe("km legend positions and emphasis", () => {

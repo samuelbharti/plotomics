@@ -52,6 +52,10 @@
 #'   resize the widget or render it again.
 #' @param width,height Widget dimensions (any valid CSS size).
 #' @param element_id Optional explicit DOM id.
+#' @param legend_position Where the colour bar and the size legend go:
+#'   `"right"`, the default, one under the other right of the grid; `"top"`
+#'   or `"bottom"`, side by side in a band above the grid or under its column
+#'   labels; or `"none"`, as `show_legend = FALSE`.
 #' @param title,subtitle,caption Optional text around the plot, each a
 #'   single string. The title goes at the top left in semibold, and the
 #'   subtitle under it in a muted colour, on up to two lines. The caption goes
@@ -81,6 +85,7 @@ dotplot <- function(data,
                     width = NULL,
                     height = NULL,
                     element_id = NULL,
+                    legend_position = "right",
                     title = NULL,
                     subtitle = NULL,
                     caption = NULL) {
@@ -186,6 +191,7 @@ dotplot <- function(data,
     options$valueDomain <- I(as.numeric(value_domain))
   }
   if (!is.null(theme)) options$theme <- theme
+  options$legendPosition <- bv_legend_position(legend_position)
 
   options <- bv_titles(options, title, subtitle, caption)
   plotomics_widget(

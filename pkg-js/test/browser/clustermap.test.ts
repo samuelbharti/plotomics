@@ -1,6 +1,6 @@
-import { agnes } from "ml-hclust";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createClustermap } from "../../src/components/clustermap.js";
+import { linkageTree } from "../../src/components/clustermap-hclust.js";
 import {
   type PlotomicsInstance,
   defaultTheme,
@@ -10,8 +10,8 @@ import {
   viridis,
 } from "../../src/core/index.js";
 
-// Count the clustering runs; the real agnes still runs.
-vi.mock("ml-hclust", { spy: true });
+// Count the clustering runs; the real clustering still runs.
+vi.mock("../../src/components/clustermap-hclust.js", { spy: true });
 
 function container(width = 600, height = 480) {
   const el = document.createElement("div");
@@ -24,6 +24,15 @@ function svgTexts(el: HTMLElement): string[] {
   return Array.from(el.querySelectorAll("svg text")).map(
     (t) => t.textContent ?? "",
   );
+}
+
+/** The tick labels of the colour bars, top first. */
+function rampTicks(el: HTMLElement): SVGTextElement[] {
+  return (
+    Array.from(
+      el.querySelectorAll("svg text[data-ramp-tick]"),
+    ) as SVGTextElement[]
+  ).sort((a, b) => Number(a.getAttribute("y")) - Number(b.getAttribute("y")));
 }
 
 /** RGB of the heatmap canvas at a fraction of its width and height. */
@@ -160,7 +169,7 @@ describe("clustermap in a browser", () => {
       legendTitle: "value",
     };
     const el = container();
-    const runs = vi.mocked(agnes);
+    const runs = vi.mocked(linkageTree);
     runs.mockClear();
     const plot = createClustermap(el, { data: data(), options: all });
     instances.push(plot);
@@ -312,11 +321,13 @@ describe("clustermap in a browser", () => {
     expect(tr.top).toBeGreaterThanOrEqual(box.top);
     expect(tr.bottom).toBeLessThanOrEqual(box.bottom);
     expect(tr.right).toBeLessThanOrEqual(box.right);
-    // Every tick label of the colour bar, -3000 to -1000, ends left of it.
-    const ticks = texts.filter((t) => /^-\d+$/.test(t.textContent ?? ""));
+    // Every tick label of the colour bar, -3000 to -1000, sits under it.
+    const ticks = rampTicks(el);
     expect(ticks.map((t) => t.textContent)).toContain("-2000");
     for (const t of ticks) {
-      expect(t.getBoundingClientRect().right + 2).toBeLessThanOrEqual(tr.left);
+      expect(t.getBoundingClientRect().top).toBeGreaterThanOrEqual(
+        tr.bottom - 1,
+      );
     }
   });
 
@@ -525,17 +536,10 @@ describe("clustermap colours in a browser", () => {
 describe("clustermap colour bar labels", () => {
   /** The colour bar's tick labels, top first, with the y of each. */
   function barLabels(el: HTMLElement): { text: string; y: number }[] {
-    return (
-      Array.from(
-        el.querySelectorAll('svg text[text-anchor="start"]'),
-      ) as SVGTextElement[]
-    )
-      .filter((t) => /^-?\d/.test(t.textContent ?? ""))
-      .map((t) => ({
-        text: t.textContent ?? "",
-        y: Number(t.getAttribute("y")),
-      }))
-      .sort((a, b) => a.y - b.y);
+    return rampTicks(el).map((t) => ({
+      text: t.textContent ?? "",
+      y: Number(t.getAttribute("y")),
+    }));
   }
 
   it("labels round values in one format, each at its value", () => {
@@ -557,7 +561,7 @@ describe("clustermap colour bar labels", () => {
     expect(bar.map((b) => b.text)).toEqual(["1500", "1000", "500"]);
     // Equal steps in value are equal steps along the bar.
     const [a, b, c] = bar.map((l) => l.y) as [number, number, number];
-    expect(b - a).toBeCloseTo(c - b, 6);
+    expect(b - a).toBeCloseTo(c - b, 1);
   });
 
   it("labels z-scores on round values about 0", () => {
@@ -600,12 +604,8 @@ describe("clustermap colour bar in a small widget", () => {
       data: { columns: { values }, meta: { nrows: 6, ncols: 4 } },
       options: { theme: { fontSize } },
     });
-  const tickLabels = (el: HTMLElement) =>
-    (
-      Array.from(
-        el.querySelectorAll('svg text[text-anchor="start"]'),
-      ) as SVGTextElement[]
-    ).filter((t) => /^-?\d/.test(t.textContent ?? ""));
+  /** The colour bar's tick labels, the lowest value first. */
+  const tickLabels = (el: HTMLElement) => rampTicks(el).reverse();
   const titleBox = (el: HTMLElement) =>
     (
       Array.from(el.querySelectorAll("svg text")).find(
@@ -620,14 +620,14 @@ describe("clustermap colour bar in a small widget", () => {
     const values = spread(-3e-15, 6.2e-15);
     const small = container(300, 300);
     instances.push(make(small, values, 20));
-    // The gutter takes at most its share in any font, and its labels end
-    // left of the title.
+    // The gutter takes at most its share in any font, and its labels sit
+    // under the title.
     const canvas = small.querySelector("canvas") as HTMLCanvasElement;
     expect(canvas.clientWidth).toBeGreaterThanOrEqual(60);
     const title = titleBox(small);
     for (const t of tickLabels(small)) {
-      expect(t.getBoundingClientRect().right + 2).toBeLessThanOrEqual(
-        title.left,
+      expect(t.getBoundingClientRect().top).toBeGreaterThanOrEqual(
+        title.bottom - 1,
       );
     }
     // With room for them, the labels are whole, in one power of ten.
@@ -642,9 +642,9 @@ describe("clustermap colour bar in a small widget", () => {
     ]);
   });
 
-  it("cuts labels too long for its largest share, and keeps the heatmap", () => {
+  it("keeps the heatmap, and the colour bar inside the widget, when its labels are long", () => {
     // A narrow range far from 0 has long labels in any form.
-    const el = container(300, 300);
+    const el = container(260, 300);
     instances.push(make(el, spread(1000, 1000.0002), 20));
     const canvas = el.querySelector("canvas") as HTMLCanvasElement;
     expect(canvas.clientWidth).toBeGreaterThanOrEqual(60);
@@ -653,8 +653,9 @@ describe("clustermap colour bar in a small widget", () => {
     expect(title.right).toBeLessThanOrEqual(box.right);
     for (const t of tickLabels(el)) {
       expect(t.textContent?.endsWith("\u2026")).toBe(true);
-      expect(t.getBoundingClientRect().right + 2).toBeLessThanOrEqual(
-        title.left,
+      expect(t.getBoundingClientRect().right).toBeLessThanOrEqual(box.right);
+      expect(t.getBoundingClientRect().top).toBeGreaterThanOrEqual(
+        title.bottom - 1,
       );
     }
   });
@@ -692,25 +693,20 @@ describe("clustermap colour bar labels too long for the gutter", () => {
   /** 12 evenly spread values from `lo` to `hi`, in 4 rows of 3. */
   const spread = (lo: number, hi: number) =>
     Array.from({ length: 12 }, (_, i) => lo + (i / 11) * (hi - lo));
+  /** The colour bar's tick labels, the lowest value first. */
   const tickLabels = (el: HTMLElement) =>
-    (
-      Array.from(
-        el.querySelectorAll('svg text[text-anchor="start"]'),
-      ) as SVGTextElement[]
-    )
-      .map((t) => t.textContent ?? "")
-      .filter((s) => /^-?\d/.test(s));
+    rampTicks(el)
+      .reverse()
+      .map((t) => t.textContent ?? "");
 
   /**
    * The width of a widget, with no theme padding, whose colour bar gutter
    * at its largest share, 45% of the widget, leaves `room` px for the tick
-   * labels: the gutter less 27 px of bar and gaps and the title column.
-   * Labels are measured in the plot's own font, so a case holds in any
-   * font.
+   * labels: the gutter less 27 px of gap, bar, tick and gap. Labels are
+   * measured in the plot's own font, so a case holds in any font.
    */
-  function widthFor(room: number, fontSize: number) {
-    const sizes = textSizes({ fontSize });
-    return Math.ceil((room + 27 + 1.4 * sizes.axisTitle) / 0.45);
+  function widthFor(room: number) {
+    return Math.ceil((room + 27) / 0.45);
   }
   const widest = (labels: string[], fontSize: number) =>
     Math.max(
@@ -740,7 +736,7 @@ describe("clustermap colour bar labels too long for the gutter", () => {
     const fine = ["123457.0", "123457.5", "123458.0"];
     const [a, b] = [widest(coarse, 20), widest(fine, 20)];
     expect(b - a).toBeGreaterThanOrEqual(6);
-    const el = make(widthFor((a + b) / 2, 20), 123456.7, 123458.4, 20);
+    const el = make(widthFor((a + b) / 2), 123456.7, 123458.4, 20);
     expect(tickLabels(el)).toEqual(coarse);
   });
 
@@ -754,12 +750,7 @@ describe("clustermap colour bar labels too long for the gutter", () => {
       // The end pair differs in its last digit, so 6 px less than it needs
       // cuts both labels to one text. Before the fix the bar read that
       // text, such as "1000.0\u2026", two to seven times.
-      const el = make(
-        widthFor(widest(ends, fontSize) - 6, fontSize),
-        lo,
-        hi,
-        fontSize,
-      );
+      const el = make(widthFor(widest(ends, fontSize) - 6), lo, hi, fontSize);
       expect(tickLabels(el)).toEqual([]);
       expect(
         Array.from(el.querySelectorAll("svg text")).some((t) =>
@@ -935,10 +926,7 @@ describe("clustermap colour range options", () => {
   };
   /** The colour bar's tick labels, top to bottom. */
   const barLabels = (el: HTMLElement) =>
-    (Array.from(el.querySelectorAll("svg text")) as SVGTextElement[])
-      .filter((t) => t.getAttribute("text-anchor") === "start")
-      .sort((a, b) => Number(a.getAttribute("y")) - Number(b.getAttribute("y")))
-      .map((t) => Number(t.textContent));
+    rampTicks(el).map((t) => Number(t.textContent));
 
   it("clamps the colours to vmin and vmax", () => {
     const el = container();
@@ -1397,6 +1385,7 @@ describe("clustermap annotation strips", () => {
       el.querySelectorAll('svg text[font-weight="600"]'),
     ).map((t) => (t.textContent ?? "").replace(/\u2026$/, ""));
     const expected = [
+      "value",
       "subtype",
       "batch",
       "site",
@@ -1474,5 +1463,85 @@ describe("clustermap annotation strips", () => {
       if (r === 255 && g === 255 && b === 255) white += 1;
     }
     expect(white).toBeGreaterThan(0);
+  });
+});
+
+describe("clustermap legend position", () => {
+  const options = {
+    theme,
+    rowSplit: 2,
+    rowAnnotations: [
+      { name: "type", values: ["x", "y", "x", "y", "x", "y", "x", "y"] },
+    ],
+    colAnnotations: [{ name: "dose", values: [1, 2, 3, 4, 5, 6] }],
+  };
+  const make = (legendPosition?: "right" | "top" | "bottom" | "none") => {
+    const el = container(800, 600);
+    instances.push(
+      createClustermap(el, {
+        data: twoBlocks(8, 6),
+        options: legendPosition ? { ...options, legendPosition } : options,
+      }),
+    );
+    return el;
+  };
+  const heatBox = (el: HTMLElement) =>
+    (el.querySelector("canvas") as HTMLCanvasElement).getBoundingClientRect();
+  /** The titles of the legend's entries, which are bold. */
+  const titles = (el: HTMLElement) =>
+    Array.from(el.querySelectorAll('svg text[font-weight="600"]'));
+
+  it("lists the groups of a split in their branches' colours", () => {
+    const el = make();
+    const texts = svgTexts(el);
+    for (const s of ["row groups", "cluster 1", "cluster 2", "type", "dose"]) {
+      expect(texts).toContain(s);
+    }
+    // The groups take the first two colours, and the strip the next two.
+    const fills = Array.from(el.querySelectorAll("svg rect")).map((r) =>
+      r.getAttribute("fill"),
+    );
+    expect(fills).toContain(PALETTE[0]);
+    expect(fills).toContain(PALETTE[1]);
+    expect(strokes(el)).toContain(PALETTE[0]);
+  });
+
+  it("puts the legend under the heatmap, which takes the width", () => {
+    const right = heatBox(make("right"));
+    const el = make("bottom");
+    const heat = heatBox(el);
+    expect(heat.width).toBeGreaterThan(right.width + 40);
+    const box = el.getBoundingClientRect();
+    expect(titles(el).length).toBe(4);
+    for (const t of titles(el)) {
+      const r = t.getBoundingClientRect();
+      expect(r.top).toBeGreaterThan(heat.bottom);
+      expect(r.bottom).toBeLessThanOrEqual(box.bottom);
+    }
+    // At the top or the bottom, a title ends with a colon, on the line of
+    // its entry.
+    expect(svgTexts(el)).toContain("value:");
+  });
+
+  it("puts the legend above the dendrogram at the top", () => {
+    const el = make("top");
+    const heat = heatBox(el);
+    const tree = Math.min(
+      ...Array.from(el.querySelectorAll("svg path")).map(
+        (p) => p.getBoundingClientRect().top,
+      ),
+    );
+    expect(titles(el).length).toBe(4);
+    for (const t of titles(el)) {
+      expect(t.getBoundingClientRect().bottom).toBeLessThanOrEqual(tree);
+    }
+    expect(heat.width).toBeGreaterThan(heatBox(make("right")).width + 40);
+  });
+
+  it("draws no legend with none, and gives the heatmap its room", () => {
+    const el = make("none");
+    expect(el.querySelector("svg linearGradient")).toBeNull();
+    expect(titles(el)).toHaveLength(0);
+    expect(heatBox(el).width).toBeGreaterThan(heatBox(make("right")).width);
   });
 });

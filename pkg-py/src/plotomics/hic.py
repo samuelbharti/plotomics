@@ -14,6 +14,7 @@ from ._base import (
     STATIC,
     PlotomicsWidget,
     _check_choice,
+    _check_legend_position,
     _column,
     _titles,
     pack_columns,
@@ -107,6 +108,10 @@ class HiC(PlotomicsWidget):
         update them, resize the widget or display it again.
     height:
         Initial widget height in CSS pixels.
+    legend_position:
+        Where the colour bar goes: ``"right"``, the default, upright beside
+        the map and as tall as it; ``"top"`` or ``"bottom"``, flat in a band
+        above the map or under its axis; or ``"none"``.
     title, subtitle, caption:
         Optional text around the plot, each a single string. The title goes
         at the top left in semibold, and the subtitle under it in a muted
@@ -151,6 +156,7 @@ class HiC(PlotomicsWidget):
         legend_title: str | None = None,
         theme: dict | None = None,
         height: int = 480,
+        legend_position: str = "right",
         title: str | None = None,
         subtitle: str | None = None,
         caption: str | None = None,
@@ -295,6 +301,7 @@ class HiC(PlotomicsWidget):
             options["legendTitle"] = legend_title
         if theme is not None:
             options["theme"] = theme
+        options["legendPosition"] = _check_legend_position(legend_position)
 
         super().__init__(
             buffer=buffer,

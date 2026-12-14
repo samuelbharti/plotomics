@@ -1,3 +1,4 @@
+import inspect
 import math
 import warnings
 
@@ -372,3 +373,16 @@ def test_hic_sends_a_genomic_start_and_a_colour_bar_title():
         with pytest.raises(ValueError) as e:
             HiC(m, legend_title=bad)
         assert str(e.value) == "`legend_title` has to be a single string."
+
+
+def test_hic_legend_position_goes_to_the_browser():
+    mat = np.arange(9.0).reshape(3, 3)
+    assert HiC(mat).options["legendPosition"] == "right"
+    for p in ("top", "bottom", "none"):
+        assert HiC(mat, legend_position=p).options["legendPosition"] == p
+    for bad in ("left", None, 1):
+        with pytest.raises(ValueError, match="`legend_position` has to be one of"):
+            HiC(mat, legend_position=bad)
+    # Last before the titles.
+    params = list(inspect.signature(HiC.__init__).parameters)
+    assert params[params.index("title") - 1] == "legend_position"

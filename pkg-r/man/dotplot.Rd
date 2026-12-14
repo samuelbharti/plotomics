@@ -20,6 +20,7 @@ dotplot(
   width = NULL,
   height = NULL,
   element_id = NULL,
+  legend_position = "right",
   title = NULL,
   subtitle = NULL,
   caption = NULL
@@ -76,6 +77,11 @@ resize the widget or render it again.}
 \item{width, height}{Widget dimensions (any valid CSS size).}
 
 \item{element_id}{Optional explicit DOM id.}
+
+\item{legend_position}{Where the colour bar and the size legend go:
+\code{"right"}, the default, one under the other right of the grid; \code{"top"}
+or \code{"bottom"}, side by side in a band above the grid or under its column
+labels; or \code{"none"}, as \code{show_legend = FALSE}.}
 
 \item{title, subtitle, caption}{Optional text around the plot, each a
 single string. The title goes at the top left in semibold, and the

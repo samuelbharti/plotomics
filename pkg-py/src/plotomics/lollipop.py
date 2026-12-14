@@ -176,6 +176,14 @@ class Lollipop(PlotomicsWidget):
         counts when a few hotspots dwarf the rest. The log axis starts at 1,
         so a variant seen once sits on the baseline; counts below 1, such as
         frequencies, start it at the power of ten under the smallest count.
+    legend_position:
+        Where the legend of the classes goes: ``"bottom"``, the default, in
+        rows under the residue axis; ``"top"``, in rows above the plot;
+        ``"right"``, in a column right of the stems; or ``"none"``. The key of
+        the modification sites comes last. Hovering a class in the legend
+        fades the heads, stems and labels of the other classes. A click on a
+        class, in the legend or on a head, keeps it picked out until a second
+        click on it or a click on empty space.
     title, subtitle, caption:
         Optional text around the plot, each a single string. The title goes
         at the top left in semibold, and the subtitle under it in a muted
@@ -223,6 +231,7 @@ class Lollipop(PlotomicsWidget):
         height: int = 440,
         label_layout: str = "above",
         y_scale: str = "linear",
+        legend_position: str = "bottom",
         title: str | None = None,
         subtitle: str | None = None,
         caption: str | None = None,
@@ -243,6 +252,11 @@ class Lollipop(PlotomicsWidget):
             raise ValueError("`length` must be a positive protein length.")
         _choice(label_layout, "label_layout", ("above", "beside"))
         _choice(y_scale, "y_scale", ("linear", "sqrt", "log"))
+        if legend_position not in ("top", "bottom", "right", "none"):
+            raise ValueError(
+                '`legend_position` has to be one of "top", "bottom", "right" '
+                'or "none".'
+            )
 
         position = _to_float32(pos, "position")
         count = _to_float32(cnt, "count")
@@ -353,6 +367,7 @@ class Lollipop(PlotomicsWidget):
             "stemColor": stem_color,
             "labelLayout": label_layout,
             "yScale": y_scale,
+            "legendPosition": legend_position,
         }
         if theme is not None:
             options["theme"] = theme

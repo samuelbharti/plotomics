@@ -209,3 +209,23 @@ bv_titles <- function(options, title = NULL, subtitle = NULL, caption = NULL) {
   }
   options
 }
+
+#' Check `legend_position`
+#'
+#' The places a matrix plot can put its legend. An unknown one would leave
+#' the browser to guess, so it stops here with a clear message.
+#'
+#' @param x The value given for `legend_position`.
+#' @return `x`, one of "right", "top", "bottom" or "none".
+#' @noRd
+bv_legend_position <- function(x) {
+  if (!is.character(x) || length(x) != 1L || is.na(x) ||
+    !(x %in% c("right", "top", "bottom", "none"))) {
+    stop(
+      "`legend_position` has to be one of \"right\", \"top\", \"bottom\" ",
+      "or \"none\".",
+      call. = FALSE
+    )
+  }
+  x
+}

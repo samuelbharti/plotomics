@@ -121,3 +121,19 @@ test_that("dotplot() warns when every percentage looks like a fraction", {
   none$pct <- 0
   expect_no_warning(dotplot(none))
 })
+
+test_that("dotplot() sends legend_position and checks it", {
+  expect_equal(dotplot(make_df())$x$options$legendPosition, "right")
+  for (p in c("top", "bottom", "none")) {
+    expect_equal(dotplot(make_df(), legend_position = p)$x$options$legendPosition, p)
+  }
+  for (bad in list("left", NA_character_, c("top", "bottom"), 1)) {
+    expect_error(
+      dotplot(make_df(), legend_position = bad),
+      "`legend_position` has to be one of"
+    )
+  }
+  # Last before the titles.
+  args <- names(formals(dotplot))
+  expect_equal(args[match("title", args) - 1L], "legend_position")
+})

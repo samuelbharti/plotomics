@@ -11,6 +11,7 @@ import numpy as np
 from ._base import (
     STATIC,
     PlotomicsWidget,
+    _as_list,
     _check_choice,
     _column,
     _text_or_none,
@@ -146,9 +147,9 @@ class Treemap(PlotomicsWidget):
 
         # String columns travel as JSON. Missing / NaN parents mark the root and
         # are normalized to empty strings (the JS side treats "" / "NA" as root).
-        id_list = [_id_str(v) for v in ids]
+        id_list = [_id_str(v) for v in _as_list(ids)]
         id_set_all = set(id_list)
-        parent_list = [_parent_str(v, id_set_all) for v in parents]
+        parent_list = [_parent_str(v, id_set_all) for v in _as_list(parents)]
         n = len(id_list)
 
         # Structural integrity: a row with no parent, unique ids, no orphan
@@ -202,11 +203,8 @@ class Treemap(PlotomicsWidget):
             # tile, as R warns.
             parent_set = set(parent_list)
             with np.errstate(invalid="ignore"):
-                below = sum(
-                    1
-                    for i, v in zip(id_list, value_arr)
-                    if v < 0 and i not in parent_set
-                )
+                negative = np.flatnonzero(value_arr < 0)
+            below = sum(1 for k in negative if id_list[k] not in parent_set)
             if below:
                 warnings.warn(
                     f"`value` has {below} leaf value(s) below 0; they draw no "
@@ -251,6 +249,8 @@ def _id_str(v: Any) -> str:
     A parent column that holds None is stored by pandas as float64, so parent
     1 arrives as 1.0 while the id column still says 1. Both must read "1".
     """
+    if type(v) is str:
+        return v
     if isinstance(v, (float, np.floating)) and np.isfinite(v) and float(v).is_integer():
         return str(int(v))
     return str(v)
@@ -262,6 +262,8 @@ def _parent_str(v: Any, ids: set[str]) -> str:
     A whole-number float parent matches an id written either way: "1" for an
     integer id column, or "1.0" for ids that were cast to text from floats.
     """
+    if type(v) is str:
+        return "" if v in _ROOT_TEXT else v
     if v is None:
         return ""
     # NaN (float) is not equal to itself; also catch pandas' NA-like values.
@@ -270,4 +272,8 @@ def _parent_str(v: Any, ids: set[str]) -> str:
     s = _id_str(v)
     if s not in ids and str(v) in ids:
         s = str(v)
-    return "" if s in ("nan", "NA", "None", "<NA>") else s
+    return "" if s in _ROOT_TEXT else s
+
+
+# The text of a missing parent, which marks a root.
+_ROOT_TEXT = ("nan", "NA", "None", "<NA>")

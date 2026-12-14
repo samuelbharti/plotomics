@@ -36,12 +36,6 @@ Authors@R: c(
            comment = "sigma library, see inst/COPYRIGHTS"),
     person("Joyent, Inc.", role = "cph",
            comment = "events library, see inst/COPYRIGHTS"),
-    person("ml.js", role = "cph",
-           comment = "ml-hclust and ml-distance libraries, see inst/COPYRIGHTS"),
-    person("Michaël Zasso", role = "cph",
-           comment = "ml-matrix library, see inst/COPYRIGHTS"),
-    person("Xueqiao Xu", role = "cph",
-           comment = "heap library, see inst/COPYRIGHTS"),
     person("Broad Institute of MIT and Harvard", role = "cph",
            comment = "igv.js library, see inst/COPYRIGHTS"),
     person("Regents of the University of California", role = "cph",
@@ -88,9 +82,9 @@ Encoding: UTF-8
 Roxygen: list(markdown = TRUE)
 Imports:
     htmltools,
-    htmlwidgets
+    htmlwidgets,
+    jsonlite
 Suggests:
-    jsonlite,
     knitr,
     Matrix,
     rmarkdown,

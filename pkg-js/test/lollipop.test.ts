@@ -19,7 +19,6 @@ import {
   stackVariants,
   topLabelIndex,
   visibleSpans,
-  wrapRows,
 } from "../src/components/lollipop.js";
 import {
   OKABE_ITO,
@@ -385,20 +384,60 @@ describe("lollipop label placement", () => {
   });
 });
 
-describe("lollipop legend wrapping", () => {
-  it("starts a new row when an entry would pass the width", () => {
-    expect(wrapRows([50, 50, 50], 130, 14)).toEqual([
-      { x: 0, row: 0 },
-      { x: 64, row: 0 },
-      { x: 0, row: 1 },
-    ]);
+describe("lollipop legend room", () => {
+  const opts = { showPtms: true, showLegend: true };
+  const at = (
+    position: "top" | "bottom" | "right" | "none",
+    width = 150,
+    height = 30,
+  ) =>
+    layoutLollipop(900, 540, opts, 1, undefined, 0, 0, undefined, {
+      position,
+      width,
+      height,
+    });
+
+  it("keeps the room of a legend under the residue axis", () => {
+    const none = at("none");
+    const bottom = at("bottom");
+    expect(none.axisY - bottom.axisY).toBe(30 + 2);
+    expect(bottom.top).toBe(none.top);
+    expect(bottom.innerW).toBe(none.innerW);
   });
 
-  it("keeps an entry wider than the row on a row of its own", () => {
-    expect(wrapRows([200, 20], 100, 14)).toEqual([
-      { x: 0, row: 0 },
-      { x: 0, row: 1 },
-    ]);
+  it("moves the stems down under a legend above the plot", () => {
+    const none = at("none");
+    const top = at("top");
+    expect(top.top - none.top).toBe(30 + 6);
+    expect(top.axisY).toBe(none.axisY);
+    expect(top.innerW).toBe(none.innerW);
+  });
+
+  it("narrows the stems for a legend at the right", () => {
+    const none = at("none");
+    const right = at("right");
+    expect(none.innerW - right.innerW).toBe(150 + 12);
+    expect(right.right - none.right).toBe(150 + 12);
+    expect(right.axisY).toBe(none.axisY);
+  });
+
+  it("takes no room for an empty legend, or with the legend off", () => {
+    const none = at("none");
+    for (const position of ["top", "bottom", "right"] as const) {
+      expect(at(position, 0, 0)).toEqual(none);
+      const off = layoutLollipop(
+        900,
+        540,
+        { ...opts, showLegend: false },
+        1,
+        undefined,
+        0,
+        0,
+        undefined,
+        { position, width: 150, height: 30 },
+      );
+      expect(off).toEqual(none);
+    }
   });
 });
 

@@ -47,7 +47,11 @@ each 0 or more.}
 
 \item{bar_fraction}{Fraction of the height given to the intersection bars.
 Values below 0.2 or above 0.8 count as 0.2 or 0.8, so neither the bars
-nor the matrix vanish.}
+nor the matrix vanish. When the matrix rows would be too short for the
+set names at the label size, as with many sets, the bars give the
+matrix some of their height, down to a quarter of the plot. In a 520 px
+widget the names of 30 sets keep a readable size; for more sets, see
+\code{max_sets} in \code{\link[=upset_intersections]{upset_intersections()}}.}
 
 \item{show_set_sizes}{Draw the per-set total bars. Without \code{set_sizes} the
 panel is left out either way.}

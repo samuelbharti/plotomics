@@ -13,6 +13,7 @@ from ._base import (
     PlotomicsWidget,
     _category_levels,
     _check_choice,
+    _check_legend_position,
     _column,
     _na_text,
     _not_in,
@@ -88,6 +89,11 @@ class Dotplot(PlotomicsWidget):
         update them, resize the widget or display it again.
     height:
         Initial widget height in CSS pixels.
+    legend_position:
+        Where the colour bar and the size legend go: ``"right"``, the
+        default, one under the other right of the grid; ``"top"`` or
+        ``"bottom"``, side by side in a band above the grid or under its
+        column labels; or ``"none"``, as ``show_legend=False``.
     title, subtitle, caption:
         Optional text around the plot, each a single string. The title goes
         at the top left in semibold, and the subtitle under it in a muted
@@ -126,6 +132,7 @@ class Dotplot(PlotomicsWidget):
         show_legend: bool = True,
         theme: dict | None = None,
         height: int = 560,
+        legend_position: str = "right",
         title: str | None = None,
         subtitle: str | None = None,
         caption: str | None = None,
@@ -224,6 +231,7 @@ class Dotplot(PlotomicsWidget):
             "sizeMax": top,
             "showGrid": show_grid,
             "showLegend": show_legend,
+            "legendPosition": _check_legend_position(legend_position),
         }
         if value_domain is not None:
             if len(value_domain) != 2:

@@ -186,3 +186,16 @@ def test_heatmap_options_with_numpy_values_pack_as_json():
     assert w.options["zScore"] is True
     assert type(w.options["vmax"]) is float
     json.dumps(w.options)
+
+
+def test_heatmap_legend_position_goes_to_the_browser():
+    mat = np.arange(4.0).reshape(2, 2)
+    assert Heatmap(mat).options["legendPosition"] == "right"
+    for p in ("top", "bottom", "none"):
+        assert Heatmap(mat, legend_position=p).options["legendPosition"] == p
+    for bad in ("left", None, 1):
+        with pytest.raises(ValueError, match="`legend_position` has to be one of"):
+            Heatmap(mat, legend_position=bad)
+    # Last before the titles.
+    params = list(inspect.signature(Heatmap.__init__).parameters)
+    assert params[params.index("title") - 1] == "legend_position"
