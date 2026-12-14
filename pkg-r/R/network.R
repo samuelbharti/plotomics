@@ -7,10 +7,13 @@
 #' browser; otherwise the given `x` and `y` are used. Categorical node groups
 #' take the theme's palette: Paul Tol's bright palette (colour-blind safe) for
 #' up to 7 groups, and a 20-colour palette past 7. Hovering over a node
-#' highlights it and its neighbors, and zoom and pan use sigma's camera. When
-#' the nodes have groups, a legend of the groups sits in a gutter on the
-#' right. In a Shiny app, clicking a node sets `input$<id>_selected` to the
-#' clicked node id, and clicking the empty canvas clears it.
+#' fades the rest of the graph and keeps the node, its neighbors and their
+#' edges in full colour, and zoom and pan use sigma's camera. When the nodes
+#' have groups, a legend of the groups sits where `legend_position` puts it.
+#' Node labels have a halo in the theme background colour, so they stay
+#' readable over edges and other nodes. In a Shiny app, clicking a node sets
+#' `input$<id>_selected` to the clicked node id, and clicking the empty canvas
+#' clears it.
 #'
 #' @param nodes A data frame of nodes, with an `id` column (coerced to
 #'   character). Optional columns are `x` and `y` (precomputed coordinates),
@@ -45,8 +48,8 @@
 #'   the graph is undirected and a reciprocal pair collapses to one line.
 #' @param palette Optional character vector of hex colors that replaces the
 #'   default categorical palette of the node groups.
-#' @param show_legend Draw a legend of the node groups, in a gutter on the
-#'   right, when `nodes` has a `group` column.
+#' @param show_legend Draw a legend of the node groups, where
+#'   `legend_position` puts it, when `nodes` has a `group` column.
 #' @param bounded_view Keep pan and zoom inside the graph: zooming out stops at
 #'   the view that shows all of it, a pan stops at its edges, and zooming in
 #'   stops at 1/10,000 of its range. `FALSE` lets the view move freely. Either
@@ -68,6 +71,12 @@
 #'   resize the widget or render it again.
 #' @param width,height Widget dimensions (any valid CSS size).
 #' @param element_id Optional explicit DOM id.
+#' @param legend_position Where the legend of the node groups goes:
+#'   `"right"`, the default, in a column right of the graph; `"top"`, in a row
+#'   above it; `"bottom"`, in a row under it; or `"none"`, which draws no
+#'   legend, as `show_legend = FALSE` does. Hovering a legend entry fades the
+#'   nodes, edges and labels of the other groups. A click keeps one group
+#'   picked out until a second click on it or a click on empty space.
 #' @param title,subtitle,caption Optional text around the plot, each a
 #'   single string. The title goes at the top left in semibold, and the
 #'   subtitle under it in a muted colour, on up to two lines. The caption goes
@@ -103,6 +112,7 @@ network <- function(nodes,
                     width = NULL,
                     height = NULL,
                     element_id = NULL,
+                    legend_position = "right",
                     title = NULL,
                     subtitle = NULL,
                     caption = NULL) {
@@ -113,6 +123,15 @@ network <- function(nodes,
     stop("`edges` must be a data frame.", call. = FALSE)
   }
   bounded_view <- bv_require_flag(bounded_view, "bounded_view")
+  legend_positions <- c("top", "bottom", "right", "none")
+  if (!is.character(legend_position) || length(legend_position) != 1L ||
+    !(legend_position %in% legend_positions)) {
+    stop(
+      "`legend_position` has to be one of \"top\", \"bottom\", \"right\" ",
+      "or \"none\".",
+      call. = FALSE
+    )
+  }
   if (!"id" %in% names(nodes)) {
     stop("`nodes` must contain an `id` column.", call. = FALSE)
   }
@@ -198,7 +217,8 @@ network <- function(nodes,
     defaultNodeSize = default_node_size,
     directed = directed,
     showLegend = show_legend,
-    boundedView = bounded_view
+    boundedView = bounded_view,
+    legendPosition = legend_position
   )
   if (!is.null(default_edge_color)) {
     # An R colour name CSS lacks, such as "grey85", goes as hex.

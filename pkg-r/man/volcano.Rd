@@ -23,6 +23,7 @@ volcano(
   element_id = NULL,
   link_group = NULL,
   link_key = NULL,
+  legend_position = "none",
   title = NULL,
   subtitle = NULL,
   caption = NULL
@@ -56,7 +57,12 @@ guides. The axes then always reach the guides, also when no gene passes.}
 \item{label_top_n}{Number of top up- and down-regulated genes to label. \code{Inf}
 labels every up- and down-regulated gene, as in \code{\link[=lollipop]{lollipop()}}, and \code{0}
 labels none. The up and down genes take turns for room, most significant
-first, so neither side loses all its labels.}
+first, so neither side loses all its labels. Each label goes next to its
+point, or a little further out with a leader line, inside the plot and
+clear of the other labels and the labelled points. When the labels do not
+all fit, the most significant keep theirs: a label with no free place
+near its point is left out. The labels are placed again after each pan
+and zoom.}
 
 \item{select_labels}{Optional character vector of genes to label whatever
 their p-value, fold change and \code{label_top_n}, matched against the \code{label}
@@ -95,6 +101,13 @@ then shows in the other plots of the group, as \code{\link[=link_plots]{link_plo
 across linked plots, such as gene names. \code{NULL} (the default) takes
 the \code{label} column, or the row number when \code{data} has none.}
 
+\item{legend_position}{Where the legend of the up, down and not
+significant classes goes: \code{"none"}, the default, draws none; \code{"right"},
+in a column right of the plot; \code{"top"}, in a row above it; or \code{"bottom"},
+in a row under it. Hovering a legend entry fades the genes of the other
+classes and their labels. A click keeps one class picked out until a
+second click on it or a click on empty space.}
+
 \item{title, subtitle, caption}{Optional text around the plot, each a
 single string. The title goes at the top left in semibold, and the
 subtitle under it in a muted colour, on up to two lines. The caption goes
@@ -109,7 +122,10 @@ An \code{htmlwidget} object.
 \code{volcano()} draws a volcano plot of differential-expression results on the
 GPU. WebGL (via regl-scatterplot) renders the points, so hundreds of
 thousands to millions of genes or features stay interactive. Axes, threshold
-guides and gene labels are drawn as vector overlays.
+guides and gene labels are drawn as vector overlays. Up to 100,000 genes,
+each point has a thin outline in the theme background colour, so points
+that overlap stay distinct. Past that the points have no outline, as it
+slows drawing.
 }
 \examples{
 set.seed(1)
