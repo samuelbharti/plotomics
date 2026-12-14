@@ -16,6 +16,7 @@ from ._base import (
     _keyed_colors,
     _level_colors,
     _text_or_none,
+    _titles,
     _to_float32,
     _to_float64,
     pack_columns,
@@ -86,9 +87,16 @@ class Km(PlotomicsWidget):
     x_label, y_label:
         Axis titles.
     legend_title:
-        Optional title for the stratum legend, drawn in bold before its first
-        entry, such as the name of the variable the strata come from. ``None``,
-        the default, draws none.
+        Optional title for the stratum legend, such as the name of the
+        variable the strata come from, in bold. In a legend in a row it comes
+        first, with a colon; in a legend at the right it sits above the
+        entries. ``None``, the default, draws none.
+    legend_position:
+        Where the stratum legend goes: ``"top"``, the default, in a row above
+        the curves; ``"bottom"``, in a row under the plot; ``"right"``, in a
+        column right of the curves; or ``"none"``. Hovering a legend entry or
+        a curve fades the other strata. A click keeps one stratum picked out
+        until a second click on it or a click on empty space.
     theme:
         Optional theme overrides, forwarded to the JS renderer.
         Its ``padding`` entry is the space in px between the edge of the widget
@@ -96,7 +104,10 @@ class Km(PlotomicsWidget):
         ``top``, ``right``, ``bottom`` and ``left``. A side left out keeps the
         default of 10.
         Its ``categorical`` entry is an ordered palette: a list of colours that
-        go to the strata in order. Colours are not matched by name.
+        go to the strata in order. Colours are not matched by name. It can
+        also name a built-in palette: ``"tol-bright"``, the default,
+        ``"tol-muted"``, ``"okabe-ito"``, ``"tableau-10"`` or
+        ``"palette-20"``.
         A colour given as a CSS custom property, such as
         ``"background": "var(--bg)"``, takes the value the page gives it when
         the plot draws. When the page later changes the property, the parts
@@ -104,6 +115,13 @@ class Km(PlotomicsWidget):
         update them, resize the widget or display it again.
     height:
         Initial widget height in CSS pixels.
+    title, subtitle, caption:
+        Optional text around the plot, each a single string. The title goes
+        at the top left in semibold, and the subtitle under it in a muted
+        colour, on up to two lines. The caption goes at the bottom left in a
+        smaller muted font, such as for the source of the data. The plot
+        takes the height they leave, and the PNG and SVG exports keep them.
+        ``None``, the default, draws none.
 
     Examples
     --------
@@ -137,13 +155,22 @@ class Km(PlotomicsWidget):
         x_label: str = "time",
         y_label: str = "overall survival",
         legend_title: str | None = None,
+        legend_position: str = "top",
         theme: dict | None = None,
         height: int = 520,
+        title: str | None = None,
+        subtitle: str | None = None,
+        caption: str | None = None,
         **kwargs: Any,
     ) -> None:
         if legend_title is not None and not isinstance(legend_title, str):
             raise ValueError(
                 "`legend_title` has to be one string, or None for no title."
+            )
+        if legend_position not in ("top", "bottom", "right", "none"):
+            raise ValueError(
+                '`legend_position` has to be one of "top", "bottom", "right" '
+                'or "none".'
             )
         t = _column(data, "time")
         s = _column(data, "surv")
@@ -379,6 +406,7 @@ class Km(PlotomicsWidget):
         }
         if legend_title is not None:
             options["legendTitle"] = legend_title
+        options["legendPosition"] = legend_position
         if theme is not None:
             options["theme"] = theme
 
@@ -386,7 +414,7 @@ class Km(PlotomicsWidget):
             buffer=buffer,
             schema=schema,
             data={"columns": json_columns, "meta": meta},
-            options=options,
+            options=_titles(options, title, subtitle, caption),
             _height=height,
             **kwargs,
         )

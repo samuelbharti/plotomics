@@ -93,6 +93,12 @@
 #'   resize the widget or render it again.
 #' @param width,height Widget dimensions (any valid CSS size).
 #' @param element_id Optional explicit DOM id.
+#' @param title,subtitle,caption Optional text around the plot, each a
+#'   single string. The title goes at the top left in semibold, and the
+#'   subtitle under it in a muted colour, on up to two lines. The caption goes
+#'   at the bottom left in a smaller muted font, such as for the source of the
+#'   data. The plot takes the height they leave, and the PNG and SVG exports
+#'   keep them. `NULL` or `NA`, the default, draws none.
 #' @return An `htmlwidget` object.
 #' @examples
 #' alt <- data.frame(
@@ -126,7 +132,10 @@ oncoplot <- function(alterations,
                      element_id = NULL,
                      max_cell_width = 48,
                      max_cell_height = 32,
-                     show_sample_labels = FALSE) {
+                     show_sample_labels = FALSE,
+                     title = NULL,
+                     subtitle = NULL,
+                     caption = NULL) {
   if (!is.data.frame(alterations)) {
     stop("`alterations` must be a data frame.", call. = FALSE)
   }
@@ -325,6 +334,7 @@ oncoplot <- function(alterations,
   )
   if (!is.null(theme)) options$theme <- theme
 
+  options <- bv_titles(options, title, subtitle, caption)
   plotomics_widget(
     "oncoplot", columns,
     meta = meta,

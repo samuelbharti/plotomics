@@ -5,6 +5,7 @@ import { createKm } from "../../src/components/km.js";
 import { createProfile } from "../../src/components/profile.js";
 import { createUpset } from "../../src/components/upset.js";
 import {
+  GRID_OPACITY,
   type PlotomicsInstance,
   defaultTheme,
   textSizes,
@@ -357,7 +358,12 @@ describe("grid colours that depend on the page", () => {
           options: { showLegend: false, theme: { grid } },
         }),
       );
-      expect(far(kmGrid(el), [...colour])).toBeLessThanOrEqual(2);
+      // KM draws its gridlines lighter: the colour at GRID_OPACITY over
+      // the white background.
+      const light = colour.map((c) =>
+        Math.round(c * GRID_OPACITY + 255 * (1 - GRID_OPACITY)),
+      );
+      expect(far(kmGrid(el), light)).toBeLessThanOrEqual(2);
     });
   }
 

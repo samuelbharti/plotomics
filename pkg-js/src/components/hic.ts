@@ -56,6 +56,7 @@ import {
   isDivergingRamp,
   createResetButton,
 } from "../core/index.js";
+import { type TitleOptions, withTitles } from "../core/titles.js";
 import { releaseRegl } from "../core/gl.js";
 import { guardDestroy, uniqueId } from "../core/dom.js";
 import createREGL from "regl";
@@ -66,7 +67,7 @@ import { hideUnreadableColours, resolveColour } from "../core/paint.js";
 export type HicColormap = RampName;
 export type HicTransform = "log" | "linear";
 
-export interface HicOptions {
+export interface HicOptions extends TitleOptions {
   /**
    * Colormap for intensity: sequential `"viridis"` or `"ltc"`, or diverging
    * `"rdbu"` or `"ltcdiv"`. A diverging map puts its middle colour on 0 with
@@ -806,7 +807,7 @@ interface Level {
   texture: Texture2D | null;
 }
 
-export const createHic: PlotomicsFactory<HicOptions, HicInstance> = (
+const createUntitled: PlotomicsFactory<HicOptions, HicInstance> = (
   el,
   initial,
 ) => {
@@ -1843,6 +1844,10 @@ export const createHic: PlotomicsFactory<HicOptions, HicInstance> = (
 
   return guardDestroy(instance);
 };
+
+// The plot, with the title, the subtitle and the caption of
+// TitleOptions drawn around it.
+export const createHic = withTitles(createUntitled);
 
 // ---- small utilities ----
 /**

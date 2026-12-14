@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { createKm } from "../../src/components/km.js";
+import { userEvent } from "vitest/browser";
+import { type KmOptions, createKm } from "../../src/components/km.js";
 import type { PlotomicsData, PlotomicsInstance } from "../../src/core/index.js";
 import { PLOTS } from "./plots.js";
 
@@ -300,7 +301,8 @@ describe("km in a browser", () => {
       const ctx = canvas.getContext("2d") as CanvasRenderingContext2D;
       const ratio = canvas.width / canvas.clientWidth;
       // Ink is any colour but the white background and the grey of the
-      // gridline, which the canvas draws under the curves.
+      // gridline, which the canvas draws under the curves: #e5e7eb at 0.6
+      // opacity.
       const inkAt = (x: number, y: number) => {
         for (let dy = -3; dy <= 3; dy += 1) {
           const [r, g, b] = ctx.getImageData(
@@ -310,7 +312,7 @@ describe("km in a browser", () => {
             1,
           ).data;
           const white = r === 255 && g === 255 && b === 255;
-          const grid = r === 0xe5 && g === 0xe7 && b === 0xeb;
+          const grid = r === 0xef && g === 0xf1 && b === 0xf3;
           if (!white && !grid) return true;
         }
         return false;
@@ -357,7 +359,7 @@ describe("km rows with a missing time or survival", () => {
         1,
       ).data;
       const white = r === 255 && g === 255 && b === 255;
-      const grid = r === 0xe5 && g === 0xe7 && b === 0xeb;
+      const grid = r === 0xef && g === 0xf1 && b === 0xf3;
       if (!white && !grid) return true;
     }
     return false;
@@ -545,9 +547,9 @@ describe("km survival ticks on a short panel", () => {
       let inRun = false;
       for (let i = 0; i < column.length; i += 4) {
         const grid =
-          column[i] === 0xe5 &&
-          column[i + 1] === 0xe7 &&
-          column[i + 2] === 0xeb;
+          column[i] === 0xef &&
+          column[i + 1] === 0xf1 &&
+          column[i + 2] === 0xf3;
         if (grid && !inRun) runs += 1;
         inRun = grid;
       }
@@ -682,7 +684,7 @@ describe("km y ticks when y does not start at 0", () => {
     for (const t of labels) {
       const y = Number(t.getAttribute("y")) - 0.35 * 11;
       const [r, g, b] = ctx.getImageData(x, Math.round(y * ratio), 1, 1).data;
-      expect([r, g, b], t.textContent ?? "").toEqual([0xe5, 0xe7, 0xeb]);
+      expect([r, g, b], t.textContent ?? "").toEqual([0xef, 0xf1, 0xf3]);
     }
   });
 });
@@ -1100,7 +1102,7 @@ describe("km start, tooltip, risk counts and legend title", () => {
         1,
       ).data;
       const white = r === 255 && g === 255 && b === 255;
-      const grid = r === 0xe5 && g === 0xe7 && b === 0xeb;
+      const grid = r === 0xef && g === 0xf1 && b === 0xf3;
       if (!white && !grid) return true;
     }
     return false;
@@ -1232,7 +1234,8 @@ describe("km start, tooltip, risk counts and legend title", () => {
     const starts = Array.from(
       el.querySelectorAll('svg text[text-anchor="start"]'),
     );
-    const title = starts.find((n) => n.textContent === "Arm");
+    // A legend in a row writes its title with a colon.
+    const title = starts.find((n) => n.textContent === "Arm:");
     const first = starts.find((n) => n.textContent === "T");
     expect(title?.getAttribute("font-weight")).toBe("600");
     expect(title?.getAttribute("y")).toBe(first?.getAttribute("y"));
@@ -1245,7 +1248,243 @@ describe("km start, tooltip, risk counts and legend title", () => {
     const again = Array.from(
       el.querySelectorAll('svg text[text-anchor="start"]'),
     ).map((n) => n.textContent);
-    expect(again).not.toContain("Arm");
+    expect(again).not.toContain("Arm:");
     expect(again).toContain("T");
+  });
+});
+
+describe("km after new data and new options", () => {
+  // The plot keeps the curves and the axis ends between hovers. Each has
+  // to follow setData() and setOptions().
+  const arm = (end: number, mid: number): PlotomicsData => ({
+    columns: {
+      time: [0, end / 2, end],
+      surv: [1, mid, 0.3],
+      group: ["T", "T", "T"],
+    },
+    meta: { riskTimes: [0, end / 2, end] },
+  });
+  const timeLabels = (el: HTMLElement) =>
+    Array.from(el.querySelectorAll('svg text[text-anchor="middle"]'))
+      .map((t) => t.textContent ?? "")
+      .filter((s) => /^\d+$/.test(s));
+
+  it("follows new data after a hover", () => {
+    const el = container();
+    const km = createKm(el, { data: arm(12, 0.8) });
+    instances.push(km);
+    const between = (a: string, b: string) => (tickX(el, a) + tickX(el, b)) / 2;
+    expect(hoverAt(el, between("6", "12"), tickY(el, "50%"))).toContain(
+      "T 80%",
+    );
+    km.setData(arm(60, 0.7));
+    expect(timeLabels(el)).toEqual(["0", "30", "60"]);
+    expect(hoverAt(el, between("30", "60"), tickY(el, "50%"))).toContain(
+      "T 70%",
+    );
+  });
+
+  it("follows yFromZero after a hover", () => {
+    const el = container();
+    const km = createKm(el, { data: arm(12, 0.8) });
+    instances.push(km);
+    hoverAt(el, tickX(el, "6"), tickY(el, "50%"));
+    const floor = () =>
+      Math.min(
+        ...Array.from(el.querySelectorAll('svg text[text-anchor="end"]'))
+          .map((t) => t.textContent ?? "")
+          .filter((s) => s.endsWith("%"))
+          .map((s) => Number(s.slice(0, -1))),
+      );
+    expect(floor()).toBe(0);
+    km.setOptions({ yFromZero: false });
+    expect(floor()).toBeGreaterThan(0);
+  });
+});
+
+describe("km legend positions and emphasis", () => {
+  const T = "#4477aa";
+  const C = "#ee6677";
+  const arms = (): PlotomicsData => ({
+    columns: {
+      time: [0, 6, 12, 0, 4, 10],
+      surv: [1, 0.8, 0.5, 1, 0.9, 0.7],
+      group: ["T", "T", "T", "C", "C", "C"],
+    },
+    meta: { riskTimes: [0, 6, 12] },
+  });
+  const make = (options: Partial<KmOptions> = {}) => {
+    const el = container(640, 420);
+    const km = createKm(el, { data: arms(), options });
+    instances.push(km);
+    return { el, km };
+  };
+  const entries = (el: HTMLElement) =>
+    Array.from(el.querySelectorAll("[data-legend-key]")) as SVGGElement[];
+  const entry = (el: HTMLElement, key: string) =>
+    el.querySelector(`[data-legend-key="${key}"]`) as SVGGElement;
+  const faded = (el: HTMLElement) =>
+    entries(el)
+      .filter((g) => g.getAttribute("opacity") === "0.25")
+      .map((g) => g.getAttribute("data-legend-key"));
+
+  /**
+   * Canvas pixels within 12 per channel of `hex`, and where the lowest is:
+   * on the last step of its curve, which no other curve crosses here.
+   */
+  function colourPixels(el: HTMLElement, hex: string) {
+    const canvas = el.querySelector("canvas") as HTMLCanvasElement;
+    const ctx = canvas.getContext("2d") as CanvasRenderingContext2D;
+    const ratio = canvas.width / canvas.clientWidth;
+    const want = [1, 3, 5].map((i) => Number.parseInt(hex.slice(i, i + 2), 16));
+    const d = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+    let n = 0;
+    let at: { x: number; y: number } | null = null;
+    for (let i = 0; i < d.length; i += 4) {
+      const near = [0, 1, 2].every(
+        (k) => Math.abs((d[i + k] as number) - (want[k] as number)) <= 12,
+      );
+      if (!near) continue;
+      n += 1;
+      const p = i / 4;
+      at = {
+        x: (p % canvas.width) / ratio,
+        y: Math.floor(p / canvas.width) / ratio,
+      };
+    }
+    return { n, at };
+  }
+
+  /**
+   * A pointer event at (x, y) px from the top left corner of the canvas,
+   * or of the SVG overlay with `inSvg`.
+   */
+  function pointer(
+    el: HTMLElement,
+    type: string,
+    x: number,
+    y: number,
+    inSvg = false,
+  ) {
+    const r = (
+      el.querySelector(inSvg ? "svg" : "canvas") as Element
+    ).getBoundingClientRect();
+    el.dispatchEvent(
+      new MouseEvent(type, {
+        clientX: r.left + x,
+        clientY: r.top + y,
+        bubbles: true,
+      }),
+    );
+  }
+
+  it("lists the strata in a row above the curves by default", () => {
+    const { el } = make();
+    const p = panel(el);
+    const boxes = entries(el).map((g) => boxIn(el, g));
+    expect(entries(el).map((g) => g.textContent)).toEqual(["T", "C"]);
+    expect(boxes[0]?.y0).toBeCloseTo(boxes[1]?.y0 ?? 0, 0);
+    for (const b of boxes) expect(b.y1).toBeLessThanOrEqual(p.y0);
+    // Each swatch is a line in the colour of its curve.
+    const swatches = entries(el).map((g) =>
+      g.querySelector("line")?.getAttribute("stroke")?.toLowerCase(),
+    );
+    expect(swatches).toEqual([T, C]);
+  });
+
+  it("puts the legend under the plot, at the right or nowhere", () => {
+    const bottom = make({ legendPosition: "bottom" }).el;
+    const others = svgTexts(bottom).filter(
+      (t) => !t.closest("[data-legend-key]"),
+    );
+    const lowest = Math.max(...others.map((t) => boxIn(bottom, t).y1));
+    for (const g of entries(bottom)) {
+      expect(boxIn(bottom, g).y0).toBeGreaterThanOrEqual(lowest);
+    }
+    expect(entries(bottom)).toHaveLength(2);
+
+    const right = make({ legendPosition: "right" }).el;
+    const p = panel(right);
+    const [a, b] = entries(right).map((g) => boxIn(right, g));
+    expect(a?.x0).toBeCloseTo(b?.x0 ?? 0, 0);
+    expect(b?.y0).toBeGreaterThan(a?.y1 ?? 0);
+    expect(a?.x0).toBeGreaterThanOrEqual(p.x1);
+
+    expect(entries(make({ legendPosition: "none" }).el)).toHaveLength(0);
+    expect(entries(make({ showLegend: false }).el)).toHaveLength(0);
+  });
+
+  it("fades the other strata while a legend entry is hovered", async () => {
+    const { el } = make();
+    expect(colourPixels(el, C).n).toBeGreaterThan(20);
+    // A real pointer: the entry takes it through the overlay.
+    await userEvent.hover(entry(el, "T"));
+    expect(faded(el)).toEqual(["C"]);
+    expect(colourPixels(el, C).n).toBe(0);
+    expect(colourPixels(el, T).n).toBeGreaterThan(20);
+    await userEvent.unhover(entry(el, "T"));
+    expect(faded(el)).toEqual([]);
+    expect(colourPixels(el, C).n).toBeGreaterThan(20);
+  });
+
+  it("fades the other strata while a curve is hovered", () => {
+    const { el } = make();
+    const at = colourPixels(el, C).at as { x: number; y: number };
+    pointer(el, "mousemove", at.x, at.y);
+    expect(faded(el)).toEqual(["T"]);
+    expect(colourPixels(el, T).n).toBe(0);
+    pointer(el, "mouseleave", at.x, at.y);
+    expect(faded(el)).toEqual([]);
+  });
+
+  it("pins a stratum on a click, and clears it on a second click or on empty space", async () => {
+    const { el } = make();
+    await userEvent.click(entry(el, "C"));
+    await userEvent.unhover(entry(el, "C"));
+    // Pinned: it stays with the pointer gone.
+    expect(faded(el)).toEqual(["T"]);
+    await userEvent.click(entry(el, "C"));
+    await userEvent.unhover(entry(el, "C"));
+    expect(faded(el)).toEqual([]);
+
+    // A click on a curve pins it, and a click on empty space clears it.
+    const at = colourPixels(el, T).at as { x: number; y: number };
+    pointer(el, "click", at.x, at.y);
+    pointer(el, "mouseleave", at.x, at.y);
+    expect(faded(el)).toEqual(["C"]);
+    const p = panel(el);
+    pointer(el, "click", p.x1 - 5, p.y0 + 5, true);
+    expect(faded(el)).toEqual([]);
+  });
+
+  it("clears the emphasis when the data changes", async () => {
+    const { el, km } = make();
+    await userEvent.click(entry(el, "C"));
+    km.setData(arms());
+    await userEvent.unhover(entry(el, "C"));
+    expect(faded(el)).toEqual([]);
+  });
+
+  it("draws a y axis line with a 4 px tick out of the panel at each label", () => {
+    const { el } = make();
+    const p = panel(el);
+    const lines = Array.from(el.querySelectorAll("svg line")).filter(
+      (l) => !l.closest("[data-legend-key]"),
+    );
+    const n = (l: Element, a: string) => Number(l.getAttribute(a));
+    const domain = lines.filter(
+      (l) =>
+        n(l, "x1") === n(l, "x2") && Math.abs(n(l, "y2") - n(l, "y1")) > 50,
+    );
+    expect(domain).toHaveLength(1);
+    const x = n(domain[0] as Element, "x1");
+    expect(Math.abs(x - p.x0)).toBeLessThanOrEqual(1);
+    const ticks = lines.filter(
+      (l) =>
+        n(l, "y1") === n(l, "y2") && n(l, "x2") === x && n(l, "x1") === x - 4,
+    );
+    const labels = svgTexts(el).filter((t) => /%$/.test(t.textContent ?? ""));
+    expect(ticks).toHaveLength(labels.length);
+    expect(labels.length).toBeGreaterThan(2);
   });
 });

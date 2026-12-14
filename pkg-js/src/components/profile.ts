@@ -32,7 +32,8 @@
  * - `columns.label`  `string[]`  per-bar tick label, e.g. the trinucleotide
  * - `meta.groups`       `string[]`  group order; defaults to order of appearance
  * - `meta.groupColors`  `string[]`  one colour per group
- * - `meta.title`        `string`    drawn above the header band
+ * - `meta.title`        `string`    a title over the plot, drawn as the
+ *   `title` option is (see TitleOptions); the option wins when both are set
  */
 import {
   type PlotomicsData,
@@ -62,6 +63,11 @@ import {
   fitText,
   categoricalColors,
 } from "../core/index.js";
+import {
+  type TitleOptions,
+  type TitleSource,
+  withTitles,
+} from "../core/titles.js";
 import { guardDestroy } from "../core/dom.js";
 import {
   canvasColours,
@@ -72,7 +78,7 @@ import {
 } from "../core/paint.js";
 import { tickStep } from "d3-array";
 
-export interface ProfileOptions {
+export interface ProfileOptions extends TitleOptions {
   /** Fraction of each slot the bar occupies, in (0, 1]. */
   barWidth: number;
   /** Draw the coloured group blocks above the bars. */
@@ -376,10 +382,12 @@ export function layoutProfile(
 // Factory
 // ---------------------------------------------------------------------------
 
-export const createProfile: PlotomicsFactory<ProfileOptions> = (
-  el,
-  initial,
-) => {
+/** The title of a profile: the `title` option, else `meta.title`. */
+const PROFILE_TITLES: TitleSource = {
+  titleFromData: (data) => data?.meta?.title,
+};
+
+const createUntitled: PlotomicsFactory<ProfileOptions> = (el, initial) => {
   let opts: ProfileOptions = mergeOptions(
     defaultProfileOptions,
     initial.options,
@@ -549,7 +557,9 @@ export const createProfile: PlotomicsFactory<ProfileOptions> = (
         height,
         v.length,
         opts,
-        Boolean(data.meta?.title),
+        // The title, `meta.title` among them, is drawn over the padding,
+        // which withTitles grows to make room for it.
+        false,
         longestBarLabel(),
         sizes,
         tickWidth,
@@ -743,21 +753,6 @@ export const createProfile: PlotomicsFactory<ProfileOptions> = (
         svg.appendChild(t);
       }
     }
-
-    const title = data.meta?.title as string | undefined;
-    if (title) {
-      // In its own row above the strip, with room for capitals and descenders.
-      svg.appendChild(
-        text(
-          layout.left,
-          tx.titleBaseline,
-          fit(title, width - layout.left - layout.right, sizes.title),
-          theme.foreground,
-          "start",
-          sizes.title,
-        ),
-      );
-    }
   }
 
   // ---- SVG helpers ----
@@ -853,6 +848,10 @@ export const createProfile: PlotomicsFactory<ProfileOptions> = (
 
   return guardDestroy(instance);
 };
+
+// The plot, with the title, the subtitle and the caption of
+// TitleOptions drawn around it.
+export const createProfile = withTitles(createUntitled, PROFILE_TITLES);
 
 // ---- small utilities ----
 /**
