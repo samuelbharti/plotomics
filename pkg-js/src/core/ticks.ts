@@ -143,13 +143,15 @@ export function formatValue(v: number): string {
 /**
  * The unit for the labels of ticks on multiples of `step` whose largest
  * size is `maxAbs`: millions when that tick or the step reaches a million
- * and the step is a whole number of thousands, thousands when the step is
- * a whole number of hundreds from a thousand up, and none otherwise. Every
- * label in it stays exact, with at most three decimals.
+ * and the step is a whole number of ten thousands, thousands when the step
+ * is a whole number of hundreds from a thousand up, and none otherwise.
+ * Every label in it stays exact, with at most two decimals: three, as in
+ * "1.001M", read as a thousands separator in many languages, so ticks in
+ * steps of a thousand near a million read "1000k, 1001k, 1002k".
  */
 export function tickUnit(maxAbs: number, step: number): TickUnit {
   if (!(step > 0)) return "";
-  if ((step >= 1e6 || maxAbs >= 1e6) && step % 1e3 === 0) return "M";
+  if ((step >= 1e6 || maxAbs >= 1e6) && step % 1e4 === 0) return "M";
   if (step >= 1e3 && step % 100 === 0) return "k";
   return "";
 }

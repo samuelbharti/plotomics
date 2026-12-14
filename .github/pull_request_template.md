@@ -19,7 +19,7 @@
 - [ ] **Entries**: `src/entries/anywidget/<name>.ts` and `src/entries/umd/<name>.ts` (one line each)
 - [ ] **Programmatic export**: appended to `pkg-js/src/lib/index.ts` (kept sorted)
 - [ ] **Unit test**: `pkg-js/test/<name>.test.ts` covers the pure helpers
-- [ ] **Dev demo**: `demos.<name>` in `pkg-js/dev/main.ts` with synthetic data at scale (>=100k where meaningful)
+- [ ] **Dev demo**: `demos.<name>` in `pkg-js/dev/main.ts` with real data from `docs/data`, plus a scale test (>=100k where meaningful)
 - [ ] **R wrapper**: `pkg-r/R/<name>.R` (+ `<name>Output()` / `render<Name>()` Shiny bindings), `inst/htmlwidgets/<name>.js` + `<name>.yaml`, `tests/testthat/test-<name>.R`; NAMESPACE + man/ regenerated via roxygen
 - [ ] **Python wrapper**: `pkg-py/src/plotomics/<name>.py`, class appended to `__init__.py` (`__all__`, sorted), `pkg-py/tests/test_<name>.py`
 - [ ] **Trait parity**: option keys are camelCase and identical across JS options, the R `options` list, and the Python `options` dict, and every key in `default<Name>Options` is reachable from both wrappers

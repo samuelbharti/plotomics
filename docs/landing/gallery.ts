@@ -1,10 +1,36 @@
 /**
  * The browser side of scripts/landing-thumbnails.mjs. It mounts one
- * component at a time with seeded demo data, waits for it to draw, takes
- * the component's own export, and encodes it as WebP for docs/gallery/.
- * It is not part of the landing page bundle.
+ * component at a time with the demo data, waits for it to draw, takes the
+ * component's own export, and encodes it as WebP for docs/gallery/. The
+ * data comes from docs/data, which the script serves at data/, and the
+ * genome viewer loads hg38 and an ENCODE track over the network. It is not
+ * part of the landing page bundle.
  */
-import { igvDemoOptions } from "../../pkg-js/dev/demo-data.js";
+import {
+  airwayClustermap,
+  airwayTreemap,
+  airwayVolcano,
+  brainSpots,
+  contactMap,
+  detectedGenes,
+  igvMyc,
+  lamlLollipop,
+  lamlOncoplot,
+  lamlSpectra,
+  lamlSurvival,
+  loadAirway,
+  loadHic,
+  loadLaml,
+  loadPbmc,
+  loadSbs,
+  loadVisium,
+  markerCorrelation,
+  markerDots,
+  markerViolins,
+  neighbourGraph,
+  pbmcCells,
+  typeMeans,
+} from "../../pkg-js/dev/real-data.js";
 import { createClustermap } from "../../pkg-js/src/components/clustermap.js";
 import { createDotplot } from "../../pkg-js/src/components/dotplot.js";
 import { createEmbedding } from "../../pkg-js/src/components/embedding.js";
@@ -24,116 +50,74 @@ import { createViolin } from "../../pkg-js/src/components/violin.js";
 import { createVolcano } from "../../pkg-js/src/components/volcano.js";
 import type { PlotomicsInstance } from "../../pkg-js/src/core/index.js";
 import { createStack } from "../../pkg-js/src/core/stack.js";
-import {
-  clusterMatrix,
-  clusterSamples,
-  cohort,
-  contactMap,
-  expressionMatrix,
-  geneNetwork,
-  geneSets,
-  geneSetTree,
-  markerPanel,
-  monocyteVolcano,
-  pbmcCells,
-  protein,
-  sbs96,
-  survival,
-  tissueSlide,
-  violinPanel,
-} from "./data.js";
-import { CELL_TYPES } from "./genes.js";
 
 type Plot = PlotomicsInstance<unknown>;
 
-/** One maker per component, named as the files in docs/gallery/. */
-const MAKERS: Record<string, (el: HTMLElement) => Plot> = {
-  volcano: (el) =>
-    createVolcano(el, {
-      data: monocyteVolcano(20_000),
-      options: { labelTopN: 4 },
-    }),
-  heatmap: (el) =>
-    createHeatmap(el, {
-      data: expressionMatrix(150, 150),
-      options: { colormap: "viridis" },
-    }),
-  clustermap: (el) =>
-    createClustermap(el, {
-      data: clusterMatrix(40, 24, 4),
-      options: {
-        colormap: "rdbu",
-        zScore: true,
-        linkage: "average",
-        rowSplit: 4,
-        colSplit: 4,
-        colAnnotations: clusterSamples(40, 24, 4),
-      },
-    }),
-  dotplot: (el) => createDotplot(el, { data: markerPanel() }),
-  violin: (el) => createViolin(el, { data: violinPanel() }),
-  embedding: (el) =>
-    createEmbedding(el, {
-      data: pbmcCells(40_000),
-      options: { colorMode: "categorical", categories: CELL_TYPES },
-    }),
-  spatial: (el) => createSpatial(el, { data: tissueSlide() }),
-  oncoplot: (el) => createOncoplot(el, { data: cohort(20, 160) }),
-  lollipop: (el) => createLollipop(el, { data: protein(400) }),
-  km: (el) => createKm(el, { data: survival(), options: { xLabel: "months" } }),
-  profile: (el) => createProfile(el, { data: sbs96() }),
-  upset: (el) => createUpset(el, { data: geneSets() }),
-  treemap: (el) =>
-    createTreemap(el, {
-      data: geneSetTree(),
-      options: { colorBy: "parent" },
-    }),
-  network: (el) =>
-    createNetwork(el, {
-      data: geneNetwork(),
-      options: { iterations: 400 },
-    }),
-  hic: (el) =>
-    createHic(el, {
-      data: contactMap(1024),
-      options: { transform: "log", label: "chr (synthetic)" },
-    }),
-  igv: (el) => createIgv(el, { options: igvDemoOptions }),
-  track: (el) => sampleTrack(el),
-};
-
 /**
- * The track as it is used: the mean of each sample as a bar, coloured by
- * tissue, over the columns of a clustermap and in its leaf order.
+ * One maker per component, named as the files in docs/gallery/. Where a
+ * full plot is too dense for a 400 x 300 card, the maker draws less of it:
+ * fewer labels or genes, the strongest genes of the treemap, no risk table
+ * under the survival curves, and the lollipop labels beside their heads.
  */
-function sampleTrack(el: HTMLElement): Plot {
-  const nrows = 40;
-  const ncols = 24;
-  const data = clusterMatrix(nrows, ncols, 4);
-  const values = data.columns.values as Float32Array;
-  const tissue = clusterSamples(nrows, ncols, 4)[0]?.values ?? [];
-  const mean = Array.from({ length: ncols }, (_, c) => {
-    let sum = 0;
-    for (let r = 0; r < nrows; r += 1) sum += values[r * ncols + c] as number;
-    return sum / nrows;
-  });
-  return createStack(el, {
-    sizes: [1, 3],
-    gap: 4,
-    plots: [
-      (cell) =>
-        createTrack(cell, {
-          data: { columns: { y: mean, group: tissue.map(String) } },
-          options: { yLabel: "mean", legendTitle: "tissue" },
-        }),
-      (cell) =>
-        createClustermap(cell, {
-          data,
-          options: { colormap: "rdbu", zScore: true, linkage: "average" },
-        }),
-    ],
-  });
-}
+const MAKERS: Record<string, (el: HTMLElement) => Promise<Plot>> = {
+  volcano: async (el) =>
+    createVolcano(el, airwayVolcano(await loadAirway(), 8)),
+  heatmap: async (el) => createHeatmap(el, markerCorrelation(await loadPbmc())),
+  clustermap: async (el) =>
+    createClustermap(el, airwayClustermap(await loadAirway())),
+  dotplot: async (el) => createDotplot(el, markerDots(await loadPbmc(), 1)),
+  violin: async (el) => createViolin(el, markerViolins(await loadPbmc())),
+  embedding: async (el) => createEmbedding(el, pbmcCells(await loadPbmc())),
+  spatial: async (el) => createSpatial(el, brainSpots(await loadVisium())),
+  oncoplot: async (el) => createOncoplot(el, lamlOncoplot(await loadLaml(), 6)),
+  lollipop: async (el) => {
+    const l = lamlLollipop(await loadLaml());
+    return createLollipop(el, {
+      data: l.data,
+      options: { ...l.options, labelLayout: "beside" },
+    });
+  },
+  km: async (el) => {
+    const k = lamlSurvival(await loadLaml());
+    return createKm(el, {
+      data: k.data,
+      options: { ...k.options, showRiskTable: false },
+    });
+  },
+  profile: async (el) => {
+    const m = lamlSpectra(await loadSbs(), {
+      subtypes: 2,
+      cohort: false,
+      contextLabels: false,
+    });
+    return createStack(el, {
+      title: m.title,
+      subtitle: m.subtitle,
+      sizes: m.sizes,
+      gap: 4,
+      plots: m.panels.map((p) => (cell: HTMLElement) => createProfile(cell, p)),
+    });
+  },
+  upset: async (el) => createUpset(el, detectedGenes(await loadPbmc())),
+  treemap: async (el) =>
+    createTreemap(el, airwayTreemap(await loadAirway(), true)),
+  network: async (el) => createNetwork(el, neighbourGraph(await loadPbmc())),
+  hic: async (el) => createHic(el, contactMap(await loadHic())),
+  igv: async (el) => createIgv(el, { options: igvMyc }),
+  track: async (el) => {
+    const m = typeMeans(await loadPbmc());
+    return createStack(el, {
+      title: m.title,
+      subtitle: m.subtitle,
+      sizes: [1, 2],
+      gap: 4,
+      plots: [
+        (cell) => createTrack(cell, m.track),
+        (cell) => createClustermap(cell, m.matrix),
+      ],
+    });
+  },
+};
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -194,12 +178,13 @@ async function capture(
   height: number,
 ) {
   if (name === "igv") {
-    // igv.js loads its tracks after it starts. A track name in the SVG
-    // export shows the track is in.
+    // igv.js loads the genome and its tracks over the network after it
+    // starts. The name of the ENCODE track in the SVG export shows the
+    // track is in.
     const svg = await poll(() => {
       const s = plot.exportSVG?.() ?? "";
-      return s.includes("signal (synthetic)") ? s : null;
-    }, 30_000);
+      return s.includes("CTCF ChIP-seq") ? s : null;
+    }, 60_000);
     if (!svg) throw new Error("igv.js did not load its tracks");
     await wait(1500);
     return svgToPNG(plot.exportSVG?.() ?? svg, width, height);
@@ -255,7 +240,7 @@ async function renderThumbnail(
   const el = document.createElement("div");
   el.style.cssText = `position:relative;width:${width}px;height:${height}px;`;
   document.body.replaceChildren(el);
-  const plot = make(el);
+  const plot = await make(el);
   try {
     plot.resize(width, height);
     const png = await capture(name, plot, width, height);

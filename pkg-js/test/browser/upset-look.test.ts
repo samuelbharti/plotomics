@@ -6,7 +6,9 @@ import type {
 } from "../../src/core/index.js";
 
 // The colours of the UpSet plot, its row bands, and the hover that keeps a
-// column or a set at full strength and fades the rest.
+// column or a set at full strength and fades the rest. The plot is drawn
+// with colorBy "none", every mark in the bar colour; upset-colours.test.ts
+// checks the colours by set, by degree and of highlights.
 
 /** Four intersections of three sets: {A}, {A, B}, {B, C}, {C}. */
 const data = {
@@ -37,7 +39,7 @@ function mount(theme: Partial<PlotomicsTheme> = light) {
   const el = document.createElement("div");
   el.style.cssText = "width:500px;height:400px;";
   document.body.appendChild(el);
-  const plot = createUpset(el, { data, options: { theme } });
+  const plot = createUpset(el, { data, options: { theme, colorBy: "none" } });
   instances.push(plot);
   return { el, plot };
 }
@@ -187,6 +189,82 @@ describe("upset bar axis", () => {
     );
     const x = g.left + 3 * g.colW + 1;
     expect(far(px(plot, x, Math.round(top) + 0.5), grid)).toBeLessThan(3);
+  });
+
+  it("runs the title up beside the bars when the panel has room", () => {
+    const { el } = mount();
+    const title = textOf(el, "intersection size");
+    expect(title).toBeDefined();
+    expect(title.getAttribute("transform")).toMatch(/^rotate\(-90 /);
+  });
+
+  it("lays a title too long for a short panel flat, whole and clear of the ticks", () => {
+    // Eight cell types and 40 intersections in 400 x 200 px leave the
+    // bars too little height for "intersection size" up the side, and the
+    // long set names and the set sizes a wide column left of the bars.
+    const sets = [
+      "CD4 T cells",
+      "CD8 T cells",
+      "NK cells",
+      "B cells",
+      "CD14+ Monocytes",
+      "FCGR3A+ Monocytes",
+      "Dendritic cells",
+      "Megakaryocytes",
+    ];
+    const n = 40;
+    const membership: number[] = [];
+    for (let j = 0; j < n; j += 1) {
+      for (let s = 0; s < sets.length; s += 1) {
+        membership.push(((j + 1) >> s) & 1);
+      }
+    }
+    const el = document.createElement("div");
+    el.style.cssText = "width:400px;height:200px;";
+    document.body.appendChild(el);
+    const plot = createUpset(el, {
+      data: {
+        columns: { size: Array.from({ length: n }, (_, j) => 500 - 12 * j) },
+        meta: {
+          sets,
+          membership,
+          setSizes: [890, 944, 1144, 737, 1031, 1697, 2148, 884],
+        },
+      },
+      options: { theme: light, colorBy: "none" },
+    });
+    instances.push(plot);
+    const title = textOf(el, "intersection size");
+    expect(title).toBeDefined();
+    expect(title.getAttribute("transform")).toBeNull();
+    const box = title.getBBox();
+    const svgBox = (el.querySelector("svg") as SVGSVGElement).getBBox();
+    expect(box.x).toBeGreaterThanOrEqual(svgBox.x);
+    // On the line of the top tick label, at least 8 px left of every one.
+    const labels = texts(el).filter(
+      (t) =>
+        t.getAttribute("text-anchor") === "end" &&
+        t !== title &&
+        /^\d+$/.test(t.textContent ?? ""),
+    );
+    expect(labels.length).toBeGreaterThan(1);
+    const boxes = labels.map((t) => t.getBBox());
+    const topLabel = boxes.sort((a, b) => a.y - b.y)[0] as DOMRect;
+    expect(
+      Math.abs(box.y + box.height / 2 - (topLabel.y + topLabel.height / 2)),
+    ).toBeLessThan(2);
+    for (const b of boxes) expect(box.x + box.width).toBeLessThan(b.x - 8);
+    // No other text overlaps it.
+    for (const t of texts(el)) {
+      if (t === title) continue;
+      const b = t.getBBox();
+      const clear =
+        b.x >= box.x + box.width ||
+        b.x + b.width <= box.x ||
+        b.y >= box.y + box.height ||
+        b.y + b.height <= box.y;
+      expect(clear, t.textContent ?? "").toBe(true);
+    }
   });
 });
 
