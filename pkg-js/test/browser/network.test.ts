@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { createNetwork, edgeColour } from "../../src/components/network.js";
 import {
   DEFAULT_PADDING,
-  OKABE_ITO,
+  TOL_BRIGHT,
   type PlotomicsInstance,
   darkTheme,
   defaultTheme,
@@ -197,7 +197,7 @@ describe("network labels and group legend", () => {
       r.getAttribute("fill")?.toLowerCase(),
     );
     expect(fills).toEqual([
-      ...OKABE_ITO.slice(0, 3).map((c) => c.toLowerCase()),
+      ...TOL_BRIGHT.slice(0, 3).map((c) => c.toLowerCase()),
       "#7c8598",
     ]);
     const right = graphRight(el);
@@ -1123,7 +1123,7 @@ describe("network group levels", () => {
     const fills = Array.from(el.querySelectorAll("svg rect")).map((r) =>
       r.getAttribute("fill")?.toLowerCase(),
     );
-    expect(fills).toEqual(OKABE_ITO.slice(0, 3).map((c) => c.toLowerCase()));
+    expect(fills).toEqual(TOL_BRIGHT.slice(0, 3).map((c) => c.toLowerCase()));
   });
 });
 

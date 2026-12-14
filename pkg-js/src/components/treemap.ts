@@ -51,6 +51,7 @@ import {
   formatValue,
   rgbToHex,
 } from "../core/index.js";
+import { type TitleOptions, withTitles } from "../core/titles.js";
 import { guardDestroy, uniqueId } from "../core/dom.js";
 import {
   bytesToColour,
@@ -68,7 +69,7 @@ import {
   type HierarchyRectangularNode,
 } from "d3-hierarchy";
 
-export interface TreemapOptions {
+export interface TreemapOptions extends TitleOptions {
   /** Tiling algorithm: squarified (golden-ratio rects) or balanced binary. */
   tile: "squarify" | "binary";
   /**
@@ -394,10 +395,7 @@ export function valueExtent(
 // Factory
 // ---------------------------------------------------------------------------
 
-export const createTreemap: PlotomicsFactory<TreemapOptions> = (
-  el,
-  initial,
-) => {
+const createUntitled: PlotomicsFactory<TreemapOptions> = (el, initial) => {
   let opts: TreemapOptions = mergeOptions(
     defaultTreemapOptions,
     initial.options,
@@ -1249,6 +1247,10 @@ export const createTreemap: PlotomicsFactory<TreemapOptions> = (
 
   return guardDestroy(instance);
 };
+
+// The plot, with the title, the subtitle and the caption of
+// TitleOptions drawn around it.
+export const createTreemap = withTitles(createUntitled);
 
 // ---- small utilities ----
 /** A fill of the canvas: its RGB bytes, and the hex to paint it with. */

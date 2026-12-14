@@ -14,6 +14,7 @@ from ._base import (
     _check_choice,
     _column,
     _text_or_none,
+    _titles,
     _to_float64,
     pack_columns,
 )
@@ -92,6 +93,13 @@ class Treemap(PlotomicsWidget):
         its own name.
     height:
         Initial widget height in CSS pixels.
+    title, subtitle, caption:
+        Optional text around the plot, each a single string. The title goes
+        at the top left in semibold, and the subtitle under it in a muted
+        colour, on up to two lines. The caption goes at the bottom left in a
+        smaller muted font, such as for the source of the data. The plot
+        takes the height they leave, and the PNG and SVG exports keep them.
+        ``None``, the default, draws none.
 
     Examples
     --------
@@ -119,6 +127,9 @@ class Treemap(PlotomicsWidget):
         root_label: str = "All",
         theme: dict | None = None,
         height: int = 480,
+        title: str | None = None,
+        subtitle: str | None = None,
+        caption: str | None = None,
         **kwargs: Any,
     ) -> None:
         ids = _column(data, "id")
@@ -228,7 +239,7 @@ class Treemap(PlotomicsWidget):
             buffer=buffer,
             schema=schema,
             data={"columns": json_columns, "meta": meta},
-            options=options,
+            options=_titles(options, title, subtitle, caption),
             _height=height,
             **kwargs,
         )

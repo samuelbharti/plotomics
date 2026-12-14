@@ -67,20 +67,24 @@ describe("profile axis, title and bar labels", () => {
     const title = texts(el).find(
       (t) => t.textContent === "Sample 1 (SBS96)",
     ) as SVGTextElement;
-    const b = title.getBBox();
-    expect(b.y).toBeGreaterThanOrEqual(0);
+    // The title is drawn in a layer of its own, so the boxes compare on
+    // the page.
+    const b = title.getBoundingClientRect();
+    expect(b.top).toBeGreaterThanOrEqual(el.getBoundingClientRect().top);
     // The strip's group names sit below the title row.
     const strip = texts(el).find(
       (t) => t.textContent === "C>A",
     ) as SVGTextElement;
-    expect(b.y + b.height).toBeLessThanOrEqual(strip.getBBox().y);
+    expect(b.bottom).toBeLessThanOrEqual(strip.getBoundingClientRect().top);
     // Without the strip the title still stays inside.
     const bare = container();
     instances.push(
       createProfile(bare, { data, options: { showHeader: false } }),
     );
     const t2 = texts(bare).find((t) => t.textContent === "Sample 1 (SBS96)");
-    expect((t2 as SVGTextElement).getBBox().y).toBeGreaterThanOrEqual(0);
+    expect(
+      (t2 as SVGTextElement).getBoundingClientRect().top,
+    ).toBeGreaterThanOrEqual(bare.getBoundingClientRect().top);
   });
 
   it("cuts a bar label longer than the band under the axis", () => {

@@ -20,7 +20,10 @@ upset(
   width = NULL,
   height = NULL,
   element_id = NULL,
-  show_counts = TRUE
+  show_counts = TRUE,
+  title = NULL,
+  subtitle = NULL,
+  caption = NULL
 )
 }
 \arguments{
@@ -75,6 +78,13 @@ resize the widget or render it again.}
 
 \item{show_counts}{Print each intersection size above its bar. The counts
 are drawn only when every one of them fits the width of its column.}
+
+\item{title, subtitle, caption}{Optional text around the plot, each a
+single string. The title goes at the top left in semibold, and the
+subtitle under it in a muted colour, on up to two lines. The caption goes
+at the bottom left in a smaller muted font, such as for the source of the
+data. The plot takes the height they leave, and the PNG and SVG exports
+keep them. \code{NULL} or \code{NA}, the default, draws none.}
 }
 \value{
 An \code{htmlwidget} object.

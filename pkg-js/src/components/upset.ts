@@ -65,6 +65,7 @@ import {
   textWidth as measureText,
   fitText,
 } from "../core/index.js";
+import { type TitleOptions, withTitles } from "../core/titles.js";
 import { guardDestroy } from "../core/dom.js";
 import {
   bytesToColour,
@@ -74,7 +75,7 @@ import {
   setCanvasColour,
 } from "../core/paint.js";
 
-export interface UpsetOptions {
+export interface UpsetOptions extends TitleOptions {
   /**
    * Fraction of the height given to the intersection bars. Values below 0.2
    * or above 0.8 count as 0.2 or 0.8, so neither the bars nor the matrix
@@ -440,7 +441,7 @@ export function cornerText(
 // Factory
 // ---------------------------------------------------------------------------
 
-export const createUpset: PlotomicsFactory<UpsetOptions> = (el, initial) => {
+const createUntitled: PlotomicsFactory<UpsetOptions> = (el, initial) => {
   let opts: UpsetOptions = mergeOptions(defaultUpsetOptions, initial.options);
   let theme = resolveTheme(opts.theme);
   let fontSizes = textSizes(theme);
@@ -1288,6 +1289,10 @@ export const createUpset: PlotomicsFactory<UpsetOptions> = (el, initial) => {
 
   return guardDestroy(instance);
 };
+
+// The plot, with the title, the subtitle and the caption of
+// TitleOptions drawn around it.
+export const createUpset = withTitles(createUntitled);
 
 // ---- small utilities ----
 /**

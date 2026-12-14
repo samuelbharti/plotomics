@@ -5,12 +5,12 @@
 #' nodes and edges, so tens of thousands of elements stay interactive. When the
 #' nodes have no coordinates, a bounded ForceAtlas2 layout places them in the
 #' browser; otherwise the given `x` and `y` are used. Categorical node groups
-#' take the theme's palette: Okabe-Ito (colour-blind safe) for up to 8 groups,
-#' and a 20-colour palette past 8. Hovering over a node highlights it and its
-#' neighbors, and zoom and pan use sigma's camera. When the nodes have groups, a
-#' legend of the groups sits in a gutter on the right. In a Shiny app, clicking
-#' a node sets `input$<id>_selected` to the clicked node id, and clicking the
-#' empty canvas clears it.
+#' take the theme's palette: Paul Tol's bright palette (colour-blind safe) for
+#' up to 7 groups, and a 20-colour palette past 7. Hovering over a node
+#' highlights it and its neighbors, and zoom and pan use sigma's camera. When
+#' the nodes have groups, a legend of the groups sits in a gutter on the
+#' right. In a Shiny app, clicking a node sets `input$<id>_selected` to the
+#' clicked node id, and clicking the empty canvas clears it.
 #'
 #' @param nodes A data frame of nodes, with an `id` column (coerced to
 #'   character). Optional columns are `x` and `y` (precomputed coordinates),
@@ -68,6 +68,12 @@
 #'   resize the widget or render it again.
 #' @param width,height Widget dimensions (any valid CSS size).
 #' @param element_id Optional explicit DOM id.
+#' @param title,subtitle,caption Optional text around the plot, each a
+#'   single string. The title goes at the top left in semibold, and the
+#'   subtitle under it in a muted colour, on up to two lines. The caption goes
+#'   at the bottom left in a smaller muted font, such as for the source of the
+#'   data. The plot takes the height they leave, and the PNG and SVG exports
+#'   keep them. `NULL` or `NA`, the default, draws none.
 #' @return An `htmlwidget` object.
 #' @examples
 #' set.seed(1)
@@ -96,7 +102,10 @@ network <- function(nodes,
                     theme = NULL,
                     width = NULL,
                     height = NULL,
-                    element_id = NULL) {
+                    element_id = NULL,
+                    title = NULL,
+                    subtitle = NULL,
+                    caption = NULL) {
   if (!is.data.frame(nodes)) {
     stop("`nodes` must be a data frame.", call. = FALSE)
   }
@@ -202,6 +211,7 @@ network <- function(nodes,
   }
   if (!is.null(theme)) options$theme <- theme
 
+  options <- bv_titles(options, title, subtitle, caption)
   plotomics_widget(
     "network", columns,
     meta = meta,

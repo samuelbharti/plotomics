@@ -61,6 +61,7 @@ import {
   MIN_VIEW_SHARE,
   createResetButton,
 } from "../core/index.js";
+import { type TitleOptions, withTitles } from "../core/titles.js";
 import { guardDestroy } from "../core/dom.js";
 import {
   bytesToColour,
@@ -120,7 +121,7 @@ export {
   sameLayoutData,
 } from "./network-core.js";
 
-export interface NetworkOptions {
+export interface NetworkOptions extends TitleOptions {
   /** `"forceatlas2"` runs a layout when x/y are missing; `"precomputed"`
    * requires x/y in the data and never runs a layout. */
   layout: NetworkLayout;
@@ -593,10 +594,10 @@ function drawNodeHover(
 // Factory
 // ---------------------------------------------------------------------------
 
-export const createNetwork: PlotomicsFactory<
-  NetworkOptions,
-  NetworkInstance
-> = (el, initial) => {
+const createUntitled: PlotomicsFactory<NetworkOptions, NetworkInstance> = (
+  el,
+  initial,
+) => {
   let opts: NetworkOptions = mergeOptions(
     defaultNetworkOptions,
     initial.options,
@@ -1345,6 +1346,10 @@ export const createNetwork: PlotomicsFactory<
 
   return guardDestroy(instance);
 };
+
+// The plot, with the title, the subtitle and the caption of
+// TitleOptions drawn around it.
+export const createNetwork = withTitles(createUntitled);
 
 // ---- small utilities ----
 function escapeHtml(s: string): string {

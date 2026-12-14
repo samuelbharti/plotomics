@@ -7,6 +7,8 @@
  * consumers still import from one place.
  */
 
+import type { TitleOptions } from "../core/titles.js";
+
 /**
  * Options for the genome viewer. `config` is a full igv.js browser config, and
  * when it is given the browser is built from it. Without `config`, the
@@ -14,7 +16,7 @@
  * With a `config`, `locus` and `tracks` still apply on top of it once the
  * browser is live.
  */
-export interface IgvOptions {
+export interface IgvOptions extends TitleOptions {
   /** A full igv.js browser config ({ genome|reference, locus, tracks: [...] }).
    * When present the browser is built from it and `genome` is not used;
    * `locus` and `tracks` apply on top of it. */

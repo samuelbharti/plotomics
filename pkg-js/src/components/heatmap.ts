@@ -62,6 +62,7 @@ import {
   MIN_VIEW_SHARE,
   createResetButton,
 } from "../core/index.js";
+import { type TitleOptions, withTitles } from "../core/titles.js";
 import { releaseRegl } from "../core/gl.js";
 import { guardDestroy, uniqueId } from "../core/dom.js";
 import { colourBytes, hideUnreadableColours } from "../core/paint.js";
@@ -71,7 +72,7 @@ import type { Regl, Texture2D, DrawCommand } from "regl";
 // Kept here too, where it was first exported.
 export { colorDomain };
 
-export interface HeatmapOptions {
+export interface HeatmapOptions extends TitleOptions {
   /**
    * Colour ramp: sequential 'viridis' or 'ltc', or diverging 'rdbu' or
    * 'ltcdiv'. `null` (the default) uses 'rdbu' when `zScore` is on and
@@ -402,10 +403,10 @@ export function tickIndices(n: number, max: number): number[] {
 // Factory
 // ---------------------------------------------------------------------------
 
-export const createHeatmap: PlotomicsFactory<
-  HeatmapOptions,
-  HeatmapInstance
-> = (el, initial) => {
+const createUntitled: PlotomicsFactory<HeatmapOptions, HeatmapInstance> = (
+  el,
+  initial,
+) => {
   let opts: HeatmapOptions = mergeOptions(
     defaultHeatmapOptions,
     initial.options,
@@ -1519,6 +1520,10 @@ export const createHeatmap: PlotomicsFactory<
 
   return guardDestroy(instance);
 };
+
+// The plot, with the title, the subtitle and the caption of
+// TitleOptions drawn around it.
+export const createHeatmap = withTitles(createUntitled);
 
 // ---- small utilities ------------------------------------------------------
 /**
