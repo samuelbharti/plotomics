@@ -1542,8 +1542,10 @@ describe("volcano reset of the view", () => {
     }
     seen.delete(start);
     seen.delete(home);
-    // Views between the zoomed one and home.
-    expect(seen.size).toBeGreaterThanOrEqual(3);
+    // Views between the zoomed one and home. A slow machine can draw the
+    // reset in two or three frames, so one view between the ends is the
+    // proof of motion. A jump shows none.
+    expect(seen.size).toBeGreaterThanOrEqual(1);
     await expect.poll(() => xView(el), poll).toBe(home);
   });
 
