@@ -25,6 +25,7 @@ export {
   createClustermap,
   defaultClustermapOptions,
   type ClustermapAnnotation,
+  type ClustermapInstance,
   type ClustermapOptions,
   type ClustermapSplit,
   type Linkage,
@@ -65,6 +66,7 @@ export {
   createLollipop,
   defaultLollipopOptions,
   DOMAIN_PALETTE,
+  type LollipopInstance,
   type LollipopOptions,
   type LollipopDomain,
   type LollipopPtm,
@@ -115,6 +117,29 @@ export {
   type FitTransform,
   type SpatialInstance,
 } from "../components/spatial.js";
+
+export {
+  createStack,
+  defaultStackOptions,
+  type StackDirection,
+  type StackEntry,
+  type StackInstance,
+  type StackOptions,
+  type StackSpec,
+  type StackablePlot,
+  type PlotArea,
+  type AxisView,
+  type LeafOrder,
+} from "../core/stack.js";
+
+export {
+  createTrack,
+  defaultTrackOptions,
+  type TrackOptions,
+  type TrackInstance,
+  type TrackType,
+  type TrackOrientation,
+} from "../components/track.js";
 
 export {
   createTreemap,

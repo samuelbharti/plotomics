@@ -113,6 +113,7 @@ import {
   colourBytes,
   hideUnreadableColours,
 } from "../core/paint.js";
+import type { LeafOrder, PlotArea } from "../core/stack.js";
 
 export type { Linkage, Metric } from "./clustermap-cluster.js";
 export type { ClustermapAnnotation } from "./clustermap-groups.js";
@@ -428,11 +429,27 @@ export function computeLayout(
   };
 }
 
+/** The handle {@link createClustermap} returns. */
+export interface ClustermapInstance
+  extends PlotomicsInstance<ClustermapOptions> {
+  /**
+   * The order the rows and columns are drawn in after clustering, as data
+   * indices: `columns[k]` is the column drawn k-th from the left. Null with
+   * no data. A stack passes it to a track over the columns.
+   */
+  leafOrder(): LeafOrder | null;
+  /** Where the cells of the matrix are drawn in the element. */
+  plotArea(): PlotArea;
+}
+
 // ---------------------------------------------------------------------------
 // Factory
 // ---------------------------------------------------------------------------
 
-const createUntitled: PlotomicsFactory<ClustermapOptions> = (el, initial) => {
+const createUntitled: PlotomicsFactory<
+  ClustermapOptions,
+  ClustermapInstance
+> = (el, initial) => {
   let opts: ClustermapOptions = mergeOptions(
     defaultClustermapOptions,
     initial.options,
@@ -1862,7 +1879,7 @@ const createUntitled: PlotomicsFactory<ClustermapOptions> = (el, initial) => {
     else relayout();
   }
 
-  const instance: PlotomicsInstance<ClustermapOptions> = {
+  const instance: ClustermapInstance = {
     setData(next) {
       data = next;
       applyData();
@@ -1909,6 +1926,19 @@ const createUntitled: PlotomicsFactory<ClustermapOptions> = (el, initial) => {
     },
     resize(w, h) {
       doResize(w, h);
+    },
+    leafOrder() {
+      if (!nrows || !ncols) return null;
+      return { rows: rowOrder.slice(), columns: colOrder.slice() };
+    },
+    plotArea() {
+      const { x, y, w, h } = layout.heat;
+      return {
+        left: plot.padding.left + x,
+        top: plot.padding.top + y,
+        width: w,
+        height: h,
+      };
     },
     exportSVG() {
       // Composite: rasterized heatmap and strips as <image>s, vector overlay

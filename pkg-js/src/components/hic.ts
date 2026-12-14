@@ -71,6 +71,13 @@ import { guardDestroy, uniqueId } from "../core/dom.js";
 import createREGL from "regl";
 import type { Regl, Texture2D, DrawCommand } from "regl";
 import { hideUnreadableColours, resolveColour } from "../core/paint.js";
+import {
+  type AxisView,
+  type PlotArea,
+  fitRange,
+  isRange,
+  onlyDomain,
+} from "../core/stack.js";
 
 /** Any colour ramp of the core: "viridis", "rdbu", "ltc" or "ltcdiv". */
 export type HicColormap = RampName;
@@ -122,6 +129,21 @@ export interface HicOptions extends TitleOptions {
    * the map or under its axis; or "none".
    */
   legendPosition: LegendPosition;
+  /**
+   * The range in view, in the units of the axes: genome coordinates for a
+   * map with a `binSize` or `start`, else bins. The map is square, so the
+   * range shows on both axes. `null` (the default) shows the whole map. A
+   * zoom, a pan, a reset or new data moves the view again. A stack sets it
+   * to line the map up with a track (see `createStack`).
+   */
+  xDomain: [number, number] | null;
+  /** As `xDomain`, which it gives way to when both are set. */
+  yDomain: [number, number] | null;
+  /**
+   * Called with the range in view on each axis, as `xDomain` takes it,
+   * after the user zooms, pans or resets the view. JavaScript only.
+   */
+  onView: ((view: AxisView) => void) | null;
   theme: Partial<PlotomicsTheme>;
 }
 
@@ -132,6 +154,11 @@ export interface HicInstance extends PlotomicsInstance<HicOptions> {
    * button does. Does nothing after `destroy()`.
    */
   resetView(): void;
+  /**
+   * Where the map is drawn in the element, and the range in view on each
+   * axis, as `xDomain` takes it.
+   */
+  plotArea(): PlotArea;
 }
 
 export const defaultHicOptions: HicOptions = {
@@ -144,6 +171,9 @@ export const defaultHicOptions: HicOptions = {
   label: "",
   legendTitle: null,
   legendPosition: "right",
+  xDomain: null,
+  yDomain: null,
+  onView: null,
   theme: {},
 };
 
@@ -1637,6 +1667,7 @@ const createUntitled: PlotomicsFactory<HicOptions, HicInstance> = (
       viewLo = lo;
       viewHi = hi;
       render();
+      reportView();
       return;
     }
     // Hover tooltip, only over the plot square: when zoomed, the margins map to
@@ -1696,13 +1727,13 @@ const createUntitled: PlotomicsFactory<HicOptions, HicInstance> = (
     viewLo = lo;
     viewHi = hi;
     render();
+    reportView();
   };
 
   const onLeave = () => tooltip.hide();
   // A double-click goes back to the whole map.
   const onDblClick = () => resetView();
 
-  /** Show the whole map, the home view, unless it is shown. */
   /** The animation of a reset of the view, while it runs. */
   let resetMotion: Transition | null = null;
   /** Stop a reset of the view where it is, as a wheel or a drag takes over. */
@@ -1722,8 +1753,21 @@ const createUntitled: PlotomicsFactory<HicOptions, HicInstance> = (
       viewHi = hi as number;
       if (progress >= 1) resetMotion = null;
       render();
+      reportView();
     });
   }
+
+  /** Show the range of `next.xDomain`, else `next.yDomain`, where given. */
+  function takeDomain(next: Partial<HicOptions>): boolean {
+    const d = isRange(next.xDomain) ? next.xDomain : next.yDomain;
+    if (!isRange(d) || n === 0) return false;
+    const bin = (u: number) => (genomic() ? (u - start) / binSize : u);
+    [viewLo, viewHi] = fitRange([bin(d[0]), bin(d[1])], 0, n, MIN_VIEW_BINS);
+    return true;
+  }
+  /** The range in view, in the units of the axes. */
+  const viewRange = (): [number, number] => [toAxis(viewLo), toAxis(viewHi)];
+  const reportView = () => opts.onView?.({ x: viewRange(), y: viewRange() });
 
   canvas.addEventListener("mousedown", onDown);
   canvas.addEventListener("dblclick", onDblClick);
@@ -1799,6 +1843,7 @@ const createUntitled: PlotomicsFactory<HicOptions, HicInstance> = (
     const m = measure(el);
     doResize(m.width, m.height);
     if (dense == null && (data.columns.values || data.columns.v)) applyData();
+    if (takeDomain(opts)) render();
   }
 
   const instance: HicInstance = {
@@ -1807,6 +1852,12 @@ const createUntitled: PlotomicsFactory<HicOptions, HicInstance> = (
       applyData();
     },
     setOptions(next) {
+      // A range from a stack moves the view, and nothing else.
+      if (onlyDomain(next)) {
+        opts = mergeOptions(opts, next);
+        if (takeDomain(next)) render();
+        return;
+      }
       const prev = opts;
       opts = mergeOptions(opts, next);
       theme = resolveTheme(opts.theme);
@@ -1836,6 +1887,7 @@ const createUntitled: PlotomicsFactory<HicOptions, HicInstance> = (
         resolveScale();
         invalidateLevels();
       }
+      takeDomain(next);
       // A new padding changes the plot box.
       doResize(outerW, outerH);
     },
@@ -1844,6 +1896,20 @@ const createUntitled: PlotomicsFactory<HicOptions, HicInstance> = (
     },
     resetView() {
       resetView();
+    },
+    plotArea() {
+      const size = plotSize();
+      const area: PlotArea = {
+        left: plot.padding.left + plotLeft(),
+        top: plot.padding.top + plotTop(),
+        width: size,
+        height: size,
+      };
+      if (n > 0) {
+        area.x = viewRange();
+        area.y = viewRange();
+      }
+      return area;
     },
     exportSVG() {
       // Hybrid figure: rasterized GPU matrix + vector axes/colorbar.
