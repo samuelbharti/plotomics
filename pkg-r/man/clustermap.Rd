@@ -30,7 +30,10 @@ clustermap(
   split_gap = 4,
   row_annotations = NULL,
   col_annotations = NULL,
-  annotation_colors = NULL
+  annotation_colors = NULL,
+  title = NULL,
+  subtitle = NULL,
+  caption = NULL
 )
 }
 \arguments{
@@ -147,6 +150,13 @@ categories, a vector of colours named by level, every level needing
 one, or unnamed colours in level order. For numbers, two or more
 colours, from the low end of the ramp to the high end. R colour names
 such as \code{"grey50"} are converted.}
+
+\item{title, subtitle, caption}{Optional text around the plot, each a
+single string. The title goes at the top left in semibold, and the
+subtitle under it in a muted colour, on up to two lines. The caption goes
+at the bottom left in a smaller muted font, such as for the source of the
+data. The plot takes the height they leave, and the PNG and SVG exports
+keep them. \code{NULL} or \code{NA}, the default, draws none.}
 }
 \value{
 An \code{htmlwidget} object.

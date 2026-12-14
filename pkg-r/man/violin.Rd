@@ -22,7 +22,10 @@ violin(
   width = NULL,
   height = NULL,
   element_id = NULL,
-  violin_aspect = 0.8
+  violin_aspect = 0.8,
+  title = NULL,
+  subtitle = NULL,
+  caption = NULL
 )
 }
 \arguments{
@@ -87,6 +90,13 @@ band. The cap never makes a violin narrower than four times the label text
 size (44 px at the default font size), so the violins stay visible with
 many features. It also never makes a violin wider than \code{violin_width} of
 its cell. \code{NULL} turns the cap off.}
+
+\item{title, subtitle, caption}{Optional text around the plot, each a
+single string. The title goes at the top left in semibold, and the
+subtitle under it in a muted colour, on up to two lines. The caption goes
+at the bottom left in a smaller muted font, such as for the source of the
+data. The plot takes the height they leave, and the PNG and SVG exports
+keep them. \code{NULL} or \code{NA}, the default, draws none.}
 }
 \value{
 An \code{htmlwidget} object.

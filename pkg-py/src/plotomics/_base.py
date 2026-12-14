@@ -623,3 +623,37 @@ def _positive_cap(value: Any, name: str) -> float | None:
     if not out > 0:
         raise ValueError(f"`{name}` has to be a single positive number.")
     return out if math.isfinite(out) else None
+
+
+def _check_title(value: Any, name: str) -> str | None:
+    """A title text: a single string, or None for none.
+
+    None, NaN and pandas NA give None, as NA does in R. Anything else
+    raises the ValueError R raises too.
+    """
+    if value is None or type(value).__name__ == "NAType":
+        return None
+    if isinstance(value, (float, np.floating)) and math.isnan(value):
+        return None
+    if not isinstance(value, str):
+        raise ValueError(f"`{name}` has to be a single string, or None.")
+    return str(value)
+
+
+def _titles(
+    options: dict[str, Any],
+    title: Any = None,
+    subtitle: Any = None,
+    caption: Any = None,
+) -> dict[str, Any]:
+    """``options`` with the title, the subtitle and the caption given.
+
+    Each is checked by :func:`_check_title` and sent as the option of the
+    same name, which every plot draws.
+    """
+    texts = {"title": title, "subtitle": subtitle, "caption": caption}
+    for name, value in texts.items():
+        text = _check_title(value, name)
+        if text is not None:
+            options[name] = text
+    return options

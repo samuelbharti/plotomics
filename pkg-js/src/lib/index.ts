@@ -76,6 +76,7 @@ export {
   defaultKmOptions,
   type KmOptions,
   type KmLayout,
+  type KmLegendPlace,
 } from "../components/km.js";
 
 export {

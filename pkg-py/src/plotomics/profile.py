@@ -9,10 +9,12 @@ import numpy as np
 from ._base import (
     STATIC,
     PlotomicsWidget,
+    _check_title,
     _column,
     _na_text,
     _not_in,
     _text_or_none,
+    _titles,
     _to_float64,
     pack_columns,
 )
@@ -52,7 +54,9 @@ class Profile(PlotomicsWidget):
     group_colors:
         One hex colour per group. ``None`` uses the categorical palette.
     title:
-        Optional title drawn above the header band.
+        Optional title over the plot, a single string, at the top left in
+        semibold, as the ``title`` of every plot. ``None``, the default,
+        draws none.
     bar_width:
         Fraction of each slot the bar occupies, in ``(0, 1]``.
     as_fraction:
@@ -79,6 +83,12 @@ class Profile(PlotomicsWidget):
         update them, resize the widget or display it again.
     height:
         Initial widget height in CSS pixels.
+    subtitle, caption:
+        Optional text around the plot, each a single string. The subtitle
+        goes under the title in a muted colour, on up to two lines. The
+        caption goes at the bottom left in a smaller muted font, such as for
+        the source of the data. The plot takes the height they leave, and the
+        PNG and SVG exports keep them. ``None``, the default, draws none.
 
     Examples
     --------
@@ -107,6 +117,8 @@ class Profile(PlotomicsWidget):
         y_label: str = "mutations",
         theme: dict | None = None,
         height: int = 380,
+        subtitle: str | None = None,
+        caption: str | None = None,
         **kwargs: Any,
     ) -> None:
         val = _column(data, "value")
@@ -167,8 +179,9 @@ class Profile(PlotomicsWidget):
                         "`group_colors` must have one entry per group."
                     )
                 meta["groupColors"] = [str(c) for c in group_colors]
+        title = _check_title(title, "title")
         if title is not None:
-            meta["title"] = str(title)
+            meta["title"] = title
 
         options: dict[str, Any] = {
             "barWidth": bar_width,
@@ -184,7 +197,7 @@ class Profile(PlotomicsWidget):
             buffer=buffer,
             schema=schema,
             data={"columns": json_columns, "meta": meta},
-            options=options,
+            options=_titles(options, subtitle=subtitle, caption=caption),
             _height=height,
             **kwargs,
         )

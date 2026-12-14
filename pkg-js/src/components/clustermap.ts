@@ -71,6 +71,7 @@ import {
   padSVG,
   compositePNG,
 } from "../core/index.js";
+import { type TitleOptions, withTitles } from "../core/titles.js";
 import {
   type Dendrogram,
   type Linkage,
@@ -122,7 +123,7 @@ export type ClustermapSplit =
   | { values: (string | number | null)[]; levels?: string[] | null }
   | null;
 
-export interface ClustermapOptions {
+export interface ClustermapOptions extends TitleOptions {
   /** Distance metric for clustering. */
   metric: Metric;
   /** Agglomeration (linkage) method. */
@@ -390,10 +391,7 @@ export function computeLayout(
 // Factory
 // ---------------------------------------------------------------------------
 
-export const createClustermap: PlotomicsFactory<ClustermapOptions> = (
-  el,
-  initial,
-) => {
+const createUntitled: PlotomicsFactory<ClustermapOptions> = (el, initial) => {
   let opts: ClustermapOptions = mergeOptions(
     defaultClustermapOptions,
     initial.options,
@@ -2106,6 +2104,10 @@ export const createClustermap: PlotomicsFactory<ClustermapOptions> = (
 
   return guardDestroy(instance);
 };
+
+// The plot, with the title, the subtitle and the caption of
+// TitleOptions drawn around it.
+export const createClustermap = withTitles(createUntitled);
 
 // ---- small utilities ----
 /** A dendrogram drawn along an axis, from drawn position `offset`. */

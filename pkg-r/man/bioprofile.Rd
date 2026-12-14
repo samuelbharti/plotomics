@@ -18,7 +18,9 @@ bioprofile(
   theme = NULL,
   width = NULL,
   height = NULL,
-  element_id = NULL
+  element_id = NULL,
+  subtitle = NULL,
+  caption = NULL
 )
 
 profile_plotomics(
@@ -34,7 +36,9 @@ profile_plotomics(
   theme = NULL,
   width = NULL,
   height = NULL,
-  element_id = NULL
+  element_id = NULL,
+  subtitle = NULL,
+  caption = NULL
 )
 }
 \arguments{
@@ -48,7 +52,9 @@ Defaults to order of appearance.}
 \item{group_colors}{One hex colour per group. \code{NULL} uses the component's
 categorical palette.}
 
-\item{title}{Optional title drawn above the header band.}
+\item{title}{Optional title over the plot, a single string, at the top
+left in semibold, as the \code{title} of every plot. \code{NULL} or \code{NA}, the
+default, draws none.}
 
 \item{bar_width}{Fraction of each slot the bar occupies, in \verb{(0, 1]}.}
 
@@ -77,6 +83,13 @@ resize the widget or render it again.}
 \item{width, height}{Widget dimensions (any valid CSS size).}
 
 \item{element_id}{Optional explicit DOM id.}
+
+\item{subtitle, caption}{Optional text around the plot, each a single
+string. The subtitle goes under the title in a muted colour, on up to two
+lines. The caption goes at the bottom left in a smaller muted font, such
+as for the source of the data. The plot takes the height they leave, and
+the PNG and SVG exports keep them. \code{NULL} or \code{NA}, the default, draws
+none.}
 }
 \value{
 An \code{htmlwidget} object.

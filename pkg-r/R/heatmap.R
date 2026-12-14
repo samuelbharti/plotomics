@@ -54,6 +54,12 @@
 #'   resize the widget or render it again.
 #' @param width,height Widget dimensions (any valid CSS size).
 #' @param element_id Optional explicit DOM id.
+#' @param title,subtitle,caption Optional text around the plot, each a
+#'   single string. The title goes at the top left in semibold, and the
+#'   subtitle under it in a muted colour, on up to two lines. The caption goes
+#'   at the bottom left in a smaller muted font, such as for the source of the
+#'   data. The plot takes the height they leave, and the PNG and SVG exports
+#'   keep them. `NULL` or `NA`, the default, draws none.
 #' @return An `htmlwidget` object.
 #' @examples
 #' set.seed(1)
@@ -72,7 +78,10 @@ bioheatmap <- function(mat,
                        theme = NULL,
                        width = NULL,
                        height = NULL,
-                       element_id = NULL) {
+                       element_id = NULL,
+                       title = NULL,
+                       subtitle = NULL,
+                       caption = NULL) {
   if (is.data.frame(mat)) {
     text <- names(mat)[!vapply(mat, is.numeric, logical(1))]
     if (length(text) > 0L) {
@@ -124,6 +133,7 @@ bioheatmap <- function(mat,
   options$legendTitle <- legend_title
   if (!is.null(theme)) options$theme <- theme
 
+  options <- bv_titles(options, title, subtitle, caption)
   plotomics_widget(
     "heatmap", columns,
     meta = meta,

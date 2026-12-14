@@ -3,11 +3,13 @@ import { fitText } from "../src/core/dom.js";
 import { textSizes } from "../src/core/theme.js";
 
 describe("textSizes", () => {
-  it("gives 11, 13, 14 and 9 px for the default font size", () => {
+  it("gives 11, 13, 15, 12, 10.5 and 9 px for the default font size", () => {
     expect(textSizes({ fontSize: 12 })).toEqual({
       label: 11,
       axisTitle: 13,
-      title: 14,
+      title: 15,
+      subtitle: 12,
+      caption: 10.5,
       small: 9,
     });
   });
@@ -16,7 +18,9 @@ describe("textSizes", () => {
     expect(textSizes({ fontSize: 24 })).toEqual({
       label: 22,
       axisTitle: 26,
-      title: 28,
+      title: 30,
+      subtitle: 24,
+      caption: 21,
       small: 18,
     });
     expect(textSizes({ fontSize: 16 }).label).toBeCloseTo(14.7, 5);

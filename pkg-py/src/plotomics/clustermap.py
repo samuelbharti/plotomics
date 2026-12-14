@@ -19,6 +19,7 @@ from ._base import (
     _check_labels,
     _level_colors,
     _text_or_none,
+    _titles,
     pack_columns,
 )
 from .oncoplot import _number_text
@@ -166,6 +167,13 @@ class Clustermap(PlotomicsWidget):
         For categories, a dict of colours keyed by level, every level needing
         one, or a list of colours in level order. For numbers, a list of two
         or more colours, from the low end of the ramp to the high end.
+    title, subtitle, caption:
+        Optional text around the plot, each a single string. The title goes
+        at the top left in semibold, and the subtitle under it in a muted
+        colour, on up to two lines. The caption goes at the bottom left in a
+        smaller muted font, such as for the source of the data. The plot
+        takes the height they leave, and the PNG and SVG exports keep them.
+        ``None``, the default, draws none.
 
     Examples
     --------
@@ -222,6 +230,9 @@ class Clustermap(PlotomicsWidget):
         row_annotations: Any | None = None,
         col_annotations: Any | None = None,
         annotation_colors: Mapping[str, Any] | None = None,
+        title: str | None = None,
+        subtitle: str | None = None,
+        caption: str | None = None,
         **kwargs: Any,
     ) -> None:
         if metric not in _METRICS:
@@ -385,7 +396,7 @@ class Clustermap(PlotomicsWidget):
             buffer=buffer,
             schema=schema,
             data={"columns": {}, "meta": meta},
-            options=options,
+            options=_titles(options, title, subtitle, caption),
             _height=height,
             **kwargs,
         )

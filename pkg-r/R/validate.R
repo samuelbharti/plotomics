@@ -168,3 +168,44 @@ bv_check_linkage <- function(x, n, name) {
     name
   ), call. = FALSE)
 }
+
+#' A title text: a single string, or NULL for none
+#'
+#' `NULL` and a single `NA` give `NULL`. A factor of one value gives its
+#' text. Anything else is an error, the one Python raises too.
+#'
+#' @param x The argument as given.
+#' @param name Argument name used in the error message.
+#' @return A single string, or `NULL`.
+#' @keywords internal
+#' @noRd
+bv_title_text <- function(x, name) {
+  if (is.null(x)) return(NULL)
+  if (is.factor(x)) x <- as.character(x)
+  if (length(x) == 1L && is.atomic(x) && is.na(x)) return(NULL)
+  if (!is.character(x) || length(x) != 1L) {
+    stop(sprintf("`%s` has to be a single string, or NULL.", name),
+      call. = FALSE
+    )
+  }
+  x
+}
+
+#' Add the title, the subtitle and the caption to the options
+#'
+#' Checks each with `bv_title_text()` and sends the ones given as the
+#' options of the same names, which every plot draws.
+#'
+#' @param options Named list of component options.
+#' @param title,subtitle,caption The arguments of the plot function.
+#' @return `options`, with the texts given.
+#' @keywords internal
+#' @noRd
+bv_titles <- function(options, title = NULL, subtitle = NULL, caption = NULL) {
+  texts <- list(title = title, subtitle = subtitle, caption = caption)
+  for (k in c("title", "subtitle", "caption")) {
+    text <- bv_title_text(texts[[k]], k)
+    if (!is.null(text)) options[[k]] <- text
+  }
+  options
+}

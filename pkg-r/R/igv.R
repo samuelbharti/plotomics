@@ -38,6 +38,12 @@
 #'   `tracks` are not sent.
 #' @param width,height Widget dimensions (any valid CSS size).
 #' @param element_id Optional explicit DOM id.
+#' @param title,subtitle,caption Optional text around the plot, each a
+#'   single string. The title goes at the top left in semibold, and the
+#'   subtitle under it in a muted colour, on up to two lines. The caption goes
+#'   at the bottom left in a smaller muted font, such as for the source of the
+#'   data. The plot takes the height they leave, and the PNG and SVG exports
+#'   keep them. `NULL` or `NA`, the default, draws none.
 #' @return An `htmlwidget` object.
 #' @examples
 #' # The hg38 genome at the MYC locus
@@ -66,7 +72,10 @@ igv <- function(genome = "hg38",
                 config = NULL,
                 width = NULL,
                 height = NULL,
-                element_id = NULL) {
+                element_id = NULL,
+                title = NULL,
+                subtitle = NULL,
+                caption = NULL) {
   if (!is.null(config) && !igv_is_config(config)) {
     stop("`config` needs to be a named list (an igv.js browser config).",
       call. = FALSE
@@ -109,6 +118,7 @@ igv <- function(genome = "hg38",
   }
 
   # igv streams via config URLs, so there are no data columns.
+  options <- bv_titles(options, title, subtitle, caption)
   plotomics_widget(
     "igv", columns = list(),
     options = options,

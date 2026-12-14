@@ -7,7 +7,11 @@ import { createOncoplot } from "../../src/components/oncoplot.js";
 import { createProfile } from "../../src/components/profile.js";
 import { createTreemap } from "../../src/components/treemap.js";
 import { createViolin } from "../../src/components/violin.js";
-import type { PlotomicsInstance } from "../../src/core/index.js";
+import {
+  type PlotomicsInstance,
+  TABLEAU_10,
+  TOL_MUTED,
+} from "../../src/core/index.js";
 
 function container(width = 600, height = 400) {
   const el = document.createElement("div");
@@ -154,9 +158,9 @@ describe("categorical colours", () => {
       .toBe(9);
   });
 
-  it("keeps Okabe-Ito for 8 categories and a missing value", async () => {
+  it("keeps Tol bright for 7 categories and a missing value", async () => {
     const el = container();
-    const labels = Array.from({ length: 8 }, (_, i) => `c${i + 1}`);
+    const labels = Array.from({ length: 7 }, (_, i) => `c${i + 1}`);
     instances.push(
       createEmbedding(el, {
         data: {
@@ -176,7 +180,7 @@ describe("categorical colours", () => {
     // Before the fix the NA entry counted as a 9th category.
     await expect
       .poll(first, { timeout: 10_000, interval: 100 })
-      .toBe("#0072b2");
+      .toBe("#4477aa");
   });
 
   it("gives 9 annotation levels 9 colours", () => {
@@ -220,13 +224,13 @@ describe("categorical colours", () => {
         data: { columns: { id: ["root"], parent: [""], value: [5] } },
       }),
     );
-    expect(paints(el, "#0072b2")).toBe(true);
+    expect(paints(el, "#4477aa")).toBe(true);
   });
 
   it("leaves NaN network groups out of the group count", async () => {
     const el = container();
-    const ids = Array.from({ length: 9 }, (_, i) => `n${i}`);
-    const groups: unknown[] = ids.slice(0, 8).map((_, i) => `g${i}`);
+    const ids = Array.from({ length: 8 }, (_, i) => `n${i}`);
+    const groups: unknown[] = ids.slice(0, 7).map((_, i) => `g${i}`);
     groups.push(Number.NaN);
     const net = createNetwork(el, {
       data: {
@@ -240,8 +244,8 @@ describe("categorical colours", () => {
       options: { defaultNodeSize: 12 },
     });
     instances.push(net);
-    // With 8 groups the nodes keep Okabe-Ito; the 20-colour palette has no
-    // #0072B2.
+    // With 7 groups the nodes keep Tol bright; the 20-colour palette has no
+    // #4477AA.
     await expect
       .poll(
         async () => {
@@ -256,9 +260,9 @@ describe("categorical colours", () => {
           const d = ctx.getImageData(0, 0, c.width, c.height).data;
           for (let i = 0; i < d.length; i += 4) {
             const near =
-              Math.abs((d[i] as number) - 0x00) <= 12 &&
-              Math.abs((d[i + 1] as number) - 0x72) <= 12 &&
-              Math.abs((d[i + 2] as number) - 0xb2) <= 12;
+              Math.abs((d[i] as number) - 0x44) <= 12 &&
+              Math.abs((d[i + 1] as number) - 0x77) <= 12 &&
+              Math.abs((d[i + 2] as number) - 0xaa) <= 12;
             if (near) return true;
           }
           return false;
@@ -266,5 +270,53 @@ describe("categorical colours", () => {
         { timeout: 10_000, interval: 200 },
       )
       .toBe(true);
+  });
+});
+
+describe("palettes by name", () => {
+  it("colours the plots with a palette named in the theme", () => {
+    for (const categorical of ["tol-muted", ["tol-muted"]]) {
+      const el = container();
+      instances.push(
+        createProfile(el, {
+          data: {
+            columns: { value: [10, 2, 7, 4], group: ["A", "A", "B", "B"] },
+          },
+          options: {
+            theme: { categorical } as unknown as { categorical: string[] },
+          },
+        }),
+      );
+      for (const c of TOL_MUTED.slice(0, 2)) {
+        expect(paints(el, c.toLowerCase())).toBe(true);
+      }
+    }
+  });
+
+  it("gives oncoplot classes the colours of a palette named in the theme", () => {
+    const el = container();
+    instances.push(
+      createOncoplot(el, {
+        data: {
+          columns: { codes: [1, 2, 0, 1], tmb: [1, 2], freq: [100, 50] },
+          meta: {
+            nrows: 2,
+            ncols: 2,
+            genes: ["TP53", "KRAS"],
+            samples: ["S1", "S2"],
+            classes: ["Missense_Mutation", "Nonsense_Mutation"],
+          },
+        },
+        options: {
+          theme: { categorical: "tableau-10" } as unknown as {
+            categorical: string[];
+          },
+        },
+      }),
+    );
+    // Before the fix the classes took the letters of the name as colours.
+    for (const c of TABLEAU_10.slice(0, 2)) {
+      expect(paints(el, c.toLowerCase())).toBe(true);
+    }
   });
 });

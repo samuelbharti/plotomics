@@ -1,0 +1,132 @@
+# Every plot takes a title, a subtitle and a caption, as its last arguments,
+# and sends each one given as the option of the same name.
+
+title_plots <- function() {
+  m <- matrix(c(1, 2, 3, 4, 5, 7), 2, 3)
+  d <- violin_density(list(`CD3D|T` = c(1, 2, 3), `CD3D|B` = c(0, 1, 2)))
+  dots <- expand.grid(
+    gene = c("CD3D", "MS4A1"), cluster = c("T", "B"),
+    stringsAsFactors = FALSE
+  )
+  dots$pct <- c(88, 4, 6, 91)
+  dots$value <- c(2.4, 0.1, 0.2, 2.7)
+  list(
+    clustermap = function(...) clustermap(m, ...),
+    dotplot = function(...) dotplot(dots, ...),
+    embedding = function(...) {
+      embedding(data.frame(x = c(1, 2), y = c(2, 1)), ...)
+    },
+    bioheatmap = function(...) bioheatmap(m, ...),
+    hic = function(...) hic(matrix(c(4, 1, 1, 4), 2), ...),
+    igv = function(...) igv(...),
+    km = function(...) km(data.frame(time = c(0, 5), surv = c(1, 0.5)), ...),
+    lollipop = function(...) {
+      lollipop(data.frame(position = 10, count = 2), length = 100, ...)
+    },
+    network = function(...) {
+      network(
+        data.frame(id = c("a", "b")), data.frame(source = "a", target = "b"),
+        ...
+      )
+    },
+    oncoplot = function(...) {
+      oncoplot(data.frame(gene = "TP53", sample = "S1", class = "Missense"), ...)
+    },
+    bioprofile = function(...) bioprofile(data.frame(value = c(1, 2)), ...),
+    spatial = function(...) {
+      spatial(data.frame(x = c(1, 2), y = c(2, 1)), ...)
+    },
+    treemap = function(...) {
+      treemap(data.frame(id = c("a", "b"), parent = NA, value = c(1, 2)), ...)
+    },
+    upset = function(...) {
+      upset(
+        data.frame(size = c(4, 2)), sets = c("A", "B"),
+        membership = matrix(c(TRUE, FALSE, TRUE, TRUE), 2, byrow = TRUE), ...
+      )
+    },
+    violin = function(...) {
+      violin(d$data, grid = d$grid, density = d$density, ...)
+    },
+    volcano = function(...) volcano(data.frame(x = c(-1, 1), y = c(2, 3)), ...)
+  )
+}
+
+test_that("every plot function ends with title, subtitle and caption", {
+  plots <- title_plots()
+  expect_length(plots, 16L)
+  for (name in names(plots)) {
+    args <- names(formals(get(name)))
+    last <- if (name == "bioprofile") {
+      c("subtitle", "caption")
+    } else {
+      c("title", "subtitle", "caption")
+    }
+    expect_equal(utils::tail(args, length(last)), last, info = name)
+    expect_true("title" %in% args, info = name)
+    for (a in c("title", "subtitle", "caption")) {
+      expect_null(formals(get(name))[[a]], info = paste(name, a))
+    }
+  }
+})
+
+test_that("every plot sends the texts given, and nothing for none", {
+  for (name in names(title_plots())) {
+    make <- title_plots()[[name]]
+    w <- make(
+      title = "Overall survival", subtitle = "Two arms",
+      caption = "Source: a trial"
+    )
+    o <- w$x$options
+    expect_equal(o$subtitle, "Two arms", info = name)
+    expect_equal(o$caption, "Source: a trial", info = name)
+    # The profile plot sends its title with the data, as it always has.
+    title <- if (name == "bioprofile") w$x$data$meta$title else o$title
+    expect_equal(title, "Overall survival", info = name)
+    plain <- make()$x$options
+    expect_false(any(c("title", "subtitle", "caption") %in% names(plain)),
+      info = name
+    )
+    na <- make(title = NA, subtitle = NA_character_, caption = NULL)$x
+    expect_false(any(c("title", "subtitle", "caption") %in% names(na$options)),
+      info = name
+    )
+    expect_null(na$data$meta$title, info = name)
+  }
+})
+
+test_that("a title that is not a single string is an error", {
+  df <- data.frame(time = c(0, 5), surv = c(1, 0.5))
+  expect_error(km(df, title = c("a", "b")),
+    "`title` has to be a single string, or NULL.",
+    fixed = TRUE
+  )
+  expect_error(km(df, subtitle = 1),
+    "`subtitle` has to be a single string, or NULL.",
+    fixed = TRUE
+  )
+  expect_error(volcano(data.frame(x = 1, y = 1), caption = list("a")),
+    "`caption` has to be a single string, or NULL.",
+    fixed = TRUE
+  )
+  expect_error(bioprofile(data.frame(value = 1), title = 5),
+    "`title` has to be a single string, or NULL.",
+    fixed = TRUE
+  )
+  expect_error(bioprofile(data.frame(value = 1), title = character()),
+    "`title` has to be a single string, or NULL.",
+    fixed = TRUE
+  )
+  # A factor of one value gives its text.
+  w <- km(df, title = factor("Arm A"))
+  expect_identical(w$x$options$title, "Arm A")
+})
+
+test_that("the texts reach the browser as JSON strings", {
+  w <- km(data.frame(time = c(0, 5), surv = c(1, 0.5)),
+    title = "Overall survival", caption = "Source"
+  )
+  json <- as.character(htmlwidgets:::toJSON(w$preRenderHook(w)$x$options))
+  expect_match(json, '"title":"Overall survival"', fixed = TRUE)
+  expect_match(json, '"caption":"Source"', fixed = TRUE)
+})
