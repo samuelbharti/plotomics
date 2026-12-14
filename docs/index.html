@@ -231,6 +231,7 @@
     font-size: 0.92rem; color: var(--muted);
   }
   .refs code { color: inherit; background: none; padding: 0; font-size: 0.92em; }
+  .credits { margin-top: 2rem; font-size: 0.92rem; color: var(--muted); }
 
   /* Resources */
   .resources { display: grid; grid-template-columns: 1fr 1fr; gap: 0 2.5rem; }
@@ -408,7 +409,7 @@
 
     <section id="try" aria-labelledby="try-title">
       <h2 id="try-title">Try it</h2>
-      <p>These seven plots run live in the page, on synthetic data, with the code that the R and
+      <p>These seven plots run live in the page, on real public data, with the code that the R and
         Python packages ship. On every tab, hover over a mark to read its values. In the
         embedding, the volcano, the network and the Hi-C map, scroll to zoom in and drag to pan
         while zoomed. The reset button in the corner, or a double-click, brings back the whole
@@ -417,19 +418,19 @@
       <div id="demo" class="demo">
         <div class="demo-tabs" role="tablist" aria-label="Live demos">
           <button type="button" role="tab" id="tab-embedding" aria-selected="true" aria-controls="demo-panel" tabindex="0"
-            data-demo="embedding" data-note="Synthetic data: 100,000 cells laid out like a UMAP of blood immune cells (PBMCs), coloured by cell type.">Embedding</button>
+            data-demo="embedding" data-note="PBMC 3k from 10x Genomics: 2,638 blood cells on the UMAP of the scanpy tutorial, coloured by cell type.">Embedding</button>
           <button type="button" role="tab" id="tab-volcano" aria-selected="false" aria-controls="demo-panel" tabindex="-1"
-            data-demo="volcano" data-note="Synthetic data: 20,000 genes compared between CD14 monocytes and CD4 T cells. The hits carry real marker gene names, and the ten strongest each way are labelled.">Volcano</button>
+            data-demo="volcano" data-note="airway: 16,596 genes tested with DESeq2 for the response of airway smooth muscle cells to dexamethasone. The most significant genes each way are labelled.">Volcano</button>
           <button type="button" role="tab" id="tab-oncoplot" aria-selected="false" aria-controls="demo-panel" tabindex="-1"
-            data-demo="oncoplot" data-note="Synthetic data: 20 breast cancer driver genes altered across 400 samples, with mutation burden, gene frequencies and two clinical strips.">Oncoplot</button>
+            data-demo="oncoplot" data-note="TCGA LAML: the 20 most mutated genes in 200 patients with acute myeloid leukaemia, with mutation counts, gene frequencies and a FAB subtype strip.">Oncoplot</button>
           <button type="button" role="tab" id="tab-lollipop" aria-selected="false" aria-controls="demo-panel" tabindex="-1"
-            data-demo="lollipop" data-note="Synthetic data: TP53 variants over the protein's domains, with recurrent changes at the hotspot residues 175, 245, 248, 273 and 282.">Lollipop</button>
+            data-demo="lollipop" data-note="TCGA LAML: 51 DNMT3A variants over the protein's domains, with the recurrent changes at residue R882.">Lollipop</button>
           <button type="button" role="tab" id="tab-km" aria-selected="false" aria-controls="demo-panel" tabindex="-1"
-            data-demo="km" data-note="Synthetic data: three risk groups followed for 100 months, with the number at risk under the curves.">Kaplan-Meier</button>
+            data-demo="km" data-note="TCGA LAML: overall survival of 187 patients by FAB subtype, with the number at risk under the curves.">Kaplan-Meier</button>
           <button type="button" role="tab" id="tab-network" aria-selected="false" aria-controls="demo-panel" tabindex="-1"
-            data-demo="network" data-note="Synthetic edges between real genes of four modules: ribosome, proteasome, cell cycle and interferon response.">Network</button>
+            data-demo="network" data-note="PBMC 3k: the neighbour graph of 2,638 blood cells, 21,203 edges, placed on their UMAP and coloured by cell type.">Network</button>
           <button type="button" role="tab" id="tab-hic" aria-selected="false" aria-controls="demo-panel" tabindex="-1"
-            data-demo="hic" data-note="Synthetic data: 10 Mb in 10 kb bins, with distance decay, nested domains, A and B compartments and loops at domain corners. Zoom in to see the nested domains.">Hi-C</button>
+            data-demo="hic" data-note="Micro-C of human fibroblasts (HFF): 5.12 Mb of chromosome 17 in 10 kb bins, balanced. Zoom in to see the domains along the diagonal.">Hi-C</button>
         </div>
         <!-- biome-ignore lint/a11y/noNoninteractiveTabindex: the WAI-ARIA tabs pattern puts the panel in the Tab order after its tab list -->
         <div id="demo-panel" class="demo-panel" role="tabpanel" aria-labelledby="tab-embedding" tabindex="0">
@@ -605,14 +606,14 @@ createVolcano(el, { data: { columns: { x, y } } });</code></pre>
     <div class="wrap wide">
       <h2 id="gallery-title">Gallery</h2>
       <p>The gallery shows all 17 components, grouped as in the R reference. Each image is the
-        component's own export of synthetic data, and the links under it open its reference page in each
-        language.</p>
+        component's own export of a real public data set, and the links under it open its reference page
+        in each language. The data sources are listed under the gallery.</p>
 
       <div class="gallery-group">
         <h3>Expression and abundance</h3>
         <div class="cards">
           <article class="card">
-            <img src="gallery/volcano.webp" width="800" height="600" loading="lazy" decoding="async" alt="Volcano plot of CD14 monocytes against CD4 T cells, with monocyte markers such as LYZ and S100A9 up and T cell markers such as IL7R and CCR7 down." />
+            <img src="gallery/volcano.webp" width="800" height="600" loading="lazy" decoding="async" alt="Volcano plot of 16,596 airway genes, dexamethasone against untreated, with genes such as SPARCL1, CACNB2 and MAOA up and VCAM1 and KCTD12 down." />
             <div class="card-body">
               <h4>Volcano plot</h4>
               <p>Log2 fold change against -log10 p, with threshold guides and the top genes labelled.</p>
@@ -624,7 +625,7 @@ createVolcano(el, { data: { columns: { x, y } } });</code></pre>
             </div>
           </article>
           <article class="card">
-            <img src="gallery/heatmap.webp" width="800" height="600" loading="lazy" decoding="async" alt="Expression heatmap in viridis colours, with five bright blocks along the diagonal and a colour bar." />
+            <img src="gallery/heatmap.webp" width="800" height="600" loading="lazy" decoding="async" alt="Heatmap of the correlation between 49 blood cell marker genes in red and blue, with red blocks along the diagonal for the genes of T cells, NK cells, megakaryocytes, B cells and monocytes." />
             <div class="card-body">
               <h4>Expression heatmap</h4>
               <p>A large sample by gene matrix drawn as a GPU texture, with optional row z-scores.</p>
@@ -636,7 +637,7 @@ createVolcano(el, { data: { columns: { x, y } } });</code></pre>
             </div>
           </article>
           <article class="card">
-            <img src="gallery/clustermap.webp" width="800" height="600" loading="lazy" decoding="async" alt="Clustered heatmap in red and blue, cut into four row groups and four column groups with white gaps, dendrogram branches coloured by group, tissue and age strips over the columns, and a z-score colour bar." />
+            <img src="gallery/clustermap.webp" width="800" height="600" loading="lazy" decoding="async" alt="Clustered heatmap of the 40 top dexamethasone genes in eight airway samples, z-scores in red and blue, with dexamethasone and cell line strips over the columns; the first split of the column dendrogram parts treated from untreated." />
             <div class="card-body">
               <h4>Clustered heatmap</h4>
               <p>Row and column dendrograms around the matrix, cut into groups, with annotation strips for the rows and columns.</p>
@@ -648,7 +649,7 @@ createVolcano(el, { data: { columns: { x, y } } });</code></pre>
             </div>
           </article>
           <article class="card">
-            <img src="gallery/dotplot.webp" width="800" height="600" loading="lazy" decoding="async" alt="Dot plot of 17 marker genes across five cell types, dot size for the share of cells expressing and colour for mean expression." />
+            <img src="gallery/dotplot.webp" width="800" height="600" loading="lazy" decoding="async" alt="Dot plot of nine marker genes across eight blood cell types, dot size for the share of cells that express the gene and colour for mean expression." />
             <div class="card-body">
               <h4>Marker gene dot plot</h4>
               <p>Dot area for the share of cells expressing and colour for the level, as in scanpy and Seurat.</p>
@@ -660,7 +661,7 @@ createVolcano(el, { data: { columns: { x, y } } });</code></pre>
             </div>
           </article>
           <article class="card">
-            <img src="gallery/violin.webp" width="800" height="600" loading="lazy" decoding="async" alt="Stacked violins of six genes across five cell types, each marker gene high in its own cell type." />
+            <img src="gallery/violin.webp" width="800" height="600" loading="lazy" decoding="async" alt="Stacked violins of seven marker genes across eight blood cell types, each high in its own cell types, such as MS4A1 in B cells and PPBP in megakaryocytes." />
             <div class="card-body">
               <h4>Stacked violin</h4>
               <p>One row per feature and one violin per group, from densities computed in R or Python.</p>
@@ -678,7 +679,7 @@ createVolcano(el, { data: { columns: { x, y } } });</code></pre>
         <h3>Single-cell and spatial</h3>
         <div class="cards">
           <article class="card">
-            <img src="gallery/embedding.webp" width="800" height="600" loading="lazy" decoding="async" alt="UMAP-like embedding of synthetic blood immune cells in ten cell types, from CD4 T naive to platelets, with a legend." />
+            <img src="gallery/embedding.webp" width="800" height="600" loading="lazy" decoding="async" alt="UMAP of 2,638 blood cells from PBMC 3k in eight cell types, from CD4 T cells to megakaryocytes, with a legend." />
             <div class="card-body">
               <h4>Embedding</h4>
               <p>UMAP, t-SNE and PCA scatter at hundreds of thousands of cells, with lasso selection.</p>
@@ -690,7 +691,7 @@ createVolcano(el, { data: { columns: { x, y } } });</code></pre>
             </div>
           </article>
           <article class="card">
-            <img src="gallery/spatial.webp" width="800" height="600" loading="lazy" decoding="async" alt="Spatial map of capture spots over a pink tissue image, coloured by five tissue domains in rings." />
+            <img src="gallery/spatial.webp" width="800" height="600" loading="lazy" decoding="async" alt="Spots of a 10x Visium section of a mouse brain over its H&amp;E image, coloured by brain region, such as the cortex layers, the hippocampus and the fiber tract." />
             <div class="card-body">
               <h4>Spatial tissue map</h4>
               <p>Visium-style spots over the H&amp;E image, coloured by cluster or by a gene.</p>
@@ -708,7 +709,7 @@ createVolcano(el, { data: { columns: { x, y } } });</code></pre>
         <h3>Cohort and variant genomics</h3>
         <div class="cards">
           <article class="card">
-            <img src="gallery/oncoplot.webp" width="800" height="600" loading="lazy" decoding="async" alt="Oncoplot of 20 breast cancer driver genes, TP53 at the top, by 160 samples, with a burden bar chart above, gene frequencies on the right and two clinical strips below." />
+            <img src="gallery/oncoplot.webp" width="800" height="600" loading="lazy" decoding="async" alt="Oncoplot of the six most mutated genes in 200 patients with acute myeloid leukaemia from TCGA, FLT3 at the top, with mutation counts above, gene frequencies on the right and a FAB subtype strip below." />
             <div class="card-body">
               <h4>Oncoplot</h4>
               <p>Gene by sample alteration classes, with burden and frequency margins and clinical strips.</p>
@@ -720,7 +721,7 @@ createVolcano(el, { data: { columns: { x, y } } });</code></pre>
             </div>
           </article>
           <article class="card">
-            <img src="gallery/lollipop.webp" width="800" height="600" loading="lazy" decoding="async" alt="Lollipop plot along a TP53-like protein, with tall stems at residues 175, 248, 273 and 282 over the DNA-binding domain." />
+            <img src="gallery/lollipop.webp" width="800" height="600" loading="lazy" decoding="async" alt="Lollipop plot of 51 DNMT3A variants in acute myeloid leukaemia over the protein's domains, with the tallest stem at residue R882." />
             <div class="card-body">
               <h4>Protein domain lollipop</h4>
               <p>Variants along a protein over its domains, with head area set by recurrence.</p>
@@ -732,7 +733,7 @@ createVolcano(el, { data: { columns: { x, y } } });</code></pre>
             </div>
           </article>
           <article class="card">
-            <img src="gallery/km.webp" width="800" height="600" loading="lazy" decoding="async" alt="Kaplan-Meier curves for three risk groups, with confidence bands, censoring ticks and a number-at-risk table." />
+            <img src="gallery/km.webp" width="800" height="600" loading="lazy" decoding="async" alt="Kaplan-Meier curves of overall survival for eight FAB subtypes of acute myeloid leukaemia, with censoring ticks; the M3 curve stays highest." />
             <div class="card-body">
               <h4>Kaplan-Meier curve</h4>
               <p>Survival steps with censoring ticks, confidence bands and a number-at-risk table.</p>
@@ -744,7 +745,7 @@ createVolcano(el, { data: { columns: { x, y } } });</code></pre>
             </div>
           </article>
           <article class="card">
-            <img src="gallery/profile.webp" width="800" height="600" loading="lazy" decoding="async" alt="SBS96 mutational profile with six coloured substitution blocks and four tall bars in the C&gt;G and C&gt;T blocks." />
+            <img src="gallery/profile.webp" width="800" height="600" loading="lazy" decoding="async" alt="SBS96 mutation spectra of two FAB subtypes of acute myeloid leukaemia from TCGA, M2 and M1, as shares of their SNVs, under six coloured substitution blocks, with the tallest bars in the C&gt;T block." />
             <div class="card-body">
               <h4>Categorical profile</h4>
               <p>The SBS96 mutational signature layout: 96 contexts under six substitution blocks.</p>
@@ -762,7 +763,7 @@ createVolcano(el, { data: { columns: { x, y } } });</code></pre>
         <h3>Sets, hierarchies and networks</h3>
         <div class="cards">
           <article class="card">
-            <img src="gallery/upset.webp" width="800" height="600" loading="lazy" decoding="async" alt="UpSet plot of six gene sets: intersection size bars above a membership matrix, with set sizes on the left." />
+            <img src="gallery/upset.webp" width="800" height="600" loading="lazy" decoding="async" alt="UpSet plot of the genes detected in each of eight blood cell types: intersection size bars above a membership matrix, with set sizes on the left." />
             <div class="card-body">
               <h4>UpSet plot</h4>
               <p>Intersection sizes over a set membership matrix, for more sets than a Venn diagram can draw.</p>
@@ -774,7 +775,7 @@ createVolcano(el, { data: { columns: { x, y } } });</code></pre>
             </div>
           </article>
           <article class="card">
-            <img src="gallery/treemap.webp" width="800" height="600" loading="lazy" decoding="async" alt="Treemap of six gene sets, the four network modules and the monocyte and T cell markers, each a coloured group of gene tiles." />
+            <img src="gallery/treemap.webp" width="800" height="600" loading="lazy" decoding="async" alt="Treemap of 228 airway genes that respond strongly to dexamethasone, grouped by chromosome, tile area by significance." />
             <div class="card-body">
               <h4>Gene treemap</h4>
               <p>Gene sets and pathway composition as nested tiles, coloured by parent or by value.</p>
@@ -786,7 +787,7 @@ createVolcano(el, { data: { columns: { x, y } } });</code></pre>
             </div>
           </article>
           <article class="card">
-            <img src="gallery/network.webp" width="800" height="600" loading="lazy" decoding="async" alt="Network of genes in four modules, ribosome, proteasome, cell cycle and interferon response, with a few gene labels and a legend." />
+            <img src="gallery/network.webp" width="800" height="600" loading="lazy" decoding="async" alt="Neighbour graph of 2,638 blood cells placed on their UMAP, nodes coloured by cell type, with grey edges between the clusters." />
             <div class="card-body">
               <h4>Network graph</h4>
               <p>Force-directed interaction, co-expression and regulatory graphs, drawn with sigma.</p>
@@ -804,7 +805,7 @@ createVolcano(el, { data: { columns: { x, y } } });</code></pre>
         <h3>Genome and chromatin</h3>
         <div class="cards">
           <article class="card">
-            <img src="gallery/hic.webp" width="800" height="600" loading="lazy" decoding="async" alt="Hi-C contact map of 10 Mb with a bright diagonal, square domains along it, a plaid of compartments and a log colour bar." />
+            <img src="gallery/hic.webp" width="800" height="600" loading="lazy" decoding="async" alt="Micro-C contact map of 5.12 Mb of chromosome 17 in human fibroblasts, with an orange diagonal and square domains along it on a teal background, and a log colour bar." />
             <div class="card-body">
               <h4>Hi-C contact matrix</h4>
               <p>Hi-C and Micro-C contact maps with a level-of-detail pyramid and no tile server.</p>
@@ -816,7 +817,7 @@ createVolcano(el, { data: { columns: { x, y } } });</code></pre>
             </div>
           </article>
           <article class="card">
-            <img src="gallery/igv.webp" width="800" height="600" loading="lazy" decoding="async" alt="igv.js view of a synthetic 6 kb reference with a ruler, a gene track and a signal track with four peaks." />
+            <img src="gallery/igv.webp" width="800" height="600" loading="lazy" decoding="async" alt="igv.js view of hg38 around MYC, with a chromosome ideogram, a ruler, the CTCF ChIP-seq signal of HFF cells with peaks near MYC, and the RefSeq genes MYC and CASC11." />
             <div class="card-body">
               <h4>Genome viewer (igv.js)</h4>
               <p>A track browser for BAM, BigWig, VCF, BED and refGene data, streamed by igv.js.</p>
@@ -834,7 +835,7 @@ createVolcano(el, { data: { columns: { x, y } } });</code></pre>
         <h3>Stacked plots</h3>
         <div class="cards">
           <article class="card">
-            <img src="gallery/track.webp" width="800" height="600" loading="lazy" decoding="async" alt="Clustered heatmap in red and blue with a bar track above it: the mean of each sample as a bar, coloured by tissue, in the order of the column dendrogram." />
+            <img src="gallery/track.webp" width="800" height="600" loading="lazy" decoding="async" alt="Clustered heatmap of 49 marker genes by eight blood cell types in red and blue, with a bar track above it of the number of cells of each type, in the order of the column dendrogram." />
             <div class="card-body">
               <h4>Signal track</h4>
               <p>Bars, a line or an area lined up with a heatmap, a clustermap or a Hi-C map, in one stack that zooms as one.</p>
@@ -852,6 +853,12 @@ createVolcano(el, { data: { columns: { x, y } } });</code></pre>
           </article>
         </div>
       </div>
+
+      <p class="credits">Data: PBMC 3k and the Visium mouse brain from 10x Genomics (CC BY 4.0), as processed
+        for scanpy and squidpy; airway (Himes et al. 2014) from Bioconductor; TCGA LAML as shipped in
+        maftools, with SNV contexts from the UCSC hg19 genome; HFF Micro-C (Krietenstein et al. 2020) from
+        the cooltools test data; CTCF ChIP-seq from ENCODE (ENCFF761RHS); hg38 and RefSeq genes from igv.org.
+        <a href="https://github.com/samuelbharti/plotomics/blob/main/docs/data/README.md">Sources and terms</a>.</p>
     </div>
   </section>
 

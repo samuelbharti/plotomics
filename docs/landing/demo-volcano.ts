@@ -1,10 +1,9 @@
+import { airwayVolcano, loadAirway } from "../../pkg-js/dev/real-data.js";
 import { createVolcano } from "../../pkg-js/src/components/volcano.js";
-import { monocyteVolcano } from "./data.js";
 import type { DemoMount } from "./demo-types.js";
 
-/** CD14 monocytes against CD4 T cells, the ten strongest hits labelled. */
-export const mount: DemoMount = (el, ctx) =>
-  createVolcano(el, {
-    data: monocyteVolcano(20_000),
-    options: { labelTopN: 10, theme: ctx.theme },
-  });
+/** The airway genes, dexamethasone against untreated, top 20 labelled. */
+export const mount: DemoMount = async (el, ctx) => {
+  const { data, options } = airwayVolcano(await loadAirway(), 20);
+  return createVolcano(el, { data, options: { ...options, theme: ctx.theme } });
+};
