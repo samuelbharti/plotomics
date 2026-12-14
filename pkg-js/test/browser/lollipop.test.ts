@@ -1845,6 +1845,9 @@ describe("lollipop counts in the heads", () => {
     const el = container(900, 440);
     instances.push(
       createLollipop(el, {
+        // A head of radius 14 holds "100" at the default count size with
+        // the wider fonts of some machines.
+        options: { maxHeadRadius: 14 },
         data: {
           columns: {
             position: [175, 248, 248],

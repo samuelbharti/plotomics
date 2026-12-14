@@ -152,7 +152,12 @@ afterEach(() => {
 describe("lollipop with 2,000 variants on 3,000 residues", () => {
   it("draws, updates, hovers and exports with crowded labels", async () => {
     const el = container(1200, 520);
-    const plot = createLollipop(el, { data: bigProtein(7) });
+    // Heads of radius 14 hold three-digit counts at the default count size
+    // with the wider fonts of some machines.
+    const plot = createLollipop(el, {
+      data: bigProtein(7),
+      options: { maxHeadRadius: 14 },
+    });
     instances.push(plot as PlotomicsInstance<unknown>);
 
     // First draw: labels above the plot, counts in the larger heads.

@@ -1521,8 +1521,18 @@ describe("dotplot legend position and grid", () => {
       (t) => t.textContent === "A",
     ) as SVGTextElement;
     const x = Number(a.getAttribute("x")) + 7 + 2;
-    const y = Math.round(Number(a.getAttribute("y")) - 0.35 * 11);
-    const [r, g, b] = pixel(el, x, y);
+    const size = Number(a.getAttribute("font-size"));
+    const centre = Number(a.getAttribute("y")) - 0.35 * size;
+    // The darkest pixel a few px around the row centre is the line: where
+    // the centre falls between two pixels depends on the fonts of the
+    // machine.
+    let darkest = [255, 255, 255];
+    for (let dy = -3; dy <= 3; dy += 1) {
+      const p = pixel(el, x, Math.round(centre) + dy);
+      if (p[0] + p[1] + p[2] < darkest[0] + darkest[1] + darkest[2])
+        darkest = p;
+    }
+    const [r, g, b] = darkest;
     // Before, the line was the grid colour itself: black.
     for (const v of [r, g, b]) {
       expect(v).toBeGreaterThan(80);

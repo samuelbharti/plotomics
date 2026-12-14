@@ -933,7 +933,9 @@ describe("km time labels from risk times in any order", () => {
       // Before the fix one stride in the given order kept 0, 30, 180 and
       // 730 of the first; 1000 alone of the second; 0, 250 and 750 of the
       // third; and dropped 500 from the fourth.
-      const el = container(900, 520);
+      // Wide enough that 30 clears 0 with the fonts of any machine, while 7
+      // stays too close to 0.
+      const el = container(1200, 520);
       instances.push(createKm(el, { data: strataData(["1", "2"], given) }));
       const x = (t: SVGTextElement) => Number(t.getAttribute("x"));
       const labels = numberTexts(el, LABEL).sort((a, b) => x(a) - x(b));
