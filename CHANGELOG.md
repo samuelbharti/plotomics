@@ -824,6 +824,11 @@ be behind the tag.
 - A theme key given as `undefined` or `null` keeps its default value; it
   replaced the default, so `theme: { fontFamily: font }` with no font set drew
   text in the browser's fallback font. (#269)
+- The turned y titles of the volcano, embedding, Hi-C map, KM, lollipop,
+  profile and track are centred on the plot when they fit there, move along the
+  axis into the free room of their column when they do not, and are cut only
+  when longer than that room. On a 400 x 300 card the volcano showed "-log10
+  adjusted p-val…" and the lower panel of a profile stack "% of…". (#271)
 
 ## [0.2.0] - 2026-08-14
 

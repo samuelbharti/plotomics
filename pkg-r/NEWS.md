@@ -396,6 +396,9 @@
 * A `network()` resize indexes the graph once in place of twice.
 * In a short `upset()`, the title of the intersection bars lies flat beside the
   top tick when it does not fit up the side.
+* The y titles of `volcano()`, `embedding()`, `hic()`, `km()`, `lollipop()`,
+  `bioprofile()` and `track()` move into the free room beside the plot before
+  they are cut.
 
 # plotomics 0.1.0
 
