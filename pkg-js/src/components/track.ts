@@ -82,7 +82,7 @@ import {
 } from "../core/stack.js";
 import { type TitleOptions, titleGaps, withTitles } from "../core/titles.js";
 import { placeAxisTitle } from "../core/axis.js";
-import { guardDestroy } from "../core/dom.js";
+import { escapeHTML, guardDestroy } from "../core/dom.js";
 import { hideUnreadableColours, setCanvasColour } from "../core/paint.js";
 
 /** How a track draws its values. */
@@ -474,20 +474,6 @@ function mergeOptions(
 ): TrackOptions {
   if (!next) return { ...base };
   return { ...base, ...next, theme: { ...base.theme, ...(next.theme ?? {}) } };
-}
-
-function escapeHTML(s: string): string {
-  return s.replace(/[&<>"']/g, (c) =>
-    c === "&"
-      ? "&amp;"
-      : c === "<"
-        ? "&lt;"
-        : c === ">"
-          ? "&gt;"
-          : c === '"'
-            ? "&quot;"
-            : "&#39;",
-  );
 }
 
 const createUntitled: PlotomicsFactory<TrackOptions, TrackInstance> = (

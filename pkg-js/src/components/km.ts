@@ -74,7 +74,7 @@ import {
 } from "../core/index.js";
 import { type TitleOptions, titleGaps, withTitles } from "../core/titles.js";
 import { placeAxisTitle } from "../core/axis.js";
-import { guardDestroy } from "../core/dom.js";
+import { escapeHTML, guardDestroy } from "../core/dom.js";
 import {
   canvasColours,
   hideUnreadableColours,
@@ -1331,7 +1331,7 @@ const createUntitled: PlotomicsFactory<KmOptions> = (el, initial) => {
       const col = gi >= 0 ? shownColours[gi] : shownForeground;
       if (!col) continue;
       let row =
-        `<span style="color:${col}">&#9632;</span> ${esc(c.group)} ` +
+        `<span style="color:${col}">&#9632;</span> ${escapeHTML(c.group)} ` +
         `<b>${pct(c.s[k] as number)}%</b>`;
       const l = c.lo?.[k];
       const u = c.up?.[k];
@@ -1354,7 +1354,7 @@ const createUntitled: PlotomicsFactory<KmOptions> = (el, initial) => {
       return;
     }
     tooltip.show(
-      `<b>${esc(opts.xLabel)}: ${formatTime(t)}</b><br/>${rows.join("<br/>")}`,
+      `<b>${escapeHTML(opts.xLabel)}: ${formatTime(t)}</b><br/>${rows.join("<br/>")}`,
       lastPointer.x,
       lastPointer.y,
     );
@@ -2101,19 +2101,6 @@ function bandOutlines(sr: Curve): number[][] {
 /** The values of a column at the given rows, as a plain array. */
 function pick(col: ArrayLike<number>, rows: readonly number[]): number[] {
   return rows.map((r) => col[r] as number);
-}
-function esc(s: string | null | undefined): string {
-  return String(s ?? "").replace(/[&<>"']/g, (c) =>
-    c === "&"
-      ? "&amp;"
-      : c === "<"
-        ? "&lt;"
-        : c === ">"
-          ? "&gt;"
-          : c === '"'
-            ? "&quot;"
-            : "&#39;",
-  );
 }
 function mergeOptions(base: KmOptions, next?: Partial<KmOptions>): KmOptions {
   if (!next) return { ...base };

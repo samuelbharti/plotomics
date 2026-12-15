@@ -125,7 +125,7 @@ import {
   textWidth,
 } from "../core/index.js";
 import { placeAxisTitle } from "../core/axis.js";
-import { guardDestroy, uniqueId } from "../core/dom.js";
+import { escapeHTML, guardDestroy, uniqueId } from "../core/dom.js";
 import { releaseRegl } from "../core/gl.js";
 import createREGL from "regl";
 import type { Buffer as GLBuffer, DrawCommand, Regl, Texture2D } from "regl";
@@ -904,20 +904,6 @@ function mergeOptions(
 ): GenomeOptions {
   if (!next) return { ...base };
   return { ...base, ...next, theme: { ...base.theme, ...(next.theme ?? {}) } };
-}
-
-function escapeHTML(s: string): string {
-  return s.replace(/[&<>"']/g, (c) =>
-    c === "&"
-      ? "&amp;"
-      : c === "<"
-        ? "&lt;"
-        : c === ">"
-          ? "&gt;"
-          : c === '"'
-            ? "&quot;"
-            : "&#39;",
-  );
 }
 
 const isRange = (d: unknown): d is [number, number] =>

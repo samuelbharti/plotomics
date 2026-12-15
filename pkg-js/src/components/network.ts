@@ -112,7 +112,7 @@ import {
   createLinkPort,
 } from "../core/index.js";
 import { type TitleOptions, withTitles } from "../core/titles.js";
-import { guardDestroy, uniqueId } from "../core/dom.js";
+import { escapeHTML, guardDestroy, uniqueId } from "../core/dom.js";
 import {
   type LabelBox as PlaceBox,
   placeLabels,
@@ -2228,12 +2228,12 @@ const createUntitled: PlotomicsFactory<NetworkOptions, NetworkInstance> = (
     const group = graph.getNodeAttribute(node, "group") as string | undefined;
     const deg = graph.degree(node);
     const value = graph.getNodeAttribute(node, "value") as number | undefined;
-    const parts = [`<b>${escapeHtml(label ?? node)}</b>`];
-    if (group) parts.push(`group: ${escapeHtml(group)}`);
+    const parts = [`<b>${escapeHTML(label ?? node)}</b>`];
+    if (group) parts.push(`group: ${escapeHTML(group)}`);
     if (value !== undefined) {
       const name = opts.legendTitle ?? VALUE_TITLE;
       const text = Number.isFinite(value) ? formatValue(value) : MISSING_LABEL;
-      parts.push(`${escapeHtml(name)}: ${text}`);
+      parts.push(`${escapeHTML(name)}: ${text}`);
     }
     parts.push(`degree: ${deg}`);
     tooltip.show(parts.join("<br/>"), lastPointer.x, lastPointer.y);
@@ -2576,10 +2576,6 @@ function drawArrowHead(
   ctx.lineTo(baseX + uy * half, baseY - ux * half);
   ctx.closePath();
   ctx.fill();
-}
-
-function escapeHtml(s: string): string {
-  return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }
 
 function mergeOptions(

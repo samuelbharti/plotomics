@@ -6,6 +6,22 @@ import {
   themePadding,
 } from "./theme.js";
 
+const HTML_ESCAPES: Record<string, string> = {
+  "&": "&amp;",
+  "<": "&lt;",
+  ">": "&gt;",
+  '"': "&quot;",
+  "'": "&#39;",
+};
+
+/**
+ * Escape text for HTML, such as the text of a tooltip: `&`, `<`, `>` and
+ * both quotes become entities. `null` and `undefined` give "".
+ */
+export function escapeHTML(s: string | null | undefined): string {
+  return String(s ?? "").replace(/[&<>"']/g, (c) => HTML_ESCAPES[c] ?? c);
+}
+
 export function clearElement(el: HTMLElement): void {
   while (el.firstChild) el.removeChild(el.firstChild);
 }

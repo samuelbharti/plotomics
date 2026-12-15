@@ -60,7 +60,7 @@ import {
   type Transition,
 } from "../core/index.js";
 import { type TitleOptions, withTitles } from "../core/titles.js";
-import { guardDestroy, uniqueId } from "../core/dom.js";
+import { escapeHTML, guardDestroy, uniqueId } from "../core/dom.js";
 import {
   bytesToColour,
   colourBytes,
@@ -1572,12 +1572,6 @@ function keyLabels(values: readonly number[], digits?: number): string[] {
   return longest(fixed) > 6 && longest(exponent) < longest(fixed)
     ? exponent
     : fixed;
-}
-
-function escapeHTML(s: string): string {
-  return s.replace(/[&<>"]/g, (c) =>
-    c === "&" ? "&amp;" : c === "<" ? "&lt;" : c === ">" ? "&gt;" : "&quot;",
-  );
 }
 
 function mergeOptions(

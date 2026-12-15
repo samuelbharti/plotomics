@@ -89,7 +89,7 @@ import {
   drawLegend,
 } from "../core/index.js";
 import { type TitleOptions, withTitles } from "../core/titles.js";
-import { guardDestroy } from "../core/dom.js";
+import { escapeHTML, guardDestroy } from "../core/dom.js";
 import {
   bytesToColour,
   canvasColours,
@@ -1236,7 +1236,7 @@ const createUntitled: PlotomicsFactory<UpsetOptions> = (el, initial) => {
           : "";
       // A missing set name (null) reads "NA", as in the other tooltips.
       tooltip.show(
-        `<b>${esc(names[k] ?? "NA")}</b>${size}`,
+        `<b>${escapeHTML(names[k] ?? "NA")}</b>${size}`,
         lastPointer.x,
         lastPointer.y,
       );
@@ -1259,7 +1259,7 @@ const createUntitled: PlotomicsFactory<UpsetOptions> = (el, initial) => {
     const pct = total && known ? ` (${((100 * n) / total).toFixed(1)}%)` : "";
     tooltip.show(
       `<b>${known ? n.toLocaleString() : "NA"}</b>${pct}<br/>` +
-        `${inSet.length ? esc(inSet.join(" + ")) : "none"}`,
+        `${inSet.length ? escapeHTML(inSet.join(" + ")) : "none"}`,
       lastPointer.x,
       lastPointer.y,
     );
@@ -2516,19 +2516,6 @@ function firstOf(values: ArrayLike<number>, n: number): number[] {
   return Array.from({ length: Math.min(n, values.length) }, (_, i) => {
     return values[i] as number;
   });
-}
-function esc(s: string): string {
-  return s.replace(/[&<>"']/g, (c) =>
-    c === "&"
-      ? "&amp;"
-      : c === "<"
-        ? "&lt;"
-        : c === ">"
-          ? "&gt;"
-          : c === '"'
-            ? "&quot;"
-            : "&#39;",
-  );
 }
 function mergeOptions(
   base: UpsetOptions,

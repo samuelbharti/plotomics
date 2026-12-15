@@ -120,7 +120,7 @@ import {
 } from "../core/index.js";
 import { type TitleOptions, titleGaps, withTitles } from "../core/titles.js";
 import { placeAxisTitle } from "../core/axis.js";
-import { guardDestroy, textDescent } from "../core/dom.js";
+import { escapeHTML, guardDestroy, textDescent } from "../core/dom.js";
 import {
   canvasColours,
   hideUnreadableColours,
@@ -2630,16 +2630,16 @@ const createUntitled: PlotomicsFactory<LollipopOptions, LollipopInstance> = (
       const unit = (opts.yLabel ?? "").trim() || "samples";
       const amount = (v: number) =>
         unit === "samples"
-          ? `${esc(fmtCount(v))} sample${v === 1 ? "" : "s"}`
-          : `${esc(unit)}: ${esc(fmtCount(v))}`;
+          ? `${escapeHTML(fmtCount(v))} sample${v === 1 ? "" : "s"}`
+          : `${escapeHTML(unit)}: ${escapeHTML(fmtCount(v))}`;
       const more =
         total > n
           ? unit === "samples"
-            ? `<br/>residue ${esc(String(p))}: ${amount(total)} in total`
-            : `<br/>residue ${esc(String(p))} in total, ${amount(total)}`
+            ? `<br/>residue ${escapeHTML(String(p))}: ${amount(total)} in total`
+            : `<br/>residue ${escapeHTML(String(p))} in total, ${amount(total)}`
           : "";
       tooltip.show(
-        `<b>${esc(lab)}</b><br/>${esc(cls)}<br/>${amount(n)}${more}`,
+        `<b>${escapeHTML(lab)}</b><br/>${escapeHTML(cls)}<br/>${amount(n)}${more}`,
         lastPointer.x,
         lastPointer.y,
       );
@@ -2670,7 +2670,7 @@ const createUntitled: PlotomicsFactory<LollipopOptions, LollipopInstance> = (
     }
     if (!hit) return false;
     tooltip.show(
-      `<b>${esc(hit.name ?? "NA")}</b><br/>${esc(String(hit.start))}-${esc(String(hit.end))}`,
+      `<b>${escapeHTML(hit.name ?? "NA")}</b><br/>${escapeHTML(String(hit.start))}-${escapeHTML(String(hit.end))}`,
       lastPointer.x,
       lastPointer.y,
     );
@@ -2690,7 +2690,7 @@ const createUntitled: PlotomicsFactory<LollipopOptions, LollipopInstance> = (
     if (!first) return false;
     const types = [...new Set(hit.map((p) => p.type ?? "NA"))];
     tooltip.show(
-      `<b>${esc(types.join(", "))}</b><br/>residue ${esc(String(first.position))}`,
+      `<b>${escapeHTML(types.join(", "))}</b><br/>residue ${escapeHTML(String(first.position))}`,
       lastPointer.x,
       lastPointer.y,
     );
@@ -3722,19 +3722,6 @@ export function shortDomain(name: string | null | undefined): string {
  */
 function fmtCount(v: number): string {
   return Number.isInteger(v) ? String(v) : String(Number(v.toPrecision(7)));
-}
-function esc(s: string): string {
-  return s.replace(/[&<>"']/g, (c) =>
-    c === "&"
-      ? "&amp;"
-      : c === "<"
-        ? "&lt;"
-        : c === ">"
-          ? "&gt;"
-          : c === '"'
-            ? "&quot;"
-            : "&#39;",
-  );
 }
 function mergeOptions(
   base: LollipopOptions,

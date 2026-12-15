@@ -64,7 +64,7 @@ import {
   linearRampTicks,
 } from "../core/index.js";
 import { type TitleOptions, withTitles } from "../core/titles.js";
-import { guardDestroy, uniqueId } from "../core/dom.js";
+import { escapeHTML, guardDestroy, uniqueId } from "../core/dom.js";
 import {
   canvasColour,
   hideUnreadableColours,
@@ -606,9 +606,9 @@ const createUntitled: PlotomicsFactory<DotplotOptions> = (el, initial) => {
     // A missing gene or group name (null from R and Python) reads "NA", as
     // the axes do.
     tooltip.show(
-      `<b>${esc(nameText(geneCol()[i]))}</b> in ${esc(nameText(clusterCol()[i]))}<br/>` +
+      `<b>${escapeHTML(nameText(geneCol()[i]))}</b> in ${escapeHTML(nameText(clusterCol()[i]))}<br/>` +
         `${Number.isFinite(pct) ? `${pct.toFixed(1)}%` : "NA"} expressing<br/>` +
-        `${esc(valueLabel)} ${formatValue(value)}`,
+        `${escapeHTML(valueLabel)} ${formatValue(value)}`,
       lastPointer.x,
       lastPointer.y,
     );
@@ -1043,19 +1043,6 @@ const createUntitled: PlotomicsFactory<DotplotOptions> = (el, initial) => {
 export const createDotplot = withTitles(createUntitled);
 
 // ---- small utilities ----
-function esc(s: string): string {
-  return s.replace(/[&<>"']/g, (c) =>
-    c === "&"
-      ? "&amp;"
-      : c === "<"
-        ? "&lt;"
-        : c === ">"
-          ? "&gt;"
-          : c === '"'
-            ? "&quot;"
-            : "&#39;",
-  );
-}
 function mergeOptions(
   base: DotplotOptions,
   next?: Partial<DotplotOptions>,

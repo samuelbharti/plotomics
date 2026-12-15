@@ -84,7 +84,7 @@ import {
 } from "../core/index.js";
 import { type TitleOptions, withTitles } from "../core/titles.js";
 import { releaseRegl } from "../core/gl.js";
-import { guardDestroy, uniqueId } from "../core/dom.js";
+import { escapeHTML, guardDestroy, uniqueId } from "../core/dom.js";
 import { colourBytes, hideUnreadableColours } from "../core/paint.js";
 import {
   type AxisView,
@@ -1978,19 +1978,6 @@ function textureOptions(data: Uint8Array, nrows: number, ncols: number) {
     wrapT: "clamp" as const,
     flipY: false,
   };
-}
-function escapeHTML(s: string): string {
-  return s.replace(/[&<>"']/g, (c) =>
-    c === "&"
-      ? "&amp;"
-      : c === "<"
-        ? "&lt;"
-        : c === ">"
-          ? "&gt;"
-          : c === '"'
-            ? "&quot;"
-            : "&#39;",
-  );
 }
 function mergeOptions(
   base: HeatmapOptions,

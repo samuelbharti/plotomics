@@ -73,7 +73,7 @@ import {
   withTitles,
 } from "../core/titles.js";
 import { placeAxisTitle } from "../core/axis.js";
-import { guardDestroy } from "../core/dom.js";
+import { escapeHTML, guardDestroy } from "../core/dom.js";
 import {
   canvasColours,
   colourBytes,
@@ -509,7 +509,7 @@ const createUntitled: PlotomicsFactory<ProfileOptions> = (el, initial) => {
       ? `${formatValue(value)}${share}`
       : "no value";
     tooltip.show(
-      `<b>${esc(lab)}</b> ${esc(g)}<br/>${body}`,
+      `<b>${escapeHTML(lab)}</b> ${escapeHTML(g)}<br/>${body}`,
       lastPointer.x,
       lastPointer.y,
     );
@@ -527,7 +527,7 @@ const createUntitled: PlotomicsFactory<ProfileOptions> = (el, initial) => {
       ? ` (${((100 * total) / finiteTotal(v)).toFixed(1)}%)`
       : "";
     return (
-      `<b>${esc(run.group ?? "NA")}</b><br/>` +
+      `<b>${escapeHTML(run.group ?? "NA")}</b><br/>` +
       `${bars} ${bars === 1 ? "bar" : "bars"}<br/>` +
       `total ${formatValue(total)}${share}`
     );
@@ -925,19 +925,6 @@ function readableOn(rgba: readonly number[] | null, bare: string): string {
   return (r * 299 + g * 587 + b * 114) / 1000 > 150 ? "#233038" : "#FFFFFF";
 }
 
-function esc(s: string): string {
-  return s.replace(/[&<>"']/g, (c) =>
-    c === "&"
-      ? "&amp;"
-      : c === "<"
-        ? "&lt;"
-        : c === ">"
-          ? "&gt;"
-          : c === '"'
-            ? "&quot;"
-            : "&#39;",
-  );
-}
 function mergeOptions(
   base: ProfileOptions,
   next?: Partial<ProfileOptions>,

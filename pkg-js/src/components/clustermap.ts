@@ -108,7 +108,7 @@ import {
   splitPositions,
   stopRamp,
 } from "./clustermap-groups.js";
-import { guardDestroy, uniqueId } from "../core/dom.js";
+import { escapeHTML, guardDestroy, uniqueId } from "../core/dom.js";
 import {
   canvasColours,
   colourBytes,
@@ -1834,10 +1834,10 @@ const createUntitled: PlotomicsFactory<
     let html = "";
     if (axis.groups.length > 1) {
       const g = axis.groups[axis.groupOf[p] ?? 0];
-      html += `<br/>${which} group: ${escapeHtml(g?.name ?? "")}`;
+      html += `<br/>${which} group: ${escapeHTML(g?.name ?? "")}`;
     }
     for (const t of tracks) {
-      html += `<br/>${escapeHtml(t.name)}: ${escapeHtml(trackValue(t, src))}`;
+      html += `<br/>${escapeHTML(t.name)}: ${escapeHTML(trackValue(t, src))}`;
     }
     return html;
   }
@@ -1862,7 +1862,7 @@ const createUntitled: PlotomicsFactory<
       const srcCol = colOrder[cx] as number;
       const v = cellAt(display, ncols, srcRow, srcCol);
       tooltip.show(
-        `<b>${escapeHtml(rowName(srcRow))}</b> × <b>${escapeHtml(colName(srcCol))}</b><br/>${
+        `<b>${escapeHTML(rowName(srcRow))}</b> × <b>${escapeHTML(colName(srcCol))}</b><br/>${
           opts.zScore ? "z" : "value"
         }: ${formatValue(v)}${aboutLines("row", rowAxis, rowTracks, ry, srcRow)}${aboutLines("column", colAxis, colTracks, cx, srcCol)}`,
         e.clientX,
@@ -1883,7 +1883,7 @@ const createUntitled: PlotomicsFactory<
       const t = rowTracks[rs] as AnnotationTrack;
       const src = rowOrder[ry] as number;
       tooltip.show(
-        `<b>${escapeHtml(rowName(src))}</b>${aboutLines("row", rowAxis, [t], ry, src)}`,
+        `<b>${escapeHTML(rowName(src))}</b>${aboutLines("row", rowAxis, [t], ry, src)}`,
         e.clientX,
         e.clientY,
       );
@@ -1896,7 +1896,7 @@ const createUntitled: PlotomicsFactory<
       const t = colTracks[cs] as AnnotationTrack;
       const src = colOrder[cx] as number;
       tooltip.show(
-        `<b>${escapeHtml(colName(src))}</b>${aboutLines("column", colAxis, [t], cx, src)}`,
+        `<b>${escapeHTML(colName(src))}</b>${aboutLines("column", colAxis, [t], cx, src)}`,
         e.clientX,
         e.clientY,
       );
@@ -2285,9 +2285,6 @@ function toFloat32(src: ArrayLike<number | null>, n: number): Float32Array {
 /** A number option, or null when it is missing or not finite. */
 function finiteOrNull(v: number | null | undefined): number | null {
   return typeof v === "number" && Number.isFinite(v) ? v : null;
-}
-function escapeHtml(s: string): string {
-  return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }
 function mergeOptions(
   base: ClustermapOptions,

@@ -118,7 +118,7 @@ import {
   hideUnreadableColours,
   setCanvasColour,
 } from "../core/paint.js";
-import { guardDestroy, uniqueId } from "../core/dom.js";
+import { escapeHTML, guardDestroy, uniqueId } from "../core/dom.js";
 
 export type SpatialColorMode = "auto" | "categorical" | "continuous";
 
@@ -1138,7 +1138,7 @@ const createUntitled: PlotomicsFactory<SpatialOptions, SpatialInstance> = (
     const col = colorCol();
     const cv = col ? col[best] : undefined;
     const lab = labels()[best];
-    const head = lab ? `<b>${esc(lab)}</b><br/>` : "";
+    const head = lab ? `<b>${escapeHTML(lab)}</b><br/>` : "";
     // A category reads as its legend row does; a number on the ramp in
     // full, to six significant digits.
     const body = !col
@@ -1146,7 +1146,7 @@ const createUntitled: PlotomicsFactory<SpatialOptions, SpatialInstance> = (
       : isMissing(cv)
         ? "NA"
         : typeof cv === "string" || isCategorical(col, opts.colorMode)
-          ? esc(String(cv))
+          ? escapeHTML(String(cv))
           : formatValue(cv as number);
     tooltip.show(head + body, lastPointer.x, lastPointer.y);
   }
@@ -2074,19 +2074,6 @@ function sameSpots(a: PlotomicsData, b: PlotomicsData): boolean {
 /** A URL short enough for a message: a long one, such as a data URL, is cut. */
 function shortUrl(url: string): string {
   return url.length > 80 ? `${url.slice(0, 60)}...` : url;
-}
-function esc(s: string): string {
-  return s.replace(/[&<>"']/g, (c) =>
-    c === "&"
-      ? "&amp;"
-      : c === "<"
-        ? "&lt;"
-        : c === ">"
-          ? "&gt;"
-          : c === '"'
-            ? "&quot;"
-            : "&#39;",
-  );
 }
 function mergeOptions(
   base: SpatialOptions,

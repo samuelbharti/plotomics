@@ -79,7 +79,7 @@ import {
   axisStyle,
 } from "../core/index.js";
 import { type TitleOptions, withTitles } from "../core/titles.js";
-import { guardDestroy } from "../core/dom.js";
+import { escapeHTML, guardDestroy } from "../core/dom.js";
 import {
   canvasColours,
   hideUnreadableColours,
@@ -972,7 +972,7 @@ const createUntitled: PlotomicsFactory<OncoplotOptions> = (el, initial) => {
       const bar = ann ? null : barTip(px, py);
       if (ann) {
         tooltip.show(
-          `<b>${esc(ann.sample)}</b><br/>${esc(ann.name)}: ${esc(ann.value)}`,
+          `<b>${escapeHTML(ann.sample)}</b><br/>${escapeHTML(ann.name)}: ${escapeHTML(ann.value)}`,
           lastPointer.x,
           lastPointer.y,
         );
@@ -996,7 +996,7 @@ const createUntitled: PlotomicsFactory<OncoplotOptions> = (el, initial) => {
     const g = genes()[hit.row] ?? `row ${hit.row}`;
     const s = samples()[hit.col] ?? `col ${hit.col}`;
     tooltip.show(
-      `<b>${esc(g)}</b><br/>${esc(s)}<br/>${esc(cls)}`,
+      `<b>${escapeHTML(g)}</b><br/>${escapeHTML(s)}<br/>${escapeHTML(cls)}`,
       lastPointer.x,
       lastPointer.y,
     );
@@ -1029,8 +1029,8 @@ const createUntitled: PlotomicsFactory<OncoplotOptions> = (el, initial) => {
       const col = Math.floor(cx / layout.cellW);
       if (!tmb || col < 0 || col >= C) return null;
       const lines = [
-        `<b>${esc(samples()[col] ?? `col ${col}`)}</b>`,
-        `${esc(opts.burdenLabel)}: ${esc(formatValue(tmb[col] as number))}`,
+        `<b>${escapeHTML(samples()[col] ?? `col ${col}`)}</b>`,
+        `${escapeHTML(opts.burdenLabel)}: ${escapeHTML(formatValue(tmb[col] as number))}`,
       ];
       if (codes) {
         const byClass = new Map<number, number>();
@@ -1042,7 +1042,7 @@ const createUntitled: PlotomicsFactory<OncoplotOptions> = (el, initial) => {
         for (const [code, n] of [...byClass].sort((a, b) => a[0] - b[0])) {
           const name = cls[code - 1];
           const label = name === null ? "NA" : (name ?? "altered");
-          lines.push(`${esc(label)}: ${n}`);
+          lines.push(`${escapeHTML(label)}: ${n}`);
         }
       }
       return lines.join("<br/>");
@@ -1064,9 +1064,9 @@ const createUntitled: PlotomicsFactory<OncoplotOptions> = (el, initial) => {
       const freq = data.columns.freq as ArrayLike<number> | undefined;
       const pct = freq ? (freq[row] as number) : (100 * n) / Math.max(1, C);
       return (
-        `<b>${esc(genes()[row] ?? `row ${row}`)}</b><br/>` +
-        `${n} of ${C.toLocaleString()} ${esc(sampleUnit(C))} altered ` +
-        `(${esc(formatValue(pct))}%)`
+        `<b>${escapeHTML(genes()[row] ?? `row ${row}`)}</b><br/>` +
+        `${n} of ${C.toLocaleString()} ${escapeHTML(sampleUnit(C))} altered ` +
+        `(${escapeHTML(formatValue(pct))}%)`
       );
     }
     return null;
@@ -1725,19 +1725,6 @@ export const createOncoplot = withTitles(createUntitled);
 // ---- small utilities ----
 function fmtPct(v: number): string {
   return v >= 10 ? String(Math.round(v)) : v.toFixed(1);
-}
-function esc(s: string): string {
-  return s.replace(/[&<>"']/g, (c) =>
-    c === "&"
-      ? "&amp;"
-      : c === "<"
-        ? "&lt;"
-        : c === ">"
-          ? "&gt;"
-          : c === '"'
-            ? "&quot;"
-            : "&#39;",
-  );
 }
 function mergeOptions(
   base: OncoplotOptions,

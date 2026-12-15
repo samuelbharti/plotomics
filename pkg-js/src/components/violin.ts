@@ -75,7 +75,7 @@ import {
   FADED_OPACITY,
 } from "../core/index.js";
 import { type TitleOptions, withTitles } from "../core/titles.js";
-import { guardDestroy } from "../core/dom.js";
+import { escapeHTML, guardDestroy } from "../core/dom.js";
 import {
   canvasColours,
   colourBytes,
@@ -606,7 +606,7 @@ const createUntitled: PlotomicsFactory<ViolinOptions> = (el, initial) => {
     // R sends a missing name as null, and Python now does too; it reads
     // "NA", as in the dot plot and the legend keys.
     tooltip.show(
-      `<b>${esc(f[row] ?? "NA")}</b> in ${esc(g[col] ?? "NA")}${medTxt}`,
+      `<b>${escapeHTML(f[row] ?? "NA")}</b> in ${escapeHTML(g[col] ?? "NA")}${medTxt}`,
       lastPointer.x,
       lastPointer.y,
     );
@@ -1093,19 +1093,6 @@ function uniq(col: readonly string[]): string[] {
     out.push(v);
   }
   return out;
-}
-function esc(s: string): string {
-  return s.replace(/[&<>"']/g, (c) =>
-    c === "&"
-      ? "&amp;"
-      : c === "<"
-        ? "&lt;"
-        : c === ">"
-          ? "&gt;"
-          : c === '"'
-            ? "&quot;"
-            : "&#39;",
-  );
 }
 function mergeOptions(
   base: ViolinOptions,

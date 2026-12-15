@@ -92,7 +92,7 @@ import {
 } from "../core/index.js";
 import { type TitleOptions, titleGaps, withTitles } from "../core/titles.js";
 import { placeAxisTitle } from "../core/axis.js";
-import { guardDestroy } from "../core/dom.js";
+import { escapeHTML, guardDestroy } from "../core/dom.js";
 import { fitAxisTicks } from "../core/ticks.js";
 import { pointIndex, whenIdle } from "../core/link.js";
 import {
@@ -2275,15 +2275,6 @@ function fontBox(size: number, family: string) {
   }
   fontBoxes.set(key, box);
   return box;
-}
-function escapeHTML(s: string): string {
-  return s.replace(
-    /[&<>"']/g,
-    (c) =>
-      ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[
-        c
-      ] as string,
-  );
 }
 function str(col: Column | undefined, i: number): string | undefined {
   if (!col) return undefined;
