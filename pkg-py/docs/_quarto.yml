@@ -141,6 +141,7 @@ quartodoc:
         them.
       contents:
         - gistic_peaks
+        - kataegis
         - manhattan_thin
         - oncoplot.memo_sort
         - upset_intersections

@@ -96,12 +96,13 @@ km(survival::survfit(survival::Surv(time, status) ~ sex,
 | Genome and chromatin | `hic()`, `igv()` |
 | Stacked plots | `stack_plots()`, `track()` |
 
-Five helpers prepare the data: `oncoplot_memo_sort()` gives the conventional
+Six helpers prepare the data: `oncoplot_memo_sort()` gives the conventional
 oncoplot column order, `upset_intersections()` computes exclusive set
 intersections, `violin_density()` computes the densities in R,
 `gistic_peaks()` reads the peaks of a GISTIC run for the labels of
-`gistic()`, and `manhattan_thin()` keeps the variants of a GWAS that change
-the picture of `manhattan()`.
+`gistic()`, `manhattan_thin()` keeps the variants of a GWAS that change the
+picture of `manhattan()`, and `kataegis()` finds the kataegis foci that
+`rainfall()` marks.
 
 Two functions do not have the obvious name, so that attaching the package
 masks nothing in base or the recommended packages. The heatmap is

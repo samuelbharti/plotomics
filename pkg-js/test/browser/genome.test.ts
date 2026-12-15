@@ -163,6 +163,30 @@ describe("createGenome segments", () => {
     expect(axisTexts(p, el)).toEqual(["1", "7", "X", "Y"]);
   });
 
+  it("keeps X with no segment on it, as bars do, and leaves it out of points", () => {
+    const el = box();
+    const data = {
+      columns: {
+        chrom: ["1", "22"],
+        start: [1e6, 1e6],
+        end: [2e6, 2e6],
+        value: [0.5, -0.5],
+      },
+    };
+    const p = make(el, data, { assembly: "hg19" });
+    const throughX = hg19.offsets[23] as number;
+    expect(axisTexts(p, el)).toContain("X");
+    expect(p.view()[1]).toBe(throughX);
+    p.setOptions({ kind: "bars" });
+    expect(p.view()[1]).toBe(throughX);
+    // A GWAS often leaves X out: points draw only the chromosomes it has.
+    p.setOptions({ kind: "points" });
+    expect(axisTexts(p, el)).not.toContain("X");
+    expect(p.view()[1]).toBe(hg19.offsets[22]);
+    p.setOptions({ kind: "segments" });
+    expect(p.view()[1]).toBe(throughX);
+  });
+
   it("names the segment under the pointer: its label, locus and value", () => {
     const el = box();
     const p = make(el, few(), { assembly: "hg19", yLabel: "log2 ratio" });
@@ -504,7 +528,27 @@ describe("createGenome bars", () => {
     }
     const hit = tips.find((t) => t.includes("chr11"));
     expect(hit).toBeDefined();
-    expect(hit).toContain("G-score: ");
+    expect(hit).toContain("<b>amplification</b>");
+    expect(hit).toMatch(/G-score: 0\.\d/);
+    expect(hit).toMatch(/q-value: \d/);
+  });
+
+  it("gives the G-score of a deletion as the file has it, with its q-value", () => {
+    const el = box();
+    const p = make(el, gistic.data, gistic.options);
+    const a = pageArea(p, el);
+    // The 5q31.2 deletion peak, under the axis.
+    const del5q = (hg19.offsets[4] as number) + 138_614_000;
+    const tips: string[] = [];
+    for (let y = a.top + a.height / 2; y < a.top + a.height; y += 2) {
+      tips.push(hover(el, pageX(p, el, del5q), y));
+    }
+    const hit = tips.find((t) => t.includes("deletion"));
+    expect(hit).toBeDefined();
+    expect(hit).toContain("<b>deletion</b>");
+    expect(hit).toMatch(/G-score: 0\.\d/);
+    expect(hit).not.toContain("G-score: -");
+    expect(hit).toMatch(/q-value: \d/);
   });
 
   it("zooms to a chromosome and keeps its peak label", () => {

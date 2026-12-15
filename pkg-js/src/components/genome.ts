@@ -54,6 +54,11 @@
  * - `columns.value`     `number[]`  its value (required)
  * - `columns.label`     `string[]`  a name for the tooltip, such as the
  *   sample
+ * - `columns.tipValue`  `number[]`  the value the tooltip gives, where it
+ *   differs from the value drawn, such as the G-score of a GISTIC
+ *   deletion: positive in the data, drawn below the axis
+ * - `columns.detail`    `string[]`  one more line for the tooltip, such as
+ *   the q-value of a GISTIC region
  * - `columns.group`     `string[]`  a group per row, such as the sample:
  *   hovering a row fades the other groups, and `colorBy: "group"` colours
  *   by it
@@ -69,6 +74,13 @@
  *   text, and the value its line points at. A label goes above the marks
  *   for a value of 0 or more and below them for a negative one, and a
  *   label with no room clear of the others and of the marks is left out.
+ * - `meta.regionChrom`, `meta.regionStart`, `meta.regionEnd`,
+ *   `meta.regionText`: stretches of the genome to mark, such as the
+ *   kataegis foci of a rainfall plot: the chromosome, start and end of
+ *   each, and its text. Each has a bracket in a lane over the plot, at
+ *   least 7 px wide, with its text over it. A text with no room clear of
+ *   the others is left out, the first ones given first. A matrix, with
+ *   its genome axis over the rows, draws no brackets.
  *
  * A row on a chromosome the genome does not have, or with a missing
  * position or value, is left out.
@@ -187,8 +199,9 @@ export interface GenomeOptions extends TitleOptions {
   chromSizes: ChromSizes | null;
   /**
    * The chromosomes drawn, in this order, such as the autosomes only.
-   * null (the default) draws every chromosome of the genome, except X, Y
-   * and the mitochondrial chromosome when no row is on them.
+   * null (the default) draws every chromosome of the genome, except Y and
+   * the mitochondrial chromosome when no row is on them, and for points X
+   * too: a GWAS often leaves X out.
    */
   chromosomes: string[] | null;
   /**
@@ -315,6 +328,12 @@ const BAND_OPACITY = 0.55;
 const LABEL_GAP = 4;
 /** The fewest marks for which hovering a group fades the others: none past this. */
 const EMPHASIS_MAX = 200_000;
+/** The stretches the genome is cut in to find the points under labels. */
+const REACH_BINS = 65_536;
+/** The px the ends of a region's bracket reach down toward the plot. */
+const REGION_TICK = 3;
+/** The least width of a region's bracket, in px. */
+const REGION_MIN = 7;
 
 // Points on the GPU. A genome coordinate reaches 3.1e9, past what a float32
 // holds to the base, so each point comes in two parts: `hi`, its coordinate
@@ -326,6 +345,7 @@ attribute float hi;
 attribute float lo;
 attribute float y;
 attribute float key;
+attribute float fade;
 uniform float vHi;
 uniform float vLo;
 uniform float per;
@@ -337,6 +357,7 @@ uniform vec2 dom;
 uniform float size;
 uniform float ratio;
 varying float vKey;
+varying float vFade;
 void main() {
   float x = left + ((hi - vHi) * 65536.0 + (lo - vLo)) * per;
   float t = (clamp(y, dom.x, dom.y) - dom.x) / (dom.y - dom.x);
@@ -344,6 +365,7 @@ void main() {
   gl_Position = vec4(x / box.x * 2.0 - 1.0, 1.0 - py / box.y * 2.0, 0.0, 1.0);
   gl_PointSize = size * ratio;
   vKey = key;
+  vFade = fade;
 }
 `;
 const POINT_FRAG = `
@@ -353,17 +375,17 @@ precision highp float;
 precision mediump float;
 #endif
 uniform sampler2D pal;
+uniform float palN;
 uniform float edge;
 uniform float faded;
 varying float vKey;
+varying float vFade;
 void main() {
   float r = length(gl_PointCoord - 0.5) * 2.0;
   float a = 1.0 - smoothstep(1.0 - 2.0 * edge, 1.0, r);
   if (a <= 0.0) discard;
-  float f = vKey > 999.5 ? 1.0 : 0.0;
-  float k = vKey - f * 1000.0;
-  vec4 c = texture2D(pal, vec2((k + 0.5) / 256.0, 0.5));
-  gl_FragColor = vec4(c.rgb, a * mix(1.0, faded, f));
+  vec4 c = texture2D(pal, vec2((vKey + 0.5) / palN, 0.5));
+  gl_FragColor = vec4(c.rgb, a * mix(1.0, faded, vFade));
 }
 `;
 
@@ -665,6 +687,8 @@ interface GenomeModel {
   strong: Uint8Array | null;
   /** The labels to place. */
   labels: { g: number; value: number; text: string }[];
+  /** The stretches of the genome to mark over the plot. */
+  regions: { g0: number; g1: number; text: string }[];
 }
 
 function groupsOf(col: ArrayLike<unknown> | undefined, given: unknown) {
@@ -683,8 +707,8 @@ function groupsOf(col: ArrayLike<unknown> | undefined, given: unknown) {
 
 /**
  * The genome drawn for `data`: `chromosomes` when given, else every
- * chromosome of the genome, without X, Y and the mitochondrial
- * chromosome when no row is on them.
+ * chromosome of the genome, without Y and the mitochondrial chromosome
+ * when no row is on them, and for points without X too.
  */
 function layoutFor(data: PlotomicsData, opts: GenomeOptions): GenomeLayout {
   const sizes = pickChromosomes(
@@ -693,7 +717,9 @@ function layoutFor(data: PlotomicsData, opts: GenomeOptions): GenomeLayout {
   );
   const full = genomeLayout(sizes);
   if (opts.chromosomes?.length) return full;
-  const optional = ["X", "Y", "M"].filter((k) => full.index.has(k));
+  const optional = (
+    opts.kind === "points" ? ["X", "Y", "M"] : ["Y", "M"]
+  ).filter((k) => full.index.has(k));
   if (!optional.length) return full;
   const col = data.columns.chrom as ArrayLike<unknown> | undefined;
   const used = new Set<string>();
@@ -790,7 +816,9 @@ function buildModel(
       const text = lt[k] == null ? "" : String(lt[k]);
       let v = lv ? Number(lv[k]) : 0;
       if (c < 0 || !Number.isFinite(p) || !text) continue;
-      if (log) v = v > 0 ? Math.log10(v) : Number.NaN;
+      // A log axis has no place for a value of 0 or below.
+      if (log && !(v > 0)) continue;
+      if (log) v = Math.log10(v);
       labels.push({
         g: genomePosition(layout, c, p),
         value: Number.isFinite(v) ? v : 0,
@@ -798,7 +826,40 @@ function buildModel(
       });
     }
   }
-  return { n, row, g0, g1, chrom, val, raw, group, groups, strong, labels };
+  const regions: GenomeModel["regions"] = [];
+  const rc = meta.regionChrom as ArrayLike<unknown> | undefined;
+  const rs = meta.regionStart as ArrayLike<unknown> | undefined;
+  const re = meta.regionEnd as ArrayLike<unknown> | undefined;
+  const rt = meta.regionText as ArrayLike<unknown> | undefined;
+  if (rc && rs && re) {
+    const m = Math.min(rc.length, rs.length, re.length);
+    for (let k = 0; k < m; k += 1) {
+      const c = chromIndex(layout, rc[k]);
+      const a = Number(rs[k]);
+      const b = Number(re[k]);
+      if (c < 0 || !Number.isFinite(a) || !Number.isFinite(b)) continue;
+      const text = rt?.[k] == null ? "" : String(rt[k]);
+      regions.push({
+        g0: genomePosition(layout, c, Math.min(a, b)),
+        g1: genomePosition(layout, c, Math.max(a, b)),
+        text,
+      });
+    }
+  }
+  return {
+    n,
+    row,
+    g0,
+    g1,
+    chrom,
+    val,
+    raw,
+    group,
+    groups,
+    strong,
+    labels,
+    regions,
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -917,6 +978,13 @@ const createUntitled: PlotomicsFactory<GenomeOptions, GenomeInstance> = (
         : fittedLimit(model.val);
     values =
       opts.yScale === "log" ? logRange(model.val) : valueRange(model.val);
+    // Points keep their reference lines in view, such as the line at
+    // p = 5e-8 over a GWAS with no variant that reaches it.
+    if (opts.kind === "points") {
+      for (const r of refLines()) {
+        values = [Math.min(values[0], r.y), Math.max(values[1], r.y)];
+      }
+    }
   }
   fitValues();
 
@@ -926,6 +994,11 @@ const createUntitled: PlotomicsFactory<GenomeOptions, GenomeInstance> = (
   const xOf = (g: number) =>
     margin.left + ((g - view[0]) / (view[1] - view[0])) * rectW();
   const labelH = () => Math.ceil(1.25 * sizes.label);
+  /** The lane over the plot for the brackets of `meta.region*`; 0 without. */
+  const laneH = () =>
+    model.regions.length && !isMatrix()
+      ? Math.ceil(1.25 * sizes.small) + REGION_TICK + 5
+      : 0;
   /** The values shown: those given, else the data's with room for labels. */
   /** `yDomain` on the value axis: its logs on a log scale. */
   function givenDomain(): [number, number] | null {
@@ -958,7 +1031,7 @@ const createUntitled: PlotomicsFactory<GenomeOptions, GenomeInstance> = (
   function groupColors(): string[] {
     const given = data.meta?.groupColors;
     if (Array.isArray(given) && given.length >= model.groups.length) {
-      return given.map((c) => String(c));
+      return given.slice(0, model.groups.length).map((c) => String(c));
     }
     return categoricalColors(theme.categorical, model.groups.length);
   }
@@ -1145,7 +1218,7 @@ const createUntitled: PlotomicsFactory<GenomeOptions, GenomeInstance> = (
       fitMatrixMargins(tick, titleRoom, lw, lt, lbot, half);
       return;
     }
-    margin.top = 4 + half + lt;
+    margin.top = 4 + half + lt + laneH();
     margin.bottom =
       tick + Math.ceil(1.3 * sizes.label) + titleRoom(opts.xLabel) + lbot;
     let widest = 0;
@@ -1600,6 +1673,7 @@ const createUntitled: PlotomicsFactory<GenomeOptions, GenomeInstance> = (
   let bufLo: GLBuffer | null = null;
   let bufY: GLBuffer | null = null;
   let bufKey: GLBuffer | null = null;
+  let bufFade: GLBuffer | null = null;
   let palTex: Texture2D | null = null;
   /** The model whose positions and values the buffers hold. */
   let glModel: GenomeModel | null = null;
@@ -1617,6 +1691,7 @@ const createUntitled: PlotomicsFactory<GenomeOptions, GenomeInstance> = (
     dom: [0, 1] as [number, number],
     size: 4,
     ratio: 1,
+    palN: 1,
     scissor: { x: 0, y: 0, width: 1, height: 1 },
   };
 
@@ -1651,7 +1726,7 @@ const createUntitled: PlotomicsFactory<GenomeOptions, GenomeInstance> = (
     canvas.after(c);
     sizeGL();
     palTex = regl.texture({
-      width: 256,
+      width: 1,
       height: 1,
       format: "rgba",
       min: "nearest",
@@ -1665,6 +1740,7 @@ const createUntitled: PlotomicsFactory<GenomeOptions, GenomeInstance> = (
         lo: () => bufLo as GLBuffer,
         y: () => bufY as GLBuffer,
         key: () => bufKey as GLBuffer,
+        fade: () => bufFade as GLBuffer,
       },
       uniforms: {
         vHi: () => gl.vHi,
@@ -1680,6 +1756,7 @@ const createUntitled: PlotomicsFactory<GenomeOptions, GenomeInstance> = (
         edge: () => 1 / Math.max(1, gl.size * gl.ratio),
         faded: FADED_OPACITY,
         pal: () => palTex as Texture2D,
+        palN: () => gl.palN,
       },
       count: () => (glModel ? glModel.n : 0),
       primitive: "points",
@@ -1726,35 +1803,41 @@ const createUntitled: PlotomicsFactory<GenomeOptions, GenomeInstance> = (
     glKeys = "";
   }
 
-  /** The colour key of each point, 1000 more when it is faded. */
+  /** The colour key of each point, and 1 for each point drawn faded. */
   function uploadKeys(r: Regl) {
     const stamp = `${colorBy()}|${active() ?? ""}|${limit}`;
-    if (stamp === glKeys && bufKey) return;
+    if (stamp === glKeys && bufKey && bufFade) return;
     const k = new Float32Array(model.n);
+    const f = new Float32Array(model.n);
     for (let s = 0; s < model.n; s += 1) {
-      k[s] = colourKey(s) + (fadedOf(s) ? 1000 : 0);
+      k[s] = colourKey(s);
+      if (fadedOf(s)) f[s] = 1;
     }
     bufKey = fill(r, bufKey, k);
+    bufFade = fill(r, bufFade, f);
     glKeys = stamp;
   }
 
-  function uploadPalette() {
+  /** The palette as a texture one colour wide per key. */
+  function uploadPalette(colours: string[]) {
     if (!palTex) return;
-    const bytes = new Uint8Array(256 * 4);
-    palette()
-      .slice(0, 256)
-      .forEach((c, k) => {
-        const b = colourBytes(c, el) ?? [128, 128, 128, 255];
-        bytes.set([b[0], b[1], b[2], 255], 4 * k);
-      });
+    const n = Math.max(1, colours.length);
+    const bytes = new Uint8Array(n * 4);
+    colours.forEach((c, k) => {
+      const b = colourBytes(c, el) ?? [128, 128, 128, 255];
+      bytes.set([b[0], b[1], b[2], 255], 4 * k);
+    });
     palTex({
-      width: 256,
+      width: n,
       height: 1,
       format: "rgba",
       data: bytes,
       min: "nearest",
       mag: "nearest",
+      wrapS: "clamp",
+      wrapT: "clamp",
     });
+    gl.palN = n;
   }
 
   function clearGL() {
@@ -1763,13 +1846,21 @@ const createUntitled: PlotomicsFactory<GenomeOptions, GenomeInstance> = (
     regl.clear({ color: [0, 0, 0, 0], depth: 1 });
   }
 
-  /** The points on the GPU; false when there is no WebGL. */
+  /**
+   * The points on the GPU; false when there is no WebGL, or more colours
+   * than a texture of this GPU holds.
+   */
   function drawPointsGL(): boolean {
     if (!ensureGL()) return false;
     const r = regl as Regl;
+    const colours = palette();
+    if (colours.length > r.limits.maxTextureSize) {
+      clearGL();
+      return false;
+    }
     if (glModel !== model) uploadPoints(r);
     uploadKeys(r);
-    uploadPalette();
+    uploadPalette(colours);
     const k = canvas.width / Math.max(1, width);
     const h = Math.floor(view[0] / 65536);
     gl.vHi = h;
@@ -1828,8 +1919,68 @@ const createUntitled: PlotomicsFactory<GenomeOptions, GenomeInstance> = (
     fillPaths(ctx, paths, colours);
   }
 
-  /** The top and the bottom of the points in each pixel column, for labels. */
+  /**
+   * The points by stretch of the genome, for the reach of the labels: the
+   * genome is cut in `REACH_BINS` stretches, the points of stretch b are
+   * `idx[start[b]]` to `idx[start[b + 1] - 1]`, and each stretch keeps the
+   * lowest and highest position and value of its points. Built once per
+   * data, on the first draw with labels.
+   */
+  let reachIndex: {
+    model: GenomeModel;
+    total: number;
+    start: Int32Array;
+    idx: Int32Array;
+    gLo: Float64Array;
+    gHi: Float64Array;
+    vLo: Float64Array;
+    vHi: Float64Array;
+  } | null = null;
+  function buildReachIndex() {
+    const B = REACH_BINS;
+    const total = Math.max(1, layout.total);
+    const binOf = (g: number) =>
+      Math.min(B - 1, Math.max(0, Math.floor((g / total) * B)));
+    const start = new Int32Array(B + 1);
+    for (let s = 0; s < model.n; s += 1) {
+      const b = binOf(model.g0[s] as number) + 1;
+      start[b] = (start[b] as number) + 1;
+    }
+    for (let b = 0; b < B; b += 1) {
+      start[b + 1] = (start[b + 1] as number) + (start[b] as number);
+    }
+    const idx = new Int32Array(model.n);
+    const at = start.slice(0, B);
+    const gLo = new Float64Array(B).fill(Number.POSITIVE_INFINITY);
+    const gHi = new Float64Array(B).fill(Number.NEGATIVE_INFINITY);
+    const vLo = new Float64Array(B).fill(Number.POSITIVE_INFINITY);
+    const vHi = new Float64Array(B).fill(Number.NEGATIVE_INFINITY);
+    for (let s = 0; s < model.n; s += 1) {
+      const g = model.g0[s] as number;
+      const v = model.val[s] as number;
+      const b = binOf(g);
+      idx[at[b] as number] = s;
+      at[b] = (at[b] as number) + 1;
+      if (g < (gLo[b] as number)) gLo[b] = g;
+      if (g > (gHi[b] as number)) gHi[b] = g;
+      if (v < (vLo[b] as number)) vLo[b] = v;
+      if (v > (vHi[b] as number)) vHi[b] = v;
+    }
+    return { model, total, start, idx, gLo, gHi, vLo, vHi };
+  }
+
+  /**
+   * The top and the bottom of the points in each pixel column, for labels.
+   * A stretch of the genome whose points all fall in one column counts as
+   * its highest and lowest point; only the points of stretches that cross
+   * a column edge or the edge of the view are read one by one.
+   */
   function pointReach() {
+    const total = Math.max(1, layout.total);
+    if (reachIndex?.model !== model || reachIndex.total !== total) {
+      reachIndex = buildReachIndex();
+    }
+    const { start, idx, gLo, gHi, vLo, vHi } = reachIndex;
     const W = up.length;
     const rad = Math.max(0.5, opts.pointSize / 2);
     const T = margin.top;
@@ -1838,19 +1989,40 @@ const createUntitled: PlotomicsFactory<GenomeOptions, GenomeInstance> = (
     const per = rectW() / (v1 - v0);
     const [d0, d1] = valueDomain();
     const ky = H / (d1 - d0);
-    for (let s = 0; s < model.n; s += 1) {
-      const g = model.g0[s] as number;
-      if (g < v0 || g > v1) continue;
-      const c = Math.min(W - 1, Math.max(0, Math.floor((g - v0) * per)));
-      let v = model.val[s] as number;
-      if (v < d0) v = d0;
-      else if (v > d1) v = d1;
-      const y = T + H - (v - d0) * ky;
+    const colOf = (g: number) =>
+      Math.min(W - 1, Math.max(0, Math.floor((g - v0) * per)));
+    const yAt = (v: number) =>
+      T + H - ((v < d0 ? d0 : v > d1 ? d1 : v) - d0) * ky;
+    const mark = (c: number, top: number, bottom: number) => {
       const c0 = Math.max(0, Math.floor(c - rad));
       const c1 = Math.min(W - 1, Math.ceil(c + rad));
       for (let col = c0; col <= c1; col += 1) {
-        if (y - rad < (up[col] as number)) up[col] = y - rad;
-        if (y + rad > (down[col] as number)) down[col] = y + rad;
+        if (top - rad < (up[col] as number)) up[col] = top - rad;
+        if (bottom + rad > (down[col] as number)) down[col] = bottom + rad;
+      }
+    };
+    const B = REACH_BINS;
+    const b0 = Math.max(0, Math.floor((v0 / total) * B));
+    const b1 = Math.min(B - 1, Math.floor((v1 / total) * B));
+    for (let b = b0; b <= b1; b += 1) {
+      const a = start[b] as number;
+      const e = start[b + 1] as number;
+      if (a === e) continue;
+      const lo = gLo[b] as number;
+      const hi = gHi[b] as number;
+      if (lo >= v0 && hi <= v1) {
+        const c = colOf(lo);
+        if (c === colOf(hi)) {
+          mark(c, yAt(vHi[b] as number), yAt(vLo[b] as number));
+          continue;
+        }
+      }
+      for (let j = a; j < e; j += 1) {
+        const s = idx[j] as number;
+        const g = model.g0[s] as number;
+        if (g < v0 || g > v1) continue;
+        const y = yAt(model.val[s] as number);
+        mark(colOf(g), y, y);
       }
     }
   }
@@ -1977,6 +2149,65 @@ const createUntitled: PlotomicsFactory<GenomeOptions, GenomeInstance> = (
     }
     const zero = yOf(0);
     return side === 1 ? Math.min(out, zero) : Math.max(out, zero);
+  }
+
+  /**
+   * The brackets of the regions in the lane over the data rect, which
+   * starts at `x0`, `y0` and is `w` wide. Brackets that meet draw as one;
+   * a text goes over the middle of its bracket, held inside the plot, and
+   * one that meets a text placed before it is left out.
+   */
+  function drawRegions(x0: number, y0: number, w: number) {
+    const size = sizes.small;
+    const yb = Math.round(y0 - REGION_TICK - 2) + 0.5;
+    const spans: [number, number][] = [];
+    const boxes: [number, number][] = [];
+    for (const r of model.regions) {
+      if (r.g1 < view[0] || r.g0 > view[1]) continue;
+      let a = Math.max(x0, xOf(r.g0));
+      let b = Math.min(x0 + w, xOf(r.g1));
+      if (b - a < REGION_MIN) {
+        const half = REGION_MIN / 2;
+        a = Math.max(x0, Math.min((a + b) / 2 - half, x0 + w - REGION_MIN));
+        b = a + REGION_MIN;
+      }
+      spans.push([a, b]);
+      if (!r.text) continue;
+      const tw0 = tw(r.text, size);
+      if (tw0 > w) continue;
+      const ta = Math.max(x0, Math.min((a + b) / 2 - tw0 / 2, x0 + w - tw0));
+      if (boxes.some(([p, q]) => ta < q + 8 && p < ta + tw0 + 8)) continue;
+      boxes.push([ta, ta + tw0]);
+      const t = text(
+        ta + tw0 / 2,
+        yb - 3 - 0.25 * size,
+        r.text,
+        theme.foreground,
+        "middle",
+        size,
+      );
+      t.setAttribute("data-genome-region", "");
+      svg.appendChild(t);
+    }
+    spans.sort((p, q) => p[0] - q[0]);
+    const merged: [number, number][] = [];
+    for (const [a, b] of spans) {
+      const last = merged[merged.length - 1];
+      if (last && a <= last[1] + 1) last[1] = Math.max(last[1], b);
+      else merged.push([a, b]);
+    }
+    for (const [a, b] of merged) {
+      const path = document.createElementNS(SVG_NS, "path");
+      path.setAttribute(
+        "d",
+        `M${a} ${yb + REGION_TICK}V${yb}H${b}V${yb + REGION_TICK}`,
+      );
+      path.setAttribute("fill", "none");
+      path.setAttribute("stroke", theme.foreground);
+      path.setAttribute("stroke-width", "1");
+      path.setAttribute("data-genome-bracket", "");
+      svg.appendChild(path);
+    }
   }
 
   function drawOverlay() {
@@ -2133,6 +2364,9 @@ const createUntitled: PlotomicsFactory<GenomeOptions, GenomeInstance> = (
         ),
       );
     }
+    // Stretches of the genome marked over the plot, such as kataegis
+    // foci: a bracket across each, its text over it.
+    if (model.regions.length && !matrix) drawRegions(x0, y0, w);
     // Labels on places of the genome, such as peak genes.
     if (model.labels.length && !matrix) {
       const items = model.labels
@@ -2417,14 +2651,24 @@ const createUntitled: PlotomicsFactory<GenomeOptions, GenomeInstance> = (
     }
     lines.push(escapeHTML(locus));
     const vLabel = (isMatrix() ? opts.legendTitle : opts.yLabel) || "value";
-    const v = model.raw ? model.raw[s] : model.val[s];
-    lines.push(`${escapeHTML(vLabel)}: ${formatValue(v as number)}`);
+    const given = (data.columns.tipValue as ArrayLike<unknown> | undefined)?.[
+      i
+    ];
+    const v =
+      typeof given === "number" && Number.isFinite(given)
+        ? given
+        : ((model.raw ? model.raw[s] : model.val[s]) as number);
+    lines.push(`${escapeHTML(vLabel)}: ${formatValue(v)}`);
     if (model.group) {
       const g = model.group[s] as number;
       const gname = g >= 0 ? (model.groups[g] ?? "") : "NA";
       if (gname !== String(name ?? "")) {
         lines.push(`group: ${escapeHTML(gname)}`);
       }
+    }
+    const detail = (data.columns.detail as ArrayLike<unknown> | undefined)?.[i];
+    if (detail != null && detail !== "") {
+      lines.push(escapeHTML(String(detail)));
     }
     if (lines[0] && !lines[0].startsWith("<b>")) {
       lines[0] = `<b>${lines[0]}</b>`;
@@ -2601,10 +2845,17 @@ const createUntitled: PlotomicsFactory<GenomeOptions, GenomeInstance> = (
         opts.chromSizes !== prev.chromSizes ||
         opts.chromosomes !== prev.chromosomes ||
         opts.region !== prev.region ||
-        opts.yScale !== prev.yScale
+        opts.yScale !== prev.yScale ||
+        // Points leave out X when no row is on it, the other kinds keep it.
+        (opts.kind !== prev.kind &&
+          layoutFor(data, opts).names.join() !== layout.names.join())
       ) {
         applyData();
-      } else if (opts.colorLimit !== prev.colorLimit) {
+      } else if (
+        opts.colorLimit !== prev.colorLimit ||
+        opts.refLines !== prev.refLines ||
+        opts.kind !== prev.kind
+      ) {
         fitValues();
       }
       relayout();

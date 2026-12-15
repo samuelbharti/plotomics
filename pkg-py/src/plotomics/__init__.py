@@ -21,7 +21,7 @@ from .igv import IGV
 from .karyotype import Karyotype
 from .km import Km
 from .lollipop import Lollipop
-from .manhattan import Manhattan, Rainfall, manhattan_thin
+from .manhattan import Manhattan, Rainfall, kataegis, manhattan_thin
 from .oncoplot import Oncoplot
 from .profile import Profile
 from .spatial import Spatial
@@ -49,6 +49,7 @@ __all__ = [
     "HiC",
     "IGV",
     "Karyotype",
+    "kataegis",
     "Km",
     "Lollipop",
     "Manhattan",

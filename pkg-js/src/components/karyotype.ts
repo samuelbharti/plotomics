@@ -177,7 +177,15 @@ export const defaultKaryotypeOptions: KaryotypeOptions = {
 const SVG_NS = "http://www.w3.org/2000/svg";
 /** Steps of each colour scale. */
 const BINS = 41;
-/** The fill of each stain: from white for gneg to near black for gpos100. */
+/** The lines over a gvar band, and the px between them. */
+const GVAR_HATCH = "#8C8C8C";
+const GVAR_STEP = 3;
+
+/**
+ * The fill of each stain: from white for gneg to near black for gpos100.
+ * gvar and stalk are greys, with a hatch over gvar, so that no band reads
+ * as a blue copy number loss beside it; acen is the red of the centromere.
+ */
 export const STAIN_COLOURS: Readonly<Record<BandStain, string>> = {
   gneg: "#FFFFFF",
   gpos25: "#C8C8C8",
@@ -185,8 +193,8 @@ export const STAIN_COLOURS: Readonly<Record<BandStain, string>> = {
   gpos75: "#646464",
   gpos100: "#323232",
   acen: "#B5534B",
-  gvar: "#A9B8D6",
-  stalk: "#7F8FB5",
+  gvar: "#E0E0E0",
+  stalk: "#A8A8A8",
 };
 const OUTLINE = "#6B6B6B";
 /** Space in px between two rows of upright chromosomes. */
@@ -964,6 +972,26 @@ const createUntitled: PlotomicsFactory<KaryotypeOptions> = (el, initial) => {
     drawHover();
   }
 
+  /** Fine diagonal lines over a gvar band, `GVAR_STEP` px from each other. */
+  function hatch(
+    ctx: CanvasRenderingContext2D,
+    rc: { x: number; y: number; w: number; h: number },
+  ) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(rc.x, rc.y, rc.w, rc.h);
+    ctx.clip();
+    ctx.strokeStyle = GVAR_HATCH;
+    ctx.lineWidth = 0.8;
+    ctx.beginPath();
+    for (let d = -rc.h; d < rc.w; d += GVAR_STEP) {
+      ctx.moveTo(rc.x + d, rc.y + rc.h);
+      ctx.lineTo(rc.x + d + rc.h, rc.y);
+    }
+    ctx.stroke();
+    ctx.restore();
+  }
+
   function drawIdeogram(ctx: CanvasRenderingContext2D, f: Frame) {
     const c = model.chroms[f.c] as KaryoChrom;
     const b = model.bands;
@@ -1003,6 +1031,7 @@ const createUntitled: PlotomicsFactory<KaryotypeOptions> = (el, initial) => {
         } else {
           const rc = rectOf(f, a0, a1, Math.max(s, p0), Math.min(e, p1));
           ctx.fillRect(rc.x, rc.y, rc.w, rc.h);
+          if (stain === "gvar") hatch(ctx, rc);
         }
       }
       ctx.restore();

@@ -165,7 +165,8 @@ Gistic(
 )
 ```
 
-Hover a bar to read its locus and its G-score, negative for a deletion.
+Hover a bar to read its locus, its G-score as the file gives it, positive
+for an amplification and for a deletion, and its q-value.
 
 ## Manhattan plot of a GWAS
 
@@ -265,6 +266,31 @@ Half of the SNVs of this tumour are C>T. The runs of low points on
 chromosomes 8, 12 and 17 are clusters; the longest, 22 SNVs in 6.4 kb at
 124.1 Mb on chromosome 8, holds 21 C>T. Hover a point to read its gene and
 its change, its locus, its distance and its class.
+
+### Kataegis foci
+
+Kataegis is a cluster of many substitutions in a short stretch of the
+genome. `kataegis` finds the foci by the rule that `rainfallPlot()` of
+maftools documents: six or more substitutions in a row on one chromosome,
+with a mean distance of 1,000 bp or less between them. It gives a column
+per field and a row per focus.
+
+```{python}
+from plotomics import kataegis
+
+pd.DataFrame(kataegis(maf))
+```
+
+The tumour has seven foci, five of them on chromosome 8. Six hold only C>T
+and C>G; the six SNVs at 136.1 Mb on chromosome 8 hold two each of C>A,
+C>G and C>T. maftools 2.28 finds the other six: after a focus it starts
+its window again with seven substitutions, not six, and so leaves this one
+out.
+
+`Rainfall` marks each focus with a bracket over the plot, with its
+chromosome and its size. At the whole genome the foci of chromosome 8
+share one bracket and one text; a double-click on chromosome 8 gives room
+for more of them. `kataegis=False` leaves the brackets out.
 
 ## Karyotype
 

@@ -197,6 +197,61 @@ function hoverColumn(
   return { tip: "", y: -1 };
 }
 
+/** The RGB of a hex colour, as "r,g,b". */
+function rgbOf(hex: string): string {
+  const n = Number.parseInt(hex.slice(1), 16);
+  return `${(n >> 16) & 255},${(n >> 8) & 255},${n & 255}`;
+}
+
+/** The number of pixels of a canvas within 3 of each RGB of `want`. */
+function pixelsOf(c: HTMLCanvasElement, want: string[]): number[] {
+  const d = pixels(c).data;
+  const targets = want.map((w) => w.split(",").map(Number));
+  const out = want.map(() => 0);
+  for (let i = 0; i < d.length; i += 4) {
+    if ((d[i + 3] as number) < 250) continue;
+    targets.forEach((rgb, k) => {
+      if (
+        Math.abs((d[i] as number) - (rgb[0] as number)) <= 3 &&
+        Math.abs((d[i + 1] as number) - (rgb[1] as number)) <= 3 &&
+        Math.abs((d[i + 2] as number) - (rgb[2] as number)) <= 3
+      ) {
+        out[k] = (out[k] as number) + 1;
+      }
+    });
+  }
+  return out;
+}
+
+/** The RGB of the pixel of a canvas at page x, y, as "r,g,b". */
+function pixelAt(c: HTMLCanvasElement, x: number, y: number): string {
+  const img = pixels(c);
+  const b = c.getBoundingClientRect();
+  const k = c.width / b.width;
+  const px = Math.round((x - b.left) * k);
+  const py = Math.round((y - b.top) * k);
+  const i = 4 * (py * img.width + px);
+  return `${img.data[i]},${img.data[i + 1]},${img.data[i + 2]}`;
+}
+
+/** Double-click the plot at page x, y. */
+function dblclickAt(el: HTMLElement, x: number, y: number) {
+  canvasOf(el).dispatchEvent(
+    new MouseEvent("dblclick", { clientX: x, clientY: y, bubbles: true }),
+  );
+}
+
+/** Drag the plot sideways by `dx` px from page x, y. */
+function drag(el: HTMLElement, x: number, y: number, dx: number) {
+  canvasOf(el).dispatchEvent(
+    new MouseEvent("mousedown", { clientX: x, clientY: y, bubbles: true }),
+  );
+  el.dispatchEvent(
+    new MouseEvent("mousemove", { clientX: x + dx, clientY: y, bubbles: true }),
+  );
+  window.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }));
+}
+
 describe("createGenome points: Manhattan plot", () => {
   it("draws the variants on the GPU, by chromosome, with the lead variants labelled", () => {
     const el = box(1000, 480);
@@ -287,6 +342,125 @@ describe("createGenome points: Manhattan plot", () => {
     }
   });
 
+  it("keeps the labels off the points while the plot pans", () => {
+    const el = box(800, 420);
+    const m = gwasManhattan(gwas);
+    const p = make(el, m.data, m.options);
+    const a = pageArea(p, el);
+    const lead = labelsOf(el)[0] as Element;
+    const x = lead.getBoundingClientRect().left;
+    for (let k = 0; k < 4; k += 1) wheel(el, x, a.top + a.height / 2, -500);
+    for (const dx of [40, -90, 25, 60]) {
+      drag(el, a.left + a.width / 2, a.top + a.height / 2, dx);
+      const labels = labelsOf(el);
+      for (const t of labels) {
+        expect([t.textContent, colouredUnder(el, t)]).toEqual([
+          t.textContent,
+          0,
+        ]);
+      }
+    }
+    expect(labelsOf(el).length).toBeGreaterThan(0);
+  });
+
+  it("draws the line at p = 5e-8 over a GWAS whose top variant is p = 3e-6", () => {
+    const m = gwasManhattan(gwas);
+    const nlp = m.data.columns.value as ArrayLike<number>;
+    let top = 0;
+    for (let i = 0; i < nlp.length; i += 1) {
+      top = Math.max(top, nlp[i] as number);
+    }
+    const k = -Math.log10(3e-6) / top;
+    const value = Float32Array.from(nlp, (v) => v * k);
+    const el = box(800, 420);
+    make(el, { columns: { ...m.data.columns, value } }, m.options);
+    expect(texts(el)).toContain("p = 5e-8");
+    expect(texts(el)).toContain("p = 1e-5");
+    const dashed = Array.from(
+      el.querySelectorAll("svg line[stroke-dasharray]"),
+    ).map((l) => l.getBoundingClientRect().top);
+    expect(dashed).toHaveLength(2);
+    // The line at 5e-8 is over the highest point, the one at 1e-5 under it.
+    const ink = inkTop(glOf(el) as HTMLCanvasElement, 0, 1e5);
+    expect(ink).not.toBeNull();
+    const [hi, lo] = [Math.min(...dashed), Math.max(...dashed)];
+    expect(hi).toBeLessThan((ink as { y: number }).y);
+    expect(lo).toBeGreaterThan((ink as { y: number }).y);
+  });
+
+  it("draws points with no group in the muted colour, past the colours given", () => {
+    const el = box();
+    make(
+      el,
+      {
+        columns: {
+          chrom: ["1", "5", "9"],
+          start: [5e7, 5e7, 5e7],
+          value: [2, 2, 2],
+          group: ["a", "b", null],
+        },
+        meta: {
+          groups: ["a", "b"],
+          groupColors: ["#ff0000", "#00ff00", "#0000ff", "#ffff00"],
+        },
+      },
+      { kind: "points", assembly: "hg38", pointSize: 14 },
+    );
+    const [red, green, blue, muted] = pixelsOf(glOf(el) as HTMLCanvasElement, [
+      "255,0,0",
+      "0,255,0",
+      "0,0,255",
+      rgbOf(defaultTheme.muted),
+    ]);
+    expect(red).toBeGreaterThan(20);
+    expect(green).toBeGreaterThan(20);
+    expect(blue).toBe(0);
+    expect(muted).toBeGreaterThan(20);
+  });
+
+  it("draws 300 groups in the colours of their legend", () => {
+    const n = 300;
+    const groups = Array.from({ length: n }, (_, k) => `g${k}`);
+    const hex = (v: number) => v.toString(16).padStart(2, "0");
+    const colours = groups.map(
+      (_, k) =>
+        `#${hex((k * 37) % 256)}${hex((k * 91 + 17) % 256)}${hex((k * 53 + 40) % 256)}`,
+    );
+    const len = hg38.lengths[0] as number;
+    const el = box(900, 560);
+    const p = make(
+      el,
+      {
+        columns: {
+          chrom: groups.map(() => "1"),
+          start: groups.map((_, k) => ((k % 20) + 0.5) * (len / 20)),
+          value: groups.map((_, k) => Math.floor(k / 20)),
+          group: groups,
+        },
+        meta: { groups, groupColors: colours },
+      },
+      {
+        kind: "points",
+        assembly: "hg38",
+        chromosomes: ["1"],
+        yDomain: [-1, 15],
+        pointSize: 10,
+        legendPosition: "right",
+      },
+    );
+    const a = pageArea(p, el);
+    const gl = glOf(el) as HTMLCanvasElement;
+    for (const k of [0, 100, 254, 255, 256, 257, 280, 299]) {
+      const x = pageX(p, el, ((k % 20) + 0.5) * (len / 20));
+      const y = a.top + a.height - ((Math.floor(k / 20) + 1) / 16) * a.height;
+      expect([k, pixelAt(gl, x, y)]).toEqual([k, rgbOf(colours[k] as string)]);
+      const swatch = el.querySelector(`[data-legend-key="g${k}"] rect`);
+      if (swatch) {
+        expect(swatch.getAttribute("fill")).toBe(colours[k]);
+      }
+    }
+  });
+
   it("exports the points in the PNG and in the SVG", async () => {
     const el = box(800, 420);
     const m = gwasManhattan(gwas);
@@ -367,6 +541,68 @@ describe("createGenome points: rainfall plot", () => {
     const { tip } = hoverColumn(p, el, pageX(p, el, g), "distance");
     expect(tip).toContain("intermutation distance (bp): ");
     expect(tip).toMatch(/group: [CT]&gt;[ACGT]/);
+  });
+
+  it("marks the kataegis foci with a bracket each, no two texts on each other", () => {
+    const el = box(1000, 480);
+    const p = make(el, rain.data, rain.options);
+    const brackets = () => el.querySelectorAll("[data-genome-bracket]").length;
+    const regions = () =>
+      Array.from(el.querySelectorAll("[data-genome-region]")).map(
+        (t) => t.textContent,
+      );
+    // Seven foci: five on chromosome 8, close enough at the whole genome
+    // that their brackets meet, so the texts that have no room are left out.
+    expect(brackets()).toBeGreaterThan(0);
+    const whole = regions();
+    expect(whole).toContain("chr8, 6.4 kb");
+    expect(whole).toContain("chr17, 4.1 kb");
+    expect(whole.length).toBeLessThan(7);
+    let r = checkTexts(el, defaultTheme.axis);
+    expect([r.overlaps, r.outside, r.onAxis]).toEqual([[], [], []]);
+    // The brackets sit over the plot, clear of the points.
+    const a = pageArea(p, el);
+    for (const b of el.querySelectorAll("[data-genome-bracket]")) {
+      expect(b.getBoundingClientRect().bottom).toBeLessThanOrEqual(a.top);
+    }
+    // Chromosome 8 alone: the foci at 98.1, 98.4 and 98.5 Mb, 124.1 Mb
+    // and 136.1 Mb have room for more of their texts.
+    const hg19 = genomeLayout(ASSEMBLIES.hg19);
+    const g8 = (hg19.offsets[hg19.index.get("8") as number] as number) + 5e7;
+    dblclickAt(el, pageX(p, el, g8), a.top + a.height / 2);
+    const on8 = regions();
+    expect(on8).toEqual(
+      expect.arrayContaining(["chr8, 6.4 kb", "chr8, 2.3 kb"]),
+    );
+    expect(on8.every((s) => (s as string).startsWith("chr8, "))).toBe(true);
+    r = checkTexts(el, defaultTheme.axis);
+    expect([r.overlaps, r.outside, r.onAxis]).toEqual([[], [], []]);
+    // Without foci there is no lane.
+    p.setData({ ...rain.data, meta: { groups: rain.data.meta?.groups } });
+    expect(brackets()).toBe(0);
+    expect(regions()).toEqual([]);
+  });
+
+  it("leaves out the labels at 0 or below on a log scale", () => {
+    const el = box();
+    make(
+      el,
+      {
+        columns: {
+          chrom: ["1", "2", "3"],
+          start: [1e6, 3e6, 5e6],
+          value: [10, 100, 1000],
+        },
+        meta: {
+          labelChrom: ["1", "2", "3"],
+          labelPos: [1e6, 3e6, 5e6],
+          labelText: ["at zero", "below zero", "at 1000"],
+          labelValue: [0, -5, 1000],
+        },
+      },
+      { kind: "points", yScale: "log", assembly: "hg19" },
+    );
+    expect(labelsOf(el).map((t) => t.textContent)).toEqual(["at 1000"]);
   });
 
   it("leaves out the rows at 0 or below on a log scale", () => {

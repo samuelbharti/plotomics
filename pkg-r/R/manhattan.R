@@ -445,6 +445,224 @@ snv_class <- function(ref, alt) {
   out
 }
 
+#' The single base substitutions of one sample of `variants`, for
+#' rainfall() and kataegis(): their chromosome, position, class, bases and
+#' gene
+#' @noRd
+rainfall_snvs <- function(variants, sample, chrom, pos, ref, alt,
+                          sample_column, gene) {
+  if (!is.data.frame(variants)) {
+    stop("`variants` has to be a data frame.", call. = FALSE)
+  }
+  bv_require_nonempty(nrow(variants), "variants")
+  find <- function(given, candidates, arg, what, required = TRUE) {
+    genome_column(variants, given, candidates, arg, what, "variants",
+      required = required
+    )
+  }
+  cols <- list(
+    chrom = find(chrom, gwas_columns$chrom, "chrom", "chromosomes"),
+    pos = find(pos,
+      c("startposition", "pos", "position", "start", "startbp", "chromstart"),
+      "pos", "positions"
+    ),
+    ref = find(ref,
+      c("referenceallele", "ref", "refallele", "reference"),
+      "ref", "reference bases"
+    ),
+    alt = find(alt,
+      c("tumorseqallele2", "alt", "altallele", "alternate", "tumorseqallele"),
+      "alt", "alternative bases"
+    ),
+    sample = find(sample_column,
+      c("tumorsamplebarcode", "sample", "sampleid", "samplename", "barcode"),
+      "sample_column", "samples",
+      required = FALSE
+    ),
+    gene = find(gene,
+      c("hugosymbol", "gene", "symbol", "genesymbol", "genename"),
+      "gene", "genes",
+      required = FALSE
+    )
+  )
+  rows <- seq_len(nrow(variants))
+  if (!is.null(cols$sample)) {
+    samples <- as.character(variants[[cols$sample]])
+    distinct <- unique(samples[!is.na(samples)])
+    if (is.null(sample)) {
+      if (length(distinct) > 1L) {
+        stop(sprintf(
+          "`variants` holds %d samples; pick one with `sample`, such as \"%s\".",
+          length(distinct), distinct[[1]]
+        ), call. = FALSE)
+      }
+    } else {
+      sample <- genome_text(sample, "sample")
+      if (!sample %in% distinct) {
+        stop(sprintf(
+          "`variants` has no sample \"%s\" in its column %s.",
+          sample, cols$sample
+        ), call. = FALSE)
+      }
+      rows <- which(!is.na(samples) & samples == sample)
+    }
+  } else if (!is.null(sample)) {
+    stop("`sample` needs a sample column in `variants`.", call. = FALSE)
+  }
+  refs <- as.character(variants[[cols$ref]])[rows]
+  alts <- as.character(variants[[cols$alt]])[rows]
+  cls <- snv_class(refs, alts)
+  chroms <- as.character(variants[[cols$chrom]])[rows]
+  starts <- bv_require_numeric(variants[[cols$pos]], cols$pos)[rows]
+  genes <- if (!is.null(cols$gene)) as.character(variants[[cols$gene]])[rows]
+  snv <- which(!is.na(cls) & is.finite(starts) & !is.na(chroms))
+  if (!length(snv)) {
+    stop("`variants` has no single base substitution.", call. = FALSE)
+  }
+  list(
+    chrom = chroms[snv], start = starts[snv], class = cls[snv],
+    ref = refs[snv], alt = alts[snv],
+    gene = if (!is.null(genes)) genes[snv]
+  )
+}
+
+#' Kataegis foci: runs of `min_snvs` or more substitutions on one
+#' chromosome whose mean distance to the next is `max_distance` bp or less
+#'
+#' The rule maftools::rainfallPlot() documents (detect_kataegis_chr() in
+#' maftools 2.28): a window of `min_snvs` consecutive substitutions moves
+#' along each chromosome until their mean distance is `max_distance` or
+#' less; it then takes in the next while the mean stays there, and the
+#' substitutions in it make one focus. The window starts again with the
+#' `min_snvs` substitutions after the focus.
+#' @noRd
+kataegis_foci <- function(chroms, starts, min_snvs = 6L, max_distance = 1000) {
+  key <- genome_key(chroms)
+  num <- suppressWarnings(as.numeric(ifelse(grepl("^[0-9]+$", key), key, NA)))
+  num[key %in% "X"] <- 23
+  num[key %in% "Y"] <- 24
+  num[key %in% "M"] <- 25
+  o <- order(is.na(num), num, key, starts, method = "radix")
+  runs <- split(o, factor(key[o], levels = unique(key[o])))
+  chrom <- character(0)
+  first <- numeric(0)
+  last <- numeric(0)
+  snvs <- integer(0)
+  for (idx in runs) {
+    p <- starts[idx]
+    n <- length(p)
+    s <- 1L
+    e <- min_snvs
+    while (e <= n) {
+      if ((p[e] - p[s]) / (e - s) > max_distance) {
+        s <- s + 1L
+        e <- e + 1L
+        next
+      }
+      while (e < n && (p[e + 1L] - p[s]) / (e + 1L - s) <= max_distance) {
+        e <- e + 1L
+      }
+      chrom <- c(chrom, chroms[idx[1L]])
+      first <- c(first, p[s])
+      last <- c(last, p[e])
+      snvs <- c(snvs, e - s + 1L)
+      s <- e + 1L
+      e <- s + min_snvs - 1L
+    }
+  }
+  size <- last - first
+  data.frame(
+    chrom = chrom, start = first, end = last, size = size, snvs = snvs,
+    mean_distance = size / (snvs - 1L), stringsAsFactors = FALSE
+  )
+}
+
+#' The kataegis foci as the regions of the genome plot, the focus with the
+#' most substitutions first so that its label goes first
+#' @noRd
+kataegis_regions <- function(foci) {
+  f <- foci[order(-foci$snvs, seq_len(nrow(foci))), , drop = FALSE]
+  size <- ifelse(f$size < 1000, sprintf("%.0f bp", f$size),
+    ifelse(f$size < 1e6, sprintf("%.1f kb", f$size / 1e3),
+      sprintf("%.1f Mb", f$size / 1e6)
+    )
+  )
+  list(
+    regionChrom = f$chrom, regionStart = f$start, regionEnd = f$end,
+    regionText = paste0("chr", genome_key(f$chrom), ", ", size)
+  )
+}
+
+#' Kataegis foci of a tumour
+#'
+#' `kataegis()` finds the kataegis foci among the single base substitutions
+#' of one sample: runs of six or more substitutions on one chromosome whose
+#' mean distance to the next is 1,000 bp or less. It follows the rule of
+#' `rainfallPlot()` in the R package maftools (Mayakonda et al. 2018,
+#' Genome Research, doi:10.1101/gr.239244.118): a window of six consecutive
+#' substitutions moves along each chromosome until their mean distance is
+#' 1,000 bp or less; it then takes in the next substitution while the mean
+#' stays there, and the substitutions in it make one focus. The window
+#' starts again with the six substitutions after the focus. The code of
+#' maftools 2.28 starts it again with seven, so it leaves out a focus of
+#' exactly six that follows another on the same chromosome, such as the one
+#' at 136.1 Mb on chromosome 8 of the breast cancer TCGA-A8-A08B.
+#' [rainfall()] marks the foci on the plot.
+#'
+#' @inheritParams rainfall
+#' @param sample The sample to read, when `variants` holds several.
+#' @param chrom,pos,ref,alt,sample_column The names of the columns of
+#'   `variants` that hold the chromosome, the position, the reference base,
+#'   the alternative base and the sample of each variant. `NULL` (the
+#'   default) finds them by name.
+#' @param min_snvs The fewest substitutions in a focus.
+#' @param max_distance The largest mean distance between the substitutions
+#'   of a focus, in base pairs.
+#' @return A data frame with a row per focus, in the order of the
+#'   chromosomes and the positions: `chrom`, the `start` and `end` of the
+#'   focus (the positions of its first and last substitution), its `size`
+#'   in base pairs, the number of substitutions in it (`snvs`) and their
+#'   mean distance (`mean_distance`).
+#' @seealso [rainfall()].
+#' @examples
+#' # 22 SNVs of the breast cancer TCGA-A8-A08B on chromosome 8, from
+#' # brca.maf.gz in maftools (TCGA BRCA, hg19).
+#' snv <- data.frame(
+#'   Chromosome = "8",
+#'   Start_Position = c(
+#'     124090377, 124090506, 124091009, 124091018, 124091656, 124091805,
+#'     124091827, 124091831, 124092011, 124092129, 124092228, 124093190,
+#'     124094558, 124094929, 124095002, 124095118, 124095583, 124096160,
+#'     124096205, 124096282, 124096356, 124096810
+#'   ),
+#'   Reference_Allele = "G",
+#'   Tumor_Seq_Allele2 = c("A", "C", rep("A", 20))
+#' )
+#' kataegis(snv)
+#' @export
+kataegis <- function(variants,
+                     sample = NULL,
+                     chrom = NULL,
+                     pos = NULL,
+                     ref = NULL,
+                     alt = NULL,
+                     sample_column = NULL,
+                     min_snvs = 6,
+                     max_distance = 1000) {
+  if (!is.numeric(min_snvs) || length(min_snvs) != 1L ||
+    !is.finite(min_snvs) || min_snvs < 2 || min_snvs != round(min_snvs)) {
+    stop("`min_snvs` has to be a whole number of 2 or more.", call. = FALSE)
+  }
+  if (!is.numeric(max_distance) || length(max_distance) != 1L ||
+    !is.finite(max_distance) || max_distance <= 0) {
+    stop("`max_distance` has to be a single number above 0.", call. = FALSE)
+  }
+  s <- rainfall_snvs(
+    variants, sample, chrom, pos, ref, alt, sample_column, NULL
+  )
+  kataegis_foci(s$chrom, s$start, as.integer(min_snvs), max_distance)
+}
+
 #' Rainfall plot of the mutations of a tumour
 #'
 #' `rainfall()` draws each single base substitution of one sample at its
@@ -461,6 +679,11 @@ snv_class <- function(ref, alt) {
 #' genome axis zooms and pans as in [copy_number()], and the tooltip gives
 #' the gene and the change, the locus, the distance and the class of the
 #' substitution under the pointer.
+#'
+#' With `kataegis = TRUE` (the default), a bracket over the plot marks each
+#' kataegis focus that [kataegis()] finds, with its chromosome and its size
+#' over it. A label with no room clear of the others is left out; zoom in
+#' to read it.
 #'
 #' @param variants A data frame with a row per variant, such as a MAF: its
 #'   chromosome, its position, its reference and its alternative base, and
@@ -486,9 +709,11 @@ snv_class <- function(ref, alt) {
 #' @param x_label,y_label Axis titles, each a single string. `y_label` also
 #'   names the distance in the tooltip.
 #' @param legend_title The title of the legend of the classes.
+#' @param kataegis Whether to mark the kataegis foci, as [kataegis()] finds
+#'   them with its defaults.
 #' @inheritParams copy_number
 #' @return An `htmlwidget` object.
-#' @seealso [manhattan()].
+#' @seealso [kataegis()] for the table of the foci, [manhattan()].
 #' @examples
 #' # Three clusters of SNVs of the breast cancer TCGA-A8-A08B, from
 #' # brca.maf.gz in maftools, on hg19: two of five SNVs on chromosome 17
@@ -559,6 +784,7 @@ rainfall <- function(variants,
                      zoom = TRUE,
                      legend_position = c("top", "right", "bottom", "none"),
                      legend_title = "substitution",
+                     kataegis = TRUE,
                      theme = NULL,
                      width = NULL,
                      height = NULL,
@@ -568,83 +794,21 @@ rainfall <- function(variants,
                      caption = NULL) {
   assembly <- match.arg(assembly)
   legend_position <- match.arg(legend_position)
-  if (!is.data.frame(variants)) {
-    stop("`variants` has to be a data frame.", call. = FALSE)
+  if (!is.logical(kataegis) || length(kataegis) != 1L || is.na(kataegis)) {
+    stop("`kataegis` has to be TRUE or FALSE.", call. = FALSE)
   }
-  bv_require_nonempty(nrow(variants), "variants")
-  find <- function(given, candidates, arg, what, required = TRUE) {
-    genome_column(variants, given, candidates, arg, what, "variants",
-      required = required
-    )
-  }
-  cols <- list(
-    chrom = find(chrom, gwas_columns$chrom, "chrom", "chromosomes"),
-    pos = find(pos,
-      c("startposition", "pos", "position", "start", "startbp", "chromstart"),
-      "pos", "positions"
-    ),
-    ref = find(ref,
-      c("referenceallele", "ref", "refallele", "reference"),
-      "ref", "reference bases"
-    ),
-    alt = find(alt,
-      c("tumorseqallele2", "alt", "altallele", "alternate", "tumorseqallele"),
-      "alt", "alternative bases"
-    ),
-    sample = find(sample_column,
-      c("tumorsamplebarcode", "sample", "sampleid", "samplename", "barcode"),
-      "sample_column", "samples",
-      required = FALSE
-    ),
-    gene = find(gene,
-      c("hugosymbol", "gene", "symbol", "genesymbol", "genename"),
-      "gene", "genes",
-      required = FALSE
-    )
+  s <- rainfall_snvs(
+    variants, sample, chrom, pos, ref, alt, sample_column, gene
   )
-  rows <- seq_len(nrow(variants))
-  if (!is.null(cols$sample)) {
-    samples <- as.character(variants[[cols$sample]])
-    distinct <- unique(samples[!is.na(samples)])
-    if (is.null(sample)) {
-      if (length(distinct) > 1L) {
-        stop(sprintf(
-          "`variants` holds %d samples; pick one with `sample`, such as \"%s\".",
-          length(distinct), distinct[[1]]
-        ), call. = FALSE)
-      }
-    } else {
-      sample <- genome_text(sample, "sample")
-      if (!sample %in% distinct) {
-        stop(sprintf(
-          "`variants` has no sample \"%s\" in its column %s.",
-          sample, cols$sample
-        ), call. = FALSE)
-      }
-      rows <- which(!is.na(samples) & samples == sample)
-    }
-  } else if (!is.null(sample)) {
-    stop("`sample` needs a sample column in `variants`.", call. = FALSE)
-  }
-  refs <- as.character(variants[[cols$ref]])[rows]
-  alts <- as.character(variants[[cols$alt]])[rows]
-  cls <- snv_class(refs, alts)
-  chroms <- as.character(variants[[cols$chrom]])[rows]
-  starts <- bv_require_numeric(variants[[cols$pos]], cols$pos)[rows]
-  genes <- if (!is.null(cols$gene)) as.character(variants[[cols$gene]])[rows]
-  snv <- which(!is.na(cls) & is.finite(starts) & !is.na(chroms))
-  if (!length(snv)) {
-    stop("`variants` has no single base substitution.", call. = FALSE)
-  }
   sizes <- genome_sizes(assembly, chrom_sizes)
-  genome_check_rows(chroms[snv], starts[snv], sizes, "substitution(s)")
+  genome_check_rows(s$chrom, s$start, sizes, "substitution(s)")
 
   # The distance of each substitution to the one before it on its
   # chromosome; the first of each chromosome has none.
-  key <- genome_key(chroms[snv])
-  o <- snv[order(key, starts[snv], method = "radix")]
-  key <- genome_key(chroms[o])
-  dist <- c(NA_real_, diff(starts[o]))
+  key <- genome_key(s$chrom)
+  o <- order(key, s$start, method = "radix")
+  key <- key[o]
+  dist <- c(NA_real_, diff(s$start[o]))
   dist[c(TRUE, key[-1L] != key[-length(key)])] <- NA_real_
   keep <- is.finite(dist) & dist > 0
   o <- o[keep]
@@ -656,18 +820,24 @@ rainfall <- function(variants,
       call. = FALSE
     )
   }
-  change <- paste0(toupper(refs[o]), ">", toupper(alts[o]))
-  label <- if (is.null(genes)) {
+  change <- paste0(
+    toupper(trimws(s$ref[o])), ">", toupper(trimws(s$alt[o]))
+  )
+  label <- if (is.null(s$gene)) {
     change
   } else {
-    g <- genes[o]
+    g <- s$gene[o]
     ifelse(is.na(g) | g == "" | g == "Unknown", change, paste(g, change))
   }
   columns <- list(
-    chrom = chroms[o], start = starts[o], value = dist, group = cls[o],
+    chrom = s$chrom[o], start = s$start[o], value = dist, group = s$class[o],
     label = label
   )
   meta <- list(groups = snv_classes)
+  if (kataegis) {
+    foci <- kataegis_foci(s$chrom, s$start)
+    if (nrow(foci)) meta <- c(meta, kataegis_regions(foci))
+  }
   if (!is.null(class_colors)) {
     if (!is.character(class_colors) || length(class_colors) != 6L ||
       anyNA(class_colors)) {
@@ -697,7 +867,10 @@ rainfall <- function(variants,
     meta = meta,
     options = options,
     width = width, height = height, element_id = element_id,
-    array_meta = c("groups", "groupColors"),
+    array_meta = c(
+      "groups", "groupColors", "regionChrom", "regionStart", "regionEnd",
+      "regionText"
+    ),
     array_options = c("chromosomes", "yDomain")
   )
 }

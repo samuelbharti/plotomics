@@ -9,7 +9,7 @@ import pandas as pd
 import pytest
 
 import plotomics
-from plotomics import Manhattan, Rainfall, manhattan_thin
+from plotomics import Manhattan, Rainfall, kataegis, manhattan_thin
 from plotomics import manhattan as manhattan_module
 
 # The strongest variants of six chromosomes in a GWAS of type 2 diabetes
@@ -447,6 +447,117 @@ def test_rainfall_gives_clear_errors_and_takes_class_colours():
         Rainfall(BRCA.iloc[0:0])
 
 
+def test_rainfall_names_the_change_of_bases_with_spaces_around_them():
+    spaced = BRCA.assign(
+        Reference_Allele=" " + BRCA["Reference_Allele"].str.lower(),
+        Tumor_Seq_Allele2=BRCA["Tumor_Seq_Allele2"] + " ",
+    )
+    labels = Rainfall(spaced, assembly="hg19").data["columns"]["label"]
+    assert labels == Rainfall(BRCA, assembly="hg19").data["columns"]["label"]
+    assert labels[4] == "TBC1D31 G>C"
+
+
+# The 22 SNVs of TCGA-A8-A08B on chromosome 8 at 124.1 Mb, from
+# brca.maf.gz in maftools (hg19): one kataegis focus, as maftools finds it.
+KAT8 = pd.DataFrame(
+    {
+        "Chromosome": ["8"] * 22,
+        "Start_Position": [
+            124090377,
+            124090506,
+            124091009,
+            124091018,
+            124091656,
+            124091805,
+            124091827,
+            124091831,
+            124092011,
+            124092129,
+            124092228,
+            124093190,
+            124094558,
+            124094929,
+            124095002,
+            124095118,
+            124095583,
+            124096160,
+            124096205,
+            124096282,
+            124096356,
+            124096810,
+        ],  # fmt: skip
+        "Reference_Allele": ["G"] * 22,
+        "Tumor_Seq_Allele2": ["A", "C"] + ["A"] * 20,
+        "Tumor_Sample_Barcode": ["TCGA-A8-A08B"] * 22,
+    }
+)
+
+
+def _snvs(chrom, positions):
+    return pd.DataFrame({"CHROM": chrom, "POS": positions, "REF": "C", "ALT": "T"})
+
+
+def test_kataegis_finds_runs_of_six_or_more_snvs_with_a_mean_distance_of_1kb_or_less():
+    k = kataegis(KAT8)
+    assert list(k) == ["chrom", "start", "end", "size", "snvs", "mean_distance"]
+    assert k["chrom"] == ["8"]
+    assert k["start"] == [124090377]
+    assert k["end"] == [124096810]
+    assert k["size"] == [6433]
+    assert k["snvs"] == [22]
+    assert k["mean_distance"] == pytest.approx([6433 / 21])
+    # Made up for the test: six SNVs 500 bp from the next, then one 5 kb on.
+    six = _snvs("3", [1e6 + d for d in (0, 500, 1000, 1500, 2000, 2500, 7500)])
+    k = kataegis(six)
+    assert k["snvs"] == [6]
+    assert k["end"] == [1002500]
+    # Five are too few, and a mean of 1,001 bp is too far.
+    assert kataegis(six.iloc[:5])["snvs"] == []
+    far = _snvs("3", [1e6 + 1001 * i for i in range(7)])
+    assert kataegis(far)["snvs"] == []
+    assert kataegis(far, max_distance=1001)["snvs"] == [7]
+    assert kataegis(six, min_snvs=7)["snvs"] == []
+    # A focus of exactly six right after another on the same chromosome.
+    two = pd.concat([six.iloc[:6], six.iloc[:6].assign(POS=six["POS"].iloc[:6] + 1e6)])
+    k = kataegis(two)
+    assert k["start"] == [1000000, 2000000]
+    assert k["snvs"] == [6, 6]
+    # Foci in the order of the chromosomes, 1 to 22, then X.
+    many = pd.concat([six.iloc[:6].assign(CHROM=c) for c in ("X", "17", "chr8")])
+    assert kataegis(many)["chrom"] == ["chr8", "17", "X"]
+    with pytest.raises(ValueError, match="`min_snvs` has to be a whole number"):
+        kataegis(six, min_snvs=1)
+    with pytest.raises(ValueError, match="`min_snvs` has to be a whole number"):
+        kataegis(six, min_snvs=6.5)
+    with pytest.raises(ValueError, match="`max_distance` has to be"):
+        kataegis(six, max_distance=0)
+
+
+def test_rainfall_marks_each_kataegis_focus_with_its_chromosome_and_size():
+    w = Rainfall(pd.concat([BRCA, KAT8.assign(Hugo_Symbol="TBC1D31")]), assembly="hg19")
+    m = w.data["meta"]
+    assert m["regionChrom"] == ["8"]
+    assert m["regionStart"] == [124090377]
+    assert m["regionEnd"] == [124096810]
+    assert m["regionText"] == ["chr8, 6.4 kb"]
+    # The focus with the most SNVs comes first, for its label.
+    six = pd.DataFrame(
+        {
+            "Chromosome": "3",
+            "Start_Position": [1e6 + d for d in (0, 50, 100, 150, 200, 250)],
+            "Reference_Allele": "C",
+            "Tumor_Seq_Allele2": "T",
+            "Tumor_Sample_Barcode": "TCGA-A8-A08B",
+        }
+    )
+    m = Rainfall(pd.concat([six, KAT8]), assembly="hg19").data["meta"]
+    assert m["regionText"] == ["chr8, 6.4 kb", "chr3, 250 bp"]
+    assert "regionChrom" not in Rainfall(KAT8, kataegis=False).data["meta"]
+    assert "regionChrom" not in Rainfall(BRCA).data["meta"]
+    with pytest.raises(ValueError, match="`kataegis` has to be True or False"):
+        Rainfall(KAT8, kataegis=None)
+
+
 def test_manhattan_and_rainfall_match_r():
     # The same input gives the R widget the same columns and options; the R
     # tests check the same numbers.
@@ -468,3 +579,4 @@ def test_the_examples_of_the_module_run():
     assert plotomics.Manhattan is Manhattan
     assert plotomics.Rainfall is Rainfall
     assert plotomics.manhattan_thin is manhattan_thin
+    assert plotomics.kataegis is kataegis

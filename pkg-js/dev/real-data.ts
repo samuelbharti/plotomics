@@ -330,6 +330,14 @@ export interface BrcaSnv {
   pos: number[];
   ref: string[];
   alt: string[];
+  /** The kataegis foci of the SNVs, as kataegis() of the Python package finds them. */
+  kataegis?: {
+    chrom: string[];
+    start: number[];
+    end: number[];
+    size: number[];
+    snvs: number[];
+  };
 }
 
 /** gwas-t2d.json: the study and the layout of gwas-t2d.bin. */
@@ -1160,10 +1168,34 @@ export function brcaRainfall(b: BrcaSnv): Plot<GenomeOptions> {
     group.push(cls);
     label.push(`${b.ref[i]}>${b.alt[i]}`);
   });
+  // The kataegis foci found by kataegis() of the Python package, the one
+  // with the most SNVs first, so its label goes first.
+  const k = b.kataegis;
+  const foci = k
+    ? k.snvs
+        .map((_, i) => i)
+        .sort((i, j) => (k.snvs[j] as number) - (k.snvs[i] as number))
+    : [];
+  const sizeText = (bp: number) =>
+    bp < 1000
+      ? `${bp.toFixed(0)} bp`
+      : bp < 1e6
+        ? `${(bp / 1e3).toFixed(1)} kb`
+        : `${(bp / 1e6).toFixed(1)} Mb`;
+  const regions = k
+    ? {
+        regionChrom: foci.map((i) => k.chrom[i] as string),
+        regionStart: foci.map((i) => k.start[i] as number),
+        regionEnd: foci.map((i) => k.end[i] as number),
+        regionText: foci.map(
+          (i) => `chr${k.chrom[i]}, ${sizeText(k.size[i] as number)}`,
+        ),
+      }
+    : {};
   return {
     data: {
       columns: { chrom, start, value, group, label },
-      meta: { groups: SNV_CLASSES },
+      meta: { groups: SNV_CLASSES, ...regions },
     },
     options: {
       kind: "points",
@@ -1241,6 +1273,11 @@ const GISTIC_Q = 0.25;
  * the lowest G-score that reaches it on each side, and a label on each
  * peak: its cytoband, and its genes when it holds one or two named genes.
  */
+/** A q-value to three significant digits, as R's formatC() writes it. */
+function qText(q: number): string {
+  return String(Number(q.toPrecision(3))).replace(/e([+-])(\d)$/, "e$10$2");
+}
+
 export function lamlGistic(g: LamlGistic): Plot<GenomeOptions> {
   const s = g.scores;
   const cut = -Math.log10(GISTIC_Q);
@@ -1257,6 +1294,12 @@ export function lamlGistic(g: LamlGistic): Plot<GenomeOptions> {
   if (Number.isFinite(amp)) refLines.push({ y: amp, label: `q = ${GISTIC_Q}` });
   if (Number.isFinite(del))
     refLines.push({ y: -del, label: `q = ${GISTIC_Q}` });
+  // The tooltip names the direction and gives the G-score as the file
+  // has it, positive for both, with the q-value of the region.
+  const label = s.type.map((t) => (t === "Del" ? "deletion" : "amplification"));
+  const detail = s.nlq.map((v) =>
+    Number.isFinite(v) ? `q-value: ${qText(10 ** -v)}` : "",
+  );
   const p = g.peaks;
   const labelChrom: string[] = [];
   const labelPos: number[] = [];
@@ -1290,6 +1333,9 @@ export function lamlGistic(g: LamlGistic): Plot<GenomeOptions> {
         end: s.end,
         value,
         highlight,
+        label,
+        tipValue: s.gscore,
+        detail,
       },
       meta: { labelChrom, labelPos, labelText, labelValue },
     },
