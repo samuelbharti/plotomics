@@ -2,10 +2,10 @@
 # applies where the page does not set the size: R Markdown, Quarto, Shiny
 # and Jupyter. The RStudio viewer and a browser fill the window.
 plotomics_heights <- c(
-  clustermap = 560, dotplot = 560, embedding = 480, heatmap = 480,
-  hic = 480, igv = 480, km = 520, lollipop = 440, network = 480,
-  oncoplot = 560, profile = 380, spatial = 560, treemap = 480, upset = 520,
-  violin = 560, volcano = 480
+  clustermap = 560, dotplot = 560, embedding = 480, genome = 420,
+  heatmap = 480, hic = 480, igv = 480, karyotype = 560, km = 520,
+  lollipop = 440, network = 480, oncoplot = 560, profile = 380,
+  spatial = 560, treemap = 480, upset = 520, violin = 560, volcano = 480
 )
 
 plotomics_height <- function(name) {
@@ -213,6 +213,7 @@ bv_keep_arrays <- function(widget, array_meta = character(),
 #' @noRd
 bv_binary_float64 <- list(
   embedding = "color",
+  fishplot = "fraction",
   km = "risk",
   profile = "value",
   spatial = "color",
@@ -521,7 +522,7 @@ bv_padding <- function(padding) {
     return(lapply(sides, as.numeric))
   }
   stop(
-    "`theme$padding` must be a number of 0 or more, or a named list of ",
+    "`theme$padding` has to be a number of 0 or more, or a named list of ",
     "them with names from top, right, bottom and left.",
     call. = FALSE
   )
@@ -572,7 +573,7 @@ bv_level_colors <- function(colors, levels, what, noun = "level(s)") {
   missing <- setdiff(levels, nms)
   if (length(missing) > 0L) {
     stop(sprintf(
-      "%s has no colour for %s: %s", what, noun,
+      "%s has no colour for %s: %s.", what, noun,
       paste(utils::head(missing, 5), collapse = ", ")
     ), call. = FALSE)
   }

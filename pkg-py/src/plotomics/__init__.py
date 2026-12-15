@@ -1,10 +1,7 @@
-"""plotomics: high-performance bioinformatics visualization widgets.
+"""plotomics: GPU-accelerated, interactive bioinformatics plots.
 
-Each component is an anywidget built on a shared JavaScript core, made to
-render large biological datasets smoothly in Jupyter, JupyterLab, marimo,
-Colab, VS Code, Shiny for Python and Streamlit.
-
-Add new components here.
+Each plot is an anywidget built on a shared JavaScript core, and works in
+Jupyter, JupyterLab, marimo, Colab, VS Code, Shiny for Python and Streamlit.
 """
 
 from __future__ import annotations
@@ -14,10 +11,14 @@ from .heatmap import Heatmap
 from .network import Network
 from .clustermap import Clustermap
 from .dotplot import Dotplot
+from .fishplot import Fishplot
+from .genome import CopyNumber, CopyNumberHeatmap, Gistic, gistic_peaks
 from .hic import HiC
 from .igv import IGV
+from .karyotype import Karyotype
 from .km import Km
 from .lollipop import Lollipop
+from .manhattan import Manhattan, Rainfall, kataegis, manhattan_thin
 from .oncoplot import Oncoplot
 from .profile import Profile
 from .spatial import Spatial
@@ -37,12 +38,22 @@ __all__ = [
     "Network",
     "Clustermap",
     "Dotplot",
+    "Fishplot",
+    "CopyNumber",
+    "CopyNumberHeatmap",
+    "Gistic",
+    "gistic_peaks",
     "HiC",
     "IGV",
+    "Karyotype",
+    "kataegis",
     "Km",
     "Lollipop",
+    "Manhattan",
+    "manhattan_thin",
     "Oncoplot",
     "Profile",
+    "Rainfall",
     "Spatial",
     "Treemap",
     "Upset",

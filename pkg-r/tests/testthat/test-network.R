@@ -58,20 +58,20 @@ test_that("network() validates its input", {
   nodes <- data.frame(id = "a", stringsAsFactors = FALSE)
   edges <- data.frame(source = "a", target = "a", stringsAsFactors = FALSE)
 
-  expect_error(network(list(id = "a"), edges), "must be a data frame")
-  expect_error(network(nodes, list(source = "a")), "must be a data frame")
+  expect_error(network(list(id = "a"), edges), "has to be a data frame")
+  expect_error(network(nodes, list(source = "a")), "has to be a data frame")
   expect_error(
-    network(data.frame(foo = 1), edges), "must contain an `id`"
+    network(data.frame(foo = 1), edges), "has to have an `id` column"
   )
   expect_error(
-    network(nodes, data.frame(a = 1, b = 2)), "must contain `source` and `target`"
+    network(nodes, data.frame(a = 1, b = 2)), "has to have the columns `source` and `target`"
   )
 })
 
 test_that("network() rejects duplicate node ids", {
   nodes <- data.frame(id = c("a", "a"), stringsAsFactors = FALSE)
   edges <- data.frame(source = "a", target = "a", stringsAsFactors = FALSE)
-  expect_error(network(nodes, edges), "duplicate node id\\(s\\): a")
+  expect_error(network(nodes, edges), "`nodes` has duplicate ids: a.")
 })
 
 test_that("network() rejects an edge referencing a missing node", {
@@ -79,7 +79,7 @@ test_that("network() rejects an edge referencing a missing node", {
   edges <- data.frame(source = "a", target = "z", stringsAsFactors = FALSE)
   expect_error(
     network(nodes, edges),
-    "edge endpoint\\(s\\) not found among node ids: z"
+    "Some edge endpoints are not found among node ids: z."
   )
 })
 
@@ -88,7 +88,7 @@ test_that("network() requires x/y when layout is precomputed", {
   edges <- data.frame(source = "a", target = "b", stringsAsFactors = FALSE)
   expect_error(
     network(nodes, edges, layout = "precomputed"),
-    "requires `x` and `y`"
+    "needs the columns `x` and `y`"
   )
 })
 
@@ -98,7 +98,7 @@ test_that("network() rejects a factor coordinate column", {
     stringsAsFactors = FALSE
   )
   edges <- data.frame(source = "a", target = "b", stringsAsFactors = FALSE)
-  expect_error(network(nodes, edges), "`x` must be numeric")
+  expect_error(network(nodes, edges), "`x` has to be numeric")
 })
 
 test_that("network() rejects empty nodes", {
@@ -106,7 +106,7 @@ test_that("network() rejects empty nodes", {
   edges <- data.frame(
     source = character(0), target = character(0), stringsAsFactors = FALSE
   )
-  expect_error(network(nodes, edges), "`nodes` has no rows/cells")
+  expect_error(network(nodes, edges), "`nodes` has to hold at least one row")
 })
 
 test_that("network() forwards a theme override", {
@@ -156,8 +156,8 @@ test_that("network() sends the levels of a factor group, in order", {
   )
   edges <- data.frame(source = "a", target = "b")
   w <- network(nodes, edges)
-  # Before the fix only the text went, and the browser took the groups in
-  # the order the nodes have them, which left "Mid" out.
+  # The levels go with the text; from the text alone, the browser would
+  # take the groups in the order the nodes have them and leave "Mid" out.
   expect_equal(w$x$data$meta$nodeGroup, c("Low", "High", "Low"))
   expect_equal(w$x$data$meta$nodeGroupLevels, c("High", "Mid", "Low"))
   # Text groups state no order.
@@ -175,7 +175,8 @@ test_that("network() sends the levels of a factor group, in order", {
 test_that("network() leaves the edge colour to the theme by default", {
   nodes <- data.frame(id = c("a", "b"))
   edges <- data.frame(source = "a", target = "b")
-  # Before the fix every edge was #d6dae1, light in the dark theme too.
+  # No colour is sent, so the edges take theirs from the theme, and a dark
+  # theme does not get light edges.
   expect_null(network(nodes, edges)$x$options$defaultEdgeColor)
   w <- network(nodes, edges, default_edge_color = "#d62728")
   expect_equal(w$x$options$defaultEdgeColor, "#d62728")
@@ -199,7 +200,7 @@ test_that("network() sends a missing edge colour as null", {
 test_that("network() sends an R colour name for the edges as hex", {
   nodes <- data.frame(id = c("a", "b"))
   edges <- data.frame(source = "a", target = "b")
-  # Before the fix "grey85" went as it was, which the browser cannot read.
+  # The browser cannot read "grey85", so it goes as hex.
   w <- network(nodes, edges, default_edge_color = "grey85")
   expect_equal(w$x$options$defaultEdgeColor, "#D9D9D9")
   w <- network(nodes, edges, default_edge_color = "#d62728")
@@ -217,7 +218,7 @@ test_that("network() reads columns by their exact names", {
                      names(w$x$data$columns)))
   expect_false(any(c("nodeGroup", "nodeLabels") %in% names(w$x$data$meta)))
   expect_error(network(nodes, edges, layout = "precomputed"),
-               "requires `x` and `y` columns")
+               "needs the columns `x` and `y` in `nodes`")
 })
 
 test_that("network() sends legend_position, and a bad one is an error", {
@@ -240,4 +241,143 @@ test_that("network() sends legend_position, and a bad one is an error", {
     utils::tail(names(formals(network)), 4),
     c("legend_position", "title", "subtitle", "caption")
   )
+})
+
+test_that("network() warns on an infinite value only", {
+  nodes <- data.frame(id = c("a", "b", "c"), value = c(Inf, NA, -Inf))
+  edges <- data.frame(source = "a", target = "b")
+  expect_warning(
+    w <- network(nodes, edges),
+    "^`value` has 2 infinite value\\(s\\); those nodes are drawn as missing\\.$"
+  )
+  expect_equal(w$x$data$columns$value, c(Inf, NA, -Inf))
+})
+
+test_that("network() sends a value and a colour per node", {
+  nodes <- data.frame(
+    id = c("a", "b", "c"),
+    value = c(1.5, NA, -2),
+    color = c("#ff0000", NA, "grey40"),
+    stringsAsFactors = FALSE
+  )
+  edges <- data.frame(source = "a", target = "b", stringsAsFactors = FALSE)
+  # A missing value is drawn grey with an NA entry, as documented, so it
+  # gives no warning.
+  expect_no_warning(
+    w <- network(nodes, edges,
+      colormap = "rdbu", vmax = 3, legend_title = "log2 fold change"
+    )
+  )
+  expect_equal(w$x$data$columns$value, c(1.5, NA, -2))
+  # An R colour name CSS lacks goes as hex; a missing colour stays NA.
+  expect_equal(w$x$data$meta$nodeColor, c("#ff0000", NA, "#666666"))
+  expect_equal(w$x$options$colormap, "rdbu")
+  expect_equal(w$x$options$vmax, 3)
+  expect_null(w$x$options$vmin)
+  expect_equal(w$x$options$legendTitle, "log2 fold change")
+})
+
+test_that("network() checks its colour options", {
+  nodes <- data.frame(id = c("a", "b"), stringsAsFactors = FALSE)
+  edges <- data.frame(source = "a", target = "b", stringsAsFactors = FALSE)
+  expect_error(network(nodes, edges, colormap = "magma"), "should be one of")
+  expect_error(network(nodes, edges, vmin = NA), "single finite number")
+  expect_error(
+    network(nodes, edges, legend_title = 3), "`legend_title` has to be"
+  )
+  expect_error(
+    network(transform(nodes, value = c("x", "y")), edges),
+    "`value` has to be numeric"
+  )
+})
+
+test_that("network() select_labels names node ids", {
+  nodes <- data.frame(id = c("JUN", "FOS", "MYC"), stringsAsFactors = FALSE)
+  edges <- data.frame(source = "JUN", target = "FOS", stringsAsFactors = FALSE)
+  w <- network(nodes, edges, select_labels = c("JUN", "MYC", "JUN", NA))
+  expect_equal(w$x$options$selectLabels, c("JUN", "MYC"))
+  expect_warning(
+    w <- network(nodes, edges, select_labels = c("JUN", "TP53")),
+    "names 1 node\\(s\\) not in the `id` column: TP53"
+  )
+  expect_equal(w$x$options$selectLabels, "JUN")
+  expect_error(
+    network(nodes, edges, select_labels = 1:2), "character vector of node ids"
+  )
+  expect_null(network(nodes, edges)$x$options$selectLabels)
+})
+
+test_that("network() takes a link group and a link key", {
+  nodes <- data.frame(
+    id = c("n1", "n2"), gene = c("JUN", "FOS"), stringsAsFactors = FALSE
+  )
+  edges <- data.frame(source = "n1", target = "n2", stringsAsFactors = FALSE)
+  w <- network(nodes, edges, link_group = "genes", link_key = "gene")
+  expect_equal(w$x$options$linkGroup, "genes")
+  expect_equal(w$x$options$linkKey, "key")
+  expect_equal(w$x$data$columns$key, c("JUN", "FOS"))
+  w <- network(nodes, edges)
+  expect_null(w$x$options$linkGroup)
+  expect_null(w$x$options$linkKey)
+  expect_error(
+    network(nodes, edges, link_key = "symbol"), "which `data` does not have"
+  )
+})
+
+test_that("size_by sizes the nodes by area and sends a key of round values", {
+  nodes <- data.frame(id = c("a", "b", "c", "d"), partners = c(1, 37, NA, 19))
+  edges <- data.frame(source = "a", target = "b")
+  w <- network(nodes, edges, size_by = "partners")
+  size <- w$x$data$columns$size
+  expect_equal(size[c(1, 2)], c(3, 12))
+  expect_true(is.na(size[3]))
+  # Half way in value is half way in area.
+  expect_equal(size[4]^2, (9 + 144) / 2)
+  key <- w$x$options$sizeKey
+  expect_equal(key$title, "partners")
+  expect_equal(unlist(key$values), c(10, 20, 30))
+  expect_equal(unlist(key$radii), sqrt(9 + 135 * (c(10, 20, 30) - 1) / 36))
+  # The key goes as arrays, one value too.
+  json <- as.character(htmlwidgets:::toJSON(w$x$options))
+  expect_match(json, '"values":\\[10,20,30\\]')
+  one <- network(data.frame(id = c("a", "b"), k = c(4, 4)), edges,
+    size_by = "k", size_range = c(2, 6), size_title = "links"
+  )
+  expect_equal(one$x$data$columns$size, rep(sqrt((4 + 36) / 2), 2))
+  expect_match(as.character(htmlwidgets:::toJSON(one$x$options)),
+    '"sizeKey":\\{"title":"links","values":\\[4\\],"radii":\\['
+  )
+  # Plain sizes in px send no key.
+  plain <- network(data.frame(id = c("a", "b"), size = c(4, 8)), edges)
+  expect_null(plain$x$options$sizeKey)
+})
+
+test_that("the round values of the size key match JavaScript's", {
+  expect_equal(bv_size_breaks(1, 37), c(10, 20, 30))
+  expect_equal(bv_size_breaks(0, 1), c(0, 0.2, 0.4, 0.6, 0.8, 1))
+  expect_equal(bv_size_breaks(3, 1200), c(200, 400, 600, 800, 1000, 1200))
+  expect_equal(bv_size_breaks(5, 5), 5)
+})
+
+test_that("size_by checks its column and the range", {
+  nodes <- data.frame(id = c("a", "b"), k = c(1, Inf), size = c(3, 4))
+  edges <- data.frame(source = "a", target = "b")
+  expect_error(network(nodes, edges, size_by = "deg"),
+    "`size_by` has to name a column of `nodes`"
+  )
+  expect_error(network(nodes, edges, size_by = "k"),
+    "Give `size_by` or a `size` column of `nodes`, not both"
+  )
+  nodes$size <- NULL
+  expect_error(network(nodes, edges, size_by = "k", size_range = c(0, 4)),
+    "`size_range` has to be two numbers above 0"
+  )
+  expect_error(network(nodes, edges, size_by = "k", size_title = NA),
+    "`size_title` has to be a single string"
+  )
+  expect_warning(
+    w <- network(nodes, edges, size_by = "k"),
+    "`k` has 1 infinite value\\(s\\); those nodes take `default_node_size`"
+  )
+  expect_true(is.na(w$x$data$columns$size[2]))
 })

@@ -1,5 +1,52 @@
 # plotomics 0.3.0
 
+## New features
+
+* `copy_number()` draws copy number segments along the whole genome, for one
+  sample or a cohort, coloured by value or by sample. `gistic()` draws the
+  G-scores of a GISTIC run, amplifications above the axis and deletions below
+  it, with a label on each peak; `gistic_peaks()` reads the peaks and their
+  genes from the files GISTIC writes. Both plots share one genome axis, for
+  hg38, hg19 or the chromosome sizes of another genome, that zooms down to
+  10 kb. `genomeOutput()` and `renderGenome()` are their Shiny bindings.
+* `manhattan()` draws the p-values of a GWAS along the genome, with lines
+  at p = 5e-8 and 1e-5 and the rsID of the lead variant of each locus, and
+  `manhattan_thin()` keeps the variants of a GWAS that change the picture.
+  `rainfall()` draws each SNV of one tumour at its distance to the SNV
+  before it, on a log axis, coloured by its substitution class, and marks
+  the kataegis foci that `kataegis()` finds. Both draw their points with
+  WebGL.
+* `karyotype()` draws the chromosomes as ideograms with their Giemsa bands,
+  with the variants and the copy number segments of a sample beside them
+  and a strip of the number of variants per Mb. `karyotypeOutput()` and
+  `renderKaryotype()` are its Shiny bindings. `copy_number_heatmap()` draws
+  the segments of a cohort on the genome axis as a heatmap, one row per
+  sample.
+* A new article, "Plots along the whole genome", on the website.
+* `network()` colours the nodes by a numeric `value` column on a colour bar,
+  with `colormap`, `vmin`, `vmax`, `vcenter` and `legend_title`, or by a
+  `color` column of their own colours. `select_labels` names nodes whose
+  labels show at every zoom, clear of each other. `network()` takes part in
+  `link_plots()`, with `link_group` and `link_key`.
+* `network(size_by = )` names a numeric node column that sets the size of
+  each node, its area growing linearly with the value between the two radii
+  of `size_range`, with a key of the sizes titled by `size_title`.
+* A "Gene networks" article: the STRING network of the airway genes that
+  respond to dexamethasone, its communities from igraph, the network linked
+  to the volcano, and a co-expression network of PBMC marker genes. igraph
+  is in Suggests.
+* `fishplot()` draws the clones of a tumour across time points as nested
+  shapes, with a clone tree and a legend, and `fishplotOutput()` and
+  `renderFishplot()` put it in a Shiny app. Each clone is as tall as its
+  cell fraction and sits inside its parent. `fishplot()` stops with an
+  error that names the time point and the clone when the children of a
+  clone add up to more than it. `annotations` gives each clone a short text,
+  such as the genes of its driver mutations, shown in the tree and the
+  tooltip.
+* A "Clonal evolution" article: the clones of AML1, a relapsed acute
+  myeloid leukaemia, from clonevol, in a fish plot, with a scatter of the
+  variant allele frequencies of the primary tumour and the relapse.
+
 ## Changes
 
 * `vignette("plotomics")` runs its examples: a volcano plot and a heatmap of
@@ -311,6 +358,9 @@
 * `hic()` draws its map in every browser; it was blank.
 * `volcano()`: a p-value of 0 is drawn at the top of the plot, rows with a
   missing coordinate are left out, and labels no longer overlap.
+* `volcano()` and `network()`: a label asked for by name with no free place
+  keeps clear of the other labels when it can, by covering another point or
+  crossing a leader line; it was drawn over them.
 * `network()`: negative weights no longer stop the layout, and edge widths
   scale to 1.7 to 6 px.
 * `treemap()` draws without a value column, sums leaves only, and names its
@@ -411,45 +461,45 @@ the RStudio Viewer, R Markdown, Quarto and Shiny, and every one ships a matching
 
 ## Expression and abundance
 
-* `volcano()` -- differential expression, effect size against significance.
-* `bioheatmap()` (alias `heatmap_plotomics()`) -- large sample-by-gene matrices.
+* `volcano()`: differential expression, effect size against significance.
+* `bioheatmap()` (alias `heatmap_plotomics()`): large sample-by-gene matrices.
   Named to avoid masking `stats::heatmap()`.
-* `clustermap()` -- expression matrix with row and column dendrograms.
-* `dotplot()` -- marker genes by group, dot area for the fraction expressing and
+* `clustermap()`: expression matrix with row and column dendrograms.
+* `dotplot()`: marker genes by group, dot area for the fraction expressing and
   colour for the level.
-* `violin()` -- one row per feature, one violin per group. `violin_density()`
+* `violin()`: one row per feature, one violin per group. `violin_density()`
   computes the densities in R.
 
 ## Single-cell and spatial
 
-* `embedding()` -- UMAP, t-SNE and PCA scatter at several hundred thousand
+* `embedding()`: UMAP, t-SNE and PCA scatter at several hundred thousand
   points. A factor `color` column pins the legend order and keeps unused levels,
   the way `drop = FALSE` does in ggplot2.
-* `spatial()` -- measurements at their slide coordinates over the histology
-  image, with image and spots sharing one fit so they cannot drift apart on
+* `spatial()`: measurements at their slide coordinates over the histology
+  image, with image and spots sharing one fit, so they stay aligned on
   resize.
 
 ## Cohort and variant genomics
 
-* `oncoplot()` -- the cohort alteration landscape, with mutation-burden and
+* `oncoplot()`: the alterations of a cohort, with mutation-burden and
   per-gene frequency barplots and clinical annotation strips.
   `oncoplot_memo_sort()` produces the conventional column order.
-* `lollipop()` -- variants along a protein over its domain architecture.
-* `km()` -- Kaplan-Meier curves with censoring ticks, confidence bands and a
+* `lollipop()`: variants along a protein over its domain architecture.
+* `km()`: Kaplan-Meier curves with censoring ticks, confidence bands and a
   number-at-risk table. Accepts a `survival::survfit` object directly.
-* `bioprofile()` -- grouped categorical profile, built for the 96-context
+* `bioprofile()`: grouped categorical profile, built for the 96-context
   mutational signature layout.
 
 ## Sets, hierarchies and networks
 
-* `upset()` -- set intersections for the many-set case.
+* `upset()`: set intersections for more sets than a Venn diagram can draw.
   `upset_intersections()` computes exclusive intersections, so columns sum to the
-  union rather than double-counting.
-* `treemap()` -- hierarchical gene-set and pathway composition.
-* `network()` -- large biological networks, with directed edges, per-edge colour
+  union with no element counted twice.
+* `treemap()`: hierarchical gene-set and pathway composition.
+* `network()`: large biological networks, with directed edges, per-edge colour
   and node-click selection that pushes the clicked id to
   `input$<outputId>_selected` in Shiny.
 
 ## Genome and chromatin
 
-* `hic()` -- Hi-C contact matrices with level-of-detail tiling.
+* `hic()`: Hi-C contact matrices with level-of-detail tiling.

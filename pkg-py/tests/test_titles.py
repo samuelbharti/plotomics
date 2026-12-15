@@ -21,6 +21,20 @@ def _plots():
     m = np.array([[1.0, 2.0, 3.0], [4.0, 5.0, 7.0]])
     return {
         "Clustermap": lambda **k: plotomics.Clustermap(m, **k),
+        "CopyNumber": lambda **k: plotomics.CopyNumber(
+            {"chrom": [5], "start": [89908905], "end": [157726274], "value": [-0.94]},
+            **k,
+        ),
+        "CopyNumberHeatmap": lambda **k: plotomics.CopyNumberHeatmap(
+            {
+                "sample": ["TCGA-AB-2878"],
+                "chrom": [5],
+                "start": [89908905],
+                "end": [157726274],
+                "value": [-0.94],
+            },
+            **k,
+        ),
         "Dotplot": lambda **k: plotomics.Dotplot(
             pd.DataFrame(
                 {
@@ -35,12 +49,38 @@ def _plots():
         "Embedding": lambda **k: plotomics.Embedding(
             {"x": [1.0, 2.0], "y": [2.0, 1.0]}, **k
         ),
+        "Fishplot": lambda **k: plotomics.Fishplot(
+            [[100.0, 100.0], [40.0, 90.0]], [0, 1], **k
+        ),
+        "Gistic": lambda **k: plotomics.Gistic(
+            {
+                "Type": ["Amp"],
+                "Chromosome": [11],
+                "Start": [118345896],
+                "End": [118349414],
+                "-log10(q-value)": [7.94],
+                "G-score": [0.189],
+            },
+            **k,
+        ),
         "Heatmap": lambda **k: plotomics.Heatmap(m, **k),
         "HiC": lambda **k: plotomics.HiC(np.array([[4.0, 1.0], [1.0, 4.0]]), **k),
         "IGV": lambda **k: plotomics.IGV(**k),
+        "Karyotype": lambda **k: plotomics.Karyotype(
+            {"chrom": ["21"], "pos": [36252869]}, **k
+        ),
         "Km": lambda **k: plotomics.Km({"time": [0, 5], "surv": [1, 0.5]}, **k),
         "Lollipop": lambda **k: plotomics.Lollipop(
             {"position": [10], "count": [2]}, length=100, **k
+        ),
+        "Manhattan": lambda **k: plotomics.Manhattan(
+            {
+                "chrom": [10],
+                "pos": [112995025],
+                "p": [2.55e-41],
+                "rsid": ["rs35198068"],
+            },
+            **k,
         ),
         "Network": lambda **k: plotomics.Network(
             {"id": ["a", "b"]}, {"source": ["a"], "target": ["b"]}, **k
@@ -50,6 +90,15 @@ def _plots():
             **k,
         ),
         "Profile": lambda **k: plotomics.Profile({"value": [1.0, 2.0]}, **k),
+        "Rainfall": lambda **k: plotomics.Rainfall(
+            {
+                "Chromosome": ["1", "1"],
+                "Start_Position": [11383606, 11603178],
+                "Reference_Allele": ["G", "C"],
+                "Tumor_Seq_Allele2": ["C", "T"],
+            },
+            **k,
+        ),
         "Spatial": lambda **k: plotomics.Spatial(
             {"x": [1.0, 2.0], "y": [2.0, 1.0]}, **k
         ),
@@ -76,7 +125,7 @@ def _plots():
 
 def test_every_plot_takes_the_three_texts():
     plots = _plots()
-    assert len(plots) == 16
+    assert len(plots) == 23
     for name in plots:
         params = inspect.signature(getattr(plotomics, name).__init__).parameters
         for key in TEXTS:

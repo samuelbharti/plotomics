@@ -87,7 +87,8 @@ numbers of the selected points, so it indexes your table:
 
 ```{python}
 #| eval: false
-plot = Volcano(points)
+plot = Volcano(points, title="Dexamethasone in airway smooth muscle cells",
+               subtitle="airway, DESeq2, 16,596 genes")
 plot  # select some genes in the plot, then run the next cell
 
 de.iloc[plot.selected]
@@ -114,8 +115,15 @@ The articles take the same steps from the objects of a full analysis:
   object.
 - [Differential expression results](articles/differential-expression.qmd),
   with a heatmap of the top genes linked to the volcano.
+- [Gene networks](articles/network-analysis.qmd), with the STRING network
+  of the airway genes and a co-expression network of PBMC marker genes.
 - [Mutations from a MAF file](articles/cancer-genomics.qmd), with an
   oncoplot, a lollipop plot and survival curves.
+- [Plots along the whole genome](articles/genome-wide-plots.qmd), with
+  copy number segments and a heatmap of them, GISTIC peaks, a Manhattan
+  plot, a rainfall plot and a karyotype.
+- [Clonal evolution](articles/clonal-evolution.qmd), with the clones of a
+  relapsed leukaemia in a fish plot and the VAFs of their mutations.
 - [Plots in notebooks and apps](articles/apps.qmd), for marimo, Shiny for
   Python and Streamlit.
 

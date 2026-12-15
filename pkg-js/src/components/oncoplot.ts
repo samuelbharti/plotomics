@@ -79,7 +79,7 @@ import {
   axisStyle,
 } from "../core/index.js";
 import { type TitleOptions, withTitles } from "../core/titles.js";
-import { guardDestroy } from "../core/dom.js";
+import { escapeHTML, guardDestroy } from "../core/dom.js";
 import {
   canvasColours,
   hideUnreadableColours,
@@ -235,8 +235,8 @@ const LEGEND_STACK_GAP = 8;
 /** Largest share of the height a legend above or below the plot takes. */
 const LEGEND_ROW_SHARE = 0.2;
 /**
- * Default colors for annotation strips: Tableau 10, then the pale half of
- * PALETTE_20, 19 colors in all. The first ten are strong enough to read on a
+ * Default colours for annotation strips: Tableau 10, then the pale half of
+ * PALETTE_20, 19 colours in all. The first ten are strong enough to read on a
  * thin strip.
  */
 const ANNOTATION_PALETTE = [
@@ -290,7 +290,7 @@ function oncoText(s: TextSizes) {
 }
 
 // ---------------------------------------------------------------------------
-// Pure helpers (unit-tested without a GPU; see test/oncoplot.test.ts)
+// Pure helpers (unit-tested without a browser; see test/oncoplot.test.ts)
 // ---------------------------------------------------------------------------
 
 export interface OncoplotLayout {
@@ -731,9 +731,9 @@ const createUntitled: PlotomicsFactory<OncoplotOptions> = (el, initial) => {
     );
   }
   /**
-   * Colors for each annotation strip. Without given colors, the strips use a
+   * Colours for each annotation strip. Without given colours, the strips use a
    * palette of their own, and each strip continues it after the strips
-   * before. Strips with 19 levels or fewer in total therefore share no color;
+   * before. Strips with 19 levels or fewer in total therefore share no colour;
    * past 19, the palette starts again.
    */
   function annPalettes(): string[][] {
@@ -972,7 +972,7 @@ const createUntitled: PlotomicsFactory<OncoplotOptions> = (el, initial) => {
       const bar = ann ? null : barTip(px, py);
       if (ann) {
         tooltip.show(
-          `<b>${esc(ann.sample)}</b><br/>${esc(ann.name)}: ${esc(ann.value)}`,
+          `<b>${escapeHTML(ann.sample)}</b><br/>${escapeHTML(ann.name)}: ${escapeHTML(ann.value)}`,
           lastPointer.x,
           lastPointer.y,
         );
@@ -996,7 +996,7 @@ const createUntitled: PlotomicsFactory<OncoplotOptions> = (el, initial) => {
     const g = genes()[hit.row] ?? `row ${hit.row}`;
     const s = samples()[hit.col] ?? `col ${hit.col}`;
     tooltip.show(
-      `<b>${esc(g)}</b><br/>${esc(s)}<br/>${esc(cls)}`,
+      `<b>${escapeHTML(g)}</b><br/>${escapeHTML(s)}<br/>${escapeHTML(cls)}`,
       lastPointer.x,
       lastPointer.y,
     );
@@ -1029,8 +1029,8 @@ const createUntitled: PlotomicsFactory<OncoplotOptions> = (el, initial) => {
       const col = Math.floor(cx / layout.cellW);
       if (!tmb || col < 0 || col >= C) return null;
       const lines = [
-        `<b>${esc(samples()[col] ?? `col ${col}`)}</b>`,
-        `${esc(opts.burdenLabel)}: ${esc(formatValue(tmb[col] as number))}`,
+        `<b>${escapeHTML(samples()[col] ?? `col ${col}`)}</b>`,
+        `${escapeHTML(opts.burdenLabel)}: ${escapeHTML(formatValue(tmb[col] as number))}`,
       ];
       if (codes) {
         const byClass = new Map<number, number>();
@@ -1042,7 +1042,7 @@ const createUntitled: PlotomicsFactory<OncoplotOptions> = (el, initial) => {
         for (const [code, n] of [...byClass].sort((a, b) => a[0] - b[0])) {
           const name = cls[code - 1];
           const label = name === null ? "NA" : (name ?? "altered");
-          lines.push(`${esc(label)}: ${n}`);
+          lines.push(`${escapeHTML(label)}: ${n}`);
         }
       }
       return lines.join("<br/>");
@@ -1064,9 +1064,9 @@ const createUntitled: PlotomicsFactory<OncoplotOptions> = (el, initial) => {
       const freq = data.columns.freq as ArrayLike<number> | undefined;
       const pct = freq ? (freq[row] as number) : (100 * n) / Math.max(1, C);
       return (
-        `<b>${esc(genes()[row] ?? `row ${row}`)}</b><br/>` +
-        `${n} of ${C.toLocaleString()} ${esc(sampleUnit(C))} altered ` +
-        `(${esc(formatValue(pct))}%)`
+        `<b>${escapeHTML(genes()[row] ?? `row ${row}`)}</b><br/>` +
+        `${n} of ${C.toLocaleString()} ${escapeHTML(sampleUnit(C))} altered ` +
+        `(${escapeHTML(formatValue(pct))}%)`
       );
     }
     return null;
@@ -1371,8 +1371,8 @@ const createUntitled: PlotomicsFactory<OncoplotOptions> = (el, initial) => {
   }
 
   /**
-   * Draw the altered cells again for the emphasis of now: put back the
-   * copy of the grid under them, then draw them over it.
+   * Draw the altered cells again for the current emphasis: put back the copy of
+   * the grid under them, then draw them over it.
    */
   function paintCells() {
     const ctx = canvas.getContext("2d");
@@ -1725,19 +1725,6 @@ export const createOncoplot = withTitles(createUntitled);
 // ---- small utilities ----
 function fmtPct(v: number): string {
   return v >= 10 ? String(Math.round(v)) : v.toFixed(1);
-}
-function esc(s: string): string {
-  return s.replace(/[&<>"']/g, (c) =>
-    c === "&"
-      ? "&amp;"
-      : c === "<"
-        ? "&lt;"
-        : c === ">"
-          ? "&gt;"
-          : c === '"'
-            ? "&quot;"
-            : "&#39;",
-  );
 }
 function mergeOptions(
   base: OncoplotOptions,

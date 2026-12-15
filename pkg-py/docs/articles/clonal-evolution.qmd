@@ -1,0 +1,196 @@
+---
+title: Clonal evolution
+---
+
+This article follows the clones of one tumour from diagnosis to relapse.
+It starts from the variant allele frequencies (VAF) of its somatic
+mutations in two samples, where mutations that move together form
+clusters, and draws the clones that those clusters define in a fish plot,
+with the clone tree beside it.
+
+The case is AML1, an acute myeloid leukaemia sampled at diagnosis (the
+primary tumour) and at relapse, and sequenced with whole genomes and deep
+targeted validation by Ding et al. (2012). The R package clonevol (Dang et
+al. 2017) ships its variants as `data(aml1)`, with the cluster of each
+variant and the clonal models clonevol infers from them.
+
+```bash
+pip install plotomics pandas
+```
+
+## With clonevol
+
+clonevol takes one row per variant, with its cluster and its VAF in each
+sample in percent. `infer.clonal.models()` finds the models that fit the
+VAFs: which cluster descends from which, and the cell fraction of each
+clone in each sample. `generateFishplotInputs()` turns each model into the
+parent of each clone and a matrix of cell fractions, one row per clone and
+one column per sample. clonevol is an R package, so this step runs in R;
+the code below is the clonevol example for AML1. It is not run here.
+`scripts/demo-data/make_clonevol.R` in the plotomics repository ran
+`generateFishplotInputs()` on the models that `data(aml1)` holds and kept
+the first one, which the next section reads.
+
+```r
+library(clonevol)
+
+data(aml1)
+y <- infer.clonal.models(
+  variants = aml1$variants,
+  cluster.col.name = "cluster",
+  vaf.col.names = aml1$params$vaf.col.names,
+  subclonal.test = "bootstrap",
+  subclonal.test.model = "non-parametric",
+  num.boots = 1000,
+  founding.cluster = 1,
+  cluster.center = "mean",
+  ignore.clusters = NULL,
+  min.cluster.vaf = 0.01,
+  sum.p = 0.05,
+  alpha = 0.05
+)
+f <- generateFishplotInputs(results = y)
+model <- f$all[[1]]
+```
+
+## Read the clones
+
+The `example_data` module of these docs reads the saved model: the clones
+with their parents and colours, the cell fraction of each clone in each
+sample, and the variants.
+
+```{python}
+from example_data import aml1_clones
+
+aml1 = aml1_clones()
+clones, fractions, variants = aml1["clones"], aml1["fractions"], aml1["variants"]
+clones
+```
+
+```{python}
+fractions
+```
+
+```{python}
+variants["cluster"].value_counts().sort_index()
+```
+
+Each clone is named after the cluster of mutations that founds it. Clone 1
+is the founding clone: every leukaemic cell carries its 305 mutations, so
+its cell fraction is 100 percent in both samples. Clones 2 and 3 descend
+from it, clone 4 from clone 3, and clone 5 from clone 4. A clone's cell
+fraction counts the cells of its descendants too, so clone 3 holds clones 4
+and 5.
+
+## Variant allele frequencies
+
+A heterozygous mutation that every cell of a sample carries has a VAF of 50
+percent, so a mutation's VAF is about half the share of cells that carry
+it. `Embedding` draws any two numeric columns as `x` and `y`, here the VAF
+of each variant in the two samples, coloured by cluster in the colours
+clonevol gave the clones. Hover a point for the gene of a driver mutation.
+
+```{python}
+import pandas as pd
+from plotomics import Embedding
+
+cluster = "cluster " + variants["cluster"]
+Embedding(
+    pd.DataFrame({
+        "x": variants["vaf_primary"],
+        "y": variants["vaf_relapse"],
+        "color": pd.Categorical(variants["cluster"], categories=clones["clone"]),
+        "label": cluster.where(
+            variants["gene"] == "-", variants["gene"] + ", " + cluster
+        ),
+    }),
+    theme={"categorical": list(clones["color"])},
+    show_axes=True,
+    x_label="VAF in the primary tumour (%)",
+    y_label="VAF at relapse (%)",
+    title="Variant allele frequencies of AML1",
+    subtitle="378 variants in the primary tumour and at relapse, coloured by their clonevol cluster",
+)
+```
+
+The 305 variants of cluster 1 sit near 45 percent in both samples, among
+them the driver mutations in SMC3 and PTPRT. The 4 variants of cluster 2
+are near 25 percent in the primary tumour and near 0 at relapse. Clusters
+3, 4 and 5 rise to about 40 percent at relapse, from about 16, 3 and 0
+percent in the primary tumour. Cluster 5, with 63 variants the largest
+after cluster 1, holds the driver mutations in ETV6 and MYO18B.
+
+## Fish plot of the clones
+
+`Fishplot` takes the cell fractions as a DataFrame, one row per clone and
+one column per time point, and the parent of each clone, missing for the
+founding clone. The index names the clones and the columns name the time
+points. `annotations` gives each clone a short text, here the genes of its
+driver mutations: those of the variants that the `driver` column marks,
+keyed by the cluster that founds the clone.
+
+```{python}
+drivers = (
+    variants[variants["driver"]]
+    .groupby("cluster", sort=False)["gene"]
+    .agg(", ".join)
+)
+drivers
+```
+
+```{python}
+from plotomics import Fishplot
+
+Fishplot(
+    fractions,
+    clones["parent"],
+    colors=list(clones["color"]),
+    annotations=drivers,
+    time_label="sample",
+    title="Clonal evolution of a relapsed leukaemia",
+    subtitle="AML1, acute myeloid leukaemia (Ding et al. 2012): 5 clones from clonevol",
+)
+```
+
+Each clone is as tall as its cell fraction at a time point, and sits
+inside its parent. Clone 2, half the cells of the primary tumour, is gone
+at relapse. Clone 3 and its descendants grow from 37 percent to 97, and
+clone 5, at 0 percent in the primary tumour, fills 93 percent of the
+relapse. Left of the primary tumour the clones come in, the founding clone
+first and each level of descendants a little later; `pad_left` sets that
+room, and 0 starts them at full height. The tree names the driver genes
+after clones 1 and 5; the variants of clusters 2, 3 and 4 hold no driver
+mutation.
+
+The plot knows only the two samples. Between them the heights follow a
+smooth curve, which shows the change and not when it happened. With the
+dates of the samples, `time_values` places them along the axis by time.
+
+Hover a clone in the shapes, the tree or the legend to pick it out with
+its descendants and read its driver genes and its cell fraction in each
+sample. A click keeps it picked out until a second click.
+
+## Fractions that do not nest
+
+The children of a clone hold some of its cells, so at every time point
+they add up to no more than it. `Fishplot` checks this, and an error names
+the time point and the clone. Here clone 5 is given 98 percent at relapse,
+more than the 95.758 of its parent, clone 4:
+
+```{python}
+wrong = fractions.copy()
+wrong.loc["5", "relapse"] = 98
+try:
+    Fishplot(wrong, clones["parent"])
+except ValueError as error:
+    print(error)
+```
+
+The article [Mutations from a MAF file](cancer-genomics.qmd) draws
+the mutations of 193 more patients with acute myeloid leukaemia, those
+of TCGA LAML, and the article
+[Plots along the whole genome](genome-wide-plots.qmd) their copy
+number along the genome.
+
+Data: AML1 (Ding et al. 2012), as shipped in clonevol (Dang et al. 2017),
+GPL-3.

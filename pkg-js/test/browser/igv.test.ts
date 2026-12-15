@@ -138,7 +138,7 @@ describe("igv component in a browser", () => {
   it("loads a track with no type once", async () => {
     const el = mountPoint();
     // igv.js fills in the type and the order of a track in the config it is
-    // given; before the fix that changed the key, and the track loaded again.
+    // given; the track still loads once.
     const genome = JSON.stringify(config.reference);
     instance = createIgv(el, {
       options: {
@@ -175,8 +175,6 @@ describe("igv component in a browser", () => {
     live.setOptions({ ...options(), locus: "chrT:50-600" });
     live.setOptions({ ...options(), locus: "chrT:60-700" });
     await wait(1500);
-    // Before the fix igv.js wrote into the stored config, which then no
-    // longer matched the next copy, so each change built a new browser.
     expect(find(el, ".igv-container")).toEqual([view]);
     expect(labelled(el, "beds")).toBe(1);
   });
@@ -206,7 +204,6 @@ describe("igv component export and failure", () => {
     ).documentElement;
     const w = Number.parseFloat(padded.getAttribute("width") ?? "");
     const h = Number.parseFloat(padded.getAttribute("height") ?? "");
-    // Before the fix igv had no PNG export.
     const blob = await live.exportPNG?.(1);
     expect(blob?.type).toBe("image/png");
     const bmp = await createImageBitmap(blob as Blob);
@@ -241,7 +238,6 @@ describe("igv component export and failure", () => {
       },
     });
     const live = instance;
-    // Before the fix igv's spinner kept turning, with no word of the reason.
     await expect
       .poll(() => el.querySelector('[role="alert"]')?.textContent ?? "", {
         timeout: 30_000,
@@ -249,8 +245,6 @@ describe("igv component export and failure", () => {
       })
       .toContain("IGV could not start");
     expect(live.exportSVG?.()).toBeNull();
-    // Before the fix the message sat inside the element igv.js draws in,
-    // which shows none of its own children, so it never showed.
     const note = el.querySelector('[role="alert"]') as HTMLElement;
     expect(note.getBoundingClientRect().height).toBeGreaterThan(0);
   });
@@ -263,8 +257,6 @@ describe("igv component export and failure", () => {
         options: { genome: null, config: { loadDefaultGenomes: false } },
       });
       const live = instance;
-      // Before the fix igv's navigation bar showed over an empty view, with
-      // its spinner turning.
       await expect
         .poll(() => el.querySelector('[role="status"]')?.textContent ?? "", {
           timeout: 30_000,
@@ -327,7 +319,6 @@ describe("igv component look", () => {
       (n) => n.textContent?.trim() === "beds",
     ) as HTMLElement;
     const style = getComputedStyle(label);
-    // Before the fix igv.js drew a dark box around each name.
     expect(style.borderTopStyle).toBe("none");
     expect(style.color).toBe(cssColor(defaultTheme.muted));
     expect(style.fontFamily).toBe(
@@ -406,8 +397,7 @@ describe("igv component look", () => {
     const muted = cssColor(defaultTheme.muted);
     const texts = Array.from(doc.querySelectorAll("text"));
     const fill = (n: Element) => cssColor(n.getAttribute("fill") ?? "black");
-    // Track names: muted text with no box around it. Before the fix they
-    // were dark grey in a dark outline.
+    // Track names: muted text with no box around it.
     for (const name of ["beds", "later"]) {
       const text = texts.find((t) => t.textContent === name) as Element;
       expect(fill(text)).toBe(muted);
@@ -449,7 +439,6 @@ describe("igv component look", () => {
         interval: 250,
       })
       .toContain("<svg");
-    // Before the fix igv.js drew an empty rounded outline there.
     expect(find(el, ".igv-ideogram-canvas")).toEqual([]);
   });
 

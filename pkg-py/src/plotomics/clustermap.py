@@ -37,13 +37,13 @@ class Clustermap(PlotomicsWidget):
     """Hierarchically-clustered expression heatmap with dendrograms.
 
     The plot follows the style of ``seaborn.clustermap`` and Morpheus. The
-    matrix is drawn on a GPU or canvas data layer, so large matrices stay
-    smooth, and the dendrograms, tick labels and colorbar are vector overlays.
-    Agglomerative clustering reorders the rows and columns, so structure
-    appears as blocks along the diagonal. A matrix with more rows or columns
-    than the plot has pixels is pooled for drawing: each pixel shows the mean
-    of the cells under it, so a lone outlier row still shows, fainter the more
-    rows share its pixel.
+    matrix is drawn on a canvas, so large matrices stay interactive, and the
+    dendrograms, tick labels and colour bar are vector overlays. Agglomerative
+    clustering reorders the rows and columns, so structure appears as blocks
+    along the diagonal. A matrix with more rows or columns than the plot has
+    pixels is pooled for drawing: each pixel shows the mean of the cells under
+    it, so a lone outlier row still shows, fainter the more rows share its
+    pixel.
 
     Clustering builds a full distance matrix, so its time and memory grow
     with the square of the number of rows or columns, and it runs in the
@@ -74,7 +74,7 @@ class Clustermap(PlotomicsWidget):
         and it assumes the euclidean metric (a warning says so for
         correlation).
     colormap:
-        Color ramp: sequential ``"viridis"`` or ``"ltc"`` (an earthy teal to
+        Colour ramp: sequential ``"viridis"`` or ``"ltc"`` (an earthy teal to
         sand to rust ramp), or diverging ``"rdbu"`` or ``"ltcdiv"`` (its
         counterpart, neutral cream at the midpoint), whose range is symmetric
         about zero. ``None`` (the default) uses ``"rdbu"`` when ``z_score`` is
@@ -90,7 +90,7 @@ class Clustermap(PlotomicsWidget):
         z-scores, a single finite number. ``None`` uses 0. A sequential
         colormap ignores it.
     z_score:
-        Standardize each row to mean 0 and sd 1 before coloring.
+        Standardise each row to mean 0 and sd 1 before colouring.
     cluster_rows, cluster_cols:
         Cluster and reorder the rows or the columns. Ignored for an axis that
         has a precomputed ``row_linkage`` or ``col_linkage``.
@@ -101,7 +101,7 @@ class Clustermap(PlotomicsWidget):
         the text, every 2nd, 3rd or 4th label is drawn, and when they are
         smaller still, none.
     legend_title:
-        Colorbar legend title.
+        Colour bar legend title.
     row_labels, col_labels:
         Explicit labels. They override any labels taken from a DataFrame.
     row_linkage, col_linkage:
@@ -113,11 +113,12 @@ class Clustermap(PlotomicsWidget):
         ``{"left", "right", "height"}``; leaves are ``0..n-1`` and internal
         node ``k`` is ``n + k``).
     theme:
-        Optional theme overrides, forwarded to the JS renderer.
-        Its ``padding`` entry is the space in px between the edge of the widget
-        and the plot: one number for every side, or a dict with any of the keys
-        ``top``, ``right``, ``bottom`` and ``left``. A side left out keeps the
-        default of 10.
+        Optional dict of theme overrides, such as colours and fonts, merged
+        over the defaults of the plot in the browser. ``None`` uses the default
+        theme. Its ``padding`` entry is the space in px between the edge of the
+        widget and the plot: one number for every side, or a dict with any of
+        the keys ``top``, ``right``, ``bottom`` and ``left``. A side left out
+        keeps the default of 10.
         A colour given as a CSS custom property, such as
         ``"background": "var(--bg)"``, takes the value the page gives it when
         the plot draws. When the page later changes the property, the parts
@@ -248,11 +249,11 @@ class Clustermap(PlotomicsWidget):
     ) -> None:
         if metric not in _METRICS:
             raise ValueError(
-                "`metric` must be 'euclidean' or 'correlation'."
+                "`metric` has to be 'euclidean' or 'correlation'."
             )
         if linkage not in _LINKAGES:
             raise ValueError(
-                "`linkage` must be 'average', 'complete' or 'ward'."
+                "`linkage` has to be 'average', 'complete' or 'ward'."
             )
         if linkage == "ward" and metric != "euclidean":
             warnings.warn(
@@ -270,10 +271,10 @@ class Clustermap(PlotomicsWidget):
 
         arr, inferred_rows, inferred_cols = _as_matrix(matrix)
         if arr.ndim != 2:
-            raise ValueError("`matrix` must be 2-dimensional.")
+            raise ValueError("`matrix` has to be 2-dimensional.")
         nrows, ncols = arr.shape
         if nrows == 0 or ncols == 0:
-            raise ValueError("`matrix` must contain at least one row and one column.")
+            raise ValueError("`matrix` has to hold at least one row and one column.")
 
         if row_linkage is not None:
             row_linkage = _validate_linkage(row_linkage, int(nrows), "row_linkage")
@@ -335,7 +336,7 @@ class Clustermap(PlotomicsWidget):
             values = np.ascontiguousarray(arr, dtype=np.float32).reshape(-1)
         except (ValueError, TypeError):
             raise ValueError(
-                f"`matrix` must be numeric; got dtype {arr.dtype.name}"
+                f"`matrix` has to be numeric; got dtype {arr.dtype.name}."
             ) from None
         buffer, schema = pack_columns(
             {"values": values}, names={"values": "matrix"}
@@ -359,7 +360,9 @@ class Clustermap(PlotomicsWidget):
         unknown = [k for k in colors if k not in named]
         if unknown:
             raise ValueError(
-                "`annotation_colors` names no annotation: " + ", ".join(unknown[:5])
+                "`annotation_colors` names no annotation: "
+                + ", ".join(unknown[:5])
+                + "."
             )
 
         meta: dict[str, Any] = {"nrows": int(nrows), "ncols": int(ncols)}
@@ -473,6 +476,7 @@ def _by_name(
         raise ValueError(
             f"{owner} has no label for {axis}(s): "
             + ", ".join(str(m) for m in missing[:5])
+            + "."
         )
     return [keyed[lab] for lab in labels]
 
@@ -706,6 +710,7 @@ def _frame_rows(
             raise ValueError(
                 f"`{arg}` has no row for {axis}(s): "
                 + ", ".join(str(m) for m in missing[:5])
+                + "."
             )
         return [where[lab] for lab in labels]
     if len(names) != n:
@@ -811,47 +816,54 @@ def _validate_linkage(linkage: Any, n: int, name: str) -> list[int] | dict[str, 
         return _scipy_linkage(np.asarray(linkage, dtype=float), n, name)
     if isinstance(linkage, Mapping):
         if "order" not in linkage:
-            raise ValueError(f"`{name}` dict must contain an 'order' key.")
+            raise ValueError(
+                f"`{name}` has to have an `order` entry (0-based leaf order)."
+            )
         order = list(linkage["order"])
         merges = linkage.get("merges")
         if merges is not None:
             if not isinstance(merges, (list, tuple)):
-                raise ValueError(f"`{name}` 'merges' must be a list.")
+                raise ValueError(f"`{name}['merges']` has to be a list.")
             for m in merges:
                 if not (
                     isinstance(m, Mapping)
                     and all(k in m for k in ("left", "right", "height"))
                 ):
                     raise ValueError(
-                        f"`{name}` 'merges' must each supply 'left', 'right' "
-                        "and 'height'."
+                        f"Each entry of `{name}['merges']` has to have `left`, "
+                        "`right` and `height`."
                     )
     else:
         try:
             order = list(linkage)
         except TypeError:
             raise ValueError(
-                f"`{name}` must be a sequence of leaf indices or a dict with an "
-                "'order' key."
+                f"`{name}` has to be a sequence of leaf indices or a dict with "
+                "an `order` entry."
             ) from None
 
     if len(order) != n:
-        raise ValueError(f"`{name}` order has {len(order)} entries; expected {n}.")
+        raise ValueError(
+            f"`{name}` leaf order has {len(order)} entries; expected {n}."
+        )
     # Integer leaf indices only: accept ints and whole-valued floats (e.g. 2.0),
     # reject fractional floats and strings, as the R wrapper does, so
     # "0","1" or 0.5 are not silently coerced by int().
     cleaned: list[int] = []
     for v in order:
         if isinstance(v, bool):
-            raise ValueError(f"`{name}` order must contain integer leaf indices.")
+            raise ValueError(f"`{name}` leaf order has to hold integers.")
         if isinstance(v, (int, np.integer)):
             cleaned.append(int(v))
         elif isinstance(v, (float, np.floating)) and float(v).is_integer():
             cleaned.append(int(v))
         else:
-            raise ValueError(f"`{name}` order must contain integer leaf indices.")
+            raise ValueError(f"`{name}` leaf order has to hold integers.")
     if sorted(cleaned) != list(range(n)):
-        raise ValueError(f"`{name}` order must be a permutation of 0..{n - 1}.")
+        raise ValueError(
+            f"`{name}` leaf order has to be a length-{n} permutation of "
+            f"0..{n - 1}."
+        )
     if isinstance(linkage, Mapping):
         return {**linkage, "order": cleaned}
     return cleaned

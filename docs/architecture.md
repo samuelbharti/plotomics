@@ -3,14 +3,15 @@
 ## Goals
 
 1. A component's logic lives once, in TypeScript. R and Python are thin
-   wrappers, not reimplementations.
+   wrappers that call it.
 2. Large datasets stay smooth to interact with: rendering runs on the GPU or a
    canvas, data from Python travels as a binary buffer, and typed arrays run
    end to end.
 3. Figures are ready for publication: axes, labels and legends are vector
-   overlays, and plots export to SVG and PNG, not only as screenshots.
-4. Components can be built in parallel, because adding one touches almost only
-   new files.
+   overlays, and plots export to SVG and PNG.
+4. Adding a component touches almost only new files: the build finds its
+   entries by glob, and the few shared files are lists that take one more
+   entry.
 
 ## Layers
 
@@ -30,7 +31,7 @@
                                   │
                     ┌─────────────▼─────────────┐
                     │        plotomics/core        │
-                    │ contract · theme · color · │
+                    │ types · theme · color ·    │
                     │ transport · dom · export   │
                     └───────────────────────────┘
 ```
@@ -122,24 +123,22 @@ output. By component:
 | igv | streams and tiles internally | `igv.js` |
 | clustermap | canvas 2-D `ImageData`, one pixel per cell, then scaled | none: its own nearest-neighbour chain clustering |
 | treemap | canvas 2-D | `d3-hierarchy` for the squarified layout |
-| oncoplot, lollipop, km, profile, upset, violin, dotplot, spatial | canvas 2-D | none |
+| genome | canvas 2-D; past one mark per pixel, the bars of a pixel column draw as one and segments on the same pixels draw once. A matrix of one row per sample draws as an `ImageData` of one pixel per row and column, each pixel the value farthest from 0 of the segments on it. Points draw with WebGL, each genome position split in two float32 parts so a point stays on its base pair at 10 kb | `regl` for points |
+| karyotype | canvas 2-D; the ticks of one pixel in one colour draw once | none |
+| oncoplot, lollipop, km, profile, fishplot, upset, violin, dotplot, spatial | canvas 2-D | none |
 
-Two things in that table surprise people.
+The figures in the last row draw on a plain 2-D canvas, large ones included.
+They are bounded in one dimension (a gene panel, a set count, 96 contexts, a
+protein length) and only grow in the other: a 60 by 1,200 oncoplot, 72,000
+cells, draws without a GPU context. No component makes one DOM node per data
+point, with or without a shader.
 
-First, not every large figure needs WebGL. The last row is the omics gallery.
-These figures are bounded in one dimension (a gene panel, a set count, 96
-contexts, a protein length) and only grow in the other, so a plain 2-D canvas
-is the right tool: it draws a 60 by 1,200 oncoplot, 72,000 cells, without ever
-creating a GPU context. What counts is that nothing is per-datum DOM, whether
-or not a shader does the drawing.
+`clustermap` draws on a canvas, without WebGL. It writes one pixel per cell
+into an `ImageData` at the matrix's native size and lets the browser scale that
+up, which gives a correct large heatmap without a shader. `heatmap` uses `regl`
+and a float texture. The two look alike and are built differently.
 
-Second, `clustermap` draws on a canvas, without WebGL. It writes one pixel per
-cell into an `ImageData` at the matrix's native size and lets the browser scale
-that up, a cheap way to get a correct large heatmap without a shader.
-`heatmap` does use `regl` and a float texture. The two look alike but are built
-differently, so do not assume one from the other.
-
-The per-spot cost in the last row is real, though, and it bounds `spatial`: one
-canvas arc per spot suits Visium-scale slides of a few thousand spots. It is
-not the path for Xenium-scale single cells. Those go through `embedding`, which
-is built on `regl-scatterplot`, at the cost of the image underlay.
+The cost per spot bounds `spatial`, in the last row: one canvas arc per spot
+suits Visium-scale slides of a few thousand spots. Xenium-scale single cells go
+through `embedding`, which is built on `regl-scatterplot` and has no image
+underlay.

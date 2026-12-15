@@ -6,9 +6,10 @@ title: "Single-cell data"
 knitr::opts_chunk$set(collapse = TRUE, comment = "#>")
 ```
 
-This article draws the plots a single-cell analysis comes back to: the
-cells on the UMAP, marker genes as a dot plot and as violins, a heatmap of
-cell type means, and two views of the same cells linked together.
+A single-cell analysis comes back to the same few plots: the cells on the
+UMAP, marker genes as a dot plot and as violins, a heatmap of cell type
+means, and two views of the same cells linked together. Each section below
+draws one of them.
 
 The cells are PBMC 3k: 2,638 blood cells from 10x Genomics, processed as in
 the scanpy clustering tutorial, with UMAP coordinates and the louvain cell
@@ -19,8 +20,8 @@ types.
 plotomics reads plain columns. From a Seurat object, the coordinates come
 from `Embeddings()`, the cell types from `Idents()` and the expression from
 `FetchData()`. From a SingleCellExperiment, they come from `reducedDim()`,
-`colData()` and `logcounts()`. This code is not run here, since it needs an
-object of your own:
+`colData()` and `logcounts()`. The code needs an object of your own, so it
+is not run here:
 
 ```{r objects, eval = FALSE}
 # Seurat
@@ -223,6 +224,10 @@ by_nkg7 <- embedding(
 )
 link_plots(by_type, by_nkg7, channels = c("select", "hover", "view"))
 ```
+
+The article [Gene networks](network-analysis.html) draws 49 marker
+genes of these cells as a co-expression network, two genes linked when
+their expression rises and falls together across the cells.
 
 Data: PBMC 3k from 10x Genomics (CC BY 4.0), as processed in the scanpy
 tutorial.

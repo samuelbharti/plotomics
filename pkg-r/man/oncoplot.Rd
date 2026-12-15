@@ -54,11 +54,11 @@ to count unaltered samples of the cohort too.}
 
 \item{classes}{Character vector of alteration classes, which fixes both the
 legend order and the colour assignment. Defaults to the classes present,
-most frequent first, with equal counts by name in code point order, as in
-Python. A missing class (\code{NA}) stops with an error, unless \code{classes} holds
-\code{NA} too: then it is a class of its own, sent as null. A gene and sample
-with two or more different classes is drawn as \code{"Multi-hit"}, in dark grey,
-which is added to the classes when it occurs.}
+most frequent first, with equal counts by name in code point order. A
+missing class (\code{NA}) stops with an error, unless \code{classes} holds \code{NA} too:
+then it is a class of its own, sent as null. A gene and sample with two or
+more different classes is drawn as \code{"Multi-hit"}, in dark grey, which is
+added to the classes when it occurs.}
 
 \item{class_colors}{Character vector of hex colours, one per entry of
 \code{classes}. Colours named by class go to the class of that name, whatever
@@ -84,7 +84,7 @@ An unnamed vector is read in the order of \code{samples}, so it needs
 \code{samples} to be given. The levels of a strip, in legend order, are the
 levels of a factor, unused ones included, the distinct numbers in
 increasing order for numeric values, so 10 comes after 2, and otherwise
-the distinct values in code point order, as in Python. Named \code{colors} go to the level
+the distinct values in code point order. Named \code{colors} go to the level
 of the same name, whatever their order, and every level needs one.
 Unnamed \code{colors} go to the levels in that order.}
 
@@ -103,15 +103,16 @@ barplot.}
 Set both to \code{0} for a solid block once a cohort is wide enough that the
 gaps take more pixels than the cells.}
 
-\item{theme}{Optional named list of theme overrides, merged over the
-component defaults in the browser.
-Its \code{padding} entry is the space in px between the edge of the widget and
-the plot: one number for every side, or numbers named \code{top}, \code{right},
-\code{bottom} and \code{left} in a list or vector. A side left out keeps the default
-of 10.
-Its \code{categorical} entry is an ordered palette: the colours go to the
-alteration classes in order, in place of the fixed colours of the common
-classes, and names on the colours are not matched to them.
+\item{theme}{Optional named list of theme overrides, such as colours and
+fonts, merged over the defaults of the plot in the browser. \code{NULL} uses the
+default theme. Its \code{padding} entry is the space in px between the edge of
+the widget and the plot: one number for every side, or numbers named
+\code{top}, \code{right}, \code{bottom} and \code{left} in a list or vector. A side left out
+keeps the default of 10.
+Its \code{categorical} entry is an ordered palette: the
+colours go to the alteration classes in order, in place of the fixed
+colours of the common classes, and names on the colours are not matched to
+them.
 A colour given as a CSS custom property, such as
 \code{background = "var(--bg)"}, takes the value the page gives it when the plot
 draws. When the page later changes the property, the parts drawn on a

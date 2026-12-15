@@ -4,7 +4,15 @@ from __future__ import annotations
 
 import pytest
 
-from plotomics import Embedding, Heatmap, Network, Spatial, Volcano, link_plots
+from plotomics import (
+    Embedding,
+    Heatmap,
+    Network,
+    Spatial,
+    Treemap,
+    Volcano,
+    link_plots,
+)
 from plotomics.link import LinkedPlots
 
 CELLS = {
@@ -131,10 +139,10 @@ def test_a_plot_without_link_arguments_sends_no_link_options():
         assert w._link_out is None and w._link_in is None
 
 
-def test_bad_link_arguments_stop_with_a_clear_message():
-    net = Network({"id": ["a", "b"]}, {"source": ["a"], "target": ["b"]})
-    with pytest.raises(TypeError, match="argument 2 is a Network"):
-        link_plots(Embedding(CELLS), net)
+def test_bad_link_arguments_stop_with_an_error():
+    tree = Treemap({"id": ["a", "b"], "parent": [None, "a"]})
+    with pytest.raises(TypeError, match="argument 2 is a Treemap"):
+        link_plots(Embedding(CELLS), tree)
     with pytest.raises(ValueError, match="one or more widgets"):
         link_plots()
     with pytest.raises(ValueError, match="`channels` has to name one or more of"):
@@ -151,3 +159,15 @@ def test_bad_link_arguments_stop_with_a_clear_message():
         Volcano(CELLS, link_key=["label"])
     with pytest.raises(ValueError, match="`link_key` has to be 'row' or 'column'"):
         Heatmap([[1]], link_key="rows")
+
+
+def test_link_plots_takes_a_network_and_a_volcano():
+    genes = {"x": [2.0, -1.5], "y": [8.0, 3.0], "label": ["JUN", "FOS"]}
+    net = Network({"id": ["JUN", "FOS"]}, {"source": ["JUN"], "target": ["FOS"]})
+    vol = Volcano(genes)
+    linked = link_plots(vol, net)
+    assert net.options["linkGroup"] == linked.group == vol.options["linkGroup"]
+    assert net.options["linkChannels"] == ["select", "hover"]
+    # A selection made in the volcano goes to the network through the kernel.
+    vol._link_out = message("select", 5.0, linked.group, keys=["JUN"])
+    assert net._link_in["keys"] == ["JUN"]

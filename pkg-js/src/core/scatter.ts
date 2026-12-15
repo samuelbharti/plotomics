@@ -273,7 +273,7 @@ export function boundView(
   const sy0 = Math.hypot(view[4] as number, view[5] as number);
   const [hsx, hsy] = [home[0] as number, home[5] as number];
   if (!(sx0 > 0 && sy0 > 0 && aspect > 0 && hsx > 0 && hsy > 0)) return false;
-  // One axis: its scale and move now, the half of the plot area across it
+  // One axis: its current scale and move, the half of the plot area across it
   // in camera units, and the scale and move of the home view.
   const axis = (
     s0: number,
@@ -335,16 +335,16 @@ interface ScatterCamera {
 
 /** What {@link boundCamera} reads from the plot, each time it is needed. */
 export interface CameraBounds {
-  /** Whether the view is bounded now: the plot's `boundedView` option. */
+  /** Whether the view is bounded: the plot's `boundedView` option. */
   bounded(): boolean;
-  /** The width of the plot area over its height, now. */
+  /** The current width of the plot area over its height. */
   aspect(): number;
-  /** The home view now: the view of all the data in this plot area. */
+  /** The current home view: the view of all the data in this plot area. */
   home(): ViewMatrix;
   /**
-   * Whether an unbounded view may turn, with Alt and a drag, now. A plot
-   * that draws axes says no: the axes do not turn with the points. When
-   * left out, an unbounded view turns.
+   * Whether an unbounded view may turn, with Alt and a drag. A plot that draws
+   * axes says no: the axes do not turn with the points. When left out, an
+   * unbounded view turns.
    */
   rotatable?(): boolean;
 }

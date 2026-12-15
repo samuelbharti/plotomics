@@ -54,7 +54,6 @@ describe("upset helpers", () => {
   });
 
   it("reads any value other than 0 as a member, and a missing one as not", () => {
-    // Before the fix only exactly 1 drew a dot: 2, true and 0.5 drew none.
     expect(
       [2, true, 0.5, 1, -1, Number.POSITIVE_INFINITY].map(isMember),
     ).toEqual([true, true, true, true, true, true]);
@@ -75,7 +74,7 @@ describe("upset helpers", () => {
     ]);
   });
 
-  it("returns an empty row rather than throwing on a malformed matrix", () => {
+  it("returns an empty row and does not throw on a malformed matrix", () => {
     expect(membershipRow(undefined, 0, 3)).toEqual([false, false, false]);
     // Row past the end of the buffer.
     expect(membershipRow([1, 0], 5, 2)).toEqual([false, false]);
@@ -168,7 +167,6 @@ describe("upset helpers", () => {
   });
 
   it("draws the first columns that fit when there are too many", () => {
-    // Before the fix 1,500 columns took 1 px each and ran off the canvas.
     const opts = { barFraction: 0.55, showSetSizes: false };
     const l = layoutUpset(600, 400, 12, 1500, opts);
     const room = 600 - l.left - 2;
@@ -200,7 +198,6 @@ describe("upset corner note", () => {
   });
 
   it("prints set sizes with thousands separators", () => {
-    // Before the fix a set size read "2520345".
     expect(groupThousands("2520345")).toBe((2520345).toLocaleString());
     expect(groupThousands("12345.5")).toBe(
       (12345.5).toLocaleString(undefined, { minimumFractionDigits: 1 }),
@@ -217,8 +214,6 @@ describe("upset corner note", () => {
 
 describe("upset set size labels", () => {
   it("prints large set sizes in full, with thousands separators", () => {
-    // Before the fix, beside an axis in thousands, 33455 read "33.455k",
-    // which reads as a thousands separator in many languages.
     expect(setSizeLabels([999, 1000, 9999, 33455, 1234567])).toEqual([
       "999",
       "1,000",
@@ -238,7 +233,6 @@ describe("upset set size labels", () => {
   });
 
   it("never prints a set size in thousands or millions", () => {
-    // Before the fix these read "2.40M" and "1.95M".
     expect(setSizeLabels([2400000, 1950000])).toEqual([
       "2,400,000",
       "1,950,000",
@@ -474,9 +468,8 @@ describe("upset total beside the top tick", () => {
   });
 
   it("gives a total wider than the bar panel a line of its own", () => {
-    // At 300 px wide and fontSize 16, "20,000 total" is about 85 px wide,
-    // more than the bars leave it. Before the fix it was drawn on the line
-    // of the top tick label and ran into it.
+    // At 300 px wide and fontSize 16, "20,000 total" is about 85 px wide, more
+    // than the bars leave it.
     for (const fontSize of [16, 20]) {
       const s = textSizes({ fontSize });
       const plain = layoutUpset(300, 312, 6, 30, opts, 200, 30, s);

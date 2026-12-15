@@ -2,10 +2,10 @@
 title: Mutations from a MAF file
 ---
 
-This article starts from the two files a cancer cohort usually comes with:
-a MAF file of somatic mutations and a clinical table. From them it draws an
-oncoplot of the most mutated genes, a lollipop plot of the mutations along
-one protein, and Kaplan-Meier curves of overall survival.
+A cancer cohort usually comes with two files: a MAF file of somatic
+mutations and a clinical table. From them, this article draws an oncoplot
+of the most mutated genes, a lollipop plot of the mutations along one
+protein, and Kaplan-Meier curves of overall survival.
 
 The cohort is TCGA LAML: 193 patients with acute myeloid leukaemia whose
 tumours carry at least one mutation in the MAF, and 200 in the clinical
@@ -184,9 +184,15 @@ Km(
 )
 ```
 
-Hover the plot to read the estimate, its band and the number at risk of
-each subtype at that time. A click on a subtype in the legend fades the
-others until a second click.
+The tooltip gives the estimate, its band and the number at risk of each
+subtype at the time under the pointer. A click on a subtype in the legend
+fades the others until a second click.
+
+The article [Plots along the whole genome](genome-wide-plots.qmd)
+draws the copy number, the GISTIC peaks and the variants of the same
+cohort along the genome and on a karyotype. The article
+[Clonal evolution](clonal-evolution.qmd) follows the clones of
+another acute myeloid leukaemia from diagnosis to relapse.
 
 Data: TCGA LAML, with its clinical table and the protein domains, as
 shipped in maftools.

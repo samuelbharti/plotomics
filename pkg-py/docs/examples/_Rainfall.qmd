@@ -1,0 +1,20 @@
+Each SNV of one breast cancer at its distance to the SNV before it, on a
+log axis, coloured by its class on the pyrimidine strand. The runs of
+points far down, a few hundred base pairs from each other, are clusters of
+C>T and C>G on chromosomes 8 and 17. A bracket over the plot marks each
+kataegis focus, with its chromosome and size.
+
+```{python}
+from plotomics import Rainfall
+from example_data import brca_maf
+
+maf = brca_maf()
+Rainfall(
+    maf,
+    assembly="hg19",
+    title="Rainfall plot of a breast cancer",
+    subtitle=f"TCGA BRCA TCGA-A8-A08B, {len(maf):,} SNVs on hg19, coloured by substitution class",
+)
+```
+
+Data: the SNVs of TCGA-A8-A08B, brca.maf.gz as shipped in maftools.

@@ -96,6 +96,9 @@ binary_plots <- function() {
   membership <- matrix(c(TRUE, FALSE, FALSE, FALSE, TRUE, FALSE, TRUE, TRUE,
                          FALSE, FALSE, TRUE, TRUE), nrow = 4, byrow = TRUE)
 
+  fractions <- rbind(c(100, 100, 100), c(50, 25, 0), c(30, 60.5, 90),
+                     c(12.5, 20.25, 45.125))
+
   grid <- q(seq(-2, 4, length.out = 24))
   density <- q(rbind(dnorm(grid, 1), dnorm(grid, 0), dnorm(grid, 2)) * 4)
   violins <- data.frame(feature = c("CD3D", "CD3D", "LYZ"),
@@ -111,6 +114,7 @@ binary_plots <- function() {
     hic_sparse = hic(data.frame(i = c(0L, 1L, 2L, 5L), j = c(0L, 3L, 2L, 7L),
                                 v = c(1.5, 2, 3.25, 0.5)), n = 8),
     dotplot = dotplot(dots),
+    fishplot = fishplot(fractions, parents = c(NA, "1", "1", "3")),
     km = km(steps),
     lollipop = lollipop(variants, length = 393, gene = "TP53"),
     network = network(nodes, edges),

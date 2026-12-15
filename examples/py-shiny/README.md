@@ -1,14 +1,15 @@
 # plotomics in Shiny for Python
 
 This gallery app is the Python counterpart of [../r-shiny](../r-shiny), with
-a tab for each of five components. Each widget is an anywidget, so it renders in Shiny for
-Python through [shinywidgets](https://github.com/posit-dev/py-shinywidgets):
+a tab for each of five plots. Each widget is an anywidget, so it renders in
+Shiny for Python through
+[shinywidgets](https://github.com/posit-dev/py-shinywidgets):
 `output_widget()` goes in the UI and `@render_widget` on the server. Reactive
 controls drive each widget.
 
 | Tab | Widget | Reactive controls |
 |---|---|---|
-| Volcano | `Volcano` | fold-change and p thresholds, top-N labels |
+| Volcano | `Volcano` | fold-change and adjusted p-value thresholds, top-N labels |
 | Embedding | `Embedding` | categorical or continuous colour, drag mode, point size, legend |
 | Heatmap | `Heatmap` | colormap, row z-score |
 | Network | `Network` | layout iterations, label threshold |
@@ -39,9 +40,14 @@ A selection in the browser comes back to the server as the widget's
 
 ## Data
 
-Each dataset is synthetic and built once at startup. The controls change only
-the widget options, so each render builds its widget again from the same
-data. The components this app does not show (`Clustermap`, `Dotplot`,
-`Violin`, `Spatial`, `Oncoplot`, `Lollipop`, `Km`, `Profile`, `Upset`, `HiC`
-and `IGV`) follow the same pattern: add a tab with an
-`output_widget()` and a `@render_widget` function that returns the widget.
+The app generates each data set once at startup, with the generators of the
+R gallery app written in NumPy. The data are shaped like real omics data: a
+DESeq2-like test of 20,000 genes, 8,000 cells in 12 cell types, gene modules
+over a time course, and a gene network with hubs. No gene, cell or sample in
+them is real. The controls change only the widget options, so each render
+builds its widget again from the same data. The plots this app does not
+show (`Clustermap`, `Dotplot`, `Violin`, `Spatial`, `Oncoplot`, `Lollipop`,
+`Km`, `Profile`, `Fishplot`, `Upset`, `CopyNumber`, `CopyNumberHeatmap`,
+`Gistic`, `Manhattan`, `Rainfall`, `Karyotype`, `HiC` and `IGV`) follow the
+same pattern: add a tab with an `output_widget()` and a `@render_widget`
+function that returns the widget.

@@ -230,7 +230,8 @@ describe("stacks at scale", () => {
     };
     expect(lined()).toBe(true);
 
-    // A zoom in the heatmap moves the track, and one in the track moves the heatmap.
+    // A zoom in the heatmap moves the track, and one in the track moves the
+    // heatmap.
     const canvas = c1.querySelector("canvas") as HTMLCanvasElement;
     const r = canvas.getBoundingClientRect();
     timed(name, "zoom, others follow", () =>

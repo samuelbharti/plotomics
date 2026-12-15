@@ -339,8 +339,6 @@ describe("embedding gridlines", () => {
   };
 
   it("draws the gridlines under the points, on screen and in the PNG", async () => {
-    // Before the fix the gridlines were SVG lines over the canvas, so a
-    // pale line crossed every point under it.
     const el = container(500, 400);
     const plot = createEmbedding(el, { data: blockData(), options });
     instances.push(plot);
@@ -396,7 +394,6 @@ describe("embedding legend gutter", () => {
     ["colour bar", xs.map((v) => v / 10)],
   ] as const) {
     it(`keeps the ${kind} right of the points, inside the widget`, async () => {
-      // Before the fix the legend sat inside the plot area, over points.
       const el = container(500, 400);
       instances.push(
         createEmbedding(el, {
@@ -455,8 +452,6 @@ describe("embedding legend gutter", () => {
 
 describe("embedding colour bar labels", () => {
   it("labels round values inside the range, each at its value", async () => {
-    // Before the fix the bar read the raw ends and middle, such as
-    // "10.01", "5.01" and "2.7e-3".
     const el = container(500, 400);
     const values = Array.from({ length: 50 }, (_, i) =>
       i === 0 ? 0.0027 : i === 49 ? 10.01 : (i / 49) * 10,
@@ -637,10 +632,9 @@ describe("spatial spot size and legend gutter", () => {
         options: { showImage: false, spotOpacity: 1 },
       }),
     );
-    // The contain fit takes the image to 0.2, so the first spot is centred
-    // at (10, 10) and its neighbours are 20 px off. Spots of 100 image px
-    // reach 10 px out; before the fix they were 4 image px, cut to the
-    // 1 px floor.
+    // The contain fit takes the image to 0.2, so the first spot is centred at
+    // (10, 10) and its neighbours are 20 px off. Spots of 100 image px reach 10
+    // px out.
     expect(pixel(el, 10, 10)).toEqual(dark);
     expect(pixel(el, 16, 10)).toEqual(dark);
     expect(pixel(el, 10, 16)).toEqual(dark);
@@ -700,7 +694,6 @@ describe("spatial spot size and legend gutter", () => {
       instances.push(flush(el, { data: tissue(color) }));
       const box = el.getBoundingClientRect();
       const edge = drawnRight(el);
-      // Before the fix the image took the whole width, under the legend.
       expect(edge).toBeLessThan(box.width - 8);
       const texts = svgTexts(el);
       expect(texts).toContain("NA");
@@ -741,9 +734,9 @@ describe("spatial spot size and legend gutter", () => {
   it("keeps every legend row inside a short widget", () => {
     const el = container(600, 47);
     instances.push(flush(el, { data: tissue(["A", "B", "C", null]) }));
-    // Before the fix, with 11 px labels, the rows were "A", "+2 more" and
-    // "NA", the last at baseline 44 in a 40 px widget. 47 px is that height
-    // for the 13 px labels of the default theme.
+    // With 11 px labels a 40 px widget holds two legend rows, and a third would
+    // end at baseline 44. 47 px is that height for the 13 px labels of the
+    // default theme.
     expect(svgTexts(el)).toEqual(["A", "+2 more"]);
     expect(outsideBox(el)).toEqual([]);
   });
@@ -751,7 +744,6 @@ describe("spatial spot size and legend gutter", () => {
   it("shortens the colour bar to fit a short widget, with the NA key", () => {
     const el = container(600, 80);
     instances.push(flush(el, { data: tissue([1, 250, 3000, null]) }));
-    // Before the fix the bar was 90 px tall from y = 18, past the bottom.
     expect(svgTexts(el)).toContain("NA");
     expect(outsideBox(el)).toEqual([]);
   });
@@ -775,7 +767,6 @@ describe("spatial spot size and legend gutter", () => {
     it(`leaves the ${name} out when its gutter cannot show the labels`, () => {
       const el = container(120, 300);
       instances.push(flush(el, { data: tissue(color) }));
-      // Before the fix the gutter kept 42 px and showed only ellipses.
       expect(svgTexts(el)).toEqual([]);
       expect(drawnRight(el)).toBe(120);
     });
@@ -816,11 +807,7 @@ describe("spatial legend as the widget grows taller", () => {
   }
 
   const cases: [string, unknown[], number[]][] = [
-    // Before the fix, at 150 px, heights 36 to 49 showed "B" and "+2 more"
-    // cut, and from 50 px "Wolfram cells" came in and the legend went away.
     ["levels", ["B", "C", "Wolfram cells"], [150, 300]],
-    // Before the fix a colour bar that the height left no room for its NA
-    // key showed, and went away once the NA key came in.
     ["colour bar", [1, 2, null], [100, 110, 120, 130]],
   ];
   for (const [name, color, widths] of cases) {
@@ -852,8 +839,6 @@ describe("spatial panel before the image loads", () => {
   };
 
   it("fills the panel in a var() grid colour, and draws none for none", () => {
-    // Before the fix the canvas could not read var(), so the panel kept the
-    // background fill.
     const el = container(300, 300);
     el.style.setProperty("--spatial-panel", "#ff00ff");
     instances.push(
@@ -880,8 +865,6 @@ describe("spatial panel before the image loads", () => {
 
 describe("embedding colour bar far from 0", () => {
   it("labels no value outside a narrow range far from 0", async () => {
-    // Before the fix the bar of 150000123 to 150001123 read 150001200,
-    // above the bar and outside the legend box.
     const el = container(500, 400);
     const values = Array.from(
       { length: 50 },
@@ -959,9 +942,6 @@ describe("embedding axes at small sizes", () => {
       .sort((a, b) => (along === "x" ? a.left - b.left : a.top - b.top));
   }
 
-  // Before the fix the axes always had six d3 ticks: the x labels ran
-  // together at 250 px wide (fontSize 12) and 300 to 350 px (fontSize 16),
-  // and the y labels at 140 px tall (fontSize 12) and 180 px (fontSize 16).
   const cases: [number, number, number][] = [
     [250, 400, 12],
     [300, 400, 16],
@@ -1036,9 +1016,7 @@ describe("spatial colour bar labels", () => {
   }
 
   const cases: [string, number[], string[]][] = [
-    // Before the fix: "0.03" over "1.2e-3".
     ["small values", [0.0012, 0.01, 0.02, 0.03], ["0.03", "0.02", "0.01"]],
-    // Before the fix: "1.2e+6" over "850".
     ["large values", [850, 4e5, 8e5, 1.2e6], ["1.0M", "0.5M"]],
   ];
   for (const [what, color, labels] of cases) {
@@ -1051,8 +1029,6 @@ describe("spatial colour bar labels", () => {
   }
 
   it("labels one value once when every spot has it", () => {
-    // Before the fix the bar read "6" over "5", and every spot took the
-    // low end of the ramp.
     const el = container(400, 300);
     instances.push(
       flush(el, {
@@ -1074,12 +1050,9 @@ describe("spatial colour bar labels", () => {
 
 describe("embedding axes deep in a zoom", () => {
   it("keeps every tick label clear of the axis titles and inside the plot", async () => {
-    // The 2000 cells above with their axes and colour bar, zoomed 40 and
-    // then 60 wheel steps. Before the fix the exact labels, seven and more
-    // characters long, ran under the y title, as the margin held about
-    // five.
-    // A bounded view stops at 1/10,000 of the data, short of such labels,
-    // so this view is free.
+    // The 2000 cells above with their axes and colour bar, zoomed 40 and then
+    // 60 wheel steps. A bounded view stops at 1/10,000 of the data, short of
+    // such labels, so this view is free.
     const el = container(800, 480);
     instances.push(
       createEmbedding(el, {
@@ -1316,9 +1289,7 @@ describe("spatial colour bar with long labels", () => {
       .sort((a, b) => Number(a.getAttribute("y")) - Number(b.getAttribute("y")))
       .map((t) => t.textContent ?? "");
 
-  // Before the fix fixed-point labels such as "0.000000002" were too
-  // long for the gutter at 300 px, fontSize 16, and the widget drew no
-  // colour bar. These widgets leave the labels clear room in any font.
+  // These widgets leave the labels clear room in any font.
   const cases: [number, number, number, number, number, string[]][] = [
     [400, 300, 16, 1.2e-9, 5.1e-9, ["5e-9", "4e-9", "3e-9", "2e-9"]],
     [400, 300, 16, 1.2e-6, 5.1e-6, ["5e-6", "4e-6", "3e-6", "2e-6"]],
@@ -1330,8 +1301,8 @@ describe("spatial colour bar with long labels", () => {
       -1.2e-4,
       ["-1.5e-4", "-2.0e-4", "-2.5e-4", "-3.0e-4"],
     ],
-    // A bar too short for three labels keeps two: before the fix one,
-    // "500k". The height decides this, not the font.
+    // A bar too short for three labels keeps two. The height decides this, not
+    // the font.
     [300, 90, 20, 850, 1.2e6, ["1.2M", "0.2M"]],
   ];
   for (const [w, h, fontSize, lo, hi, labels] of cases) {
@@ -1374,10 +1345,9 @@ describe("spatial colour bar with long labels", () => {
     return Math.ceil((gutter(coarse) + gutter(fine)) / 2 / 0.35);
   }
 
-  // A narrow range far from 0 has long labels in any form. Where the
-  // gutter holds those of a coarse step but not those of a finer one, the
-  // bar takes the coarse step. Before the fix it asked room for the finer
-  // labels too and drew no colour bar.
+  // A narrow range far from 0 has long labels in any form. Where the gutter
+  // holds those of a coarse step but not those of a finer one, the bar takes
+  // the coarse step.
   const narrow: [number, number, string[], string[]][] = [
     [0.5, 0.5001, ["0.5001", "0.5000"], ["0.50000", "0.50005", "0.50010"]],
     [
@@ -1405,9 +1375,8 @@ describe("spatial colour bar with long labels", () => {
 
 describe("embedding axes zoomed past the precision of their numbers", () => {
   it("draws no tick label off its axis", async () => {
-    // At 250 px, about 70 wheel steps leave the view no width. Before the
-    // fix its one tick had no place and its label went to the corner. Only
-    // a free view zooms that far.
+    // At 250 px, about 70 wheel steps leave the view no width. Only a free view
+    // zooms that far.
     const el = container(250, 300);
     instances.push(
       createEmbedding(el, {
@@ -1548,7 +1517,6 @@ describe("embedding tooltip after the view moves", () => {
       .poll(() => svgTexts(el).join(","), { timeout: 30_000, interval: 100 })
       .not.toBe(start);
     await new Promise((res) => setTimeout(res, 300));
-    // Before the fix the tooltip stayed until the pointer moved.
     expect(tip().style.opacity).not.toBe("1");
     // The cell is still under the pointer, and a move names it again. A
     // slow machine can still be settling the view, which hides it again,
@@ -1571,7 +1539,6 @@ describe("embedding tooltip after the view moves", () => {
       .poll(() => svgTexts(el).join(","), { timeout: 30_000, interval: 100 })
       .not.toBe(start);
     await new Promise((res) => setTimeout(res, 300));
-    // Before the fix the tooltip stayed where the drag began.
     expect(tip().style.opacity).not.toBe("1");
     // The cell moved with the drag, to where it ended, and a move there
     // names it again, once the view has settled.
@@ -1588,7 +1555,6 @@ describe("embedding tooltip after the view moves", () => {
     const { canvas, centre, tip } = await hovered("lasso");
     await drag(canvas, centre);
     await new Promise((res) => setTimeout(res, 300));
-    // Before the fix the tooltip stayed through the lasso.
     expect(tip().style.opacity).not.toBe("1");
   });
 });
@@ -1622,7 +1588,6 @@ describe("spatial without an image size", () => {
         options: { showLegend: false, spotOpacity: 1 },
       }),
     );
-    // Before the fix nothing was drawn: there was no size to fit.
     expect(pixelsOf(el, dark)).toBeGreaterThan(500);
   });
 
@@ -1727,7 +1692,6 @@ describe("spatial values drawn high on top", () => {
     const high = ramp("viridis")(1);
     const low = ramp("viridis")(0.1);
     const top = pixel(el, 150, 150);
-    // Before the fix the low value, last in the rows, covered the high one.
     expect(dist(top, high)).toBeLessThan(dist(top, low));
 
     const rows = container(300, 300);

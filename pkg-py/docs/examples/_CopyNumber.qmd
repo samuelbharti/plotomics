@@ -1,0 +1,20 @@
+The CBS segments of one AML patient along the genome: red where the
+segment mean is above zero, blue where it is below. Zoom with the wheel,
+drag to pan, and double-click a chromosome to fill the plot with it.
+
+```{python}
+from plotomics import CopyNumber
+from example_data import laml_segments
+
+seg = laml_segments()
+one = seg[seg["Sample"] == "TCGA-AB-2878"]
+CopyNumber(
+    one,
+    assembly="hg19",
+    y_label="segment mean",
+    title="Copy number of TCGA-AB-2878",
+    subtitle=f"TCGA LAML, {len(one)} CBS segments of one patient on hg19",
+)
+```
+
+Data: the CBS segments of TCGA LAML, as shipped in maftools.

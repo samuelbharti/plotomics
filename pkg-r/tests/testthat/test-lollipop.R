@@ -63,15 +63,15 @@ test_that("a single domain still yields a list, not a bare object", {
 })
 
 test_that("a list in place of a data frame says what to pass", {
-  # A single list used to stop with an error from seq_len().
+  # A single list stops with this message, not with an error from seq_len().
   v <- variants_fixture()
   expect_error(
     lollipop(v, length = 393, domains = list(name = "Kinase", start = 10, end = 90)),
-    "must be a data frame"
+    "has to be a data frame"
   )
   expect_error(
     lollipop(v, length = 393, ptms = list(position = 15, type = "Phospho")),
-    "must be a data frame"
+    "has to be a data frame"
   )
 })
 
@@ -92,7 +92,7 @@ expect_tables_from <- function(make) {
 
 test_that("domains and PTMs may come as a Bioconductor DataFrame", {
   # S4Vectors is optional and not in Suggests, so it is fetched by name.
-  # It was refused by an is.data.frame() check, where main took it.
+  # A DataFrame fails an is.data.frame() check and is taken all the same.
   skip_if_not_installed("S4Vectors")
   expect_tables_from(getExportedValue("S4Vectors", "DataFrame"))
 })
@@ -102,7 +102,7 @@ test_that("domains and PTMs may come as a tibble", {
   expect_tables_from(getExportedValue("tibble", "tibble"))
 })
 
-test_that("a domain with an NA name crosses as null, as Python sends None", {
+test_that("a domain with an NA name goes as null, as Python sends None", {
   # The browser draws no name for null.
   w <- lollipop(variants_fixture(), length = 393,
                 domains = data.frame(name = c(NA, "Kinase"), start = c(10, 100),
@@ -139,8 +139,8 @@ test_that("equal class counts are ordered by code point, as in Python", {
 
 test_that("lollipop() validates its input", {
   v <- variants_fixture()
-  expect_error(lollipop(list(position = 1), length = 10), "must be a data frame")
-  expect_error(lollipop(data.frame(a = 1), length = 10), "must contain columns")
+  expect_error(lollipop(list(position = 1), length = 10), "has to be a data frame")
+  expect_error(lollipop(data.frame(a = 1), length = 10), "has to have the columns")
   expect_error(lollipop(v, length = 0), "positive protein length")
   expect_error(lollipop(v, length = Inf), "positive protein length")
   neg <- v
@@ -157,11 +157,11 @@ test_that("lollipop() validates its input", {
   )
   expect_error(
     lollipop(v, length = 393, domains = data.frame(a = 1)),
-    "must contain columns"
+    "has to have the columns"
   )
   expect_error(
     lollipop(v, length = 393, ptms = data.frame(a = 1)),
-    "must contain columns"
+    "has to have the columns"
   )
 })
 
@@ -227,7 +227,7 @@ test_that("a variant with a missing position is labelled last", {
     label = c("p.?", "A50B", "C120D")
   )
   w <- suppressWarnings(lollipop(v, length = 200, label_top_n = 2))
-  # The 9 of the variant with no position took a label it never drew.
+  # The variant with no position is not drawn, so its 9 takes no label.
   expect_equal(as.integer(w$x$data$meta$labelIndex), c(1L, 2L))
 })
 

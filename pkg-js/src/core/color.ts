@@ -1,7 +1,7 @@
 /**
- * Lightweight color utilities — no external dependencies so `plotomics/core`
- * stays tiny and tree-shakeable. Provides perceptually-uniform sequential
- * (viridis) and diverging (RdBu) interpolators plus categorical mapping.
+ * Colour helpers with no external dependencies, which keeps `plotomics/core`
+ * small and tree-shakeable: perceptually uniform sequential (viridis) and
+ * diverging (RdBu) ramps, and the mapping of categories to colours.
  */
 
 import {
@@ -93,22 +93,22 @@ const LTCDIV: RGB[] = [
   [198, 63, 62],
 ];
 
-/** Sequential viridis color for t in [0,1]. */
+/** Sequential viridis colour for t in [0,1]. */
 export function viridis(t: number): RGB {
   return lerpRamp(VIRIDIS, t);
 }
 
-/** Diverging RdBu color for t in [0,1] (0.5 is the neutral midpoint). */
+/** Diverging RdBu colour for t in [0,1] (0.5 is the neutral midpoint). */
 export function rdbu(t: number): RGB {
   return lerpRamp(RDBU, t);
 }
 
-/** LTC sequential ("heatmap0") color for t in [0,1]. */
+/** LTC sequential ("heatmap0") colour for t in [0,1]. */
 export function ltc(t: number): RGB {
   return lerpRamp(LTC, t);
 }
 
-/** LTC diverging color for t in [0,1] (0.5 is the neutral cream midpoint). */
+/** LTC diverging colour for t in [0,1] (0.5 is the neutral cream midpoint). */
 export function ltcdiv(t: number): RGB {
   return lerpRamp(LTCDIV, t);
 }
@@ -118,7 +118,7 @@ export type RampName = keyof typeof RAMPS;
 
 /**
  * Build a function from [0,1] to hex for a named ramp. An unknown name throws
- * an error that names it. It used to fail later, as "fn is not a function".
+ * an error that names it.
  */
 export function ramp(name: RampName = "viridis"): (t: number) => string {
   const fn = RAMPS[name];
@@ -184,7 +184,7 @@ function manyColours(n: number): readonly string[] {
   return n <= 20 ? PALETTE_20 : n <= 28 ? PALETTE_28 : PALETTE_100;
 }
 
-/** Stable categorical color lookup: maps arbitrary keys to palette entries. */
+/** Stable categorical colour lookup: maps arbitrary keys to palette entries. */
 export function categoricalScale(palette: string[]): (key: string) => string {
   const cache = new Map<string, string>();
   let next = 0;
@@ -207,7 +207,7 @@ export function sampleRamp(name: RampName, n: number): string[] {
 }
 
 /**
- * Resolve the color domain [lo, hi]. Explicit vmin/vmax win; otherwise the
+ * Resolve the colour domain [lo, hi]. Explicit vmin/vmax win; otherwise the
  * data min/max are used. For a diverging ramp the neutral midpoint lands on
  * `center` (0 by default): the auto domain is symmetric around it, and a
  * vmax above it or a vmin below it, given alone, is mirrored to its other

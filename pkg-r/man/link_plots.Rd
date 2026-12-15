@@ -7,8 +7,8 @@
 link_plots(..., group = NULL, channels = c("select", "hover"), by = NULL)
 }
 \arguments{
-\item{...}{Plots made by \code{\link[=embedding]{embedding()}}, \code{\link[=spatial]{spatial()}}, \code{\link[=volcano]{volcano()}} or
-\code{\link[=bioheatmap]{bioheatmap()}}.}
+\item{...}{Plots made by \code{\link[=embedding]{embedding()}}, \code{\link[=spatial]{spatial()}}, \code{\link[=volcano]{volcano()}},
+\code{\link[=bioheatmap]{bioheatmap()}} or \code{\link[=network]{network()}}.}
 
 \item{group}{Name of the link group. \code{NULL} (the default) makes a new name.
 Plots with the same group link, also when they come from separate calls.}
@@ -19,8 +19,8 @@ Plots with the same group link, also when they come from separate calls.}
 \item{by}{Optional list with one entry per plot, giving the keys that match
 marks across the plots. For an embedding, spatial map or volcano: a
 vector with one key per row of its data, such as the cell barcodes. For a
-heatmap: \code{"row"} or \code{"column"}. A \code{NULL} entry keeps the keys the plot
-has.}
+network: one key per node. For a heatmap: \code{"row"} or \code{"column"}. A \code{NULL}
+entry keeps the keys the plot has.}
 }
 \value{
 The plots in a tag list that prints them together, or, given one
@@ -37,15 +37,18 @@ the same coordinates.
 \details{
 Plots match their marks by key. A plot names each mark by its \code{link_key}
 column, else by its \code{label} column, else by its row number. A heatmap names
-its rows by their row names. Give \code{link_key} to each plot, or \code{by} here,
-when the plots name their marks in different ways, such as cell barcodes in
-an embedding and a spatial map whose rows are in another order.
+its rows by their row names, and a network its nodes by their \code{id}. A click
+on a node of a network selects it, and the node of a key selected in
+another plot keeps its colour while the rest of the graph fades. Give
+\code{link_key} to each plot, or \code{by} here, when the plots name their marks in
+different ways, such as cell barcodes in an embedding and a spatial map
+whose rows are in another order.
 }
 \section{Linked plots in Shiny, R Markdown and Quarto}{
 
 The linked plots print one under the other, in the RStudio Viewer, R
 Markdown and Quarto. \verb{[[i]]} gives back the i-th plot, to place it in a
-layout of your own. In a Shiny app each plot sits in its own output: give
+custom layout. In a Shiny app each plot sits in its own output: give
 each plot the same \code{link_group} (or pass each through \code{link_plots()} with
 the same \code{group}), and they link in the browser. A selection that a plot
 takes from the group goes to \verb{input$<output_id>_selected} as its own does.

@@ -135,7 +135,6 @@ describe("categorical colours", () => {
     it(`${name} takes its colours from theme.categorical`, () => {
       const el = container();
       instances.push(make(el));
-      // Before the fix these five read the Okabe-Ito list directly.
       expect(paints(el, "#ff00ff")).toBe(true);
       expect(paints(el, "#00ffff")).toBe(true);
     });
@@ -159,7 +158,6 @@ describe("categorical colours", () => {
       Array.from(el.querySelectorAll("[data-legend-key] circle")).map((r) =>
         r.getAttribute("fill"),
       );
-    // Before the fix c9 took the colour of c1.
     await expect
       .poll(() => new Set(swatches()).size, { timeout: 10_000, interval: 100 })
       .toBe(9);
@@ -183,8 +181,6 @@ describe("categorical colours", () => {
       Array.from(el.querySelectorAll("[data-legend-key] circle")).map((r) =>
         r.getAttribute("fill")?.toLowerCase(),
       );
-    // Before the fix the NA entry counted as a 7th category, which takes
-    // the 20-colour palette.
     const want = [...TOL_BRIGHT.slice(0, 6), MISSING_GREY].map((c) =>
       c.toLowerCase(),
     );
@@ -221,8 +217,7 @@ describe("categorical colours", () => {
         g.firstElementChild?.getAttribute("fill")?.toLowerCase(),
       ),
     );
-    // One class colour and 9 level colours. Before the fix L9 took the
-    // colour of L1.
+    // One class colour and 9 level colours.
     expect(fills.size).toBe(10);
   });
 
@@ -330,7 +325,6 @@ describe("palettes by name", () => {
         },
       }),
     );
-    // Before the fix the classes took the letters of the name as colours.
     for (const c of TABLEAU_10.slice(0, 2)) {
       expect(paints(el, c.toLowerCase())).toBe(true);
     }

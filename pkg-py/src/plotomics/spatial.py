@@ -39,15 +39,15 @@ class Spatial(PlotomicsWidget):
 
     This is the layout of a spatial transcriptomics experiment, with the
     capture spots on the slide drawn on top of the H&E section they came from.
-    For a spatial assay the tissue is the axis, and a cluster that traces the
-    edge of an invasive front shows something an embedding cannot.
+    A cluster that follows a structure of the tissue, such as the edge of an
+    invasive front, shows on the image.
 
     The image and the spots share one "contain" fit, computed once, so the
     spots stay in place over the histology on resize, in full screen and on a
     high-DPI display.
 
     ``color`` can be strings (categorical, discrete legend) or numbers
-    (continuous, sequential ramp with a colourbar), so one view can switch
+    (continuous, sequential ramp with a colour bar), so one view can switch
     between colouring by cluster and by a gene's expression. The legend sits in
     a gutter to the right of the image, so it never covers the tissue.
 
@@ -94,7 +94,7 @@ class Spatial(PlotomicsWidget):
         neighbouring spots touch.
     levels, colors:
         Fix the categorical order and colours. ``None`` takes the categories of
-        a pandas ``Categorical`` color, else the distinct values (text in
+        a pandas ``Categorical`` ``color``, else the distinct values (text in
         natural order, "2" before "10"; numbers by value), and the theme
         palette. When ``levels`` is given, ``colors`` needs one entry per
         level, and without ``levels`` at least one per level. Values of
@@ -129,14 +129,15 @@ class Spatial(PlotomicsWidget):
     show_image, show_legend:
         Toggle the underlay and the legend.
     theme:
-        Optional theme overrides, forwarded to the JS renderer.
-        Its ``padding`` entry is the space in px between the edge of the widget
-        and the plot: one number for every side, or a dict with any of the keys
-        ``top``, ``right``, ``bottom`` and ``left``. A side left out keeps the
-        default of 10.
+        Optional dict of theme overrides, such as colours and fonts, merged
+        over the defaults of the plot in the browser. ``None`` uses the default
+        theme. Its ``padding`` entry is the space in px between the edge of the
+        widget and the plot: one number for every side, or a dict with any of
+        the keys ``top``, ``right``, ``bottom`` and ``left``. A side left out
+        keeps the default of 10.
         Its ``categorical`` entry is an ordered palette: a list of colours that
-        go to the categories in order. Colours are not matched by name. It
-        can also name a built-in palette, as for :class:`~plotomics.Km`. The
+        go to the categories in order. Colours are not matched by name. It can
+        also name a built-in palette, as for :class:`~plotomics.Km`. The
         default gives up to six categories the six hues of Paul Tol's bright
         scheme, and more categories the 20-, 28- or 100-colour palette; a
         missing value is grey.
@@ -245,7 +246,7 @@ class Spatial(PlotomicsWidget):
         xc = _column(data, "x")
         yc = _column(data, "y")
         if xc is None or yc is None:
-            raise ValueError("`data` must provide `x` and `y` columns.")
+            raise ValueError("`data` has to have the columns `x` and `y`.")
         source, size = _image_source(image)
         if (img_width is None) != (img_height is None):
             raise ValueError("`img_width` and `img_height` have to be given together.")
@@ -273,18 +274,18 @@ class Spatial(PlotomicsWidget):
             )
         if color_mode not in ("auto", "categorical", "continuous"):
             raise ValueError(
-                "`color_mode` must be 'auto', 'categorical' or 'continuous'."
+                "`color_mode` has to be 'auto', 'categorical' or 'continuous'."
             )
         levels_given = levels is not None
         if levels_given and colors is not None and len(levels) != len(colors):
-            raise ValueError("`colors` must have one entry per level.")
+            raise ValueError("`colors` has to have one entry per level.")
 
         x = _to_float32(xc, "x")
         y = _to_float32(yc, "y")
         if x.size == 0:
-            raise ValueError("`data` must contain at least one row.")
+            raise ValueError("`data` has to hold at least one row.")
         if x.size != y.size:
-            raise ValueError("`x` and `y` must be the same length.")
+            raise ValueError("`x` and `y` have to be the same length.")
 
         packed: dict[str, np.ndarray] = {"x": x, "y": y}
         json_columns: dict[str, list] = {}
@@ -320,7 +321,7 @@ class Spatial(PlotomicsWidget):
                 )
                 if len(colors) < len(present):
                     raise ValueError(
-                        "`colors` must have one entry per level: "
+                        "`colors` has to have one entry per level: "
                         f"{len(present)} levels, {len(colors)} colours."
                     )
         lab = _column(data, "label")
@@ -394,7 +395,7 @@ def _spot_diameter(value: Any) -> float:
             out = math.nan
     if not (math.isfinite(out) and out > 0):
         raise ValueError(
-            "`spot_diameter` must be a positive number, or None to take it "
+            "`spot_diameter` has to be a positive number, or None to take it "
             "from the spot spacing."
         )
     return out

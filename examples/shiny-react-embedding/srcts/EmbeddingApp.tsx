@@ -4,28 +4,28 @@ import { darkTheme, type PlotomicsData } from "plotomics/core";
 import Embedding from "./Embedding";
 
 /**
- * Column payload the R server sends via `render_json("embedding_data", ...)`.
- * shiny-react serializes an R data frame / named list column-major, which is
- * exactly the shape plotomics's `PlotomicsData.columns` expects — no reshaping beyond
- * wrapping it in `{ columns }`.
+ * The columns the R server sends with `render_json()` as `embedding_data`.
+ * shiny-react writes an R data frame or named list column by column, the
+ * shape `PlotomicsData.columns` takes, so the app only wraps it in
+ * `{ columns }`.
  */
 type Cols = {
   x: number[];
   y: number[];
-  // Categorical (labels) or continuous (values) — a plotomics `Column` is one or
-  // the other, never a mixed `(string | number)[]`.
+  // Categorical (labels) or continuous (values). A plotomics `Column` holds
+  // one kind, never a mixed `(string | number)[]`.
   color?: string[] | number[];
   label?: string[];
 };
 
 export default function EmbeddingApp() {
-  // Data DOWN: a Shiny output → React.
+  // The data, from a Shiny output.
   const [cols] = useShinyOutput<Cols | undefined>("embedding_data", undefined);
-  // Selection UP: React → a Shiny input (0-based lasso indices, debounced).
+  // The lasso selection, to a Shiny input (0-based indices, debounced).
   const [, setSelected] = useShinyInput<number[]>("embedding_selected", []);
-  // Derived value DOWN: the server echoes how many points it received.
+  // The count of selected points, which the server sends back.
   const [nSelected] = useShinyOutput<number>("n_selected", 0);
-  // Toggle the scatterplot's primary drag gesture between pan and lasso.
+  // Whether a drag pans the view or draws a lasso.
   const [lasso, setLasso] = useState(false);
 
   const data: PlotomicsData = useMemo(
@@ -33,9 +33,9 @@ export default function EmbeddingApp() {
     [cols],
   );
 
-  // Stable identity so <Embedding>'s options effect only fires when the drag
-  // mode actually changes — a fresh literal each render would re-run setOptions
-  // on every re-render (e.g. each selection echo) and reset the user's zoom.
+  // Memoized, so the options effect of <Embedding> runs only when the drag
+  // mode changes. A new object on each render would call setOptions on every
+  // render (for example after each selection count) and reset the zoom.
   const options = useMemo(
     () => ({
       colorMode: "categorical" as const,
@@ -64,7 +64,7 @@ export default function EmbeddingApp() {
             onClick={() => setLasso((v) => !v)}
             title="Toggle between panning and lasso selection"
           >
-            {lasso ? "◈ Lasso ON — drag to select" : "⬚ Lasso OFF — drag pans"}
+            {lasso ? "Lasso on: drag to select" : "Lasso off: drag to pan"}
           </button>
           <span className="status">
             <b>{nSelected}</b> selected

@@ -53,7 +53,7 @@ finite cells, so it is grey only when all of them are missing.}
 compute it, and it assumes the euclidean metric (a warning says so for
 correlation).}
 
-\item{colormap}{Color ramp: sequential \code{"viridis"} or \code{"ltc"} (an earthy
+\item{colormap}{Colour ramp: sequential \code{"viridis"} or \code{"ltc"} (an earthy
 teal to sand to rust ramp), or diverging \code{"rdbu"} or \code{"ltcdiv"} (its
 counterpart, neutral cream at the midpoint), whose range is symmetric
 about zero. \code{NULL} (the default) uses \code{"rdbu"} when \code{z_score} is \code{TRUE},
@@ -69,7 +69,7 @@ given alone is mirrored about \code{center}.}
 colormap, and of z-scores, a single finite number. \code{NULL} uses 0. A
 sequential colormap ignores it.}
 
-\item{z_score}{Standardize each row to mean 0 and sd 1 before coloring.}
+\item{z_score}{Standardise each row to mean 0 and sd 1 before colouring.}
 
 \item{cluster_rows, cluster_cols}{Cluster and reorder the rows or the columns.
 Ignored for an axis that has a precomputed \code{row_linkage} or \code{col_linkage}.}
@@ -81,7 +81,7 @@ dendrogram.}
 smaller than the text, every 2nd, 3rd or 4th label is drawn, and when
 they are smaller still, none.}
 
-\item{legend_title}{Colorbar legend title.}
+\item{legend_title}{Colour bar legend title.}
 
 \item{row_linkage, col_linkage}{Optional precomputed leaf order or dendrogram,
 which skips clustering on that axis. An \code{hclust} object, such as
@@ -90,13 +90,12 @@ an integer vector giving the 0-based leaf order, or a list with \code{order}
 (0-based) and \code{merges} (each a list with \code{left}, \code{right} and \code{height};
 leaves are \verb{0..n-1}, and internal node \code{k} is \code{n + k}).}
 
-\item{theme}{Optional named list of theme overrides (colors, fonts, ...),
-merged over the component defaults in the browser. \code{NULL} uses the default
-theme.
-Its \code{padding} entry is the space in px between the edge of the widget and
-the plot: one number for every side, or numbers named \code{top}, \code{right},
-\code{bottom} and \code{left} in a list or vector. A side left out keeps the default
-of 10.
+\item{theme}{Optional named list of theme overrides, such as colours and
+fonts, merged over the defaults of the plot in the browser. \code{NULL} uses the
+default theme. Its \code{padding} entry is the space in px between the edge of
+the widget and the plot: one number for every side, or numbers named
+\code{top}, \code{right}, \code{bottom} and \code{left} in a list or vector. A side left out
+keeps the default of 10.
 A colour given as a CSS custom property, such as
 \code{background = "var(--bg)"}, takes the value the page gives it when the plot
 draws. When the page later changes the property, the parts drawn on a
@@ -173,13 +172,13 @@ An \code{htmlwidget} object.
 }
 \description{
 \code{clustermap()} draws a hierarchically clustered expression heatmap, in the
-style of \code{seaborn.clustermap} and Morpheus. The matrix is drawn on a GPU or
-canvas data layer, so large matrices stay smooth, and the dendrograms, tick
-labels and colorbar are vector overlays. Agglomerative clustering reorders
-the rows and columns, so structure appears as blocks along the diagonal. A
-matrix with more rows or columns than the plot has pixels is pooled for
-drawing: each pixel shows the mean of the cells under it, so a lone outlier
-row still shows, fainter the more rows share its pixel.
+style of \code{seaborn.clustermap} and Morpheus. The matrix is drawn on a canvas,
+so large matrices stay interactive, and the dendrograms, tick labels and
+colour bar are vector overlays. Agglomerative clustering reorders the rows
+and columns, so structure appears as blocks along the diagonal. A matrix with
+more rows or columns than the plot has pixels is pooled for drawing: each
+pixel shows the mean of the cells under it, so a lone outlier row still
+shows, fainter the more rows share its pixel.
 }
 \details{
 Clustering builds a full distance matrix, so its time and memory grow with

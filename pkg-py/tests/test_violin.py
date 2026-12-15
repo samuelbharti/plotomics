@@ -123,7 +123,7 @@ def test_violin_validates_its_input():
 
     with pytest.raises(ValueError, match="missing column"):
         Violin({"feature": ["a"]}, grid=grid, density=density)
-    with pytest.raises(ValueError, match="must be ascending"):
+    with pytest.raises(ValueError, match="has to be ascending"):
         Violin(data, grid=grid[::-1], density=density)
     with pytest.raises(ValueError, match="one row per violin"):
         Violin(data, grid=grid, density=density[:2])
@@ -131,7 +131,7 @@ def test_violin_validates_its_input():
         Violin(data, grid=grid[:4], density=density)
     with pytest.raises(ValueError, match="one entry per violin"):
         Violin(data, grid=grid, density=density, median=[1.0])
-    with pytest.raises(ValueError, match=r"must be in \(0, 1\]"):
+    with pytest.raises(ValueError, match=r"has to be in \(0, 1\]"):
         Violin(data, grid=grid, density=density, violin_width=0)
     with pytest.raises(ValueError, match="not present in `features`"):
         Violin(data, grid=grid, density=density, features=["CD3D"])
@@ -318,7 +318,7 @@ def test_violin_aspect_is_checked():
     data, grid, density = make_args()
     for bad in (0, -1, float("nan"), True, "1", [1.0]):
         with pytest.raises(
-            ValueError, match=r"`violin_aspect` must be a single positive number\."
+            ValueError, match=r"`violin_aspect` has to be a single positive number\."
         ):
             Violin(data, grid=grid, density=density, violin_aspect=bad)
 
@@ -345,5 +345,5 @@ def test_violin_aspect_rejects_complex_numbers():
         # Rejected before any conversion, so numpy warns about nothing.
         with warnings.catch_warnings():
             warnings.simplefilter("error")
-            with pytest.raises(ValueError, match="must be a single positive number"):
+            with pytest.raises(ValueError, match="has to be a single positive number"):
                 Violin(data, grid=grid, density=density, violin_aspect=bad)

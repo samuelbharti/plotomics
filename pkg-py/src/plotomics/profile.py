@@ -25,9 +25,9 @@ class Profile(PlotomicsWidget):
 
     It was built for the 96-context mutational signature plot, where the bars
     are the trinucleotide contexts and the six blocks are the substitution
-    classes. That layout is conventional enough that readers parse it without a
-    legend. The widget works for any ordered categorical profile that groups
-    into runs, hence the generic name.
+    classes. This layout is the standard one and reads without a legend. The
+    widget works for any ordered categorical profile that groups into runs,
+    hence the generic name.
 
     Bars are drawn on a canvas, so a few thousand bins (a binned copy-number
     profile, a coverage track) work as well as 96 contexts.
@@ -49,8 +49,8 @@ class Profile(PlotomicsWidget):
         become the header blocks) and ``label`` (per-bar tick label) columns.
     groups:
         Fixes the group order and colour assignment. Defaults to the order of
-        appearance. A missing group (None or NaN) is sent as null and, as in R,
-        is a group of its own, drawn as an unnamed block.
+        appearance. A missing group (None or NaN) is sent as null and is a
+        group of its own, drawn as an unnamed block.
     group_colors:
         One hex colour per group. ``None`` uses the categorical palette.
     title:
@@ -69,11 +69,12 @@ class Profile(PlotomicsWidget):
     y_label:
         Axis label.
     theme:
-        Optional theme overrides, forwarded to the JS renderer.
-        Its ``padding`` entry is the space in px between the edge of the widget
-        and the plot: one number for every side, or a dict with any of the keys
-        ``top``, ``right``, ``bottom`` and ``left``. A side left out keeps the
-        default of 10.
+        Optional dict of theme overrides, such as colours and fonts, merged
+        over the defaults of the plot in the browser. ``None`` uses the default
+        theme. Its ``padding`` entry is the space in px between the edge of the
+        widget and the plot: one number for every side, or a dict with any of
+        the keys ``top``, ``right``, ``bottom`` and ``left``. A side left out
+        keeps the default of 10.
         Its ``categorical`` entry is an ordered palette: a list of colours that
         go to the groups in order. Colours are not matched by name.
         A colour given as a CSS custom property, such as
@@ -123,20 +124,20 @@ class Profile(PlotomicsWidget):
     ) -> None:
         val = _column(data, "value")
         if val is None:
-            raise ValueError("`data` must provide a `value` column.")
+            raise ValueError("`data` has to have a `value` column.")
         if not 0 < bar_width <= 1:
-            raise ValueError("`bar_width` must be in (0, 1].")
+            raise ValueError("`bar_width` has to be in (0, 1].")
         # One True or False, so the check below and the plot read it alike.
         if not isinstance(as_fraction, (bool, np.bool_)):
             raise ValueError(
-                "`as_fraction` must be a single true or false value."
+                "`as_fraction` has to be a single true or false value."
             )
         as_fraction = bool(as_fraction)
         # float64, as R sends a number: float32 would turn 248,956,422 into
         # 248,956,416 in the tooltip, and -1e-50 into -0.
         value = _to_float64(val, "value")
         if value.size == 0:
-            raise ValueError("`data` must contain at least one row.")
+            raise ValueError("`data` has to hold at least one row.")
         # Shares of a total with negative values are not defined.
         if as_fraction:
             finite = value[np.isfinite(value)]
@@ -170,13 +171,15 @@ class Profile(PlotomicsWidget):
             unknown = _not_in(grp or [], groups)
             if unknown:
                 raise ValueError(
-                    "group(s) not present in `groups`: " + _na_text(unknown)
+                    "Some groups in the data are not present in `groups`: "
+                    + _na_text(unknown)
+                    + "."
                 )
             meta["groups"] = groups
             if group_colors is not None:
                 if len(group_colors) != len(groups):
                     raise ValueError(
-                        "`group_colors` must have one entry per group."
+                        "`group_colors` has to have one entry per group."
                     )
                 meta["groupColors"] = [str(c) for c in group_colors]
         title = _check_title(title, "title")

@@ -9,21 +9,21 @@
  *   │          │   column annotation strips│  ← names to the right
  *   ├──────────┼──────────────────────────┤
  *   │  row     │                           │  row annotation strips,
- *   │  dendro  │   HEATMAP  (canvas/GPU)   │  then row labels
+ *   │  dendro  │   HEATMAP  (canvas)       │  then row labels
  *   │  (SVG)   │                           │
  *   └──────────┴──────────────────────────┘   ← col labels and strip names below
  *                                              colour bar and legend on the right
  *
  * The repo's rule for speed holds here: the data layer (every cell) is drawn on
  * a canvas, never as one DOM node per cell. Each cell is one ImageData pixel in
- * a small offscreen canvas, and the GPU scales it up (nearest-neighbour) to the
- * display canvas, which stays smooth for very large matrices. When the cells
+ * a small offscreen canvas, and the canvas scales it up (nearest-neighbour) to
+ * the display canvas as one image for the whole matrix. When the cells
  * outnumber the pixels, they are first mean-pooled to one block per pixel (see
  * `poolMean` in the core). A lone outlier row then still shows, fainter the
  * more rows share its pixel, and a pixel is grey only when every cell under it
  * is missing. The annotation strips are cells too, drawn on a second canvas.
- * The overlay has few elements (dendrograms, labels, colorbar, legend, title)
- * and is drawn in crisp vector SVG, so figures export cleanly.
+ * The overlay has few elements (dendrograms, labels, colour bar, legend, title)
+ * and is drawn in SVG, which the SVG export keeps as vector.
  *
  * A split cuts the rows or the columns into groups, with a gap of a few px
  * between two groups: a number cuts the dendrogram into that many groups,
@@ -108,7 +108,7 @@ import {
   splitPositions,
   stopRamp,
 } from "./clustermap-groups.js";
-import { guardDestroy, uniqueId } from "../core/dom.js";
+import { escapeHTML, guardDestroy, uniqueId } from "../core/dom.js";
 import {
   canvasColours,
   colourBytes,
@@ -142,7 +142,7 @@ export interface ClustermapOptions extends TitleOptions {
    * 'rdbu' when `zScore` is on and 'viridis' otherwise.
    */
   colormap: RampName | null;
-  /** Standardize each row to mean 0 and sd 1 before mapping it to color. */
+  /** Standardize each row to mean 0 and sd 1 before mapping it to colour. */
   zScore: boolean;
   /**
    * Low end of the colour range. `null` takes it from the data. For a
@@ -177,7 +177,7 @@ export interface ClustermapOptions extends TitleOptions {
    * text, every second, third or fourth label is drawn; past that, none.
    */
   showLabels: boolean;
-  /** Title of the colorbar legend. */
+  /** Title of the colour bar legend. */
   legendTitle: string;
   /**
    * Where the legend goes: the colour bar, the groups of a split whose
@@ -403,16 +403,16 @@ function growGutter(
 
 /**
  * Frame the heatmap. The row and column label gutters take the width of the
- * longest label (0 when no label is drawn), the dendrogram bands are 60 px,
- * and the colour bar sits in its own gutter on the right, so the heatmap
- * keeps the height. The caps on the label gutters scale with the label size
- * in `sizes`. A label gutter takes at most 30% of the plot, and more, up
- * to its cap, when the longest name would be cut: from the heatmap and
- * from the dendrogram beside it. Past the cap only the dendrogram gives
- * room, when that keeps the longest name whole (see growGutter). Row annotation strips
- * sit between the heatmap and the row labels, and column annotation strips
- * between the column dendrogram and the heatmap. A legend above or below
- * takes `band` px of the height.
+ * longest label (0 when no label is drawn), the dendrogram bands are 60 px, and
+ * the colour bar sits in its own gutter on the right, so the heatmap keeps the
+ * height. The caps on the label gutters scale with the label size in `sizes`. A
+ * label gutter takes at most 30% of the plot, and more, up to its cap, when the
+ * longest name would be cut: from the heatmap and from the dendrogram beside
+ * it. Past the cap only the dendrogram gives room, when that keeps the longest
+ * name whole (see growGutter). Row annotation strips sit between the heatmap
+ * and the row labels, and column annotation strips between the column
+ * dendrogram and the heatmap. A legend above or below takes `band` px of the
+ * height.
  */
 export function computeLayout(
   width: number,
@@ -1834,10 +1834,10 @@ const createUntitled: PlotomicsFactory<
     let html = "";
     if (axis.groups.length > 1) {
       const g = axis.groups[axis.groupOf[p] ?? 0];
-      html += `<br/>${which} group: ${escapeHtml(g?.name ?? "")}`;
+      html += `<br/>${which} group: ${escapeHTML(g?.name ?? "")}`;
     }
     for (const t of tracks) {
-      html += `<br/>${escapeHtml(t.name)}: ${escapeHtml(trackValue(t, src))}`;
+      html += `<br/>${escapeHTML(t.name)}: ${escapeHTML(trackValue(t, src))}`;
     }
     return html;
   }
@@ -1862,7 +1862,7 @@ const createUntitled: PlotomicsFactory<
       const srcCol = colOrder[cx] as number;
       const v = cellAt(display, ncols, srcRow, srcCol);
       tooltip.show(
-        `<b>${escapeHtml(rowName(srcRow))}</b> × <b>${escapeHtml(colName(srcCol))}</b><br/>${
+        `<b>${escapeHTML(rowName(srcRow))}</b> × <b>${escapeHTML(colName(srcCol))}</b><br/>${
           opts.zScore ? "z" : "value"
         }: ${formatValue(v)}${aboutLines("row", rowAxis, rowTracks, ry, srcRow)}${aboutLines("column", colAxis, colTracks, cx, srcCol)}`,
         e.clientX,
@@ -1883,7 +1883,7 @@ const createUntitled: PlotomicsFactory<
       const t = rowTracks[rs] as AnnotationTrack;
       const src = rowOrder[ry] as number;
       tooltip.show(
-        `<b>${escapeHtml(rowName(src))}</b>${aboutLines("row", rowAxis, [t], ry, src)}`,
+        `<b>${escapeHTML(rowName(src))}</b>${aboutLines("row", rowAxis, [t], ry, src)}`,
         e.clientX,
         e.clientY,
       );
@@ -1896,7 +1896,7 @@ const createUntitled: PlotomicsFactory<
       const t = colTracks[cs] as AnnotationTrack;
       const src = colOrder[cx] as number;
       tooltip.show(
-        `<b>${escapeHtml(colName(src))}</b>${aboutLines("column", colAxis, [t], cx, src)}`,
+        `<b>${escapeHTML(colName(src))}</b>${aboutLines("column", colAxis, [t], cx, src)}`,
         e.clientX,
         e.clientY,
       );
@@ -2285,9 +2285,6 @@ function toFloat32(src: ArrayLike<number | null>, n: number): Float32Array {
 /** A number option, or null when it is missing or not finite. */
 function finiteOrNull(v: number | null | undefined): number | null {
   return typeof v === "number" && Number.isFinite(v) ? v : null;
-}
-function escapeHtml(s: string): string {
-  return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }
 function mergeOptions(
   base: ClustermapOptions,

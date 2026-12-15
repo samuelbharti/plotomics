@@ -268,7 +268,6 @@ describe("clustermap in a browser", () => {
     expect(labels.length).toBeGreaterThan(0);
     for (const t of labels) {
       const r = t.getBoundingClientRect();
-      // Before the fix one-letter stubs ran over the bar and off the bottom.
       expect(t.textContent).not.toMatch(/^.\u2026$/);
       expect(r.bottom).toBeLessThanOrEqual(box.bottom);
       if ((t.textContent ?? "").startsWith("gene")) {
@@ -295,7 +294,6 @@ describe("clustermap in a browser", () => {
       }),
     );
     const canvas = el.querySelector("canvas") as HTMLCanvasElement;
-    // Before the fix the row labels took the width and left 1 px.
     expect(canvas.clientWidth).toBeGreaterThanOrEqual(60);
   });
 
@@ -333,8 +331,8 @@ describe("clustermap in a browser", () => {
 
   it("labels the middle of a symmetric colour range 0", () => {
     const el = container(600, 480);
-    // Held in float32, the two ends are not exactly opposite, so before the
-    // fix their middle printed as a tiny number such as -2.4e-7.
+    // Held in float32, the two ends are not exactly opposite, so their middle
+    // can come out as a tiny number such as -2.4e-7.
     const values = Array.from(
       { length: 3500 },
       (_, i) => Math.sin(i * 0.37) * 3,
@@ -543,9 +541,8 @@ describe("clustermap colour bar labels", () => {
   }
 
   it("labels round values in one format, each at its value", () => {
-    // In R: clustermap(matrix(c(0.004, 3, 100, 1532, 7, 0.5, 22, 900, 1, 2,
-    // 3, 4), 4, 3)), here row by row. Before the fix the bar read its raw
-    // ends and middle in mixed formats: "1.5e+3", "766" and "4.0e-3".
+    // In R: clustermap(matrix(c(0.004, 3, 100, 1532, 7, 0.5, 22, 900, 1, 2, 3,
+    // 4), 4, 3)), here row by row.
     const el = container(600, 480);
     instances.push(
       createClustermap(el, {
@@ -565,8 +562,7 @@ describe("clustermap colour bar labels", () => {
   });
 
   it("labels z-scores on round values about 0", () => {
-    // Rows with one or two high values, whose z-scores reach 2.66. Before
-    // the fix the bar read "2.66", "0" and "-2.66".
+    // Rows with one or two high values, whose z-scores reach 2.66.
     const values: number[] = [];
     for (let r = 0; r < 4; r += 1) {
       const row = new Array(10).fill(0);
@@ -614,9 +610,7 @@ describe("clustermap colour bar in a small widget", () => {
     ).getBoundingClientRect();
 
   it("keeps the heatmap and short exact labels for tiny values", () => {
-    // Values of about 1e-15. Before the fix the labels were 17 characters
-    // long, the colour bar gutter took the width, and at 300 x 300 px,
-    // fontSize 20, the heatmap was 1 px wide.
+    // Values of about 1e-15.
     const values = spread(-3e-15, 6.2e-15);
     const small = container(300, 300);
     instances.push(make(small, values, 20));
@@ -661,16 +655,14 @@ describe("clustermap colour bar in a small widget", () => {
   });
 
   it("keeps two labels on a short bar", () => {
-    // 300 x 150 px, fontSize 16, values 850 to 1.2e6. Before the fix the
-    // bar showed "500k" alone.
+    // 300 x 150 px, fontSize 16, values 850 to 1.2e6.
     const el = container(300, 150);
     instances.push(make(el, spread(850, 1.2e6), 16));
     expect(tickLabels(el).map((t) => t.textContent)).toEqual(["0.5M", "1.0M"]);
   });
 
   it("keeps the bottom label and the NA key inside a short widget", () => {
-    // 300 x 120 px, fontSize 12, values 0 to 1. Before the fix the bar
-    // kept its 40 px floor and its bottom label was cut at the last row.
+    // 300 x 120 px, fontSize 12, values 0 to 1.
     for (const values of [
       spread(0, 1),
       spread(0, 1).map((v, i) => (i === 5 ? Number.NaN : v)),
@@ -730,8 +722,7 @@ describe("clustermap colour bar labels too long for the gutter", () => {
 
   it("takes a coarser step before it cuts the labels", () => {
     // 123456.7 to 123458.4 at fontSize 20, in a widget whose gutter holds
-    // "123457" but not "123457.5". Before the fix all three labels were
-    // cut to "12345\u2026".
+    // "123457" but not "123457.5".
     const coarse = ["123457", "123458"];
     const fine = ["123457.0", "123457.5", "123458.0"];
     const [a, b] = [widest(coarse, 20), widest(fine, 20)];
@@ -747,9 +738,8 @@ describe("clustermap colour bar labels too long for the gutter", () => {
   ];
   for (const [lo, hi, fontSize, ends] of pairs) {
     it(`leaves out the labels of ${lo} to ${hi} when even the end pair cut reads one text, fontSize ${fontSize}`, () => {
-      // The end pair differs in its last digit, so 6 px less than it needs
-      // cuts both labels to one text. Before the fix the bar read that
-      // text, such as "1000.0\u2026", two to seven times.
+      // The end pair differs in its last digit, so 6 px less than it needs cuts
+      // both labels to one text.
       const el = make(widthFor(widest(ends, fontSize) - 6), lo, hi, fontSize);
       expect(tickLabels(el)).toEqual([]);
       expect(
@@ -787,8 +777,6 @@ describe("clustermap tooltip", () => {
   const flat = { clusterRows: false, clusterCols: false };
 
   it("states each value in full, named as a value or a z-score", () => {
-    // Before the fix 1057 read 1.1e+3, 2000.07 and 2010.07 both read
-    // 2.0e+3, and z-scores had no "z:" in front.
     const el = container();
     const plot = createClustermap(el, {
       data: {
@@ -817,7 +805,6 @@ describe("clustermap tooltip", () => {
         options: flat,
       }),
     );
-    // Before the fix the first cell read "row 0 × col 0".
     expect(hoverCell(el, 1 / 6, 0.25)).toContain("row 1 × col 1");
     expect(hoverCell(el, 5 / 6, 0.75)).toContain("row 2 × col 3");
   });
@@ -825,8 +812,6 @@ describe("clustermap tooltip", () => {
 
 describe("clustermap labels", () => {
   it("labels every k-th row and column when the cells are smaller than the text", () => {
-    // Before the fix a clustermap with rows shorter than the text drew no
-    // row label at all.
     const nrows = 120;
     const ncols = 150;
     const el = container(700, 640);
@@ -876,7 +861,6 @@ describe("clustermap labels", () => {
   });
 
   it("centres each column label on its column", () => {
-    // Before the fix the letters sat about 4 px left of the centre.
     const el = container();
     instances.push(
       createClustermap(el, {
@@ -952,7 +936,7 @@ describe("clustermap colour range options", () => {
       options: { ...flat, colormap: "rdbu", center: 5 },
     });
     instances.push(plot);
-    // The cell of 5 takes the middle of rdbu; without center it took
+    // The cell of 5 takes the middle of rdbu; without `center` it takes
     // the colour of 5 on a range from -10 to 10.
     expect(nearHex(cellPixel(el, 0.5, 0.5), ramp("rdbu")(0.5))).toBe(true);
     plot.setOptions({ center: null });

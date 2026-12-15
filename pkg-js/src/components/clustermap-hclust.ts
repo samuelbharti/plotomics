@@ -346,7 +346,7 @@ function sortedTree(
   const steps = n - 1;
   const by = Array.from({ length: steps }, (_, k) => k);
   by.sort((p, q) => (height[p] as number) - (height[q] as number) || p - q);
-  // The node now standing for each leaf's cluster: a leaf stands for
+  // The node that stands for each leaf's cluster so far: a leaf stands for
   // itself until its first merge.
   const parent = new Int32Array(2 * n - 1).fill(-1);
   const find = (leaf: number) => {

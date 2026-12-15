@@ -1,23 +1,38 @@
-The nearest-neighbour graph that scanpy builds for clustering: 2,638
-cells and 21,203 edges, laid out in the browser by ForceAtlas2 and
-coloured by cell type.
+The STRING 12.5 network of the airway genes that respond to
+dexamethasone: the 424 genes at an adjusted p-value under 0.01 and an
+absolute log2 fold change of 1 or more with a partner at a combined score
+of 0.7 or more. Each gene is coloured by its log2 fold change and sized by
+its number of partners, and the 11 genes with 12 or more partners keep
+their labels.
 
 ```{python}
 import pandas as pd
 from plotomics import Network
-from example_data import pbmc_cells, pbmc_neighbors
+from example_data import airway_results, string_network
 
-cells = pbmc_cells()
-nodes = pd.DataFrame({"id": cells["barcode"], "group": cells["cell_type"]})
+_, links = string_network()
+edges = links.rename(columns={"score": "weight"})
+degree = pd.concat([edges["source"], edges["target"]]).value_counts()
+fold = airway_results().set_index("gene")["log2FoldChange"]
+nodes = pd.DataFrame({
+    "id": degree.index,
+    "value": fold.reindex(degree.index).to_numpy(),
+    "degree": degree.to_numpy(),
+})
 Network(
     nodes,
-    pbmc_neighbors(),
-    default_node_size=3,
-    title="Neighbour graph of the cells",
-    subtitle="PBMC 3k, 2,638 cells, 21,203 edges, coloured by cell type",
+    edges,
+    colormap="rdbu",
+    vmax=4,
+    legend_title="log2 fold change",
+    size_by="degree",
+    size_title="STRING partners",
+    select_labels=sorted(nodes.loc[nodes["degree"] >= 12, "id"]),
+    title="STRING network of the dexamethasone genes",
+    subtitle="airway, 424 genes with a STRING 12.5 partner at score ≥ 0.7, coloured by log2 fold change",
     height=560,
 )
 ```
 
-Data: PBMC 3k from 10x Genomics (CC BY 4.0), as processed in the scanpy
-tutorial.
+Data: STRING 12.5 (Szklarczyk et al. 2025), CC BY 4.0; airway (Himes et
+al. 2014), via Bioconductor, tested with DESeq2.

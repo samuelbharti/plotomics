@@ -17,7 +17,7 @@ def test_embedding_builds_traits_from_dict():
     assert w.options["colorMode"] == "categorical"
     assert w.options["showAxes"] is True
     assert w.options["showLegend"] is True
-    # Categorical color + label travel as JSON string columns.
+    # A categorical `color` and a `label` travel as JSON string columns.
     assert w.data["columns"]["color"] == ["A", "B", "A"]
     assert w.data["columns"]["label"] == ["c1", "c2", "c3"]
     # x + y packed as two float32 columns of length 3.
@@ -30,7 +30,7 @@ def test_embedding_packs_numeric_color_as_continuous():
     data = {"x": [1.0, 2.0, 3.0], "y": [1.0, 2.0, 3.0], "color": [0.1, 0.5, 0.9]}
     w = Embedding(data)
 
-    # A numeric color column is packed into the binary buffer, not JSON columns.
+    # A numeric `color` column is packed into the binary buffer, not JSON columns.
     assert "color" not in w.data["columns"]
     names = {c["name"] for c in w.schema["columns"]}
     assert names == {"x", "y", "color"}
@@ -95,7 +95,7 @@ def test_embedding_accepts_pandas_nullable_dtypes():
 
 def test_embedding_export_rejects_bad_format():
     w = Embedding({"x": [1, 2], "y": [1, 2]})
-    with pytest.raises(ValueError, match="fmt must be"):
+    with pytest.raises(ValueError, match="`fmt` has to be"):
         w.export("jpg")
 
 
@@ -156,7 +156,7 @@ def test_embedding_keeps_a_numeric_colour_with_none_numeric():
 )
 def test_embedding_rejects_a_choice_the_browser_cannot_draw(kwargs):
     d = {"x": [0.0, 1.0], "y": [0.0, 1.0]}
-    with pytest.raises(ValueError, match="must be one of"):
+    with pytest.raises(ValueError, match="has to be one of"):
         Embedding(d, **kwargs)
 
 

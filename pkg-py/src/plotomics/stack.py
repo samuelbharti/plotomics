@@ -211,7 +211,7 @@ _KINDS: tuple[tuple[type, str], ...] = (
 
 
 def _child(widget: Any, i: int) -> dict[str, Any]:
-    """Plot ``i`` of a stack as the browser draws it, or a clear error."""
+    """Plot ``i`` of a stack as the browser draws it, else an error."""
     for kind, name in _KINDS:
         if isinstance(widget, kind):
             child: dict[str, Any] = {
@@ -230,7 +230,7 @@ def _child(widget: Any, i: int) -> dict[str, Any]:
 
 
 def _gap(value: Any) -> float:
-    """The gap between two plots: a number of 0 or more, or a clear error."""
+    """The gap between two plots: a number of 0 or more, else an error."""
     if isinstance(value, np.ndarray) and value.ndim == 0:
         value = value.item()
     ok = isinstance(value, numbers.Real) and not isinstance(value, (bool, np.bool_))
@@ -240,7 +240,7 @@ def _gap(value: Any) -> float:
 
 
 def _sizes(value: Any, n: int) -> list[float]:
-    """One positive weight per plot, or a clear error."""
+    """One positive weight per plot, else an error."""
     message = f"`sizes` has to be {n} positive numbers, one per plot."
     if isinstance(value, (str, bytes)):
         raise ValueError(message)

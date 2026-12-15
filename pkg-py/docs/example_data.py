@@ -7,13 +7,21 @@ the environment variable PLOTOMICS_DOCS_DATA to read the same files from
 another folder.
 
 - airway: Himes et al. 2014, via Bioconductor, tested with DESeq2.
-- TCGA LAML: the MAF, the clinical table and the protein domains, as
-  shipped in maftools. The MAF and the clinical table are read from the
-  maftools repository, the way a reader of the pages can read them.
+- TCGA LAML: the MAF, the clinical table, the protein domains, the CBS
+  copy number segments of the cohort and of TCGA-AB-3009, and a GISTIC 2.0
+  run, as shipped in maftools. The MAF, the clinical table, the segments
+  and the GISTIC files are read from the maftools repository, the way a
+  reader of the pages can read them.
+- AML1: clonevol data(aml1), GPL-3, Ding et al. 2012.
 - PBMC 3k: 10x Genomics, CC BY 4.0, as processed in the scanpy tutorial.
 - Visium adult mouse brain: 10x Genomics, CC BY 4.0, as processed for the
   squidpy tutorials.
 - HFF Micro-C: Krietenstein et al. 2020, from the cooltools test data.
+- STRING: version 12.5, CC BY 4.0, Szklarczyk et al. 2025.
+- Type 2 diabetes GWAS: GWAS Catalog GCST90468151 (Loya et al. 2025), CC0
+  1.0, thinned for a Manhattan plot.
+- TCGA BRCA TCGA-A8-A08B: the SNVs of one breast cancer, from brca.maf.gz
+  in maftools, read from the maftools repository.
 """
 
 from __future__ import annotations
@@ -31,11 +39,16 @@ DATA = Path(os.environ.get("PLOTOMICS_DOCS_DATA", DOCS.parents[1] / "docs" / "da
 FILES = {
     "airway": "airway.json",
     "laml": "laml.json",
+    "aml1": "aml1-clones.json",
     "pbmc": "pbmc.json",
     "visium": "visium.json",
     "visium_image": "visium-hne.jpg",
     "hic": "hic.json",
     "hic_counts": "hic-counts.u16",
+    "gwas": "gwas-t2d.json",
+    "gwas_bin": "gwas-t2d.bin",
+    "pbmc_panel": "pbmc-panel.f32",
+    "string": "string.json",
 }
 MAFTOOLS = "https://raw.githubusercontent.com/PoisonAlien/maftools/master/inst/extdata/"
 # Where scanpy keeps the files it downloads for the single-cell page.
@@ -95,6 +108,72 @@ def laml_clinical() -> pd.DataFrame:
     return pd.read_csv(MAFTOOLS + "tcga_laml_annot.tsv", sep="\t")
 
 
+def laml_segments() -> pd.DataFrame:
+    """The CBS copy number segments of the TCGA LAML cohort, on hg19.
+
+    One row per segment, with the columns ``Sample``, ``Chromosome``,
+    ``Start.bp``, ``End.bp``, ``Num.Markers`` and ``Seg.CN``.
+    """
+    return pd.read_csv(MAFTOOLS + "LAML_CBS_segments.tsv.gz", sep="\t")
+
+
+def laml_sample_segments() -> pd.DataFrame:
+    """The CBS copy number segments of the TCGA LAML patient TCGA-AB-3009,
+    on hg19.
+
+    One row per segment, with the columns ``Sample``, ``Chromosome``,
+    ``Start``, ``End``, ``Num_Probes`` and ``Segment_Mean``.
+    """
+    return pd.read_csv(MAFTOOLS + "TCGA.AB.3009.hg19.seg.txt", sep="\t")
+
+
+def laml_gistic() -> dict[str, str]:
+    """The URLs of the files of the GISTIC 2.0 run of TCGA LAML, on hg19.
+
+    The keys are ``scores`` (scores.gistic), ``lesions``
+    (all_lesions.conf_99.txt), ``amp_genes`` and ``del_genes``.
+    """
+    return {
+        "scores": MAFTOOLS + "scores.gistic",
+        "lesions": MAFTOOLS + "all_lesions.conf_99.txt",
+        "amp_genes": MAFTOOLS + "amp_genes.conf_99.txt",
+        "del_genes": MAFTOOLS + "del_genes.conf_99.txt",
+    }
+
+
+def gwas_t2d() -> pd.DataFrame:
+    """The type 2 diabetes GWAS of GCST90468151, thinned, on hg38.
+
+    One row per kept variant, by chromosome and position, with the columns
+    ``chromosome``, ``base_pair_location``, ``p_value`` and ``rsid`` (kept
+    for the variants with p < 1e-5, empty for the others). The extract
+    holds every variant with p < 1e-3 and one variant per 3 Mb by 0.1 of
+    -log10 p of the others; its p-values come from -log10 p rounded to
+    0.001.
+    """
+    meta = _json("gwas")
+    raw = (DATA / FILES["gwas_bin"]).read_bytes()
+    n = sum(meta["counts"])
+    pos = np.frombuffer(raw, dtype="<u4", count=n)
+    nlp = np.frombuffer(raw, dtype="<u2", count=n, offset=4 * n) / 1000
+    rsid = np.full(n, None, dtype=object)
+    rsid[meta["rsidAt"]] = meta["rsid"]
+    return pd.DataFrame(
+        {
+            "chromosome": np.repeat(meta["chromosomes"], meta["counts"]),
+            "base_pair_location": pos.astype(np.int64),
+            "p_value": np.power(10.0, -nlp),
+            "rsid": rsid,
+        }
+    )
+
+
+def brca_maf() -> pd.DataFrame:
+    """The SNVs of the breast cancer TCGA-A8-A08B, from brca.maf.gz in
+    maftools, on hg19, one row per SNV, with the columns of a MAF."""
+    return pd.read_csv(MAFTOOLS + "brca.maf.gz", sep="\t")
+
+
 def laml_protein(gene: str) -> tuple[int, pd.DataFrame]:
     """Length and Pfam domains of the longest RefSeq protein of ``gene``.
 
@@ -134,6 +213,39 @@ def laml_survival() -> dict:
         "risk_times": times,
         "risk_counts": np.asarray(k["riskCounts"]).reshape(len(groups), len(times)),
         "p_label": k["pLabel"],
+    }
+
+
+def aml1_clones() -> dict:
+    """The clones of AML1, a relapsed acute myeloid leukaemia (Ding et al. 2012).
+
+    As clonevol ships it in ``data(aml1)``. A dict with the ``clones``, the
+    five clones with their ``parent`` (missing for the founding clone) and the
+    ``color`` clonevol gave them; the ``fractions``, the cell fraction of
+    each clone in the primary tumour and at relapse in percent, clones by
+    samples, from clonevol's ``generateFishplotInputs()``; and the
+    ``variants``, the 378 variants with their ``cluster``, ``gene`` ("-"
+    for none), ``driver`` flag and VAF in each sample in percent.
+    """
+    a = _json("aml1")
+    c = a["clones"]
+    v = a["variants"]
+    return {
+        "clones": pd.DataFrame(
+            {"clone": c["id"], "parent": c["parent"], "color": c["color"]}
+        ),
+        "fractions": pd.DataFrame(
+            c["fraction"], index=c["id"], columns=a["sampleNames"], dtype=float
+        ),
+        "variants": pd.DataFrame(
+            {
+                "cluster": v["cluster"],
+                "gene": v["gene"],
+                "driver": v["driver"],
+                "vaf_primary": v["vafP"],
+                "vaf_relapse": v["vafR"],
+            }
+        ),
     }
 
 
@@ -196,6 +308,18 @@ def pbmc_neighbors() -> pd.DataFrame:
     )
 
 
+def pbmc_panel() -> pd.DataFrame:
+    """The log-normalised expression of 49 marker genes in every cell of PBMC 3k.
+
+    A cells x genes frame with the barcodes as the index.
+    """
+    p = _json("pbmc")
+    values = np.fromfile(DATA / FILES["pbmc_panel"], dtype="<f4")
+    return pd.DataFrame(
+        values.reshape(-1, len(p["panel"])), index=p["barcodes"], columns=p["panel"]
+    )
+
+
 def pbmc_shared_genes() -> dict:
     """Genes detected in at least 20 percent of the cells of each cell type.
 
@@ -233,6 +357,30 @@ def visium_mouse_brain() -> tuple[pd.DataFrame, Path, float]:
         }
     )
     return spots, DATA / FILES["visium_image"], float(v["spotDiameter"])
+
+
+def string_network() -> tuple[pd.DataFrame, pd.DataFrame]:
+    """The STRING network of the airway genes that respond to dexamethasone.
+
+    STRING version 12.5, human, the functional network at a combined score
+    of 0.7 or more, for the airway genes at an adjusted p-value under 0.01
+    with an absolute log2 fold change of 1 or more, as the STRING API
+    returned it. Returns the genes STRING mapped, with ``gene`` and
+    ``string_id``, and the edges, each pair of genes once, with ``source``,
+    ``target`` and the combined ``score`` from 0 to 1.
+    """
+    s = _json("string")
+    genes = np.asarray(s["genes"])
+    return (
+        pd.DataFrame({"gene": s["genes"], "string_id": s["stringId"]}),
+        pd.DataFrame(
+            {
+                "source": genes[s["edges"]["a"]],
+                "target": genes[s["edges"]["b"]],
+                "score": s["edges"]["score"],
+            }
+        ),
+    )
 
 
 def hic_region() -> dict:

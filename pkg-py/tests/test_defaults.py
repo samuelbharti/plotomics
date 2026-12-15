@@ -5,11 +5,14 @@ import plotomics
 # The same table is in the R tests (test-utils.R).
 HEIGHTS = {
     "Clustermap": 560,
+    "CopyNumber": 420,
     "Dotplot": 560,
     "Embedding": 480,
+    "Gistic": 420,
     "Heatmap": 480,
     "HiC": 480,
     "IGV": 480,
+    "Karyotype": 560,
     "Km": 520,
     "Lollipop": 440,
     "Network": 480,

@@ -72,7 +72,7 @@ export type StackHostInstance = PlotomicsInstance<Record<string, unknown>> &
     StackInstance,
     "plotArea" | "leafOrder" | "resetView" | "stackLegend" | "focusGroup"
   > & {
-    /** The stack drawn now. */
+    /** The stack the widget draws. */
     readonly stack: StackInstance;
   };
 

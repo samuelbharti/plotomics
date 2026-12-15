@@ -10,10 +10,13 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](https://github.com/samuelbharti/plotomics/blob/main/LICENSE)
 <!-- badges: end -->
 
-plotomics brings seventeen GPU- and canvas-accelerated bioinformatics widgets to
-R through [htmlwidgets](https://www.htmlwidgets.org). A shared JavaScript core
-draws them. Every widget renders in the RStudio Viewer, R Markdown, Quarto and
-Shiny, and each has a matching `*Output()` / `render*()` pair for Shiny apps.
+plotomics brings twenty-four interactive bioinformatics plots to R through
+[htmlwidgets](https://www.htmlwidgets.org). A shared JavaScript core draws
+them. The plots that hold the most data are GPU-accelerated: volcano plots,
+embeddings, expression heatmaps, Hi-C maps, networks, and Manhattan and
+rainfall plots draw through WebGL, and the others draw on canvas. Every widget renders in the
+RStudio Viewer, R Markdown, Quarto and Shiny, and each has a matching
+`*Output()` / `render*()` pair for Shiny apps.
 
 The Python and JavaScript packages run on the same core, so a widget looks and
 behaves the same wherever it ships.
@@ -48,9 +51,9 @@ notebook, and I cannot say which one is correct without reading both.
 
 So I wrote each component once, in TypeScript, and wrapped it thinly for both
 languages. Every component renders on the GPU or a canvas, and R and Python
-send large data as binary. It exports real SVG and PNG, not a screenshot. And
-the same widget works in the RStudio Viewer, R Markdown, Quarto, Shiny or a
-plain web page.
+send large data as binary. Each plot exports to SVG and PNG. And the same
+widget works in the RStudio Viewer, R Markdown, Quarto, Shiny or a plain web
+page.
 
 plotomics is deliberately not a general plotting library, and for a small,
 static figure, better tools already exist. The
@@ -90,14 +93,19 @@ km(survival::survfit(survival::Surv(time, status) ~ sex,
 | --- | --- |
 | Expression and abundance | `volcano()`, `bioheatmap()`, `clustermap()`, `dotplot()`, `violin()` |
 | Single-cell and spatial | `embedding()`, `spatial()` |
-| Cohort and variant | `oncoplot()`, `lollipop()`, `km()`, `bioprofile()` |
+| Cohort and variant | `oncoplot()`, `lollipop()`, `km()`, `bioprofile()`, `fishplot()` |
 | Sets, hierarchies, networks | `upset()`, `treemap()`, `network()` |
+| Whole genome | `copy_number()`, `copy_number_heatmap()`, `gistic()`, `manhattan()`, `rainfall()`, `karyotype()` |
 | Genome and chromatin | `hic()`, `igv()` |
 | Stacked plots | `stack_plots()`, `track()` |
 
-Three helpers prepare the data: `oncoplot_memo_sort()` gives the conventional
+Six helpers prepare the data: `oncoplot_memo_sort()` gives the conventional
 oncoplot column order, `upset_intersections()` computes exclusive set
-intersections, and `violin_density()` computes the densities in R.
+intersections, `violin_density()` computes the densities in R,
+`gistic_peaks()` reads the peaks of a GISTIC run for the labels of
+`gistic()`, `manhattan_thin()` keeps the variants of a GWAS that change the
+picture of `manhattan()`, and `kataegis()` finds the kataegis foci that
+`rainfall()` marks.
 
 Two functions do not have the obvious name, so that attaching the package
 masks nothing in base or the recommended packages. The heatmap is
@@ -113,6 +121,11 @@ and zooming in at 1/10,000 of it. Once the view moves, a **Reset view** button
 shows in the top right corner of the plot, and a double-click also brings the
 whole plot back. `bounded_view = FALSE` turns the limits off on the volcano,
 embedding and network.
+
+`copy_number()`, `copy_number_heatmap()`, `gistic()`, `manhattan()` and
+`rainfall()` zoom and pan along the genome axis only, from the whole genome
+down to 10 kb. A double-click on a chromosome fills the plot with it, and a
+second double-click shows the whole genome again.
 
 ## Stacking
 
@@ -156,8 +169,8 @@ server <- function(input, output) {
 
 ## Built for large data
 
-The plots draw on WebGL or a canvas, never one page element per point. That
-keeps several hundred thousand points interactive, not merely drawable.
+The plots draw on WebGL or a canvas and make no page element per point, so
+several hundred thousand points stay interactive.
 
 ## Documentation
 

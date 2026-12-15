@@ -146,7 +146,6 @@ describe("treemap sizes and groups", () => {
   });
 
   it("puts several rows with no parent under one root", () => {
-    // Before the fix two roots made stratify throw, and the plot was blank.
     const rows = buildRows({
       columns: {
         id: ["P1", "P2", "g1", "g2"],

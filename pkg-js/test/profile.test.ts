@@ -59,8 +59,6 @@ describe("profile axis maximum", () => {
 
 describe("profile value axis", () => {
   it("reaches below 0 for a negative value, with 0 as a tick", () => {
-    // Before the fix the axis started at 0, and a negative bar ran down
-    // through the bar labels and off the canvas.
     const a = valueTicks(-3, 5, 200, { minGapPx: 16 });
     expect(a.ticks).toEqual([-4, -2, 0, 2, 4, 6]);
     expect(a.bottom).toBe(-4);
@@ -69,8 +67,7 @@ describe("profile value axis", () => {
   });
 
   it("adds no step for the noise of float32 values", () => {
-    // Python sends -0.3 as -0.30000001192092896. Before the fix the axis
-    // reached down to -0.35 for it, and up to 0.35 for 0.3.
+    // Python sends -0.3 as -0.30000001192092896.
     const signed = valueTicks(Math.fround(-0.3), Math.fround(0.1), 300, {
       minGapPx: 16,
     });
@@ -101,8 +98,6 @@ describe("profile value axis", () => {
   });
 
   it("never puts two labels closer than the gap, at any length", () => {
-    // Before the fix a short axis kept the coarsest step, whose labels
-    // could crowd.
     for (const [lo, hi] of [
       [-3, 5],
       [-30, 120],
@@ -147,8 +142,6 @@ describe("profile shares with values that are not finite", () => {
   });
 
   it("gives each bar its share of the finite total", () => {
-    // Before the fix a NaN made the total NaN, so the bars kept their raw
-    // values (3 and 5) under a percent axis that read up to 500%.
     for (const values of [PY, R, PY_INF]) {
       const h = barHeights(values, true);
       expect(h[0]).toBeCloseTo(0.375, 10);
@@ -165,8 +158,7 @@ describe("profile shares with values that are not finite", () => {
   });
 
   it("keeps raw values, for a plain number axis, when shares are not defined", () => {
-    // Shares of a total with mixed signs, or of a total of 0, are not
-    // defined. Before the fix [3, -1] drew 150% and -50%.
+    // Shares of a total with mixed signs, or of a total of 0, are not defined.
     for (const values of [
       [0, Number.NaN, 0],
       [2, -2, 1, -1],

@@ -121,7 +121,6 @@ describe("network in a browser", () => {
     await new Promise((r) => setTimeout(r, 300));
 
     const png = await net.exportPNG?.(1);
-    // Before the fix every pixel was the background colour.
     expect(await drawnPixels(png as Blob)).toBeGreaterThan(1000);
 
     const svg = net.exportSVG?.() ?? "";
@@ -151,7 +150,6 @@ describe("network in a browser", () => {
         weight.push(((i * 37 + j * 11) % 19) / 10 - 0.9);
       }
     }
-    // Before the fix, sigma threw "Coordinates of node ... are invalid".
     expect(() => {
       instances.push(
         createNetwork(container(), {
@@ -167,8 +165,6 @@ describe("network labels and group legend", () => {
     const rec = recordLabels();
     try {
       instances.push(createNetwork(container(), { data: ring() }));
-      // Before the fix a threshold of 8 hid the label of every 4 px node
-      // until about 4x zoom.
       await expect
         .poll(
           () => new Set(rec.drawn.filter((t) => GENES.includes(t))).size,
@@ -206,7 +202,6 @@ describe("network labels and group legend", () => {
       }),
     );
     const texts = legendTexts(el);
-    // Before the fix the network had no legend.
     expect(texts.map((t) => t.textContent)).toEqual([...PATHWAYS, "NA"]);
     expect(swatches(el)).toEqual([...GROUP_COLOURS, "#7c8598"]);
     const right = graphRight(el);
@@ -326,9 +321,9 @@ describe("network legend in a small widget", () => {
   it("keeps every legend row inside a short widget", () => {
     const el = container(600, 47);
     instances.push(flush(el, { data: grouped(["A", "B", "C", null]) }));
-    // Before the fix, with 11 px labels, the rows were "A", "+2 more" and
-    // "NA", the last at baseline 44 in a 40 px widget. 47 px is that height
-    // for the 13 px labels of the default theme.
+    // With 11 px labels a 40 px widget holds two legend rows, and a third would
+    // end at baseline 44. 47 px is that height for the 13 px labels of the
+    // default theme.
     expect(legendTexts(el).map((t) => t.textContent)).toEqual(["A", "+2 more"]);
     const box = el.getBoundingClientRect();
     for (const t of legendTexts(el)) {
@@ -349,7 +344,6 @@ describe("network legend in a small widget", () => {
     const el = container(120, 300);
     const groups = ["Cytotoxic T cells", "B cells", "B cells", "B cells"];
     instances.push(flush(el, { data: grouped(groups) }));
-    // Before the fix the legend read "\u2026" twice and the graph kept 78 px.
     expect(legendTexts(el)).toEqual([]);
     expect(graphRight(el)).toBeCloseTo(el.getBoundingClientRect().right, 0);
   });
@@ -368,9 +362,6 @@ describe("network legend in a small widget", () => {
 
 describe("network legend as the widget grows taller", () => {
   it("never loses the legend at a greater height", () => {
-    // Before the fix, at 150 px wide, heights 36 to 49 showed "B" and
-    // "+2 more" cut, and from 50 px "Wolfram cells" came in and the legend
-    // went away.
     for (const width of [150, 300]) {
       const shown: number[] = [];
       for (let height = 20; height <= 120; height += 2) {
@@ -479,8 +470,6 @@ describe("network default edge colour", () => {
       const node = bytes("#7c8598");
       const label = bytes(theme.foreground);
       const name = theme === darkTheme ? "dark" : "light";
-      // Before the fix the dark theme drew the edges in #d6dae1, at a
-      // contrast of 13.7 on the background, where the nodes have 5.2.
       expect(contrast(edge, bg), name).toBeGreaterThan(1.2);
       expect(contrast(edge, bg), name).toBeLessThan(contrast(node, bg));
       expect(contrast(edge, bg), name).toBeLessThan(contrast(label, bg));
@@ -659,15 +648,10 @@ describe("network labels in a crowded graph", () => {
           }
         }
         const at = `${width} px, fontSize ${fontSize}`;
-        // Before the fix "PROT206" ran into "PROT281" at 400 px,
-        // fontSize 16.
         expect(hits, at).toEqual([]);
         // The labels that do not collide are still drawn.
         expect(boxes.length, at).toBeGreaterThan(3);
         if (width === 800 && fontSize === 14) {
-          // Before the fix PROT109 was left out with 8.6 px between its
-          // letters and those of PROT103: the check took the full height
-          // of the font, not the letters.
           expect(
             boxes.map((b) => b.text),
             at,
@@ -721,8 +705,6 @@ describe("network labels that collide", () => {
       await expect.poll(() => rec.boxes().length, poll).toBeGreaterThan(0);
       await new Promise((r) => setTimeout(r, 300));
       const shown = rec.boxes().map((b) => b.text);
-      // Before the fix only the small node's label was drawn: sigma asks
-      // for its cell first, and the first label drawn kept its room.
       expect(shown).toContain("HUB GENE");
       expect(shown).not.toContain("small neighbour gene label");
     } finally {
@@ -880,8 +862,6 @@ describe("network labels during a zoom", () => {
             }
           }
         }
-        // Before the fix PROT14 left frame 27 at 400 px, fontSize 12, as
-        // PROT182, PROT140 and PROT131 came in and took its room.
         expect(blinks, `${width} px, fontSize ${fontSize}`).toEqual([]);
         expect(frames.length).toBeGreaterThan(10);
         net.destroy();
@@ -929,8 +909,7 @@ describe("network edge colour that cannot be read", () => {
   it("mixes the default foreground, and leaves a colour that paints nothing clear", () => {
     const el = container(100, 100);
     // A foreground the page cannot read takes the default one for the
-    // background, as the labels do. Before the fix it was black, and the
-    // edges were #090c14 on the background #0b0f19.
+    // background, as the labels do.
     const dark = edgeColour(
       { foreground: "var(--nope)", background: darkTheme.background },
       null,
@@ -939,7 +918,6 @@ describe("network edge colour that cannot be read", () => {
     expect(dark).toBe(edgeColour(darkTheme, null, el));
     expect(dark).not.toBe("#090c14");
     // A given colour that paints nothing, or cannot be read, is clear.
-    // Before the fix it went to sigma as it was, which draws it black.
     for (const given of ["none", "grey85", "var(--nope)"]) {
       expect(edgeColour(defaultTheme, given, el), given).toBe(
         "rgba(0, 0, 0, 0)",
@@ -981,8 +959,6 @@ describe("network recolour on resize()", () => {
     // The page changes a colour, and the plot reads it again on a resize.
     el.style.setProperty("--a", "#123456");
     net.resize(600, 400);
-    // Before the fix the recolour lost the levels: the legend read the
-    // groups in the order the nodes have them, and Low took High's colour.
     expect(legendTexts(el).map((t) => t.textContent)).toEqual([
       "High",
       "Mid",
@@ -1038,8 +1014,6 @@ describe("network recolour on resize()", () => {
     }
     const want = edgeColour(defaultTheme, null, el);
     const rgb = [1, 3, 5].map((k) => Number.parseInt(want.slice(k, k + 2), 16));
-    // Before the fix the recolour looked for the edges by the colour the
-    // option gave, not the one the build used, and left them dark.
     for (const k of [0, 1, 2]) {
       expect(Math.abs((edge[k] as number) - (rgb[k] as number))).toBeLessThan(
         5,
@@ -1121,8 +1095,6 @@ describe("network group levels", () => {
         options: { theme: { categorical: GROUP_COLOURS } },
       }),
     );
-    // Before the fix the legend read "Cell cycle", "p53 pathway": the
-    // order the nodes have them, and the unused level was left out.
     expect(legendTexts(el).map((t) => t.textContent)).toEqual([
       "p53 pathway",
       "DNA repair",
@@ -1139,7 +1111,6 @@ describe("network destroy", () => {
     el.style.backgroundColor = "rgb(250, 240, 230)";
     createNetwork(el, { data: ring(), options }).destroy();
     expect(el.style.backgroundColor).toBe("rgb(250, 240, 230)");
-    // Before the fix the element kept the theme background.
     const bare = container();
     createNetwork(bare, { data: ring(), options }).destroy();
     expect(bare.getAttribute("style") ?? "").not.toContain("background");
@@ -1156,8 +1127,6 @@ describe("network destroy", () => {
       // The plot's frame paints the theme background over the element.
       expect(await gradientPixels(el), name).toBeLessThan(50);
       net.destroy();
-      // Before the fix a var() shorthand followed by a colour came back
-      // with no image: the browser reads such a shorthand back as empty.
       expect(style.backgroundImage, name).toBe(image);
       expect(style.backgroundColor, name).toBe(colour);
       el.remove();
@@ -1214,8 +1183,6 @@ describe("network with a label grid it cannot read", () => {
             set: () => {},
           });
           const at = JSON.stringify(cells);
-          // Before the fix this threw "cell.forEach is not a function", and
-          // so did every frame after it, which drew no label.
           expect(() => net.resize(800, 480), at).not.toThrow();
           const mouse = el.querySelector(
             "canvas.sigma-mouse",
@@ -1328,8 +1295,8 @@ describe("network colours of the color column", () => {
         return reads;
       };
       const none = count();
-      // 300 distinct hex colours of 3, 6 and 8 digits, as a colour scale
-      // on the edge weight gives. Before the fix each was read on a canvas.
+      // 300 distinct hex colours of 3, 6 and 8 digits, as a colour scale on the
+      // edge weight gives.
       const forms = Array.from({ length: 300 }, (_, i) =>
         i % 3 === 0
           ? `#${hex(i).slice(1, 4)}`
@@ -1365,7 +1332,6 @@ describe("network colours of the color column", () => {
     el.style.setProperty("--edge", "#d62728");
     const net = createNetwork(el, { data: pair("var(--edge)") });
     instances.push(net);
-    // Before the fix sigma drew var() black.
     const red = await edgePixel(net);
     expect(red.rgb[0], "var()").toBeGreaterThan(190);
     expect(red.rgb[1], "var()").toBeLessThan(70);
@@ -1379,7 +1345,6 @@ describe("network colours of the color column", () => {
     for (const given of ["none", "grey85"]) {
       const other = createNetwork(container(), { data: pair(given) });
       instances.push(other);
-      // Before the fix sigma drew it black; now no edge is drawn.
       expect((await edgePixel(other)).far, given).toBeLessThan(30);
     }
   });
@@ -1552,7 +1517,6 @@ describe("network hover cost", () => {
         }
       }
       expect(hovered).toBe(true);
-      // Before the fix each hover processed every node and edge again.
       expect(refreshes).toBe(0);
       const focus = el.querySelector(
         "canvas.plotomics-focus",
@@ -1640,7 +1604,6 @@ describe("network padding change", () => {
         top + 30 - DEFAULT_PADDING,
         0,
       );
-      // Before the fix the graph was built again, node by node.
       expect(added).toBe(0);
     } finally {
       proto.addNode = real;

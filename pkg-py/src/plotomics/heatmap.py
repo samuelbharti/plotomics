@@ -26,8 +26,9 @@ class Heatmap(PlotomicsWidget):
 
     The matrix is packed as a single row-major ``float32`` column, uploaded to
     the GPU as one texture and colormapped in a fragment shader, so matrices
-    with a million or more cells pan and zoom smoothly. The colorbar legend and
-    the row and column tick labels are drawn as vector overlays.
+    with a million or more cells stay interactive under pan and zoom. The
+    colour bar legend and the row and column tick labels are drawn as vector
+    overlays.
 
     A matrix with more rows or columns than the plot has pixels is pooled for
     drawing: each pixel shows the mean of the cells under it, so a lone outlier
@@ -59,32 +60,33 @@ class Heatmap(PlotomicsWidget):
         pixel shows the mean of their finite cells, so it is grey only when
         all of them are missing.
     colormap:
-        Color ramp: sequential ``"viridis"`` or ``"ltc"`` (an earthy teal to
+        Colour ramp: sequential ``"viridis"`` or ``"ltc"`` (an earthy teal to
         sand to rust ramp), or diverging ``"rdbu"`` or ``"ltcdiv"`` (its
         counterpart, neutral cream at the midpoint). ``None`` (the default)
         uses ``"rdbu"`` when ``z_score`` is on, so values above and below the
         row mean get opposite colours, and ``"viridis"`` otherwise.
     z_score:
-        If ``True``, each row is z-score normalized before coloring.
+        If ``True``, each row is z-score normalised before colouring.
     vmin, vmax:
-        Lower and upper clamp of the color domain. ``None`` (the default)
+        Lower and upper clamp of the colour domain. ``None`` (the default)
         auto-scales from the data. For a diverging colormap the auto domain is
         symmetric about zero, and a positive ``vmax`` or a negative ``vmin``
         given alone is mirrored about zero, so zero keeps the neutral colour.
     show_colorbar:
-        Draw the colorbar legend.
+        Draw the colour bar legend.
     legend_title:
-        Colorbar title. ``None`` (the default) uses ``"value"``, or
+        Colour bar title. ``None`` (the default) uses ``"value"``, or
         ``"z-score"`` when ``z_score=True``.
     row_labels, col_labels:
         Optional explicit labels. They override any labels taken from a
         DataFrame.
     theme:
-        Optional theme overrides, forwarded to the JS renderer.
-        Its ``padding`` entry is the space in px between the edge of the widget
-        and the plot: one number for every side, or a dict with any of the keys
-        ``top``, ``right``, ``bottom`` and ``left``. A side left out keeps the
-        default of 10.
+        Optional dict of theme overrides, such as colours and fonts, merged
+        over the defaults of the plot in the browser. ``None`` uses the default
+        theme. Its ``padding`` entry is the space in px between the edge of the
+        widget and the plot: one number for every side, or a dict with any of
+        the keys ``top``, ``right``, ``bottom`` and ``left``. A side left out
+        keeps the default of 10.
         A colour given as a CSS custom property, such as
         ``"background": "var(--bg)"``, takes the value the page gives it when
         the plot draws. When the page later changes the property, the parts
@@ -156,10 +158,10 @@ class Heatmap(PlotomicsWidget):
         if col_labels is None:
             col_labels = inferred_cols
         if arr.ndim != 2:
-            raise ValueError("`matrix` must be a 2-D array or DataFrame.")
+            raise ValueError("`matrix` has to be a 2-D array or DataFrame.")
         nrows, ncols = int(arr.shape[0]), int(arr.shape[1])
         if nrows == 0 or ncols == 0:
-            raise ValueError("`matrix` must contain at least one row and one column.")
+            raise ValueError("`matrix` has to hold at least one row and one column.")
 
         # Row-major flatten: element (r, c) at index r * ncols + c.
         values = np.ascontiguousarray(arr).reshape(-1)

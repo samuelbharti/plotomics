@@ -4,8 +4,8 @@
  * The mark is a tissue section split down the middle: binned into solid
  * hexagonal cells on the left, drawn point by point on the right. Both halves
  * are sampled from one density field, so the two sides always describe the same
- * data. That contrast is the argument for the library, which is why the logo
- * makes it rather than showing a chart.
+ * data. The contrast between the two sides is what the library is for, so
+ * the logo shows it in place of a chart.
  *
  * The package name sits in a plain panel at the foot of the hex, under a
  * thin rule, so the logo says which package it is on a sticker, a slide or
@@ -102,8 +102,8 @@ function rng(seed) {
 
 /**
  * The tissue: an irregular section holding three layers, with a boundary that
- * wanders instead of running straight. The wander is the point. It is what the
- * binned side cannot keep and the drawn side can.
+ * wanders instead of running straight. The binned side cannot keep that
+ * wander, and the drawn side can.
  */
 function tissue(x, y) {
   const dx = x - CX;

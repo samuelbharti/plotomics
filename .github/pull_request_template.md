@@ -2,7 +2,7 @@
 
 ## Summary
 
-<!-- What does this PR do and why? Link related issues, e.g. "Closes #123". -->
+<!-- The change and the reason for it. Link related issues, e.g. "Closes #123". -->
 
 ## Type of change
 
@@ -22,8 +22,8 @@
 - [ ] **Dev demo**: `demos.<name>` in `pkg-js/dev/main.ts` with real data from `docs/data`, plus a scale test (>=100k where meaningful)
 - [ ] **R wrapper**: `pkg-r/R/<name>.R` (+ `<name>Output()` / `render<Name>()` Shiny bindings), `inst/htmlwidgets/<name>.js` + `<name>.yaml`, `tests/testthat/test-<name>.R`; NAMESPACE + man/ regenerated via roxygen
 - [ ] **Python wrapper**: `pkg-py/src/plotomics/<name>.py`, class appended to `__init__.py` (`__all__`, sorted), `pkg-py/tests/test_<name>.py`
-- [ ] **Trait parity**: option keys are camelCase and identical across JS options, the R `options` list, and the Python `options` dict, and every key in `default<Name>Options` is reachable from both wrappers
-- [ ] **Docs**: added to the `README.md` and `docs/index.html` component tables, the `pkg-r/_pkgdown.yml` reference index, `CHANGELOG.md` under `[Unreleased]`, the `docs/architecture.md` rendering table, and (only if it needs a peer engine) the `pkg-js/README.md` engine table
+- [ ] **Option parity**: option keys are camelCase and identical across JS options, the R `options` list, and the Python `options` dict, and every key in `default<Name>Options` is reachable from both wrappers
+- [ ] **Docs**: added to the `README.md` component table, a gallery card in `docs/index.html` and `docs/landing/gallery.ts`, the `pkg-r/_pkgdown.yml` reference index, `CHANGELOG.md` under `[Unreleased]`, the `docs/architecture.md` rendering table, and (only if it needs a peer engine) the `pkg-js/README.md` engine table
 
 ## Verification
 

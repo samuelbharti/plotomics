@@ -38,8 +38,7 @@ describe("legend rows that fit the height", () => {
   });
 
   it("leaves out the NA entry, then the +N more row, before running over", () => {
-    // Groups A, B and C and an ungrouped node in two rows: before the fix
-    // the legend took three.
+    // Groups A, B and C and an ungrouped node in two rows.
     expect(fitLegend(3, true, 2, 14)).toEqual({
       shown: 1,
       more: 2,

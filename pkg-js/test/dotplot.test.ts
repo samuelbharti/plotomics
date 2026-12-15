@@ -20,7 +20,6 @@ describe("dotMaxRadius", () => {
   });
 
   it("keeps a 1 px radius in cells too small for a dot", () => {
-    // Before the fix the radius went to 0 or below, and no dot was drawn.
     expect(dotMaxRadius(9, 22, 1.6)).toBe(1);
     expect(dotMaxRadius(9, 2, 2)).toBe(1);
     expect(dotMaxRadius(9, 0, 0)).toBe(1);
@@ -86,8 +85,6 @@ describe("dotplot helpers", () => {
   });
 
   it("widens values that differ only in their last digits as flat ones", () => {
-    // Before the fix these kept their width of a few units of the last
-    // digit, and the two dots took the two ends of the ramp.
     expect(valueExtent([0.3, 0.1 + 0.2])).toEqual([0.3, 1.3]);
     expect(valueExtent([8, 8.000000000000002])).toEqual([8, 9]);
   });

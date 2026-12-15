@@ -13,6 +13,12 @@ import {
   runForceAtlas2,
   sameLayoutData,
   edgeWidths,
+  nodeValues,
+  valueColours,
+  layoutSizeKey,
+  nodeSizeScale,
+  sizeBreaks,
+  sizeKeyEntries,
 } from "../src/components/network-core.js";
 import type { PlotomicsData } from "../src/core/index.js";
 
@@ -195,9 +201,8 @@ describe("network helpers", () => {
   });
 
   it("gives an edge with a missing colour the default colour", () => {
-    // R sends NA as null, and Python None and NaN as null; NaN and "" may
-    // come from other callers. Before the fix each became the text "null",
-    // "NaN" or "", which sigma draws black.
+    // R sends NA as null, and Python None and NaN as null; NaN and "" may come
+    // from other callers.
     const color = ["#f00", null, Number.NaN, ""] as unknown as string[];
     const parsed = extractEdges({
       columns: {
@@ -373,7 +378,6 @@ describe("network group levels", () => {
       "High",
       "Low",
     ]);
-    // Before the fix "Low", met first, took the first colour.
     expect(color("Low")).toBe("#b");
     expect(color("High")).toBe("#a");
     expect(color("Mid")).toBe("#c");
@@ -416,8 +420,7 @@ describe("network labels that keep clear of each other", () => {
   });
 
   it("keeps two labels with room between their letters", () => {
-    // 8.6 px between the letters: before the fix the full height of the
-    // font made them collide.
+    // 8.6 px between the letters.
     expect(
       clearLabels([
         { box: box(0, 0), size: 4 },
@@ -439,8 +442,6 @@ describe("network labels that keep clear of each other", () => {
   });
 
   it("keeps a label drawn in the frame before, then the larger node's", () => {
-    // Before the fix the hub's label took the room of a label already on
-    // screen, which then blinked out as a zoom brought the hub in.
     const labels = [
       { box: box(0, 0), size: 4, shown: true },
       { box: box(30, 5), size: 16 },
@@ -574,5 +575,219 @@ describe("network restyle without a new layout", () => {
     copyPositions(from, to);
     expect(to.getNodeAttribute("c", "x")).toBe(2);
     expect(to.getNodeAttribute("c", "y")).toBe(7);
+  });
+});
+
+describe("network node values and colours", () => {
+  it("reads the value column, a missing value as NaN", () => {
+    const v = nodeValues({
+      columns: { id: ["a", "b", "c"], value: [1.5, null, -2] as never },
+    });
+    expect(Array.from(v ?? [])).toEqual([1.5, Number.NaN, -2]);
+    expect(nodeValues({ columns: { id: ["a"] } })).toBeNull();
+  });
+
+  it("maps values onto a colour scale, ends clamped, missing in grey", () => {
+    const colours = valueColours(
+      [-5, 0, 5, 10, Number.NaN],
+      [0, 10],
+      (t) => `t${t}`,
+      "grey",
+    );
+    expect(colours).toEqual(["t0", "t0", "t0.5", "t1", "grey"]);
+  });
+
+  it("gives a node its own colour, else that of its value, else its group", () => {
+    const data: PlotomicsData = {
+      columns: { id: ["a", "b", "c"], value: [1, Number.NaN, 3] },
+      meta: { nodeGroup: ["G1", "G1", "G2"] },
+    };
+    const own: (string | undefined)[] = ["#ff0000", undefined, undefined];
+    const byValue = ["#111111", "#bbbbbb", "#333333"];
+    const { graph } = buildGraph(data, {
+      defaultNodeColor: "#000",
+      defaultEdgeColor: "#ccc",
+      defaultNodeSize: 4,
+      colorFor: groupColorResolver(["#a", "#b"], "#000"),
+      nodeColorAt: (row) => own[row] ?? byValue[row],
+    });
+    expect(graph.getNodeAttribute("a", "color")).toBe("#ff0000");
+    expect(graph.getNodeAttribute("b", "color")).toBe("#bbbbbb");
+    expect(graph.getNodeAttribute("c", "color")).toBe("#333333");
+    // The value, a missing one as NaN, and the row stay on the node.
+    expect(graph.getNodeAttribute("a", "value")).toBe(1);
+    expect(graph.getNodeAttribute("b", "value")).toBeNaN();
+    expect(graph.getNodeAttribute("c", "row")).toBe(2);
+    // Without a colour of its own the node takes its group colour.
+    const plain = build({
+      columns: { id: ["a"] },
+      meta: { nodeGroup: ["G1"] },
+    });
+    expect(plain.getNodeAttribute("a", "color")).toBe("#a");
+    expect(plain.getNodeAttribute("a", "value")).toBeUndefined();
+  });
+
+  it("marks the nodes whose labels always show", () => {
+    const { graph } = buildGraph(
+      { columns: { id: ["JUN", "FOS", "MYC"] } },
+      {
+        defaultNodeColor: "#000",
+        defaultEdgeColor: "#ccc",
+        defaultNodeSize: 4,
+        colorFor: () => "#000",
+        forcedLabels: new Set(["JUN", "MYC", "TP53"]),
+      },
+    );
+    expect(graph.getNodeAttribute("JUN", "forceLabel")).toBe(true);
+    expect(graph.getNodeAttribute("FOS", "forceLabel")).toBeUndefined();
+    expect(graph.getNodeAttribute("MYC", "forceLabel")).toBe(true);
+  });
+});
+
+describe("network labels clear of taken boxes", () => {
+  it("leaves out a label that runs into a box taken before", () => {
+    const box = (left: number, top: number): LabelBox => ({
+      left,
+      right: left + 40,
+      top,
+      bottom: top + 10,
+    });
+    const labels = [
+      { box: box(0, 0), size: 4 },
+      { box: box(100, 0), size: 4 },
+      { box: box(0, 50), size: 4 },
+    ];
+    expect(clearLabels(labels)).toEqual([0, 1, 2]);
+    // A label that always shows sits over the second one.
+    expect(clearLabels(labels, 2, [box(110, 5)])).toEqual([0, 2]);
+    // One a little away from it: the gap keeps 2 px between them.
+    expect(clearLabels(labels, 2, [box(141, 0)])).toEqual([0, 2]);
+    expect(clearLabels(labels, 2, [box(143, 0)])).toEqual([0, 1, 2]);
+  });
+});
+
+describe("node sizes for a value, and their key", () => {
+  it("finds round values for the key, as R and Python do", () => {
+    expect(sizeBreaks(1, 37)).toEqual([10, 20, 30]);
+    expect(sizeBreaks(0, 1)).toEqual([0, 0.2, 0.4, 0.6, 0.8, 1]);
+    expect(sizeBreaks(3, 1200)).toEqual([200, 400, 600, 800, 1000, 1200]);
+    expect(sizeBreaks(5, 5)).toEqual([5]);
+  });
+
+  it("grows the area of a node linearly with its value, over the range", () => {
+    const { radii, key } = nodeSizeScale(
+      [1, 37, Number.NaN, 19],
+      [3, 12],
+      "partners",
+    );
+    expect(radii[0]).toBeCloseTo(3, 12);
+    expect(radii[1]).toBeCloseTo(12, 12);
+    expect(Number.isNaN(radii[2] as number)).toBe(true);
+    // Half way in value is half way in area.
+    expect((radii[3] as number) ** 2).toBeCloseTo((9 + 144) / 2, 10);
+    expect(key.title).toBe("partners");
+    expect(key.values).toEqual([10, 20, 30]);
+    expect(key.radii[0] as number).toBeCloseTo(
+      Math.sqrt(9 + (135 * 9) / 36),
+      12,
+    );
+    // Values alike take the middle area; no value takes no key.
+    const same = nodeSizeScale([4, 4], [3, 12]);
+    expect(Array.from(same.radii)).toEqual([Math.sqrt(76.5), Math.sqrt(76.5)]);
+    expect(same.key.values).toEqual([4]);
+    expect(nodeSizeScale([Number.NaN], [3, 12]).key.values).toEqual([]);
+  });
+
+  it("draws only the entries of a key with a finite value and a radius", () => {
+    expect(sizeKeyEntries(null)).toBeNull();
+    expect(sizeKeyEntries({ title: "a", values: [1], radii: [0] })).toBeNull();
+    expect(
+      sizeKeyEntries({
+        title: "",
+        values: [1, 2, null, 4],
+        radii: [3, null, 5, 6],
+      }),
+    ).toEqual({
+      title: null,
+      entries: [
+        { value: 1, r: 3 },
+        { value: 4, r: 6 },
+      ],
+    });
+  });
+
+  const text = {
+    size: 12,
+    width: (s: string) => s.length * 7,
+    fit: (s: string, max: number) => (s.length * 7 <= max ? s : ""),
+    format: (v: number) => String(v),
+  };
+  const key = {
+    title: "partners",
+    entries: [
+      { value: 10, r: 5 },
+      { value: 20, r: 7 },
+      { value: 30, r: 9 },
+    ],
+  };
+  type Box = { left: number; right: number; top: number; bottom: number };
+  const disjoint = (a: Box, b: Box) =>
+    a.right <= b.left ||
+    b.right <= a.left ||
+    a.bottom <= b.top ||
+    b.bottom <= a.top;
+
+  it("lays the key out upright, each row clear of the next, inside its room", () => {
+    const k = layoutSizeKey(key, false, 120, 400, text);
+    expect(k.title?.text).toBe("partners");
+    expect(k.dots.map((d) => d.label.text)).toEqual(["10", "20", "30"]);
+    const boxes: Box[] = [];
+    for (const d of k.dots) {
+      boxes.push({
+        left: d.cx - d.r,
+        right: d.cx + d.r,
+        top: d.cy - d.r,
+        bottom: d.cy + d.r,
+      });
+      boxes.push({
+        left: d.label.x,
+        right: d.label.x + d.label.width,
+        top: d.label.y - 12,
+        bottom: d.label.y + 3,
+      });
+      expect(d.cx).toBe(9);
+      expect(d.label.x).toBeGreaterThan(d.cx + d.r);
+    }
+    for (let i = 0; i < boxes.length; i += 1) {
+      for (let j = i + 1; j < boxes.length; j += 1) {
+        expect(disjoint(boxes[i] as Box, boxes[j] as Box)).toBe(true);
+      }
+      expect((boxes[i] as Box).right).toBeLessThanOrEqual(k.width);
+      expect((boxes[i] as Box).bottom).toBeLessThanOrEqual(k.height + 0.5);
+    }
+    expect(k.width).toBeLessThanOrEqual(120);
+    // A short room keeps the first rows, and none is empty.
+    expect(layoutSizeKey(key, false, 120, 40, text).dots.length).toBe(1);
+    expect(layoutSizeKey(key, false, 120, 10, text)).toEqual({
+      width: 0,
+      height: 0,
+      title: null,
+      dots: [],
+    });
+  });
+
+  it("lays the key out flat on one line, the entries in order and clear of each other", () => {
+    const k = layoutSizeKey(key, true, 400, 40, text);
+    expect(k.title?.text).toBe("partners:");
+    expect(k.height).toBe(18);
+    let right = (k.title?.x ?? 0) + (k.title?.width ?? 0);
+    for (const d of k.dots) {
+      expect(d.cx - d.r).toBeGreaterThan(right);
+      expect(d.label.x).toBeGreaterThan(d.cx + d.r);
+      right = d.label.x + d.label.width;
+    }
+    expect(right).toBe(k.width);
+    // A narrow line keeps the entries that fit.
+    expect(layoutSizeKey(key, true, 120, 40, text).dots.length).toBe(1);
   });
 });

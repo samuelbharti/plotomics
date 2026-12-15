@@ -16,7 +16,7 @@ given.}
 \item{samples}{Optional character vector of the samples to order, such as
 every sample of a cohort. They are memo-sorted as the samples present
 in \code{alterations} are, so a sample with no alteration in \code{genes} comes
-last, by name, as Python's \code{memo_sort()} orders them. Without it, the
+last, by name. Without it, the
 samples are those present in \code{alterations}.}
 }
 \value{
@@ -32,9 +32,8 @@ staircase.
 \details{
 The function is exported on its own so that a caller can compute the order
 once and reuse it for both an interactive \code{\link[=oncoplot]{oncoplot()}} and a static
-rendering. Two implementations then cannot break ties differently. Remaining
-ties go by name in code point order, whatever the locale, which is the order
-Python's \code{memo_sort()} uses.
+rendering, so both break ties the same way. Remaining ties go by name in code
+point order, whatever the locale.
 }
 \examples{
 alt <- data.frame(

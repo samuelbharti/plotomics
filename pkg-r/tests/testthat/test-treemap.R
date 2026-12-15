@@ -34,8 +34,8 @@ test_that("treemap() defaults value/label sensibly when absent", {
 })
 
 test_that("treemap() validates its input", {
-  expect_error(treemap(list(id = 1, parent = 2)), "must be a data frame")
-  expect_error(treemap(data.frame(a = 1, b = 2)), "must contain columns")
+  expect_error(treemap(list(id = 1, parent = 2)), "has to be a data frame")
+  expect_error(treemap(data.frame(a = 1, b = 2)), "has to have the columns")
 })
 
 test_that("treemap() rejects unknown option values", {
@@ -46,11 +46,11 @@ test_that("treemap() rejects unknown option values", {
 
 test_that("treemap() rejects duplicate node ids", {
   df <- data.frame(id = c("a", "a"), parent = c(NA, "a"))
-  expect_error(treemap(df), "duplicate node id\\(s\\): a")
+  expect_error(treemap(df), "`data` has duplicate ids: a.")
 })
 
 test_that("treemap() puts several rows with no parent under one root", {
-  # Before the fix two roots stopped with an error.
+  # Two roots are not an error.
   two_roots <- data.frame(
     id = c("a", "b", "a1", "b1"), parent = c(NA, NA, "a", "b"),
     value = c(0, 0, 2, 3)
@@ -79,7 +79,7 @@ test_that("treemap() warns about leaf values below 0", {
 
 test_that("treemap() rejects a parent not found among ids", {
   df <- data.frame(id = c("root", "g1"), parent = c(NA, "nope"))
-  expect_error(treemap(df), "parent\\(s\\) not found among ids: nope")
+  expect_error(treemap(df), "Some parents are not found among ids: nope.")
 })
 
 test_that("treemap() rejects a factor value column", {
@@ -87,12 +87,12 @@ test_that("treemap() rejects a factor value column", {
     id = c("root", "g1"), parent = c(NA, "root"),
     value = factor(c("0", "3"))
   )
-  expect_error(treemap(df), "`value` must be numeric")
+  expect_error(treemap(df), "`value` has to be numeric")
 })
 
 test_that("treemap() rejects empty input", {
   df <- data.frame(id = character(0), parent = character(0))
-  expect_error(treemap(df), "`data` has no rows/cells")
+  expect_error(treemap(df), "`data` has to hold at least one row")
 })
 
 test_that("treemap() forwards a theme override", {
@@ -130,8 +130,8 @@ test_that("treemap() accepts every colormap the browser draws", {
 })
 
 test_that("treemap() checks the parent chains of 20,000 rows in under a second", {
-  # One root, 100 groups and 20,300 leaves. The check was quadratic in the
-  # number of rows and took 3.7 s here.
+  # One root, 100 groups and 20,300 leaves. A check quadratic in the number
+  # of rows takes seconds here.
   n_leaf <- 20300L
   df <- data.frame(
     id = c("root", paste0("g", 1:100), paste0("leaf", seq_len(n_leaf))),
@@ -149,6 +149,6 @@ test_that("treemap() checks the parent chains of 20,000 rows in under a second",
   )
   expect_lt(system.time(treemap(chain))[["elapsed"]], 1)
   chain$parent[20000] <- "n20000"
-  expect_error(treemap(chain), "cycle in the parent chain (at 'n20000')",
+  expect_error(treemap(chain), "cycle in the parent chain, at 'n20000'.",
                fixed = TRUE)
 })

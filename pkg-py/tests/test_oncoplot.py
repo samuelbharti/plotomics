@@ -315,8 +315,8 @@ def test_oncoplot_row_with_no_gene_or_sample_adds_no_column_or_row():
     }
     w = Oncoplot(d)
     meta = w.data["meta"]
-    # Before the fix S2 was a column and KRAS an empty row, and TP53, altered
-    # in both real samples, read 66.7%.
+    # S2 is no column and KRAS no empty row, so TP53, altered in both real
+    # samples, does not read 66.7%.
     assert meta["genes"] == ["TP53"]
     assert meta["samples"] == ["S1", "S3"]
     assert meta["classes"] == ["Missense"]
@@ -350,8 +350,8 @@ def test_annotation_colours_follow_categories_and_colour_names():
         ])
         return w.data["meta"]["annotations"][0]
 
-    # Before the fix the levels were High, Low, Medium and a dict sent its
-    # keys as the colours.
+    # The levels keep the order of the categories, and a dict gives each
+    # level the colour under its name; its keys are not colours.
     a = strip(risk, cols)
     assert a["levels"] == ["Low", "Medium", "High"]
     assert a["codes"] == [0, 2, 1]
@@ -374,12 +374,12 @@ def test_annotation_colours_follow_categories_and_colour_names():
     a = strip(risk, pd.Series(["#111111", "#222222", "#333333"]))
     assert a["colors"] == ["#111111", "#222222", "#333333"]
     # A filtered Series keeps row numbers that name no level, 0, 2 and 3
-    # here; it goes by position too. Before the fix it raised "no colour
-    # for level(s)".
+    # here; it goes by position too, and does not raise "no colour for
+    # level(s)".
     pal = pd.Series(["#111111", "#999999", "#222222", "#333333"])
     a = strip(risk, pal[pal != "#999999"])
     assert a["colors"] == ["#111111", "#222222", "#333333"]
-    msg = "annotation 'Risk' has no colour for level(s): Medium, High"
+    msg = "Annotation 'Risk' has no colour for level(s): Medium, High."
     with pytest.raises(ValueError, match=re.escape(msg)):
         strip(risk, {"Low": "#00AA00"})
     # Number-coded levels such as a stage: a Series with the default index

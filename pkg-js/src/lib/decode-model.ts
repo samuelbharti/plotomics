@@ -11,8 +11,9 @@ import {
  * Two transports meet here:
  *  - Binary (Python/anywidget): a `buffer` (DataView) and a `schema` that
  *    describes the packed numeric columns, decoded into typed arrays (as
- *    views of the buffer where a column is aligned, else as a copy). The optional `data.columns` carries string columns and
- *    overrides, and `meta` carries scalars.
+ *    views of the buffer where a column is aligned, else as a copy). The
+ *    optional `data.columns` carries string columns and overrides, and
+ *    `meta` carries scalars.
  *  - JSON (R/htmlwidgets): `data.columns` already holds plain arrays. R
  *    sends large vectors as binary too; `decodeHtmlwidgetData()` decodes
  *    them with this function.

@@ -12,9 +12,12 @@
 import { createClustermap } from "../src/components/clustermap.js";
 import { createDotplot } from "../src/components/dotplot.js";
 import { createEmbedding } from "../src/components/embedding.js";
+import { createFishplot } from "../src/components/fishplot.js";
+import { createGenome } from "../src/components/genome.js";
 import { createHeatmap } from "../src/components/heatmap.js";
 import { createHic } from "../src/components/hic.js";
 import { createIgv } from "../src/components/igv.js";
+import { createKaryotype } from "../src/components/karyotype.js";
 import { createKm } from "../src/components/km.js";
 import { createLollipop } from "../src/components/lollipop.js";
 import { createNetwork } from "../src/components/network.js";
@@ -29,10 +32,13 @@ import { createVolcano } from "../src/components/volcano.js";
 import { createStack } from "../src/core/stack.js";
 import { igvDemoOptions } from "./demo-data.js";
 import {
+  aml1Fishplot,
   airwayClustermap,
   airwayTreemap,
   airwayVolcano,
   brainSpots,
+  brcaRainfall,
+  cnHeatmapScale,
   cellClustermap,
   cellCorrelation,
   cellGraphScale,
@@ -40,25 +46,46 @@ import {
   cohortScale,
   contactMap,
   detectedGenes,
+  fishplotScale,
+  gwasManhattan,
   igvMyc,
+  karyotypeScale,
+  lamlCnHeatmap,
+  lamlCohortKaryotype,
+  lamlCohortSegments,
+  lamlCopyNumber,
+  lamlKaryotype,
+  lamlGistic,
   lamlLollipop,
   lamlOncoplot,
   lamlSpectra,
   lamlSpectrum,
   lamlSurvival,
   loadAirway,
+  loadClones,
+  loadBrcaSnv,
+  loadGwas,
   loadHic,
+  loadLamlCn,
+  loadLamlGistic,
+  loadLamlVariants,
   loadLaml,
   loadPanel,
   loadPbmc,
   loadSbs,
+  loadString,
+  loadStringScale,
   loadVisium,
   lollipopScale,
+  manhattanScale,
   markerCorrelation,
   markerDots,
   markerViolins,
   neighbourGraph,
   pbmcCells,
+  stringNetwork,
+  stringScale,
+  segmentsScale,
   typeMeans,
   volcanoScale,
 } from "./real-data.js";
@@ -98,6 +125,10 @@ const demos: Record<string, Demo> = {
   "treemap of responding genes": async (el) =>
     createTreemap(el, airwayTreemap(await loadAirway(), true)),
   network: async (el) => createNetwork(el, neighbourGraph(await loadPbmc())),
+  "network of STRING genes": async (el) => {
+    const [s, a] = await Promise.all([loadString(), loadAirway()]);
+    return createNetwork(el, stringNetwork(s, a));
+  },
   track: async (el) => {
     const m = typeMeans(await loadPbmc());
     return createStack(el, {
@@ -125,11 +156,28 @@ const demos: Record<string, Demo> = {
       plots: m.panels.map((p) => (cell: HTMLElement) => createProfile(cell, p)),
     });
   },
+  fishplot: async (el) => createFishplot(el, aml1Fishplot(await loadClones())),
   spatial: async (el) => createSpatial(el, brainSpots(await loadVisium())),
   "spatial by gene": async (el) =>
     createSpatial(el, brainSpots(await loadVisium(), "Mbp")),
   hic: async (el) => createHic(el, contactMap(await loadHic())),
   igv: (el) => createIgv(el, { options: igvMyc }),
+  "copy number": async (el) =>
+    createGenome(el, lamlCopyNumber(await loadLamlCn())),
+  "copy number of a cohort": async (el) =>
+    createGenome(el, lamlCohortSegments(await loadLamlCn())),
+  gistic: async (el) => createGenome(el, lamlGistic(await loadLamlGistic())),
+  manhattan: async (el) => createGenome(el, gwasManhattan(await loadGwas())),
+  rainfall: async (el) => createGenome(el, brcaRainfall(await loadBrcaSnv())),
+  karyotype: async (el) =>
+    createKaryotype(
+      el,
+      lamlKaryotype(await loadLamlVariants(), await loadLamlCn()),
+    ),
+  "karyotype of a cohort": async (el) =>
+    createKaryotype(el, lamlCohortKaryotype(await loadLamlVariants())),
+  "copy number heatmap": async (el) =>
+    createGenome(el, lamlCnHeatmap(await loadLamlCn())),
 
   "volcano scale test": async (el) =>
     createVolcano(el, volcanoScale(await loadAirway())),
@@ -149,11 +197,23 @@ const demos: Record<string, Demo> = {
   },
   "network scale test": async (el) =>
     createNetwork(el, cellGraphScale(await loadPbmc())),
+  "network STRING scale test": async (el) =>
+    createNetwork(el, stringScale(await loadStringScale())),
   "oncoplot scale test": async (el) =>
     createOncoplot(el, cohortScale(await loadLaml())),
   "lollipop scale test": async (el) =>
     createLollipop(el, lollipopScale(await loadLaml())),
+  "fishplot scale test": async (el) =>
+    createFishplot(el, fishplotScale(await loadClones())),
   "hic scale test": async (el) => createHic(el, contactMap(await loadHic(), 2)),
+  "copy number scale test": async (el) =>
+    createGenome(el, segmentsScale(await loadLamlCn())),
+  "manhattan scale test": async (el) =>
+    createGenome(el, manhattanScale(await loadGwas())),
+  "karyotype scale test": async (el) =>
+    createKaryotype(el, karyotypeScale(await loadLamlVariants())),
+  "copy number heatmap scale test": async (el) =>
+    createGenome(el, cnHeatmapScale(await loadLamlCn())),
   "igv offline test": (el) =>
     createIgv(el, {
       options: {

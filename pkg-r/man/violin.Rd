@@ -67,13 +67,15 @@ values along the row's grid, as many as keep a line and a half of text
 between their labels, and the one nearest the middle on a row too short
 for two.}
 
-\item{theme}{Optional named list of theme overrides.
-Its \code{padding} entry is the space in px between the edge of the widget and
-the plot: one number for every side, or numbers named \code{top}, \code{right},
-\code{bottom} and \code{left} in a list or vector. A side left out keeps the default
-of 10.
-Its \code{categorical} entry is an ordered palette: the colours go to the groups
-in order, and names on the colours are not matched to them.
+\item{theme}{Optional named list of theme overrides, such as colours and
+fonts, merged over the defaults of the plot in the browser. \code{NULL} uses the
+default theme. Its \code{padding} entry is the space in px between the edge of
+the widget and the plot: one number for every side, or numbers named
+\code{top}, \code{right}, \code{bottom} and \code{left} in a list or vector. A side left out
+keeps the default of 10.
+Its \code{categorical} entry is an ordered palette: the
+colours go to the groups in order, and names on the colours are not matched
+to them.
 A colour given as a CSS custom property, such as
 \code{background = "var(--bg)"}, takes the value the page gives it when the plot
 draws. When the page later changes the property, the parts drawn on a
@@ -102,17 +104,17 @@ keep them. \code{NULL} or \code{NA}, the default, draws none.}
 An \code{htmlwidget} object.
 }
 \description{
-\code{violin()} draws one row per feature and one violin per group. A box plot
-hides bimodality, which in single-cell data is usually the whole story: a
-gene expressed in half a cluster and silent in the other half can have the
-same median as one expressed weakly everywhere. The violin shows the shape, and
-with the rows stacked on a shared x axis, a marker panel reads down the page.
+\code{violin()} draws one row per feature and one violin per group. A violin draws
+the shape of each distribution, so a bimodal gene stands out where a box plot
+hides it: a gene expressed in half a cluster and silent in the other half can
+have the same median as one expressed weakly everywhere. With the rows
+stacked on a shared x axis, a marker panel reads down the page.
 }
 \details{
 The widget draws the densities it is given and estimates none itself. Each
 violin arrives as a vector of density values on a shared grid, because the
-choice of kernel bandwidth changes what the figure claims and belongs with
-the data. \code{\link[=violin_density]{violin_density()}} computes the densities from raw values with
+kernel bandwidth changes the shape of each violin and is a choice of the
+analysis. \code{\link[=violin_density]{violin_density()}} computes the densities from raw values with
 \code{\link[stats:density]{stats::density()}}.
 }
 \examples{

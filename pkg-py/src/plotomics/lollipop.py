@@ -33,7 +33,7 @@ def _rows(table: Any, fields: tuple[str, ...], name: str) -> list[dict[str, Any]
     A DataFrame refuses to be read as true or false, so it is never asked.
     """
     wanted = ", ".join(f"`{f}`" for f in fields[:-1]) + f" and `{fields[-1]}`"
-    message = f"`{name}` must contain columns {wanted}."
+    message = f"`{name}` has to have the columns {wanted}."
     if isinstance(table, (list, tuple)):
         if not all(
             isinstance(r, Mapping) and all(f in r for f in fields) for r in table
@@ -49,7 +49,7 @@ def _rows(table: Any, fields: tuple[str, ...], name: str) -> list[dict[str, Any]
         for c in columns.values()
     ):
         raise ValueError(
-            f"`{name}` must be a list of dicts or a data frame with columns "
+            f"`{name}` has to be a list of dicts or a data frame with columns "
             f"{wanted}, not a single dict; put one row in a list."
         )
     # A pyarrow value, null included, as the Python value it holds.
@@ -59,7 +59,7 @@ def _rows(table: Any, fields: tuple[str, ...], name: str) -> list[dict[str, Any]
     }
     n = len(values[fields[0]])
     if any(len(v) != n for v in values.values()):
-        raise ValueError(f"the columns of `{name}` must be the same length.")
+        raise ValueError(f"The columns of `{name}` have to be the same length.")
     return [{f: values[f][i] for f in fields} for i in range(n)]
 
 
@@ -79,8 +79,8 @@ class Lollipop(PlotomicsWidget):
     stem has a head whose area is proportional to recurrence, and an optional
     post-translational modification track runs below. Variants at one residue
     stack on one stem, most recurrent at the bottom, so the top of a stem is
-    the residue's total. The figure is there to show how hotspots inside a
-    functional domain differ from truncating variants scattered across one.
+    the residue's total. A hotspot inside a functional domain stands out from
+    truncating variants scattered across one.
 
     Stems and domains are drawn on a canvas, so a protein with thousands of
     variants stays responsive. Labels, axis and legend are a vector overlay.
@@ -107,8 +107,8 @@ class Lollipop(PlotomicsWidget):
         Identifiers shown on the axis title.
     domains:
         Optional domain rectangles with ``name``, ``start`` and ``end``: a
-        pandas or polars ``DataFrame`` with those columns, as R takes a data
-        frame, or a list of mappings with those keys. A domain whose name is
+        pandas or polars ``DataFrame`` with those columns, or a list of
+        mappings with those keys. A domain whose name is
         missing (``None``, NaN or pandas NA) is drawn with no name.
     ptms:
         Optional modification sites with ``position`` and ``type``, as a
@@ -140,14 +140,14 @@ class Lollipop(PlotomicsWidget):
         Label the n most recurrent variants. The stems to label are chosen here
         and sent to the browser, so a redraw, an export and any static
         counterpart all label the same ones. ``0`` labels none and ``math.inf``
-        labels all, as ``Inf`` does in R.
+        labels all.
     show_ptms, show_domains, show_legend:
         Toggle the surrounding tracks.
     min_head_radius, max_head_radius:
         Range of the stem head radius, in pixels. The head area, not the
         radius, is proportional to recurrence, so the two values bound the
         mapping and do not set a size. Raise ``max_head_radius`` when one
-        hotspot dwarfs the rest and you want the difference to read at a
+        hotspot dwarfs the rest and the difference has to read at a
         glance. A head with a quarter of the top count or more is drawn at
         least large enough to hold its count in the font of the page, up to
         twice ``max_head_radius``. Where the heads crowd, the others are
@@ -158,15 +158,16 @@ class Lollipop(PlotomicsWidget):
         tooltip: "12 samples" with the default, and "frequency: 0.3" for
         ``y_label="frequency"``.
     backbone_color, stem_color:
-        Hex colors for the protein backbone rectangle and the mutation stems.
+        Hex colours for the protein backbone rectangle and the mutation stems.
     theme:
-        Optional theme overrides, forwarded to the JS renderer. Its
-        ``categorical`` palette colours the variant classes only, and never the
-        domains (see ``domain_colors``).
-        Its ``padding`` entry is the space in px between the edge of the widget
-        and the plot: one number for every side, or a dict with any of the keys
-        ``top``, ``right``, ``bottom`` and ``left``. A side left out keeps the
-        default of 10.
+        Optional dict of theme overrides, such as colours and fonts, merged
+        over the defaults of the plot in the browser. ``None`` uses the default
+        theme. Its ``padding`` entry is the space in px between the edge of the
+        widget and the plot: one number for every side, or a dict with any of
+        the keys ``top``, ``right``, ``bottom`` and ``left``. A side left out
+        keeps the default of 10.
+        Its ``categorical`` palette colours the variant classes only, and never
+        the domains (see ``domain_colors``).
         A colour given as a CSS custom property, such as
         ``"background": "var(--bg)"``, takes the value the page gives it when
         the plot draws. When the page later changes the property, the parts
@@ -254,7 +255,7 @@ class Lollipop(PlotomicsWidget):
         pos = _column(data, "position")
         cnt = _column(data, "count")
         if pos is None or cnt is None:
-            raise ValueError("`data` must provide `position` and `count` columns.")
+            raise ValueError("`data` has to have the columns `position` and `count`.")
         # numbers.Real covers numpy scalars, such as the np.int64 a pandas
         # lookup returns.
         if (
@@ -263,7 +264,7 @@ class Lollipop(PlotomicsWidget):
             or not math.isfinite(length)
             or length < 1
         ):
-            raise ValueError("`length` must be a positive protein length.")
+            raise ValueError("`length` has to be a single positive protein length.")
         _choice(label_layout, "label_layout", ("above", "beside"))
         _choice(y_scale, "y_scale", ("linear", "sqrt", "log"))
         if legend_position not in ("top", "bottom", "right", "none"):
@@ -275,20 +276,20 @@ class Lollipop(PlotomicsWidget):
         position = _to_float32(pos, "position")
         count = _to_float32(cnt, "count")
         if position.size == 0:
-            raise ValueError("`data` must contain at least one row.")
+            raise ValueError("`data` has to hold at least one row.")
         if position.size != count.size:
-            raise ValueError("`position` and `count` must be the same length.")
+            raise ValueError("`position` and `count` have to be the same length.")
         if np.any(position < 1) or np.any(position > length):
-            raise ValueError("`position` must fall within 1..length.")
+            raise ValueError("`position` has to fall within 1..length.")
         if np.any(count < 0):
-            raise ValueError("`count` must be zero or more.")
+            raise ValueError("`count` has to be zero or more.")
 
         cls_col = _column(data, "class")
         lab_col = _column(data, "label")
         # A missing class is None. R leaves NA out of the classes it counts
         # and then stops on it, so Python does the same below.
         cls = _text_or_none(cls_col) if cls_col is not None else None
-        # A missing label crosses as null, so the browser draws no text for it.
+        # A missing label goes as null, so the browser draws no text for it.
         lab = _text_or_none(lab_col) if lab_col is not None else None
 
         if classes is None and cls is not None:
@@ -302,16 +303,18 @@ class Lollipop(PlotomicsWidget):
             unknown = _not_in(cls or [], classes)
             if unknown:
                 raise ValueError(
-                    "class(es) not present in `classes`: " + _na_text(unknown)
+                    "Some classes in the data are not present in `classes`: "
+                    + _na_text(unknown)
+                    + "."
                 )
             if class_colors is not None and _keyed_colors(class_colors, classes):
                 # Colours keyed by class go to the class of that name; the
-                # keys were sent as the colours before.
+                # keys are not taken as colours.
                 class_colors = _level_colors(
                     class_colors, classes, "`class_colors`", "class(es)"
                 )
             elif class_colors is not None and len(class_colors) != len(classes):
-                raise ValueError("`class_colors` must have one entry per class.")
+                raise ValueError("`class_colors` has to have one entry per class.")
 
         buffer, schema = pack_columns({"position": position, "count": count})
 
@@ -336,8 +339,8 @@ class Lollipop(PlotomicsWidget):
             else _rows(domains, ("name", "start", "end"), "domains")
         )
         if domain_rows:
-            # A missing name crosses as null, as R sends NA, so the browser
-            # draws no name for it, where str() would write "None".
+            # A missing name goes as null, so the browser draws no name for
+            # it, where str() would write "None".
             names = _text_or_none([d["name"] for d in domain_rows])
             meta["domains"] = [
                 {

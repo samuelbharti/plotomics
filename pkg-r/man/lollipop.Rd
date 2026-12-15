@@ -55,7 +55,7 @@ and the tooltip over a site names its type and residue.}
 
 \item{classes}{Character vector fixing the legend order and colour
 assignment. Defaults to the classes present, most frequent first, with
-equal counts by name in code point order, as in Python.}
+equal counts by name in code point order.}
 
 \item{class_colors, domain_colors}{Character vectors of hex colours. Colours
 named by class go to the class of that name, whatever their order, and
@@ -82,12 +82,12 @@ static counterpart all label the same ones. \code{0} labels none.}
 \item{min_head_radius, max_head_radius}{Range of the stem head radius, in
 pixels. The head area, not the radius, is proportional to recurrence, so
 the two values bound the mapping and do not set a size. Raise
-\code{max_head_radius} when one hotspot dwarfs the rest and you want the
-difference to read at a glance. A head with a quarter of the top count
-or more is drawn at least large enough to hold its count in the font of
-the page, up to twice \code{max_head_radius}. Where the heads crowd, the
-others are drawn smaller, down to half of these radii; a head with no
-room even so is left out, and its stem is drawn in its class colour.}
+\code{max_head_radius} when one hotspot dwarfs the rest and the difference has
+to read at a glance. A head with a quarter of the top count or more is
+drawn at least large enough to hold its count in the font of the page, up
+to twice \code{max_head_radius}. Where the heads crowd, the others are drawn
+smaller, down to half of these radii; a head with no room even so is left
+out, and its stem is drawn in its class colour.}
 
 \item{y_label}{Axis title for the recurrence axis. It also names the count
 in the tooltip: "12 samples" with the default, and "frequency: 0.3" for
@@ -96,13 +96,14 @@ in the tooltip: "12 samples" with the default, and "frequency: 0.3" for
 \item{backbone_color, stem_color}{Hex colours for the protein backbone
 rectangle and the mutation stems.}
 
-\item{theme}{Optional named list of theme overrides. Its \code{categorical}
-palette colours the variant classes only, and never the domains (see
-\code{domain_colors}).
-Its \code{padding} entry is the space in px between the edge of the widget and
-the plot: one number for every side, or numbers named \code{top}, \code{right},
-\code{bottom} and \code{left} in a list or vector. A side left out keeps the default
-of 10.
+\item{theme}{Optional named list of theme overrides, such as colours and
+fonts, merged over the defaults of the plot in the browser. \code{NULL} uses the
+default theme. Its \code{padding} entry is the space in px between the edge of
+the widget and the plot: one number for every side, or numbers named
+\code{top}, \code{right}, \code{bottom} and \code{left} in a list or vector. A side left out
+keeps the default of 10.
+Its \code{categorical} palette colours the variant
+classes only, and never the domains (see \code{domain_colors}).
 A colour given as a CSS custom property, such as
 \code{background = "var(--bg)"}, takes the value the page gives it when the plot
 draws. When the page later changes the property, the parts drawn on a
@@ -151,10 +152,10 @@ An \code{htmlwidget} object.
 \code{lollipop()} draws the variants along a protein over its domain architecture.
 A backbone spans the sequence with domain rectangles on it, each mutation
 stem has a head whose area is proportional to recurrence, and an optional
-post-translational modification track runs below. The figure is there to show
-how hotspots inside a functional domain differ from truncating variants
-scattered across one. Variants at one residue stack on one stem, most
-recurrent at the bottom, so the top of a stem is the residue's total.
+post-translational modification track runs below. A hotspot inside a
+functional domain stands out from truncating variants scattered across one.
+Variants at one residue stack on one stem, most recurrent at the bottom, so
+the top of a stem is the residue's total.
 }
 \details{
 Stems and domains are drawn on a canvas, so a protein with thousands of

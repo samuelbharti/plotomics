@@ -8,9 +8,9 @@ import { dropsOptionKeys } from "./rerender.js";
 
 /**
  * Runtime shared by the htmlwidgets (R) path. Each component's IIFE bundle
- * imports this and calls `registerComponent("name", createX)`, which both
- * registers the factory and exposes `window.plotomics.htmlwidget("name")` — the
- * object an htmlwidgets binding passes to `HTMLWidgets.widget(...)`.
+ * imports this and calls `registerComponent("name", createX)`, which registers
+ * the factory and exposes `window.plotomics.htmlwidget("name")`: the object an
+ * htmlwidgets binding passes to `HTMLWidgets.widget(...)`.
  *
  * R delivers small vectors as JSON arrays, and large numeric vectors as bytes
  * in one base64 string, `x.buffer`, described by `x.schema`. They are decoded
@@ -127,11 +127,11 @@ function ensureGlobal(): PlotomicsGlobal {
 }
 
 /**
- * In a Shiny app (`HTMLWidgets.shinyMode`), inject an `onSelect` that pushes the
- * component's selection to `input$<outputId>_selected`: the row indices of a
- * lasso selection (embedding), or the id of a clicked node, and null when the
+ * In a Shiny app (`HTMLWidgets.shinyMode`), inject an `onSelect` that pushes
+ * the component's selection to `input$<outputId>_selected`: the row indices of
+ * a lasso selection (embedding), or the id of a clicked node, and null when the
  * click lands on no node (network). Shiny reads null as `NULL`. Outside Shiny
- * this is a no-op, and components without selection ignore the extra option
+ * this does nothing, and components without selection ignore the extra option
  * key.
  */
 function withShinySelection(

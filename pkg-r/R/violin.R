@@ -1,15 +1,15 @@
 #' Stacked violin plot
 #'
-#' `violin()` draws one row per feature and one violin per group. A box plot
-#' hides bimodality, which in single-cell data is usually the whole story: a
-#' gene expressed in half a cluster and silent in the other half can have the
-#' same median as one expressed weakly everywhere. The violin shows the shape, and
-#' with the rows stacked on a shared x axis, a marker panel reads down the page.
+#' `violin()` draws one row per feature and one violin per group. A violin draws
+#' the shape of each distribution, so a bimodal gene stands out where a box plot
+#' hides it: a gene expressed in half a cluster and silent in the other half can
+#' have the same median as one expressed weakly everywhere. With the rows
+#' stacked on a shared x axis, a marker panel reads down the page.
 #'
 #' The widget draws the densities it is given and estimates none itself. Each
 #' violin arrives as a vector of density values on a shared grid, because the
-#' choice of kernel bandwidth changes what the figure claims and belongs with
-#' the data. [violin_density()] computes the densities from raw values with
+#' kernel bandwidth changes the shape of each violin and is a choice of the
+#' analysis. [violin_density()] computes the densities from raw values with
 #' [stats::density()].
 #'
 #' @param data A data frame with `feature` and `group` key columns, one row per
@@ -45,18 +45,10 @@
 #'   values along the row's grid, as many as keep a line and a half of text
 #'   between their labels, and the one nearest the middle on a row too short
 #'   for two.
-#' @param theme Optional named list of theme overrides.
-#'   Its `padding` entry is the space in px between the edge of the widget and
-#'   the plot: one number for every side, or numbers named `top`, `right`,
-#'   `bottom` and `left` in a list or vector. A side left out keeps the default
-#'   of 10.
-#'   Its `categorical` entry is an ordered palette: the colours go to the groups
-#'   in order, and names on the colours are not matched to them.
-#'   A colour given as a CSS custom property, such as
-#'   `background = "var(--bg)"`, takes the value the page gives it when the plot
-#'   draws. When the page later changes the property, the parts drawn on a
-#'   canvas keep the old colour until the plot draws again. To update them,
-#'   resize the widget or render it again.
+#' @template param-theme
+#' @templateVar theme_palette Its `categorical` entry is an ordered palette: the
+#'   colours go to the groups in order, and names on the colours are not matched
+#'   to them.
 #' @param width,height Widget dimensions (any valid CSS size).
 #' @param element_id Optional explicit DOM id.
 #' @param title,subtitle,caption Optional text around the plot, each a
@@ -112,22 +104,22 @@ violin <- function(data,
                    subtitle = NULL,
                    caption = NULL) {
   if (!is.data.frame(data)) {
-    stop("`data` must be a data frame.", call. = FALSE)
+    stop("`data` has to be a data frame.", call. = FALSE)
   }
   missing_cols <- setdiff(c("feature", "group"), names(data))
   if (length(missing_cols) > 0L) {
-    stop(sprintf("`data` is missing column(s): %s",
+    stop(sprintf("`data` is missing column(s): %s.",
                  paste(missing_cols, collapse = ", ")), call. = FALSE)
   }
   bv_require_nonempty(nrow(data), "data")
   if (!is.numeric(violin_width) || length(violin_width) != 1L ||
       is.na(violin_width) || violin_width <= 0 || violin_width > 1) {
-    stop("`violin_width` must be in (0, 1].", call. = FALSE)
+    stop("`violin_width` has to be in (0, 1].", call. = FALSE)
   }
   if (!is.null(violin_aspect) &&
       (!is.numeric(violin_aspect) || length(violin_aspect) != 1L ||
        is.na(violin_aspect) || violin_aspect <= 0)) {
-    stop("`violin_aspect` must be a single positive number.", call. = FALSE)
+    stop("`violin_aspect` has to be a single positive number.", call. = FALSE)
   }
 
   grid <- bv_require_numeric(grid, "grid")
@@ -135,14 +127,14 @@ violin <- function(data,
   # Each step between two values that are there has to go up, as Python
   # checks it; a missing value is warned about above and drawn.
   if (any(diff(grid) < 0, na.rm = TRUE)) {
-    stop("`grid` must be ascending.", call. = FALSE)
+    stop("`grid` has to be ascending.", call. = FALSE)
   }
   dm <- as.matrix(density)
   if (nrow(dm) != nrow(data)) {
-    stop("`density` must have one row per violin.", call. = FALSE)
+    stop("`density` has to have one row per violin.", call. = FALSE)
   }
   if (ncol(dm) != length(grid)) {
-    stop("`density` must have one column per `grid` entry.", call. = FALSE)
+    stop("`density` has to have one column per `grid` entry.", call. = FALSE)
   }
 
   columns <- list(
@@ -164,11 +156,11 @@ violin <- function(data,
   if (!is.null(grids)) {
     gm <- as.matrix(grids)
     if (ncol(gm) != length(grid)) {
-      stop("`grids` must have one column per `grid` entry.", call. = FALSE)
+      stop("`grids` has to have one column per `grid` entry.", call. = FALSE)
     }
     n_feat <- if (is.null(features)) length(unique(columns$feature)) else length(features)
     if (nrow(gm) != n_feat) {
-      stop("`grids` must have one row per feature.", call. = FALSE)
+      stop("`grids` has to have one row per feature.", call. = FALSE)
     }
     meta$grids <- I(as.numeric(t(gm)))
   }
@@ -176,8 +168,10 @@ violin <- function(data,
     features <- as.character(features)
     unknown <- setdiff(unique(columns$feature), features)
     if (length(unknown) > 0L) {
-      stop(sprintf("feature(s) not present in `features`: %s",
-                   paste(utils::head(unknown, 5), collapse = ", ")), call. = FALSE)
+      stop(sprintf(
+        "Some features in the data are not present in `features`: %s.",
+        paste(utils::head(unknown, 5), collapse = ", ")
+      ), call. = FALSE)
     }
     meta$features <- I(features)
   }
@@ -185,20 +179,20 @@ violin <- function(data,
     groups <- as.character(groups)
     unknown <- setdiff(unique(columns$group), groups)
     if (length(unknown) > 0L) {
-      stop(sprintf("group(s) not present in `groups`: %s",
+      stop(sprintf("Some groups in the data are not present in `groups`: %s.",
                    paste(utils::head(unknown, 5), collapse = ", ")), call. = FALSE)
     }
     meta$groups <- I(groups)
     if (!is.null(group_colors)) {
       if (length(group_colors) != length(groups)) {
-        stop("`group_colors` must have one entry per group.", call. = FALSE)
+        stop("`group_colors` has to have one entry per group.", call. = FALSE)
       }
       meta$groupColors <- I(bv_colour(as.character(group_colors)))
     }
   }
   if (!is.null(median)) {
     if (length(median) != nrow(data)) {
-      stop("`median` must have one entry per violin.", call. = FALSE)
+      stop("`median` has to have one entry per violin.", call. = FALSE)
     }
     meta$median <- I(as.numeric(median))
   }
@@ -236,10 +230,10 @@ violin <- function(data,
 #'   form `"feature|group"` are split into the two key columns.
 #' @param n Grid resolution.
 #' @param adjust Bandwidth multiplier, passed to [stats::density()].
-#' @param per_feature_grid Give each feature its own grid, from the smallest
-#'   to the largest of its own values, and evaluate its violins there. The
-#'   violins of one feature stay comparable, and a feature with large values
-#'   no longer flattens the rest. Pass the `grids` it returns to [violin()].
+#' @param per_feature_grid Give each feature its own grid, from the smallest to
+#'   the largest of its own values, and evaluate its violins there. The violins
+#'   of one feature stay comparable, and a feature with large values does not
+#'   flatten the rest. Pass the `grids` it returns to [violin()].
 #' @return A list with `data` (the key columns), `grid` (`n` points from the
 #'   smallest to the largest value), `grids` (with `per_feature_grid = TRUE`,
 #'   a matrix with one row of `n` points per feature, in the order the
@@ -276,7 +270,7 @@ violin <- function(data,
 violin_density <- function(values, n = 64L, adjust = 1,
                            per_feature_grid = FALSE) {
   if (!length(values) || is.null(names(values))) {
-    stop("`values` must be a named list of numeric vectors.", call. = FALSE)
+    stop("`values` has to be a named list of numeric vectors.", call. = FALSE)
   }
   per_feature_grid <- bv_require_flag(per_feature_grid, "per_feature_grid")
   all_v <- unlist(values, use.names = FALSE)

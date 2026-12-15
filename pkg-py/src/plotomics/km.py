@@ -31,14 +31,13 @@ class Km(PlotomicsWidget):
 
     The widget draws a right-continuous step curve per stratum, with censoring
     ticks, an optional pointwise confidence band and the number-at-risk table
-    underneath. The table is on by default, because without it a survival curve
-    hides how much of its tail rests on a handful of patients, and readers
-    over-read that tail.
+    underneath. The table is on by default: it shows how many patients each
+    part of a curve rests on, and the tail of a curve often rests on a handful.
 
     The widget draws the estimates it is given and computes none itself. Pass
-    what your fit produced, from ``lifelines``, ``scikit-survival`` or anywhere
-    else, so a figure rendered here and the same figure rendered by your
-    library cannot disagree about where a curve steps.
+    the estimates of a fit from ``lifelines``, ``scikit-survival`` or any other
+    library; each curve steps at the times and values given, where the plot of
+    that library steps.
 
     Parameters
     ----------
@@ -50,13 +49,13 @@ class Km(PlotomicsWidget):
         after time 0 starts at 100% at time 0, as a Kaplan-Meier curve does.
         Within a stratum, the rows need to be in ascending time order.
         A row with a missing ``time`` or ``surv`` (None or NaN) is left out
-        with a warning, as in R, so the step before it runs on to the next row.
-        An infinite ``time`` is not drawn, and a missing or infinite ``lower``
-        or ``upper`` leaves a gap in the band. Both give a warning, as in R.
+        with a warning, so the step before it runs on to the next row. An
+        infinite ``time`` is not drawn, and a missing or infinite ``lower`` or
+        ``upper`` leaves a gap in the band. Both give a warning.
     groups:
         Fixes the stratum order and colour assignment. Defaults to order of
         appearance, or to the categories of a pandas Categorical that have
-        rows, as R does with the levels of a factor.
+        rows.
     group_colors:
         One hex colour per stratum. ``None`` uses the categorical palette. A
         dict, or a pandas Series indexed by stratum, goes to the stratum of
@@ -66,10 +65,9 @@ class Km(PlotomicsWidget):
         are not used.
     censor:
         Optional mapping with ``time`` and ``surv`` arrays, and an optional
-        ``group`` array, marking censoring ticks. R's ``km(censor =)`` takes
-        the same columns. A tick with a missing or infinite ``time`` or
-        ``surv`` has no place on the plot and is left out with a warning, as
-        in R.
+        ``group`` array, for the censoring ticks. A tick with a missing or
+        infinite ``time`` or ``surv`` has no place on the plot and is left out
+        with a warning.
     risk_times:
         Times for the at-risk table, also used as the x-axis ticks.
     risk_counts:
@@ -77,8 +75,9 @@ class Km(PlotomicsWidget):
         A missing count (None or NaN) reads "NA" in the table.
     p_label:
         Optional annotation drawn inside the panel, e.g.
-        ``"log-rank p = 0.02"``. The widget does not compute it: pass what your
-        test returned. ``p_label_position`` sets the corner it goes in.
+        ``"log-rank p = 0.02"``. The widget does not compute it: pass the
+        result of a test as text. ``p_label_position`` sets the corner it goes
+        in.
     show_ci, show_censors, show_risk_table, show_legend:
         Toggle the confidence band, censoring ticks, at-risk table and legend.
     y_from_zero:
@@ -108,14 +107,15 @@ class Km(PlotomicsWidget):
         ``"top-left"``, ``"top-right"``, ``"bottom-left"`` or
         ``"bottom-right"`` puts it in that corner.
     theme:
-        Optional theme overrides, forwarded to the JS renderer.
-        Its ``padding`` entry is the space in px between the edge of the widget
-        and the plot: one number for every side, or a dict with any of the keys
-        ``top``, ``right``, ``bottom`` and ``left``. A side left out keeps the
-        default of 10.
+        Optional dict of theme overrides, such as colours and fonts, merged
+        over the defaults of the plot in the browser. ``None`` uses the default
+        theme. Its ``padding`` entry is the space in px between the edge of the
+        widget and the plot: one number for every side, or a dict with any of
+        the keys ``top``, ``right``, ``bottom`` and ``left``. A side left out
+        keeps the default of 10.
         Its ``categorical`` entry is an ordered palette: a list of colours that
-        go to the strata in order. Colours are not matched by name. It can
-        also name a built-in palette: ``"tol-bright"``, the default,
+        go to the strata in order. Colours are not matched by name. It can also
+        name a built-in palette: ``"tol-bright"``, the default,
         ``"tol-muted"``, ``"okabe-ito"``, ``"tableau-10"``, ``"palette-20"``,
         ``"palette-28"`` or ``"palette-100"``. The default gives up to six
         strata the six hues of Paul Tol's bright scheme, and more strata the
@@ -193,12 +193,12 @@ class Km(PlotomicsWidget):
         t = _column(data, "time")
         s = _column(data, "surv")
         if t is None or s is None:
-            raise ValueError("`data` must provide `time` and `surv` columns.")
+            raise ValueError("`data` has to have the columns `time` and `surv`.")
 
         time = _to_float32(t, "time")
         surv = _to_float32(s, "surv")
         if time.size == 0:
-            raise ValueError("`data` must contain at least one row.")
+            raise ValueError("`data` has to hold at least one row.")
 
         numeric: dict[str, Any] = {"time": time, "surv": surv}
         for name in ("lower", "upper"):
@@ -211,7 +211,7 @@ class Km(PlotomicsWidget):
         if n_risk is not None:
             numeric["risk"] = _to_float64(n_risk, "n_risk")
         grp_col = _column(data, "group")
-        # A missing group crosses as null (no curve), never as a group "nan".
+        # A missing group goes as null (no curve), never as a group "nan".
         grp = _text_or_none(grp_col) if grp_col is not None else None
 
         # Every column has one value per row. This is checked before any row
@@ -223,9 +223,9 @@ class Km(PlotomicsWidget):
         if grp is not None:
             sizes["group"] = len(grp)
         if len(set(sizes.values())) > 1:
-            detail = ", ".join(f"{k}={n}" for k, n in sizes.items())
+            detail = ", ".join(f"`{k}` ({n})" for k, n in sizes.items())
             raise ValueError(
-                f"columns must all have the same length; got {detail}"
+                f"All columns have to be the same length; got {detail}."
             )
 
         # A row with no time or no estimate has no place on the curve. Drawn,
@@ -240,7 +240,7 @@ class Km(PlotomicsWidget):
                 stacklevel=2,
             )
             if not keep.any():
-                raise ValueError("`data` must contain at least one row.")
+                raise ValueError("`data` has to hold at least one row.")
             numeric = {k: v[keep] for k, v in numeric.items()}
             if grp is not None:
                 grp = [g for g, k in zip(grp, keep) if k]
@@ -256,7 +256,7 @@ class Km(PlotomicsWidget):
             )
         surv = numeric["surv"]
         if np.any(surv < 0) or np.any(surv > 1):
-            raise ValueError("`surv` must be a probability in [0, 1].")
+            raise ValueError("`surv` has to be a probability in [0, 1].")
         # A missing or infinite bound leaves a gap in the band, with the
         # warning R gives.
         for name in ("lower", "upper"):
@@ -305,7 +305,9 @@ class Km(PlotomicsWidget):
             unknown = sorted({g for g in grp or [] if g is not None} - set(groups))
             if unknown:
                 raise ValueError(
-                    "stratum/strata not present in `groups`: " + ", ".join(unknown)
+                    "Some strata in the data are not present in `groups`: "
+                    + ", ".join(unknown)
+                    + "."
                 )
             meta["groups"] = groups
         # A single curve has one stratum, so its colour is sent too.
@@ -324,7 +326,7 @@ class Km(PlotomicsWidget):
                 if used is not None and len(group_colors) == len(used):
                     group_colors = [c for c, u in zip(group_colors, used) if u]
             if len(group_colors) != n_strata:
-                raise ValueError("`group_colors` must have one entry per stratum.")
+                raise ValueError("`group_colors` has to have one entry per stratum.")
             meta["groupColors"] = [str(c) for c in group_colors]
 
         if censor is not None:
@@ -333,7 +335,7 @@ class Km(PlotomicsWidget):
             if ct is None or cs is None:
                 # R stops too; leaving the ticks out would hide the mistake.
                 raise ValueError(
-                    "`censor` must provide `time` and `surv` columns."
+                    "`censor` has to have the columns `time` and `surv`."
                 )
             ct_arr = _to_float64(ct, "time")
             cs_arr = _to_float64(cs, "surv")
@@ -344,9 +346,10 @@ class Km(PlotomicsWidget):
             if cg_list is not None:
                 lengths["group"] = len(cg_list)
             if len(set(lengths.values())) > 1:
-                detail = ", ".join(f"{k}={n}" for k, n in lengths.items())
+                detail = ", ".join(f"`{k}` ({n})" for k, n in lengths.items())
                 raise ValueError(
-                    f"`censor` columns must all have the same length; got {detail}"
+                    "All columns of `censor` have to be the same length; got "
+                    f"{detail}."
                 )
             # A tick with no time or no survival has no place on the plot;
             # sent, NaN made the widget data invalid JSON. R leaves it out
@@ -389,11 +392,11 @@ class Km(PlotomicsWidget):
                         counts = counts[np.asarray(used)]
                 if counts.shape[1] != len(times):
                     raise ValueError(
-                        "`risk_counts` must have one column per `risk_times` entry."
+                        "`risk_counts` has to have one column per `risk_times` entry."
                     )
                 if groups is not None and counts.shape[0] != len(groups):
                     raise ValueError(
-                        "`risk_counts` must have one row per stratum."
+                        "`risk_counts` has to have one row per stratum."
                     )
                 # A DataFrame indexed by stratum is put in `groups` order, as
                 # R does with a matrix that has row names.
@@ -402,8 +405,8 @@ class Km(PlotomicsWidget):
                     if len(set(labels)) == len(labels) and set(labels) == set(groups):
                         counts = counts[[labels.index(g) for g in groups]]
                 # Row-major: the component indexes it as group * ntimes + j.
-                # A missing count crosses as null, which the table prints
-                # "NA", as R sends NA.
+                # A missing count goes as null, which the table prints
+                # "NA".
                 meta["riskCounts"] = [
                     int(v) if np.isfinite(v) else None
                     for v in counts.reshape(-1)

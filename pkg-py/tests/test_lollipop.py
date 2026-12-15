@@ -41,7 +41,7 @@ def test_lollipop_resolves_labelled_stems_server_side():
 
 def test_lollipop_label_index_is_sorted_not_rank_ordered():
     d = dict(make_data())
-    d["count"] = [4, 21, 13, 15]  # most recurrent is now index 1
+    d["count"] = [4, 21, 13, 15]  # index 1 is the most recurrent
     w = Lollipop(d, length=393, label_top_n=2)
     # Indices come back ascending so the renderer can walk stems in order.
     assert w.data["meta"]["labelIndex"] == [1, 3]
@@ -237,8 +237,8 @@ def test_lollipop_labels_none_for_label_top_n_minus_inf():
 
 
 def test_lollipop_sends_a_missing_domain_name_as_null():
-    # R sends NA as null, and the browser draws no name for it. Python used
-    # to send str(None), the text "None", which the browser drew as a name.
+    # R sends NA as null, and the browser draws no name for it. The text
+    # "None", from str(None), would be drawn as a name.
     for missing in (None, float("nan")):
         w = Lollipop(
             make_data(), length=393,
@@ -255,7 +255,7 @@ def test_lollipop_sends_a_missing_domain_name_as_null():
 
 def test_lollipop_takes_domains_and_ptms_as_a_pandas_frame():
     pd = pytest.importorskip("pandas")
-    # R takes data frames here; a DataFrame used to fail on its truth value.
+    # R takes data frames here, and a DataFrame works the same.
     domains = pd.DataFrame({
         "name": ["P53 DNA-binding", None],
         "start": [100, 300],
@@ -294,18 +294,19 @@ def test_lollipop_takes_domains_as_a_polars_frame():
 def test_lollipop_names_the_columns_domains_and_ptms_need():
     pd = pytest.importorskip("pandas")
     # The messages R gives.
-    need = "`domains` must contain columns `name`, `start` and `end`"
+    need = "`domains` has to have the columns `name`, `start` and `end`"
     with pytest.raises(ValueError, match=need):
         Lollipop(make_data(), length=393,
                  domains=pd.DataFrame({"name": ["a"], "start": [1]}))
     with pytest.raises(ValueError, match=need):
         Lollipop(make_data(), length=393, domains=[{"name": "a", "start": 1}])
-    with pytest.raises(ValueError, match="`ptms` must contain columns `position` and `type`"):
+    with pytest.raises(ValueError, match="`ptms` has to have the columns `position` and `type`"):
         Lollipop(make_data(), length=393, ptms=pd.DataFrame({"position": [5]}))
 
 
 def test_lollipop_says_how_to_pass_a_single_domain():
-    # A single dict used to fail with "'int' object is not iterable".
+    # A single dict stops with this message, not "'int' object is not
+    # iterable".
     need = "list of dicts or a data frame"
     with pytest.raises(ValueError, match=need):
         Lollipop(make_data(), length=393,
@@ -324,7 +325,7 @@ def test_lollipop_labels_a_variant_with_no_position_last():
     data = {"position": [np.nan, 50, 120], "count": [9, 4, 3], "label": ["p.?", "A50B", "C120D"]}
     with pytest.warns(UserWarning):
         w = Lollipop(data, length=200, label_top_n=2)
-    # The 9 of the variant with no position took a label it never drew.
+    # The variant with no position is not drawn, so its 9 takes no label.
     assert w.data["meta"]["labelIndex"] == [1, 2]
 
 
@@ -332,7 +333,7 @@ def test_lollipop_matches_class_colours_by_name():
     data = {"position": [5, 9], "count": [2, 3], "class": ["a", "b"]}
     w = Lollipop(data, length=20, class_colors={"b": "#000000", "a": "#00ff00"})
     assert w.data["meta"]["classes"] == ["a", "b"]
-    # The keys were sent as the colours before.
+    # The colours go to the classes they name; the keys are not colours.
     assert w.data["meta"]["classColors"] == ["#00ff00", "#000000"]
     pd = pytest.importorskip("pandas")
     w = Lollipop(

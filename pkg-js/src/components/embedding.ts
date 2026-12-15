@@ -4,16 +4,16 @@
  *
  * It is a specialization of the Volcano reference component. Points render on
  * the GPU through regl-scatterplot (hundreds of thousands to millions of
- * cells). A crisp SVG overlay carries the legend, in a gutter right of the
- * points or in a band above or below them, and an optional axis frame, whose
- * gridlines sit in an SVG under the points. The `color` column is either
- * categorical (string cluster or cell-type labels, with a discrete legend, or
- * with each cluster's name on the plot at its centre) or continuous (numbers,
- * with a sequential colormap and a colorbar). Hovering a legend entry or a
- * point fades the other clusters, and a click on an entry keeps the fade.
- * Lasso selection is on, and the `onSelect` option and the `selectedIndices`
- * of the returned instance give the selected indices. A selection keeps the
- * colours of its points and fades the others.
+ * cells). An SVG overlay carries the legend, in a gutter right of the points or
+ * in a band above or below them, and an optional axis frame, whose gridlines
+ * sit in an SVG under the points. The `color` column is either categorical
+ * (string cluster or cell-type labels, with a discrete legend, or with each
+ * cluster's name on the plot at its centre) or continuous (numbers, with a
+ * sequential colour map and a colour bar). Hovering a legend entry or a point
+ * fades the other clusters, and a click on an entry keeps the fade. Lasso
+ * selection is on, and the `onSelect` option and the `selectedIndices` of the
+ * returned instance give the selected indices. A selection keeps the colours of
+ * its points and fades the others.
  *
  * With a `linkGroup` the plot shares its selection and hover with the other
  * plots of that group, and with `"view"` in `linkChannels` its pan and zoom
@@ -22,8 +22,8 @@
  * Pan and zoom stay inside the data unless `boundedView` is false, and a
  * double-click or the reset button in the top right corner of the plot area
  * goes back to the view of all the data, in a short transition (see
- * core/view.ts and core/transition.ts). The file has the
- * structure of the volcano: exported pure helpers plus a factory that returns a
+ * core/view.ts and core/transition.ts). The file has the structure of the
+ * volcano: exported pure helpers plus a factory that returns a
  * PlotomicsInstance.
  *
  * ## Data
@@ -117,7 +117,7 @@ import {
   scatterBackground,
   scatterColour,
 } from "../core/paint.js";
-import { guardDestroy, uniqueId } from "../core/dom.js";
+import { escapeHTML, guardDestroy, uniqueId } from "../core/dom.js";
 import createScatterplot from "regl-scatterplot";
 import { scaleLinear } from "d3-scale";
 import { ticks as d3ticks } from "d3-array";
@@ -128,10 +128,10 @@ export type EmbeddingColorMode = "auto" | "categorical" | "continuous";
 
 export interface EmbeddingOptions extends TitleOptions {
   /**
-   * Point diameter in pixels. Under the default `pointScaleMode` the
-   * renderer scales it with the camera, and on a view zoomed far out it
-   * stops at a single pixel, whatever the value set here. `null` (the
-   * default) sizes the points by how many there are: 6 px up to 5,000 points, down to 3 px at
+   * Point diameter in pixels. Under the default `pointScaleMode` the renderer
+   * scales it with the camera, and on a view zoomed far out it stops at a
+   * single pixel, whatever the value set here. `null` (the default) sizes the
+   * points by how many there are: 6 px up to 5,000 points, down to 3 px at
    * 500,000 and more.
    */
   pointSize: number | null;
@@ -156,17 +156,17 @@ export interface EmbeddingOptions extends TitleOptions {
   colormap: RampName;
   /**
    * Low end of the continuous colour range. `null` (the default) takes the
-   * smallest value, and with a diverging colormap the range is symmetric
+   * smallest value, and with a diverging colour map the range is symmetric
    * about `vcenter`. A value below it takes the colour of the low end.
    */
   vmin: number | null;
   /** High end of the continuous colour range, read as `vmin` is. */
   vmax: number | null;
   /**
-   * The value a diverging colormap ("rdbu", "ltcdiv") puts at its neutral
+   * The value a diverging colour map ("rdbu", "ltcdiv") puts at its neutral
    * middle: the automatic range is symmetric about it, and a `vmin` or
    * `vmax` given alone is mirrored about it. `null` (the default) is 0. It
-   * changes nothing with a sequential colormap, or when both `vmin` and
+   * changes nothing with a sequential colour map, or when both `vmin` and
    * `vmax` are given.
    */
   vcenter: number | null;
@@ -177,9 +177,9 @@ export interface EmbeddingOptions extends TitleOptions {
    */
   highOnTop: boolean;
   /**
-   * Explicit category order for categorical coloring. Each category takes the
+   * Explicit category order for categorical colouring. Each category takes the
    * palette entry at its position in this list, and each gets a legend row even
-   * when no point carries it, so the colors stay put as the data changes.
+   * when no point carries it, so the colours stay put as the data changes.
    * `null` (the default) sorts text categories in natural order and numbers by
    * value. Categories found in the data but missing from this list come after
    * it, sorted the same way.
@@ -189,7 +189,7 @@ export interface EmbeddingOptions extends TitleOptions {
   yLabel: string;
   /** Draw the axis frame and ticks. Embeddings usually hide the axes. */
   showAxes: boolean;
-  /** Draw the legend (discrete swatches, or a colorbar when continuous). */
+  /** Draw the legend (discrete swatches, or a colour bar when continuous). */
   showLegend: boolean;
   /**
    * Where the legend of the clusters goes: `"right"` (the default), a column
@@ -361,7 +361,7 @@ const MAX_LEGEND_SHARE = 0.4;
 const LEGEND_BAND_SHARE = 0.2;
 /** How far the pointer may move between a press and a click, in px. */
 const CLICK_SLOP = 4;
-/** Gradient swatches sampled from the ramp for continuous coloring. */
+/** Gradient swatches sampled from the ramp for continuous colouring. */
 const CONTINUOUS_STEPS = 256;
 /** The most points a hover from the link group outlines. */
 const MAX_RINGS = 64;
@@ -562,7 +562,7 @@ function hasValue(col: Column): boolean {
  * Pass `order` to fix that order yourself (R sends a factor's levels, Python
  * a Categorical's categories). Its entries come first and keep their index
  * whether or not any point carries them, which is what lets a caller pin a
- * specific color to a specific category; labels outside it follow, in
+ * specific colour to a specific category; labels outside it follow, in
  * natural order.
  *
  * A missing label (null from R, NaN or null from Python) gets the category
@@ -596,8 +596,9 @@ export function categoryToIndex(
       anyMissing = true;
       continue;
     }
-    // Stringify: a numeric column forced to categorical arrives here as numbers,
-    // and a number has no `.length`, which would make the legend box width NaN.
+    // Stringify: a numeric column forced to categorical arrives here as
+    // numbers, and a number has no `.length`, which would make the legend box
+    // width NaN.
     const key = String(v);
     if (!seen.has(key) && !extra.has(key)) extra.set(key, v);
   }
@@ -769,11 +770,11 @@ const createUntitled: PlotomicsFactory<EmbeddingOptions, EmbeddingInstance> = (
   let baseY: [number, number] = [0, 1];
   // The plot area at the last fit, in px.
   let fitSize: [number, number] = [0, 0];
-  // The home view: the camera view that shows all the data in the plot
-  // area of now. A fit makes it the start view. When the plot area changes
-  // while the view is away from home, the base ranges and the camera stay,
-  // so the view keeps its place and its scale, and the home view frames
-  // the new fit over the old ranges.
+  // The home view: the camera view that shows all the data in the current plot
+  // area. A fit makes it the start view. When the plot area changes while the
+  // view is away from home, the base ranges and the camera stay, so the view
+  // keeps its place and its scale, and the home view frames the new fit over
+  // the old ranges.
   let homeView: Float32Array = Float32Array.from(START_VIEW);
   // Whether the camera is at the home view, as of the last change to either.
   let atHome = true;
@@ -866,7 +867,7 @@ const createUntitled: PlotomicsFactory<EmbeddingOptions, EmbeddingInstance> = (
   }
   // One id per instance for the SVG elements, distinct across widgets that
   // load the module again each (as anywidget does). A shared id would make
-  // every colorbar's `url(#…)` resolve to the first instance's gradient.
+  // every colour bar's `url(#…)` resolve to the first instance's gradient.
   const uid = uniqueId("plotomics-embedding");
 
   /**
@@ -1036,13 +1037,12 @@ const createUntitled: PlotomicsFactory<EmbeddingOptions, EmbeddingInstance> = (
 
   /**
    * The opacity of the points, and the colours and opacity of the selected
-   * ones, for the emphasis of now. With categories each has its own
-   * opacity, from a list the scatterplot reads by the category of a point:
-   * the emphasized cluster keeps the plot's opacity and the others take
-   * FADED_OPACITY of it. A selection fades the points outside it by
-   * LINK_FADE on top, so a point outside both the selection and the
-   * emphasized cluster takes both fades. A colour that paints nothing
-   * takes an opacity of 0.
+   * ones, for the current emphasis. With categories each has its own opacity,
+   * from a list the scatterplot reads by the category of a point: the
+   * emphasized cluster keeps the plot's opacity and the others take
+   * FADED_OPACITY of it. A selection fades the points outside it by LINK_FADE
+   * on top, and a point outside both the selection and the emphasized cluster
+   * takes both fades. A colour that paints nothing takes an opacity of 0.
    */
   function opacityEncoding(): Record<string, unknown> {
     const gl = glColours();
@@ -1068,12 +1068,12 @@ const createUntitled: PlotomicsFactory<EmbeddingOptions, EmbeddingInstance> = (
   }
 
   /**
-   * The opacity encoding of now (see opacityEncoding), with the
-   * scatterplot made ready for it. regl-scatterplot compares a new list of
-   * opacities with its own as a set of values, and keeps its own when the
-   * two hold the same values, so a list that only moves its values between
-   * clusters, as a move of the emphasis from one cluster to another does,
-   * would not reach the points. A list one longer goes in first.
+   * The current opacity encoding (see opacityEncoding), with the scatterplot
+   * made ready for it. regl-scatterplot compares a new list of opacities with
+   * its own as a set of values, and keeps its own when the two hold the same
+   * values, so a list that only moves its values between clusters, as a move of
+   * the emphasis from one cluster to another does, would not reach the points.
+   * A list one longer goes in first.
    */
   function readyOpacity(): Record<string, unknown> {
     const enc = opacityEncoding();
@@ -1330,12 +1330,12 @@ const createUntitled: PlotomicsFactory<EmbeddingOptions, EmbeddingInstance> = (
   canvas.addEventListener("dblclick", onDblClick);
 
   /**
-   * Go back to the home view, the view of all the data in the plot area of
-   * now, in a transition of TRANSITION_MS: the range in view moves to that
-   * of the home view, and jumps there when the page asks for reduced
-   * motion. A pan or zoom, or new data, stops it where it is. A view turned
-   * with Alt and a drag jumps home. At the home view there is nothing to
-   * do. The points are not drawn again.
+   * Go back to the home view, the view of all the data in the current plot
+   * area, in a transition of TRANSITION_MS: the range in view moves to that of
+   * the home view, and jumps there when the page asks for reduced motion. A pan
+   * or zoom, or new data, stops it where it is. A view turned with Alt and a
+   * drag jumps home. At the home view there is nothing to do. The points are
+   * not drawn again.
    */
   function resetView() {
     if (destroyed || !data.columns.x || !fitData || atHome) return;
@@ -1387,8 +1387,8 @@ const createUntitled: PlotomicsFactory<EmbeddingOptions, EmbeddingInstance> = (
   } | null = null;
 
   /**
-   * The data ranges a fit to a plot area `w` x `h` px shows, for the
-   * points and the options of now; null with no point to show.
+   * The data ranges a fit to a plot area `w` x `h` px shows, for the current
+   * points and options; null with no point to show.
    */
   function fitRanges(
     w: number,
@@ -1413,9 +1413,9 @@ const createUntitled: PlotomicsFactory<EmbeddingOptions, EmbeddingInstance> = (
   }
 
   /**
-   * Frame the home view again, for the plot area and the options of now,
-   * over the base ranges of the last fit, and bound the camera to it. With
-   * `follow`, a camera at home moves to the new home view with it.
+   * Frame the home view again, for the current plot area and options, over the
+   * base ranges of the last fit, and bound the camera to it. With `follow`, a
+   * camera at home moves to the new home view with it.
    */
   function updateHome(follow: boolean) {
     const ranges = fitRanges(innerW(), innerH());
@@ -1702,12 +1702,12 @@ const createUntitled: PlotomicsFactory<EmbeddingOptions, EmbeddingInstance> = (
         missingColor = true;
       }
       legend = { mode, categories, palette: pointColor, missing };
-      // Integer category indices in the z channel; pointColor[z] selects the hue.
+      // Category indices in the z channel; pointColor[z] picks the hue.
       z = indices;
       pointCode = indices;
     } else if (mode === "continuous") {
       const values = pickNumbers(color as ArrayLike<unknown>, drawn);
-      // A diverging colormap centres on vcenter, 0 by default.
+      // A diverging colour map centres on vcenter, 0 by default.
       const domain = colorDomain(values, {
         vmin: finiteOrNull(opts.vmin),
         vmax: finiteOrNull(opts.vmax),
@@ -1734,7 +1734,7 @@ const createUntitled: PlotomicsFactory<EmbeddingOptions, EmbeddingInstance> = (
       legend = { mode, domain };
       z = levels;
     } else {
-      // No color column: one flat hue, no legend.
+      // No `color` column: one flat hue, no legend.
       legend = null;
       pointColor = [theme.categorical[0] ?? OKABE_ITO[0] ?? "#0072B2"];
       z = new Float32Array(x.length);
@@ -2004,10 +2004,10 @@ const createUntitled: PlotomicsFactory<EmbeddingOptions, EmbeddingInstance> = (
   }
 
   /**
-   * The room the legend takes for the legend and the widget size of now:
-   * a gutter right of the plot area, or a band above or below it, with the
-   * gap that keeps it from the plot, and the laid-out legend. A colour bar
-   * takes a gutter, and names on the plot take no room.
+   * The room the legend takes for the current legend and widget size: a gutter
+   * right of the plot area, or a band above or below it, with the gap that
+   * keeps it from the plot, and the laid-out legend. A colour bar takes a
+   * gutter, and names on the plot take no room.
    */
   function legendRoom(): {
     gutter: number;
@@ -2039,7 +2039,7 @@ const createUntitled: PlotomicsFactory<EmbeddingOptions, EmbeddingInstance> = (
   }
 
   /**
-   * Lay the legend out for the widget of now and take its room. Returns
+   * Lay the legend out for the current widget size and take its room. Returns
    * whether the room changed, which resizes the plot area.
    */
   function takeLegendRoom(): boolean {
@@ -2119,8 +2119,8 @@ const createUntitled: PlotomicsFactory<EmbeddingOptions, EmbeddingInstance> = (
   }
 
   /**
-   * Each cluster's name at its centre in the view of now, where it does
-   * not overlap a larger cluster's name (see placeDataLabels).
+   * Each cluster's name at its centre in the current view, where it does not
+   * overlap a larger cluster's name (see placeDataLabels).
    */
   function drawNames() {
     if (legend?.mode !== "categorical") return;
@@ -2432,9 +2432,8 @@ const createUntitled: PlotomicsFactory<EmbeddingOptions, EmbeddingInstance> = (
       scatterplot.set({
         backgroundColor: scatterBackground(theme, el),
         mouseMode: opts.mouseMode,
-        // pointSize and opacity were previously only honoured at construction,
-        // so setOptions({pointSize}) silently did nothing and a size control
-        // could never work.
+        // pointSize and opacity go in on every update, so setOptions({
+        // pointSize }) and a size control take effect.
         pointSize: pointSize(),
         pointScaleMode: opts.pointScaleMode,
         ...readyOpacity(),
@@ -2547,19 +2546,6 @@ function str(col: Column | undefined, i: number): string | undefined {
 /** A finite number as it is; anything else, null and NaN included, null. */
 function finiteOrNull(v: unknown): number | null {
   return typeof v === "number" && Number.isFinite(v) ? v : null;
-}
-function escapeHTML(s: string): string {
-  return s.replace(/[&<>"']/g, (c) =>
-    c === "&"
-      ? "&amp;"
-      : c === "<"
-        ? "&lt;"
-        : c === ">"
-          ? "&gt;"
-          : c === '"'
-            ? "&quot;"
-            : "&#39;",
-  );
 }
 function mergeOptions(
   base: EmbeddingOptions,

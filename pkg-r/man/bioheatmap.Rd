@@ -54,32 +54,31 @@ of the colour range and the z-score, with a warning. Where several rows or
 columns share a pixel, the pixel shows the mean of their finite cells, so
 it is grey only when all of them are missing.}
 
-\item{colormap}{Color ramp: sequential \code{"viridis"} or \code{"ltc"} (an earthy
+\item{colormap}{Colour ramp: sequential \code{"viridis"} or \code{"ltc"} (an earthy
 teal to sand to rust ramp), or diverging \code{"rdbu"} or \code{"ltcdiv"} (its
 counterpart, neutral cream at the midpoint). \code{NULL} (the default) uses
 \code{"rdbu"} when \code{z_score} is \code{TRUE}, so values above and below the row
 mean get opposite colours, and \code{"viridis"} otherwise.}
 
-\item{z_score}{Logical. If \code{TRUE}, each row is z-score normalized before
-coloring (a row-centered heatmap).}
+\item{z_score}{Logical. If \code{TRUE}, each row is z-score normalised before
+colouring (a row-centred heatmap).}
 
-\item{vmin, vmax}{Lower and upper clamp of the color domain. \code{NULL} (the
+\item{vmin, vmax}{Lower and upper clamp of the colour domain. \code{NULL} (the
 default) auto-scales from the data. For a diverging colormap the auto
 domain is symmetric about zero, and a positive \code{vmax} or a negative \code{vmin}
 given alone is mirrored about zero, so zero keeps the neutral colour.}
 
-\item{show_colorbar}{Logical. Whether to draw the colorbar legend.}
+\item{show_colorbar}{Logical. Whether to draw the colour bar legend.}
 
-\item{legend_title}{Colorbar title. \code{NULL} (the default) uses \code{"value"}, or
+\item{legend_title}{Colour bar title. \code{NULL} (the default) uses \code{"value"}, or
 \code{"z-score"} when \code{z_score = TRUE}.}
 
-\item{theme}{Optional named list of theme overrides (colors, fonts, ...),
-merged over the component defaults in the browser. \code{NULL} uses the default
-theme.
-Its \code{padding} entry is the space in px between the edge of the widget and
-the plot: one number for every side, or numbers named \code{top}, \code{right},
-\code{bottom} and \code{left} in a list or vector. A side left out keeps the default
-of 10.
+\item{theme}{Optional named list of theme overrides, such as colours and
+fonts, merged over the defaults of the plot in the browser. \code{NULL} uses the
+default theme. Its \code{padding} entry is the space in px between the edge of
+the widget and the plot: one number for every side, or numbers named
+\code{top}, \code{right}, \code{bottom} and \code{left} in a list or vector. A side left out
+keeps the default of 10.
 A colour given as a CSS custom property, such as
 \code{background = "var(--bg)"}, takes the value the page gives it when the plot
 draws. When the page later changes the property, the parts drawn on a
@@ -117,10 +116,10 @@ An \code{htmlwidget} object.
 \code{bioheatmap()} draws a heatmap of a large expression matrix (samples x genes)
 on the GPU. The matrix is uploaded to the GPU as a single texture and
 colormapped in a fragment shader (via \code{regl}), so matrices with a million or
-more cells pan and zoom smoothly. The colorbar legend and the row and column
-tick labels are vector overlays. When rows or columns are too tight for every
-label, every second, third or fourth label is drawn, and zooming in shows the
-rest.
+more cells stay interactive under pan and zoom. The colour bar legend and the
+row and column tick labels are vector overlays. When rows or columns are too
+tight for every label, every second, third or fourth label is drawn, and
+zooming in shows the rest.
 }
 \details{
 A matrix with more rows or columns than the plot has pixels is pooled for

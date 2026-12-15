@@ -2,18 +2,18 @@
  * Expression heatmap: a large samples x genes matrix drawn on the GPU.
  *
  * The CPU normalizes the matrix to [0,1] in one linear pass over the typed
- * array. The result goes to the GPU as a single-channel `luminance` texture
- * (1 byte per cell, so a 1000x1000 matrix takes about 1 MB of GPU memory), and
- * a fragment shader colors it through a 256x1 lookup texture baked from a
+ * array. The result goes to the GPU as a single-channel `luminance` texture (1
+ * byte per cell, so a 1000x1000 matrix takes about 1 MB of GPU memory), and a
+ * fragment shader colours it through a 256x1 lookup texture baked from a
  * `plotomics/core` ramp. Pan and zoom are a UV transform applied entirely on
- * the GPU, so a larger matrix does not slow pan and zoom down. No
- * cell ever gets a DOM node of its own.
+ * the GPU, and a larger matrix does not slow them down. No cell ever gets a DOM
+ * node of its own.
  *
  * SVG holds only the overlay, which has few elements: the colour bar, at the
- * right, above or below (see `legendPosition`), and the row and column labels (every k-th one when the rows are too tight
- * for all). The file follows the structure of the Volcano reference component:
- * exported pure helpers plus a `PlotomicsFactory` that returns a
- * `PlotomicsInstance`.
+ * right, above or below (see `legendPosition`), and the row and column labels
+ * (every k-th one when the rows are too tight for all). The file follows the
+ * structure of the Volcano reference component: exported pure helpers plus a
+ * `PlotomicsFactory` that returns a `PlotomicsInstance`.
  *
  * The view always stays inside the matrix: zooming out stops at the whole
  * matrix and zooming in at 1/10,000 of it. A double-click or the reset button
@@ -84,7 +84,7 @@ import {
 } from "../core/index.js";
 import { type TitleOptions, withTitles } from "../core/titles.js";
 import { releaseRegl } from "../core/gl.js";
-import { guardDestroy, uniqueId } from "../core/dom.js";
+import { escapeHTML, guardDestroy, uniqueId } from "../core/dom.js";
 import { colourBytes, hideUnreadableColours } from "../core/paint.js";
 import {
   type AxisView,
@@ -107,11 +107,11 @@ export interface HeatmapOptions extends TitleOptions {
    * 'viridis' otherwise.
    */
   colormap: RampName | null;
-  /** Z-score each row before coloring, for a row-centered heatmap. */
+  /** Z-score each row before colouring, for a row-centered heatmap. */
   zScore: boolean;
-  /** Lower clamp of the color domain. `null` takes it from the data. */
+  /** Lower clamp of the colour domain. `null` takes it from the data. */
   vmin: number | null;
-  /** Upper clamp of the color domain. `null` takes it from the data. */
+  /** Upper clamp of the colour domain. `null` takes it from the data. */
   vmax: number | null;
   /** Draw the colour bar. */
   showColorbar: boolean;
@@ -290,7 +290,7 @@ export function readShape(
 
 /**
  * Row-wise z-score: for each row subtract its mean and divide by its
- * (population) standard deviation. Rows with zero variance are left centered at
+ * (population) standard deviation. Rows with zero variance are left centred at
  * 0. Returns a new Float32Array; the input is not mutated. `values` is
  * row-major (row r, col c is index r*ncols + c).
  */
@@ -462,7 +462,7 @@ export function labelEvery(
 
 /**
  * Normalize `values` into a Uint8Array for the luminance texture. Level 0 is
- * a missing cell; levels 1 to 255 run from the low end of the color domain to
+ * a missing cell; levels 1 to 255 run from the low end of the colour domain to
  * the high end, clamped.
  */
 export function normalizeToU8(
@@ -535,8 +535,8 @@ const createUntitled: PlotomicsFactory<HeatmapOptions, HeatmapInstance> = (
   let height = 0;
   let shape: MatrixShape = { nrows: 0, ncols: 0 };
   let domain: [number, number] = [0, 1];
-  // Values after any z-scoring, kept for tooltips (when zScore is on we show the
-  // z-scored value, which is what is colored).
+  // Values after any z-scoring, kept for tooltips: with zScore on, the tooltip
+  // shows the z-scored value, which is the one coloured.
   let scaled: Float32Array = new Float32Array(0);
   // Set when the GPU refused the matrix, so the overlay can say so.
   let drawFailed = false;
@@ -654,9 +654,9 @@ const createUntitled: PlotomicsFactory<HeatmapOptions, HeatmapInstance> = (
       wrapS: "clamp",
       wrapT: "clamp",
     });
-    // Full-screen quad. The fragment shader reads the value texture then indexes
-    // the ramp LUT. `nearest` on both keeps cell edges crisp and keeps the
-    // missing level (0) from blending into the low end of the ramp.
+    // Full-screen quad. The fragment shader reads the value texture, then
+    // indexes the ramp LUT. `nearest` on both keeps cell edges sharp and keeps
+    // the missing level (0) from blending into the low end of the ramp.
     draw = regl({
       frag: `
         precision highp float;
@@ -1199,7 +1199,7 @@ const createUntitled: PlotomicsFactory<HeatmapOptions, HeatmapInstance> = (
     render();
   }
 
-  // --- overlay: frame + colorbar + tick labels ----------------------------
+  // --- overlay: frame + colour bar + tick labels ----------------------------
   /**
    * Draw the overlay, then give every colour in it that the page cannot
    * read the value "none", as the canvas leaves such marks out (see
@@ -1336,8 +1336,8 @@ const createUntitled: PlotomicsFactory<HeatmapOptions, HeatmapInstance> = (
   }
 
   /**
-   * The px from the top (the left for columns) of the matrix area to the
-   * start of mark `m`, in the view of now, for an area `along` px long.
+   * The px from the top (the left for columns) of the matrix area to the start
+   * of mark `m`, in the current view, for an area `along` px long.
    */
   function markEdge(m: number, along: number): number {
     const n = Math.max(1, markCount());
@@ -1833,7 +1833,7 @@ const createUntitled: PlotomicsFactory<HeatmapOptions, HeatmapInstance> = (
       }
       link.join(opts.linkGroup, opts.linkChannels);
       if (rampName() !== matrixRamp(prev.colormap, prev.zScore)) rebuildLUT();
-      // Re-normalize when anything affecting the color domain changed.
+      // Re-normalize when anything affecting the colour domain changed.
       if (
         opts.zScore !== prev.zScore ||
         opts.vmin !== prev.vmin ||
@@ -1978,19 +1978,6 @@ function textureOptions(data: Uint8Array, nrows: number, ncols: number) {
     wrapT: "clamp" as const,
     flipY: false,
   };
-}
-function escapeHTML(s: string): string {
-  return s.replace(/[&<>"']/g, (c) =>
-    c === "&"
-      ? "&amp;"
-      : c === "<"
-        ? "&lt;"
-        : c === ">"
-          ? "&gt;"
-          : c === '"'
-            ? "&quot;"
-            : "&#39;",
-  );
 }
 function mergeOptions(
   base: HeatmapOptions,

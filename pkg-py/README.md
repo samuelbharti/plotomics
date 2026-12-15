@@ -10,16 +10,17 @@
 <img src="https://raw.githubusercontent.com/samuelbharti/plotomics/main/assets/logo.png" align="right" width="140" alt="" />
 
 
-plotomics brings high-performance bioinformatics visualization widgets to
-Python through [anywidget](https://anywidget.dev). A shared JavaScript core
-draws them.
+plotomics brings GPU-accelerated, interactive bioinformatics plots to Python
+through [anywidget](https://anywidget.dev). A shared JavaScript core draws
+them.
 
 The widgets work in Jupyter, JupyterLab, marimo, Google Colab, VS Code, Shiny
 for Python and Streamlit. Large numeric columns go to the browser as a single
 binary buffer instead of JSON, so several hundred thousand points stay
-interactive.
+interactive. On a desktop with an NVIDIA GeForce RTX 4060 Ti, once the data is in the
+browser, an embedding of 1,000,000 cells draws in 747 ms and pans at 2.4 ms a frame.
 
-The package has seventeen components, the same ones as the R and JavaScript
+The package has twenty components, the same ones as the R and JavaScript
 packages.
 
 ## Installation
@@ -60,6 +61,11 @@ zooming in at 1/10,000 of it. Once the view moves, a **Reset view** button shows
 in the top right corner of the plot, and a double-click also brings the whole
 plot back. `bounded_view=False` turns the limits off on the volcano, embedding
 and network.
+
+`CopyNumber`, `CopyNumberHeatmap`, `Gistic`, `Manhattan` and `Rainfall`
+zoom and pan along the genome axis only, from the whole genome down to
+10 kb. A double-click on a chromosome fills the plot with it, and a second
+double-click shows the whole genome again.
 
 ### Stacking
 

@@ -2,25 +2,25 @@
  * Hi-C contact matrix: a symmetric genomic contact map drawn on the GPU.
  *
  * Chromatin contact matrices are large (thousands of bins per axis, so millions
- * of cells) and heavily skewed, so the intensity is shown on a log10 scale with
- * a perceptually uniform sequential colormap. The log scale starts at the
+ * of cells) and heavily skewed. The intensity is shown on a log10 scale with a
+ * perceptually uniform sequential colour map. The log scale starts at the
  * smallest positive value (or `vmin`), so balanced values well below 1 spread
- * over the colours as counts do. The CPU normalizes each level of
- * the matrix into an 8-bit single-channel texture: byte 0 is a missing cell,
- * byte 1 a cell with no signal, and bytes 2-255 span the color scale. `regl`
- * draws it as one textured quad. The colormap lookup runs in the fragment
- * shader, so pan and zoom are only an affine transform in UV space, with no DOM
- * node per cell and no new upload. Unlike float textures, 8-bit textures need
- * no WebGL extension. A precomputed level-of-detail (LOD) pyramid of
- * mean-pooled downsamples keeps very large matrices smooth. At each zoom level
- * the renderer samples the coarsest texture whose resolution still exceeds the
- * viewport, and skips the levels larger than the GPU's maximum texture size.
+ * over the colours as counts do. The CPU normalizes each level of the matrix
+ * into an 8-bit single-channel texture: byte 0 is a missing cell, byte 1 a cell
+ * with no signal, and bytes 2-255 span the colour scale. `regl` draws it as one
+ * textured quad. The colour map lookup runs in the fragment shader: pan and
+ * zoom are only an affine transform in UV space, with no DOM node per cell and
+ * no new upload. Unlike float textures, 8-bit textures need no WebGL extension.
+ * Very large matrices draw from a precomputed level-of-detail (LOD) pyramid of
+ * mean-pooled downsamples: at each zoom level the renderer samples the coarsest
+ * texture whose resolution still exceeds the viewport, and skips the levels
+ * larger than the GPU's maximum texture size.
  *
  * SVG holds only the overlay, which has few elements: genomic coordinate ticks
- * along both axes and a colorbar legend. The renderer reads a dense row-major
+ * along both axes and a colour bar. The renderer reads a dense row-major
  * matrix, or a sparse i/j/v triplet filled symmetrically into a dense buffer,
- * and needs no tile server (no HiGlass). That input leaves room for
- * multi-resolution or binned tiles to feed the same renderer later.
+ * and needs no tile server. That input leaves room for multi-resolution or
+ * binned tiles to feed the same renderer later.
  *
  * The view always stays inside the map, down to a window of a few bins. A
  * double-click or the reset button in the top right corner of the map goes back
@@ -86,14 +86,14 @@ export type HicTransform = "log" | "linear";
 
 export interface HicOptions extends TitleOptions {
   /**
-   * Colormap for intensity: sequential `"viridis"` or `"ltc"`, or diverging
+   * Colour map for intensity: sequential `"viridis"` or `"ltc"`, or diverging
    * `"rdbu"` or `"ltcdiv"`. A diverging map puts its middle colour on 0 with
    * the linear transform, and on 1 with the log transform, as for ratios
    * such as observed over expected.
    */
   colormap: HicColormap;
   /**
-   * Intensity transform applied before color mapping: `"log"` for log10,
+   * Intensity transform applied before colour mapping: `"log"` for log10,
    * or `"linear"`. On the log scale a value of 0 or less has no colour and
    * is drawn as background.
    */
@@ -107,7 +107,7 @@ export interface HicOptions extends TitleOptions {
    * Lower clip of the intensity scale. With the log transform, or when `vmin`
    * is 0 or more, values at or below it are drawn as background (no
    * contacts). With the linear transform and a negative `vmin` (for example
-   * observed/expected log2 ratios), values below it take the lowest color.
+   * observed/expected log2 ratios), values below it take the lowest colour.
    * `null` picks it: 0 on the linear scale, the smallest positive value on
    * the log scale, and for a diverging map the mirror of `vmax` about its
    * middle.
@@ -216,8 +216,7 @@ export function matrixSize(
 /**
  * Build a dense row-major `Float32Array` of length n*n from a sparse COO
  * triplet. When `symmetric`, each (i,j) also fills (j,i). Out-of-range indices
- * are skipped rather than throwing so a partially-specified upper triangle is
- * accepted.
+ * are skipped and do not throw, so a partly given upper triangle is accepted.
  */
 export function densifySymmetric(
   i: ArrayLike<number>,
@@ -242,10 +241,10 @@ export function densifySymmetric(
 }
 
 /**
- * Approximate an upper percentile of the strictly positive, finite entries via
- * a fixed log-spaced histogram — O(len) with no allocation of a sorted copy, so
- * it scales to millions of cells. NaN and Infinity are left out. Returns 1 when
- * there are no positive values.
+ * Approximate an upper percentile of the strictly positive, finite entries from
+ * a fixed log-spaced histogram: O(len), with no sorted copy, which scales to
+ * millions of cells. NaN and Infinity are left out. Returns 1 when there are no
+ * positive values.
  */
 export function autoVmax(values: ArrayLike<number>, percentile = 0.99): number {
   return upperPercentile(values, percentile);
@@ -404,13 +403,13 @@ export function normalizeIntensity(
 /**
  * Encode raw intensities as texture bytes for the shader. Byte 0 is a missing
  * cell (NaN), byte 1 a cell at or below `floor`, which has no signal, and
- * bytes 2-255 map linearly onto the color scale. Both 0 and 1 draw the
+ * bytes 2-255 map linearly onto the colour scale. Both 0 and 1 draw the
  * background, but a missing cell is left out when the shader blends
  * neighbouring cells, while a cell with no signal is blended in as the
  * value under the scale. `floor` is, unless given, `vmin` when it is 0 or
  * more and nothing otherwise, and with the log transform `vmin` or 0,
  * whichever is higher; a negative `vmin` on the linear scale clamps low
- * values to the lowest color instead.
+ * values to the lowest colour instead.
  */
 export function encodeIntensity(
   values: ArrayLike<number>,
@@ -835,7 +834,7 @@ function decimalsFor(x: number): number {
   return 6;
 }
 
-/** Sample the named colormap into a Uint8 RGBA lookup texture (256x1). */
+/** Sample the named colour map into a Uint8 RGBA lookup texture (256x1). */
 export function colormapLUT(name: HicColormap): Uint8Array {
   const fn = RAMPS[name] ?? RAMPS.viridis;
   const lut = new Uint8Array(COLORMAP_SIZE * 4);
@@ -1074,7 +1073,7 @@ const createUntitled: PlotomicsFactory<HicOptions, HicInstance> = (
     return level.texture;
   }
 
-  /** Drop the encoded bytes and textures, after the color scale changed. */
+  /** Drop the encoded bytes and textures, after the colour scale changed. */
   function invalidateLevels() {
     for (const lv of levels) {
       lv.texture?.destroy?.();
@@ -1358,7 +1357,7 @@ const createUntitled: PlotomicsFactory<HicOptions, HicInstance> = (
   // ---- pixel <-> bin mapping for the plot region ----
   const innerW = () => Math.max(1, width - margin.left - margin.right);
   const innerH = () => Math.max(1, height - margin.top - margin.bottom);
-  // Square plot area (Hi-C maps are square); center within the inner box.
+  // Square plot area (Hi-C maps are square); centre within the inner box.
   const plotSize = () => Math.max(1, Math.min(innerW(), innerH()));
   const plotLeft = () => margin.left + (innerW() - plotSize()) / 2;
   const plotTop = () => margin.top + (innerH() - plotSize()) / 2;
@@ -1463,7 +1462,7 @@ const createUntitled: PlotomicsFactory<HicOptions, HicInstance> = (
     });
   }
 
-  // ---- SVG overlay: genomic axis ticks + colorbar ----
+  // ---- SVG overlay: genomic axis ticks + colour bar ----
   /**
    * Draw the overlay, then give every colour in it that the page cannot
    * read the value "none", as the canvas leaves such marks out (see
@@ -1675,7 +1674,7 @@ const createUntitled: PlotomicsFactory<HicOptions, HicInstance> = (
       tooltip.hide();
       const span = dragStart.hi - dragStart.lo;
       const dxBins = ((e.clientX - dragStart.x) / plotSize()) * span;
-      // Pan the symmetric window (drag moves the underlying map with the cursor).
+      // Pan the symmetric window: a drag moves the map with the cursor.
       let lo = dragStart.lo - dxBins;
       let hi = dragStart.hi - dxBins;
       if (lo < 0) {
@@ -1906,7 +1905,7 @@ const createUntitled: PlotomicsFactory<HicOptions, HicInstance> = (
         opts.transform !== prev.transform ||
         isDivergingRamp(opts.colormap) !== isDivergingRamp(prev.colormap)
       ) {
-        // The color scale is baked into the texture bytes.
+        // The colour scale is baked into the texture bytes.
         resolveScale();
         invalidateLevels();
       }
@@ -2024,7 +2023,7 @@ function toFloat32(col: ArrayLike<number>, len: number): Float32Array {
 const colorCache = new Map<string, [number, number, number]>();
 
 /**
- * Any CSS color as unit RGB. Hex is parsed directly; other forms ("white",
+ * Any CSS colour as unit RGB. Hex is parsed directly; other forms ("white",
  * "rgb(...)") go through a 2D context, which normalizes them. Unparseable or
  * fully transparent input falls back to white.
  */
@@ -2050,7 +2049,7 @@ export function cssColorToUnitRGB(color: string): [number, number, number] {
       if (norm.startsWith("#")) {
         rgb = cssColorToUnitRGB(norm);
       } else {
-        // "rgba(r, g, b, a)". A fully transparent color has no RGB of its
+        // "rgba(r, g, b, a)". A fully transparent colour has no RGB of its
         // own, so it keeps the white fallback; partial alpha keeps the RGB.
         const m = norm.match(/[\d.]+/g);
         if (m && m.length >= 3 && !(m.length >= 4 && Number(m[3]) === 0)) {

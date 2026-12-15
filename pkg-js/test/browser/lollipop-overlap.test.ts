@@ -291,8 +291,6 @@ describe("lollipop marks clear of each other", () => {
   });
 
   it("gives every DNMT3A variant a head and every domain its whole name at 900 x 440", () => {
-    // Before the fix the heads of R882H and R882C lay over each other, and
-    // "ADDz Dnmt3a" and "AdoMet MTases" were cut.
     const names = ["Dnmt3b related", "ADDz Dnmt3a", "Dcm", "AdoMet MTases"];
     const rows = lamlLollipop("DNMT3A").columns.position.length;
     for (const theme of texts(16)) {

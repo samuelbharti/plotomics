@@ -467,7 +467,7 @@ describe("hic helpers", () => {
     expect(formatCoord(2_500_000)).toBe("2.5Mb");
   });
 
-  it("prints enough decimals to tell neighbouring ticks and bins apart", () => {
+  it("prints enough decimals to tell neighbouring ticks and bins from each other", () => {
     // Full chr1 view at 250 kb bins: ticks every 25 Mb.
     const full = axisTicks(0, 1000, 10).map((t) =>
       formatCoord(t * 250_000, 25_000_000),
@@ -570,7 +570,8 @@ describe("hic helpers", () => {
     );
     // A missing cell is 0, no signal 1, and the scale runs from 2 to 255.
     expect(Array.from(bytes)).toEqual([0, 1, 129, 255, 255]);
-    // A negative vmin on the linear scale clamps low values to the first color.
+    // A negative vmin on the linear scale clamps low values to the first
+    // colour.
     const diverging = encodeIntensity([-5, -2, 0, 2], -2, 2, "linear");
     expect(Array.from(diverging)).toEqual([2, 2, 129, 255]);
     // The log scale keeps zero contacts as no signal, a code of their own

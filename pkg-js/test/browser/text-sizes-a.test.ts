@@ -28,11 +28,11 @@ interface Case {
   width: number;
   height: number;
   make: Make;
-  /** Text that must be at the label size. */
+  /** Text that has to be at the label size. */
   labels: string[];
-  /** Text that must be at the axis title size. */
+  /** Text that has to be at the axis title size. */
   titles: string[];
-  /** Text that must be at the plot title size. */
+  /** Text that has to be at the plot title size. */
   plotTitles?: string[];
 }
 
@@ -238,8 +238,8 @@ const PROFILE: Case = {
 const CASES = [KM, LOLLIPOP, ONCOPLOT, UPSET, PROFILE];
 
 /**
- * A hard case for a layout: long text, many rows or an odd size. `whole`
- * lists text that has room and must be drawn whole, not shortened.
+ * A hard case for a layout: long text, many rows or an odd size. `whole` lists
+ * text that has room and has to be drawn whole, not shortened.
  */
 interface Stress {
   name: string;
@@ -795,9 +795,9 @@ describe("text sizes follow theme.fontSize", () => {
 });
 
 /**
- * Check that no text leaves the element or overlaps other text, on a plot
- * drawn with the theme and on one that gets the theme through setOptions.
- * Each text in `whole` must be drawn whole.
+ * Check that no text leaves the element or overlaps other text, on a plot drawn
+ * with the theme and on one that gets the theme through setOptions. Each text
+ * in `whole` has to be drawn whole.
  */
 function checkLayout(
   width: number,

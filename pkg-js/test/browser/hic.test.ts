@@ -37,7 +37,7 @@ function xTicks(el: HTMLElement): string[] {
 
 /** Hover the centre of cell (row, col) and return the tooltip text. */
 function hover(el: HTMLElement, n: number, row: number, col: number): string {
-  // Same layout as the component: margins 16/96/46/60, square plot, centered.
+  // Same layout as the component: margins 16/96/46/60, square plot, centred.
   const r = el.getBoundingClientRect();
   const innerW = r.width - 60 - 96;
   const innerH = r.height - 16 - 46;
@@ -76,7 +76,7 @@ describe("hic in a browser", () => {
 
     const png = await canvasPNG(el);
     expect(png).toBeTruthy();
-    // The plot square is 338 px wide; most of it is colored.
+    // The plot square is 338 px wide; most of it is coloured.
     expect(await drawnPixels(png as Blob)).toBeGreaterThan(338 * 338 * 0.5);
     expect(xTicks(el)).toEqual([
       "0",
@@ -155,7 +155,6 @@ describe("hic in a browser", () => {
     instances.push(hic);
 
     const png = (await canvasPNG(el)) as Blob;
-    // Before the fix, every value at or below 0 was drawn as background.
     // The plot square is 318 px inside the default theme padding.
     expect(await drawnPixels(png)).toBeGreaterThan(318 * 318 * 0.9);
   });
@@ -362,9 +361,7 @@ describe("hic y axis title", () => {
   };
 
   it("sits next to the tick labels at every width, not at the edge of the widget", () => {
-    // In a wide widget the square map is centred, and before the fix the
-    // title stayed at the left edge: at 1440 px about 240 px from the
-    // labels of its axis.
+    // In a wide widget the square map is centred, and the title moves with it.
     for (const [w, h] of [
       [300, 480],
       [640, 480],
@@ -517,8 +514,7 @@ describe("hic cells with no contacts", () => {
 });
 
 describe("hic axis units", () => {
-  // Before the fix each label picked its own unit, so one axis read
-  // "800kb, 1.0Mb". Each axis now labels every tick in one unit.
+  // Each axis labels every tick in one unit.
   const unitOf = (s: string) => /(Mb|kb)$/.exec(s)?.[1] ?? "";
 
   it("labels every tick of an axis in one unit", () => {
@@ -601,7 +597,6 @@ describe("hic colour bar labels", () => {
           const texts = labels.map((t) => t.textContent ?? "");
           const where = `${w} x ${h}: ${texts.join(", ")}`;
           expect(labels.length, where).toBeGreaterThan(0);
-          // Before the fix: "1.2e+4" over "5", or "6565.99" over "5".
           for (const s of texts) {
             expect(s, where).toMatch(/^-?\d+(\.\d+)?[kM]?$/);
           }
@@ -672,10 +667,6 @@ describe("hic colour bar labels", () => {
     ]);
   });
 
-  // Before the fix a large log scale printed every power in full, and a
-  // narrow margin cut them: "10 | 1000 | 1000..." for vmax 1e5 at 300 x 225
-  // px and fontSize 20, where the cut "100000" read as a second 1000, and no
-  // label at all for vmax 1e9 or 1e15.
   for (const vmax of [1e5, 1e6, 1e9, 1e10, 1e15]) {
     it(`labels a bar to ${vmax} whole and short at small sizes`, () => {
       for (const transform of ["log", "linear"] as const) {
@@ -821,7 +812,6 @@ describe("hic colour scale", () => {
         options: { colormap: "rdbu", transform: "linear", vmin: -2 },
       }),
     );
-    // Before the fix the scale ran from -2 to 1, so a cell of 0 was pink.
     const r = mapRect(el);
     const white = mapPixel(el, r.left + r.width * 0.5, r.top + r.height * 0.3);
     for (const v of white) expect(Math.abs(v - 247)).toBeLessThanOrEqual(4);
@@ -836,8 +826,6 @@ describe("hic colour scale", () => {
   });
 
   it("spreads balanced values below 1 on the log scale", () => {
-    // Before the fix the log scale was log1p, nearly linear below 1, so a
-    // balanced map took round linear ticks and few colours.
     const values = decay(64).map((v) => v * 1e-4);
     const el = container(600, 480);
     instances.push(
@@ -871,7 +859,6 @@ describe("hic colour scale", () => {
 
 describe("hic tooltip and interaction", () => {
   it("states each value in full in the tooltip", () => {
-    // Before the fix 12345 read 1.2e+4 and 0.004 read 4.0e-3.
     const el = container(600, 400);
     instances.push(
       createHic(el, {
@@ -914,7 +901,6 @@ describe("hic tooltip and interaction", () => {
     const y0 = r.top + r.height / 2;
     canvas.dispatchEvent(new MouseEvent("mousedown", at(x0, y0)));
     el.dispatchEvent(new MouseEvent("mousemove", at(x0 + 30, y0)));
-    // Before the fix the tooltip stayed, naming a cell no longer under it.
     expect(tipOf(el)?.style.opacity).not.toBe("1");
     window.dispatchEvent(new MouseEvent("mouseup", at(x0 + 30, y0)));
   });

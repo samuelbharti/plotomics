@@ -1,10 +1,9 @@
 #' Shared input-validation helpers
 #'
-#' Internal helpers used by every component constructor to keep validation
-#' behaviour and error wording consistent across widgets (and parallel to the
-#' Python package). They centralize numeric coercion, finiteness, equal-length
-#' and non-empty checks so bad input fails loudly and early instead of producing
-#' silently-wrong payloads.
+#' Internal helpers used by every component constructor, so all widgets check
+#' their input the same way and word their errors as the Python package does.
+#' They cover numeric coercion, finiteness, equal lengths and non-empty input,
+#' and stop on bad input before a wrong payload reaches the browser.
 #'
 #' @keywords internal
 #' @noRd
@@ -23,7 +22,8 @@ NULL
 #' @noRd
 bv_require_numeric <- function(x, name) {
   if (is.factor(x) || is.character(x)) {
-    stop(sprintf("`%s` must be numeric, not a factor/character.", name),
+    got <- if (is.factor(x)) "a factor" else "text"
+    stop(sprintf("`%s` has to be numeric; got %s.", name, got),
       call. = FALSE
     )
   }
@@ -32,9 +32,10 @@ bv_require_numeric <- function(x, name) {
 
 #' Warn (once) about missing or infinite values in a numeric column.
 #'
-#' Counts the `NA`, `NaN`, `Inf` and `-Inf` entries and, if any, emits a
-#' single `warning()` naming the column and the count, in the words Python
-#' uses. Never errors: such values are a data-quality issue, not a fatal one.
+#' Counts the `NA`, `NaN`, `Inf` and `-Inf` entries and, if there are any,
+#' gives one `warning()` naming the column and the count, in the words of the
+#' Python package. It never stops: such values point to a problem in the data,
+#' and the plot can still be drawn.
 #'
 #' @param x A numeric vector.
 #' @param name Column name used in the warning message.
@@ -63,7 +64,7 @@ bv_require_len <- function(named_list) {
   if (length(unique(lens)) > 1L) {
     parts <- paste0("`", names(named_list), "` (", lens, ")")
     stop(sprintf(
-      "columns must have equal length; got %s.",
+      "All columns have to be the same length; got %s.",
       paste(parts, collapse = ", ")
     ), call. = FALSE)
   }
@@ -74,12 +75,16 @@ bv_require_len <- function(named_list) {
 #'
 #' @param n Row/cell count.
 #' @param what Name of the input used in the error message.
+#' @param unit What the input has to hold at least one of, such as `"row"`
+#'   or `"row and one column"`.
 #' @return `n`, invisibly.
 #' @keywords internal
 #' @noRd
-bv_require_nonempty <- function(n, what) {
+bv_require_nonempty <- function(n, what, unit = "row") {
   if (n == 0L) {
-    stop(sprintf("`%s` has no rows/cells.", what), call. = FALSE)
+    stop(sprintf("`%s` has to hold at least one %s.", what, unit),
+      call. = FALSE
+    )
   }
   invisible(n)
 }
@@ -98,7 +103,7 @@ bv_require_nonempty <- function(n, what) {
 #' @noRd
 bv_require_flag <- function(x, name) {
   if (!is.logical(x) || length(x) != 1L || is.na(x)) {
-    stop(sprintf("`%s` must be a single true or false value.", name),
+    stop(sprintf("`%s` has to be a single true or false value.", name),
       call. = FALSE
     )
   }
@@ -131,7 +136,7 @@ bv_check_linkage <- function(x, n, name) {
   if (is.numeric(x)) {
     if (!is_valid_order(x)) {
       stop(sprintf(
-        "`%s` leaf order must be a length-%d permutation of 0..%d.",
+        "`%s` leaf order has to be a length-%d permutation of 0..%d.",
         name, n, n - 1L
       ), call. = FALSE)
     }
@@ -141,12 +146,12 @@ bv_check_linkage <- function(x, n, name) {
   if (is.list(x)) {
     if (is.null(x$order)) {
       stop(sprintf(
-        "`%s` must supply an `order` (0-based leaf order).", name
+        "`%s` has to have an `order` entry (0-based leaf order).", name
       ), call. = FALSE)
     }
     if (!is_valid_order(x$order)) {
       stop(sprintf(
-        "`%s$order` must be a length-%d permutation of 0..%d.",
+        "`%s` leaf order has to be a length-%d permutation of 0..%d.",
         name, n, n - 1L
       ), call. = FALSE)
     }
@@ -156,7 +161,8 @@ bv_check_linkage <- function(x, n, name) {
       }, logical(1)))
       if (!ok) {
         stop(sprintf(
-          "`%s$merges` must each supply `left`, `right` and `height`.", name
+          "Each entry of `%s$merges` has to have `left`, `right` and `height`.",
+          name
         ), call. = FALSE)
       }
     }
@@ -164,7 +170,7 @@ bv_check_linkage <- function(x, n, name) {
   }
 
   stop(sprintf(
-    "`%s` must be an integer leaf order or a list with `order`/`merges`.",
+    "`%s` has to be an integer leaf order or a list with `order` and `merges`.",
     name
   ), call. = FALSE)
 }
@@ -213,7 +219,7 @@ bv_titles <- function(options, title = NULL, subtitle = NULL, caption = NULL) {
 #' Check `legend_position`
 #'
 #' The places a matrix plot can put its legend. An unknown one would leave
-#' the browser to guess, so it stops here with a clear message.
+#' the browser to guess, so it stops here with an error.
 #'
 #' @param x The value given for `legend_position`.
 #' @return `x`, one of "right", "top", "bottom" or "none".

@@ -57,8 +57,8 @@ def test_readme_installs_what_its_code_imports():
 
 
 def test_spatial_example_builds_its_own_image():
-    # The example used to point at tissue.png, which no one has, so the
-    # browser fetched a missing file and drew a blank background.
+    # The example draws its own image. A file such as tissue.png, which no
+    # one has, would leave the browser with a blank background.
     finder = doctest.DocTestFinder(recurse=False)
     (test,) = finder.find(
         plotomics.Spatial, "Spatial", globs={"Spatial": plotomics.Spatial}

@@ -5,7 +5,7 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-One name on every registry: `plotomics` on npm, on PyPI, on CRAN and on
+The package has the same name, `plotomics`, on npm, PyPI, CRAN and
 r-universe. The three packages share a version and are released together from a
 single tag. CRAN receives the R package by manual submission, so its version can
 be behind the tag.
@@ -256,6 +256,89 @@ be behind the tag.
   legend placed by `legendPosition` (`legend_position`). "none" keeps the grey
   look. `setColors` (`set_colors`) sets colours by set name, and `highlight`
   colours chosen intersections in any mode. (#270)
+- Network: a numeric node column colours the nodes on a colour bar (`value`
+  in R and Python, `columns.value` in JavaScript), with the embedding's
+  options `colormap`, `vmin`, `vmax`, `vcenter` and `legendTitle`; a
+  diverging colormap centres on `vcenter` with a range the same on both
+  sides. A `color` node column (`meta.nodeColor`) gives each node a colour
+  of its own. `selectLabels` names nodes whose labels show at every zoom,
+  clear of each other, with a leader line when the place next to the node is
+  taken. The network takes part in `link_plots()` and link groups: a click
+  on a node selects its key in the other plots, and their selection and
+  hover show in the network.
+- Network: `size_by` in R and Python names a numeric node column that sets
+  the size of each node, its area growing linearly with the value between
+  the two radii of `size_range`, and draws a key of the sizes (`sizeKey` in
+  JavaScript, where `nodeSizeScale()` finds the radii and the key). The key
+  goes under the colour bar or the legend at the right, or beside it above
+  or under the graph. A `size` column in px works as before, with no key.
+- A "Gene networks" article for R and Python: the STRING network of the
+  airway genes that respond to dexamethasone, its Louvain communities, the
+  network linked to the volcano, and a co-expression network of PBMC marker
+  genes. The STRING data (version 12.5, CC BY 4.0) is in `docs/data/`.
+- A fish plot of clonal evolution: `createFishplot()` in JavaScript,
+  `fishplot()` in R and `Fishplot` in Python. It draws the clones of a
+  tumour across time points as nested shapes, each as tall as its cell
+  fraction and inside its parent, with a clone tree and a legend beside
+  them. Hovering a clone in the shapes, the tree or the legend picks out the
+  clone and its descendants, and the tooltip gives its cell fraction at each
+  time point. The R and Python wrappers check that the children of each
+  clone fit inside it at every time point, and that one founding clone heads
+  the tree. A clone can carry a short text, such as the genes of its driver
+  mutations (`annotations` in R and Python, `columns.annotation` in
+  JavaScript), shown after its id in the tree and in the tooltip.
+- A "Clonal evolution" article for R and Python: the clones of AML1, a
+  relapsed acute myeloid leukaemia (Ding et al. 2012), as clonevol infers
+  them, in a fish plot with the genes of their driver mutations, next to the
+  variant allele frequencies of the primary tumour and the relapse. The AML1
+  data, from the R package clonevol (GPL-3), is in `docs/data/`.
+- Genome-wide plots: `copy_number()` and `gistic()` in R, `CopyNumber` and
+  `Gistic` in Python, and `createGenome()` in JavaScript. One axis holds every
+  chromosome of hg38 or hg19, or of another genome from its chromosome sizes.
+  The wheel zooms in down to 10 kb, a drag pans, and a double-click fills the
+  plot with one chromosome. The copy number plot draws the segments of one
+  sample or of a cohort, coloured by value or by sample. The GISTIC plot draws
+  the G-scores of amplifications above the axis and of deletions below it,
+  fades the regions at or over the q-value cutoff, and labels each peak with
+  its cytoband and genes, clear of the bars and of each other.
+  `gistic_peaks()` reads the peaks from the files GISTIC writes. A new
+  article, "Plots along the whole genome", draws the copy number and the
+  GISTIC run of TCGA LAML.
+- Manhattan and rainfall plots: `manhattan()` and `rainfall()` in R,
+  `Manhattan` and `Rainfall` in Python, on the genome axis. The genome plot
+  in JavaScript has a third kind, `"points"`, drawn with WebGL, and a log
+  value axis (`yScale: "log"`). The Manhattan plot draws the -log10 p of
+  each variant of a GWAS in two alternating colours by chromosome, with
+  dashed lines at p = 5e-8 and 1e-5 and the rsID of the lead variant of
+  each locus, clear of the points and of each other; the drawing benchmark
+  draws 1,000,000 points in 145 ms on an NVIDIA GeForce RTX 4060 Ti.
+  `manhattan_thin()`, in R and Python, keeps the variants of a GWAS that
+  change the picture. The
+  rainfall plot draws each SNV of one tumour at its distance to the SNV
+  before it, on a log axis, coloured by its class on the pyrimidine strand,
+  and marks its kataegis foci with a bracket each. `kataegis()`, in R and
+  Python, finds the foci: six or more SNVs in a row with a mean distance of
+  1,000 bp or less, the rule maftools documents. The article "Plots along
+  the whole genome" has a section on each.
+- Karyotype and copy number heatmap: `karyotype()` in R, `Karyotype` in
+  Python and `createKaryotype()` in JavaScript draw the chromosomes as
+  ideograms, with the Giemsa bands of hg38 or hg19 (from the cytoband tables
+  of maftools) or of another genome. Beside them go a tick at each variant,
+  coloured by its class, a block over each copy number segment, coloured by
+  its value, and a strip of the number of variants in each megabase. The
+  chromosomes stand upright in rows or lie flat one under the other, and
+  100,000 variants draw in about 0.1 s. `copy_number_heatmap()` in R and
+  `CopyNumberHeatmap` in Python draw the segments of a cohort on the genome
+  axis as a heatmap, one row per sample: the genome plot in JavaScript has
+  a fourth kind, `"matrix"`. A pixel over several segments takes the value
+  farthest from 0, and 2,000 samples draw in well under a second. The
+  article "Plots along the whole genome" has a section on each.
+- The landing page has live demos of the STRING network of the airway
+  genes, coloured by log2 fold change and sized by the number of partners,
+  of the Manhattan plot of a type 2 diabetes GWAS and of the fish plot of
+  AML1. Its gallery has a card for each plot along the genome: copy
+  number, copy number heatmap, GISTIC, Manhattan, rainfall and karyotype.
+  Each workflow article links to the articles a reader would go to next.
 
 ### Changed
 
@@ -829,6 +912,9 @@ be behind the tag.
   axis into the free room of their column when they do not, and are cut only
   when longer than that room. On a 400 x 300 card the volcano showed "-log10
   adjusted p-val…" and the lower panel of a profile stack "% of…". (#271)
+- Volcano and network: a label asked for by name with no free place keeps
+  clear of the other labels when it can, by covering another point or
+  crossing a leader line; it was drawn over them.
 
 ## [0.2.0] - 2026-08-14
 
@@ -853,28 +939,27 @@ source bundle to JavaScript, R and Python.
 
 ### Added
 
-- **Shared core (`plotomics/core`).** A single TypeScript core defining the
-  component contract, theming, colour scales, binary column transport and export
-  helpers, consumed by every visualization so behaviour stays consistent across
-  languages. Includes the `viridis` and `rdbu` ramps plus the `ltc` sequential
-  and `ltcdiv` diverging ramps. Ships as a subpath of the one npm package rather
-  than a second package, so there is no version skew between core and components.
-- **Tri-language wrapper architecture.** Each component ships from one source
+- **Shared core (`plotomics/core`).** One TypeScript core holds the component
+  interface, theming, colour scales, binary column transport and export helpers.
+  Every component uses it, so a plot behaves the same in each language. It has
+  the `viridis` and `rdbu` ramps and the `ltc` sequential and `ltcdiv`
+  diverging ramps. It ships as a subpath of the npm package, not as a second
+  package, so the core and the components always share a version.
+- **Wrappers for three languages.** Each component ships from one source
   bundle to three targets: an npm package (`plotomics`), a Python
   [anywidget](https://anywidget.dev) widget (`plotomics` on PyPI, for Jupyter,
   JupyterLab, marimo, Colab, VS Code, Shiny for Python and Streamlit) and an R
   [htmlwidget](https://www.htmlwidgets.org) (`plotomics`, for the RStudio Viewer,
-  R Markdown, Quarto and Shiny). Glob-discovered build entries let new components
-  land without editing any central registry.
+  R Markdown, Quarto and Shiny). The build finds the component entries by glob,
+  so a new component needs no edit to a central registry.
 - **Binary column transport.** Numeric data reaches the browser as a binary
-  buffer rather than JSON, which is what keeps hundreds of thousands of points
-  interactive.
+  buffer instead of JSON, so hundreds of thousands of points stay interactive.
 
 #### Expression and abundance
 
 - **Volcano plot.** GPU-accelerated differential-expression scatter with
   significance thresholds.
-- **Expression heatmap.** Large-scale WebGL expression matrix viewer.
+- **Expression heatmap.** A large expression matrix drawn with WebGL.
 - **Clustered heatmap (clustermap).** Heatmap with row and column dendrograms and
   hierarchical clustering.
 - **Marker gene dot plot.** Features by groups, with dot area proportional to the
@@ -892,12 +977,12 @@ source bundle to JavaScript, R and Python.
   pandas `Categorical` in Python, pins the legend order and colour assignment and
   keeps unused levels, the way `drop = FALSE` does in ggplot2.
 - **Spatial tissue map.** Measurements at their real slide coordinates over the
-  histology image, with the image and the spots sharing a single fit so they
-  cannot drift apart on resize or on a high-DPI display.
+  histology image, with the image and the spots sharing a single fit, so they
+  stay aligned on resize and on a high-DPI display.
 
 #### Cohort and variant genomics
 
-- **Oncoplot (OncoPrint).** The cohort alteration landscape: a gene by sample
+- **Oncoplot (OncoPrint).** The alterations of a cohort: a gene by sample
   grid of categorical alteration classes, with a per-sample mutation-burden
   barplot, a per-gene frequency barplot and optional clinical annotation strips.
   `oncoplot_memo_sort()` produces the conventional column order.
@@ -914,11 +999,11 @@ source bundle to JavaScript, R and Python.
 #### Sets, hierarchies and networks
 
 - **UpSet plot.** Set intersections as a bar chart over a membership matrix, for
-  the many-set case where a Venn diagram is not drawable.
-  `upset_intersections()` computes exclusive intersections, so the columns sum to
-  the union rather than double-counting.
+  more sets than a Venn diagram can draw. `upset_intersections()` computes
+  exclusive intersections, so the columns sum to the union with no element
+  counted twice.
 - **Gene treemap.** Hierarchical gene and category treemap.
-- **Network graph.** Large-graph viewer built on
+- **Network graph.** Large graphs drawn with
   [Sigma](https://www.sigmajs.org) v3 and
   [graphology](https://graphology.github.io), with directed edges, per-edge
   colour and drop reporting. In Shiny, clicking a node pushes its id to
@@ -926,18 +1011,19 @@ source bundle to JavaScript, R and Python.
 
 #### Genome and chromatin
 
-- **Hi-C contact matrix.** WebGL contact-map viewer with level-of-detail tiling,
-  for chromatin interaction data.
-- **igv.js genome viewer.** Embedded [igv.js](https://igv.org) genome browser.
-- **Gosling genome viewer.** Declarative genomics visualization via
-  [Gosling.js](https://gosling-lang.org).
+- **Hi-C contact matrix.** Contact maps of chromatin interaction data, drawn
+  with WebGL, with level-of-detail tiling.
+- **igv.js genome viewer.** The [igv.js](https://igv.org) genome browser in a
+  widget.
+- **Gosling genome viewer.** Genomic views from a declarative
+  [Gosling.js](https://gosling-lang.org) specification.
 
 ### Documentation
 
 - [docs/motivation.md](docs/motivation.md) covers why the project exists, its
   non-goals, how it compares with ComplexHeatmap, maftools, survminer, UpSetR,
   Seurat and scanpy, and when to reach for one of those instead.
-- [docs/architecture.md](docs/architecture.md) describes the component contract
+- [docs/architecture.md](docs/architecture.md) describes the component interface
   and the transport layer.
 - Reference sites are generated per language: pkgdown for R, pdoc for Python.
 
