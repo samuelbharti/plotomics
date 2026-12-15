@@ -16,6 +16,7 @@ import {
   gwasManhattan,
   igvMyc,
   lamlGistic,
+  lamlKaryotype,
   lamlLollipop,
   lamlOncoplot,
   lamlSpectra,
@@ -24,7 +25,9 @@ import {
   loadGwas,
   loadHic,
   loadLaml,
+  loadLamlCn,
   loadLamlGistic,
+  loadLamlVariants,
   loadPbmc,
   loadSbs,
   loadVisium,
@@ -42,6 +45,7 @@ import { createGenome } from "../../pkg-js/src/components/genome.js";
 import { createHeatmap } from "../../pkg-js/src/components/heatmap.js";
 import { createHic } from "../../pkg-js/src/components/hic.js";
 import { createIgv } from "../../pkg-js/src/components/igv.js";
+import { createKaryotype } from "../../pkg-js/src/components/karyotype.js";
 import { createKm } from "../../pkg-js/src/components/km.js";
 import { createLollipop } from "../../pkg-js/src/components/lollipop.js";
 import { createNetwork } from "../../pkg-js/src/components/network.js";
@@ -109,6 +113,14 @@ const MAKERS: Record<string, (el: HTMLElement) => Promise<Plot>> = {
   network: async (el) => createNetwork(el, neighbourGraph(await loadPbmc())),
   genome: async (el) => createGenome(el, lamlGistic(await loadLamlGistic())),
   manhattan: async (el) => createGenome(el, gwasManhattan(await loadGwas())),
+  karyotype: async (el) => {
+    const k = lamlKaryotype(await loadLamlVariants(), await loadLamlCn());
+    // A subtitle of one line leaves the ideograms more of the 300 px.
+    const n = k.data.columns.chrom?.length ?? 0;
+    const segs = (k.data.meta?.segChrom as string[] | undefined)?.length ?? 0;
+    const subtitle = `TCGA LAML on hg19: ${n} variants, ${segs} CBS segments`;
+    return createKaryotype(el, { ...k, options: { ...k.options, subtitle } });
+  },
   hic: async (el) => createHic(el, contactMap(await loadHic())),
   igv: async (el) => createIgv(el, { options: igvMyc }),
   track: async (el) => {

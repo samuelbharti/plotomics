@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>plotomics: interactive omics figures for R, Python and the web</title>
-<meta name="description" content="plotomics draws interactive omics figures for R, Python and the web: volcano plots, heatmaps, dot plots, violins, embeddings, spatial tissue maps, oncoprints, lollipops, Kaplan-Meier curves, signature profiles, UpSet plots, treemaps, networks, copy number, GISTIC, Manhattan and rainfall plots along the genome, Hi-C maps and genome browsers, all with WebGL and canvas from one TypeScript core." />
+<meta name="description" content="plotomics draws interactive omics figures for R, Python and the web: volcano plots, heatmaps, dot plots, violins, embeddings, spatial tissue maps, oncoprints, lollipops, Kaplan-Meier curves, signature profiles, UpSet plots, treemaps, networks, copy number, GISTIC, Manhattan and rainfall plots along the genome, copy number heatmaps, karyotypes, Hi-C maps and genome browsers, all with WebGL and canvas from one TypeScript core." />
 <link rel="icon" href="favicon.svg" type="image/svg+xml" />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -836,6 +836,22 @@ createVolcano(el, { data: { columns: { x, y } } });</code></pre>
               </p>
             </div>
           </article>
+          <article class="card">
+            <img src="gallery/karyotype.webp" width="800" height="600" loading="lazy" decoding="async" alt="Karyotype of the AML patient TCGA-AB-3009 on hg19: chromosomes 1 to 22, X and Y as banded ideograms in two rows, with ticks at its 42 somatic variants coloured by class and its copy number segments beside each ideogram, most of chromosome Y in blue." />
+            <div class="card-body">
+              <h4>Karyotype and copy number heatmap</h4>
+              <p>Ideograms with the variants and the copy number of a sample beside them, and the copy number of a cohort as one row per sample on the genome axis.</p>
+              <p class="refs">
+                <a href="https://www.samuelbharti.com/plotomics/r/reference/karyotype.html">R <code>karyotype()</code></a>
+                <a href="https://www.samuelbharti.com/plotomics/py/plotomics.html#Karyotype">Python <code>Karyotype</code></a>
+                <a href="https://www.samuelbharti.com/plotomics/js/variables/plotomics.createKaryotype.html">JS <code>createKaryotype</code></a>
+              </p>
+              <p class="refs">
+                <a href="https://www.samuelbharti.com/plotomics/r/reference/copy_number_heatmap.html">R <code>copy_number_heatmap()</code></a>
+                <a href="https://www.samuelbharti.com/plotomics/py/plotomics.html#CopyNumberHeatmap">Python <code>CopyNumberHeatmap</code></a>
+              </p>
+            </div>
+          </article>
         </div>
       </div>
 
@@ -894,7 +910,7 @@ createVolcano(el, { data: { columns: { x, y } } });</code></pre>
 
       <p class="credits">Data: PBMC 3k and the Visium mouse brain from 10x Genomics (CC BY 4.0), as processed
         for scanpy and squidpy; airway (Himes et al. 2014) from Bioconductor; TCGA LAML as shipped in
-        maftools, with its copy number segments and GISTIC run and with SNV contexts from the UCSC hg19 genome; a type 2 diabetes GWAS
+        maftools, with its copy number segments, its GISTIC run and the hg19 cytobands of maftools, and with SNV contexts from the UCSC hg19 genome; a type 2 diabetes GWAS
         (GWAS Catalog GCST90468151, Loya et al. 2025, CC0 1.0); HFF Micro-C (Krietenstein et al. 2020) from
         the cooltools test data; CTCF ChIP-seq from ENCODE (ENCFF761RHS); hg38 and RefSeq genes from igv.org.
         <a href="https://github.com/samuelbharti/plotomics/blob/main/docs/data/README.md">Sources and terms</a>.</p>
