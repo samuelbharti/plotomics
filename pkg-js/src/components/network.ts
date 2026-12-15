@@ -16,6 +16,17 @@
  * it, beside the graph, so it never covers a node. Hovering an entry fades
  * the other groups in the same way.
  *
+ * A numeric `value` per node, such as a log2 fold change, colours the nodes
+ * on a colour scale (`colormap`, `vmin`, `vmax`, `vcenter`, as the
+ * embedding takes them) with a colour bar in place of the legend of the
+ * groups, and a `nodeColor` per node gives each node a colour of its own.
+ * The labels of the nodes in `selectLabels`, such as the hubs of a gene
+ * network, show at any zoom, placed clear of each other and of the other
+ * labels. With a `linkGroup` the plot shares its selection and hover with
+ * the other plots of that group, matching nodes by `linkKey` (see
+ * core/link.ts): a gene picked in a linked volcano stands out here, and a
+ * node clicked here is selected there.
+ *
  * A hover or an emphasis leaves sigma's graph as it is: its canvases fade by
  * their CSS opacity, and the nodes and edges kept at full colour are drawn
  * on a canvas of their own, between sigma's labels and its hover layers, so
@@ -34,7 +45,14 @@
  * - `columns.target`  `string[]`         edge target ids
  * - `columns.weight`  `number[]`         optional per-edge weight
  * - `columns.color`   `string[]`         optional per-edge color (else defaultEdgeColor)
+ * - `columns.value`   `number[]`         optional per-node value -> colour scale
+ *                                        and colour bar
+ * - `columns.key`     `string[]`         optional per-node link key, named
+ *                                        by `linkKey`
  * - `meta.nodeLabels` `string[]`         optional labels (default: id)
+ * - `meta.nodeColor`  `string[]`         optional per-node CSS colour; a
+ *                                        missing one takes the colour of the
+ *                                        value or the group
  * - `meta.nodeGroup`  `string[]`         optional categorical group -> palette color
  * - `meta.nodeGroupLevels` `string[]`    optional order of the groups (an R
  *                                        factor's levels, a pandas
@@ -72,9 +90,29 @@ import {
   drawLegend,
   layoutLegend,
   legendCutsNames,
+  type RampName,
+  type RampLegendBox,
+  ramp,
+  colorDomain,
+  isDivergingRamp,
+  MISSING_GREY,
+  formatValue,
+  layoutRampLegend,
+  drawRampLegend,
+  linearRampTicks,
+  type LinkChannel,
+  type LinkMessage,
+  DEFAULT_LINK_CHANNELS,
+  createLinkLayer,
+  createLinkPort,
 } from "../core/index.js";
 import { type TitleOptions, withTitles } from "../core/titles.js";
-import { guardDestroy } from "../core/dom.js";
+import { guardDestroy, uniqueId } from "../core/dom.js";
+import {
+  type LabelBox as PlaceBox,
+  placeLabels,
+  segmentHitsBox,
+} from "../core/place-labels.js";
 import {
   bytesToColour,
   colourBytes,
@@ -96,6 +134,7 @@ import {
   type GroupLegendEntry,
   type LabelBox,
   type LabelCandidate,
+  LABEL_GAP,
   buildGraph,
   clearLabels,
   copyPositions,
@@ -104,9 +143,12 @@ import {
   groupOrder,
   layoutChanged,
   type LayoutOptions,
+  missingGroup,
   needsLayout,
+  nodeValues,
   runForceAtlas2,
   sameLayoutData,
+  valueColours,
 } from "./network-core.js";
 
 // Re-export the pure helpers so consumers (and lib/index.ts) get the whole
@@ -129,8 +171,10 @@ export {
   layoutChanged,
   type LayoutOptions,
   needsLayout,
+  nodeValues,
   runForceAtlas2,
   sameLayoutData,
+  valueColours,
 } from "./network-core.js";
 
 export interface NetworkOptions extends TitleOptions {
@@ -192,6 +236,70 @@ export interface NetworkOptions extends TitleOptions {
    * or `resetView()` goes back to the view of the whole graph.
    */
   boundedView: boolean;
+  /**
+   * The colour scale of the node values, the `value` column: `"viridis"`
+   * (the default) or `"ltc"`, or the diverging `"rdbu"` and `"ltcdiv"`,
+   * whose neutral middle sits at `vcenter`. Without a `value` column it
+   * changes nothing.
+   */
+  colormap: RampName;
+  /**
+   * Low end of the colour range of the node values. `null` (the default)
+   * takes the smallest value, and with a diverging colormap the range is
+   * symmetric about `vcenter`. A value below it takes the colour of the
+   * low end.
+   */
+  vmin: number | null;
+  /** High end of the colour range of the node values, read as `vmin` is. */
+  vmax: number | null;
+  /**
+   * The value a diverging colormap ("rdbu", "ltcdiv") puts at its neutral
+   * middle: the automatic range is symmetric about it, and a `vmin` or
+   * `vmax` given alone is mirrored about it. `null` (the default) is 0. It
+   * changes nothing with a sequential colormap, or when both `vmin` and
+   * `vmax` are given.
+   */
+  vcenter: number | null;
+  /**
+   * Title of the legend: of the colour bar of the node values, `"value"`
+   * when `null` (the default), or of the legend of the node groups, none
+   * when `null`. The tooltip names the value of a node by it too.
+   */
+  legendTitle: string | null;
+  /**
+   * Ids of the nodes whose labels always show, such as the hubs of a gene
+   * network: at any zoom and whatever `labelThreshold`, while the node is
+   * on screen. Their labels are placed first, each next to its node or a
+   * little away from it with a leader line, clear of each other and of the
+   * nodes they label, and the other labels keep clear of them. Meant for a
+   * few dozen nodes.
+   */
+  selectLabels: string[] | null;
+  /**
+   * The link group of the plot. Plots in one group share a selection and a
+   * hover: genes selected in a linked volcano keep their colour here and
+   * the rest of the graph fades, the gene hovered there is circled here,
+   * and a node clicked here is selected there (see `linkPlots`). A click
+   * on the empty canvas clears the selection. `null` (the default) links
+   * the plot to none.
+   */
+  linkGroup: string | null;
+  /**
+   * The data column that holds the key of each node, which the plots of a
+   * link group match marks by. `null` (the default) takes the node id.
+   */
+  linkKey: string | null;
+  /**
+   * What the plot shares with its link group: `"select"` and `"hover"`,
+   * both by default.
+   */
+  linkChannels: LinkChannel[];
+  /**
+   * Called with each link message the plot sends to its group: the
+   * selections and hovers its user makes. The Python binding passes them
+   * on through the kernel. JavaScript only.
+   */
+  onLink: ((message: LinkMessage) => void) | null;
 }
 
 /** The handle {@link createNetwork} returns. */
@@ -218,6 +326,16 @@ export const defaultNetworkOptions: NetworkOptions = {
   theme: {},
   onSelect: null,
   boundedView: true,
+  colormap: "viridis",
+  vmin: null,
+  vmax: null,
+  vcenter: null,
+  legendTitle: null,
+  selectLabels: null,
+  linkGroup: null,
+  linkKey: null,
+  linkChannels: [...DEFAULT_LINK_CHANNELS],
+  onLink: null,
 };
 
 const SVG_NS = "http://www.w3.org/2000/svg";
@@ -282,6 +400,18 @@ const LAYER_ORDER = [
 ];
 /** Sigma's canvases a hover or an emphasis fades. */
 const FADED_LAYERS = new Set(["edges", "edgeLabels", "nodes", "labels"]);
+/**
+ * Rings of places a label that always shows tries around its node, each
+ * a text line further out, while there are at most FORCED_MANY of them;
+ * past that FEW_RINGS, which keeps a frame short.
+ */
+const FORCED_RINGS = 16;
+const FEW_RINGS = 4;
+const FORCED_MANY = 60;
+/** The legend title of the colour bar when `legendTitle` is null. */
+const VALUE_TITLE = "value";
+/** The legend label of the swatch for nodes with no value. */
+const MISSING_LABEL = "NA";
 
 /**
  * The colours sigma draws a hover with, as hex or rgba(), the only forms
@@ -448,6 +578,150 @@ interface FrameLabel extends LabelCandidate {
   baseline: number;
   font: string;
   color: string;
+  /** Whether the label always shows (see `selectLabels`). */
+  forced: boolean;
+  /** The node on screen: its centre and radius, in CSS px. */
+  nodeX: number;
+  nodeY: number;
+  nodeSize: number;
+  /** The advance width of the text, in px, and its font size. */
+  width: number;
+  fontSize: number;
+}
+
+/** A line from a node to its label set away from it, in CSS px. */
+interface Leader {
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+}
+
+/** Where a label that always shows went in a frame. */
+interface ForcedSpot {
+  text: string;
+  x: number;
+  baseline: number;
+  align: CanvasTextAlign;
+  /** The box of the line of text, as the placer took it. */
+  box: LabelBox;
+  leader: Leader | null;
+  font: string;
+  color: string;
+}
+
+/** The height of a line of `font` above and below its baseline, in px. */
+function lineBox(
+  context: CanvasRenderingContext2D,
+  font: string,
+  size: number,
+): { ascent: number; descent: number } {
+  context.font = font;
+  const m = context.measureText("Mg");
+  return m.fontBoundingBoxAscent > 0 && m.fontBoundingBoxDescent >= 0
+    ? { ascent: m.fontBoundingBoxAscent, descent: m.fontBoundingBoxDescent }
+    : { ascent: size * 0.92, descent: size * 0.24 };
+}
+
+/**
+ * Place the labels that always show on a canvas `width` x `height` CSS px:
+ * larger nodes first, each next to its node or on a ring further out with
+ * a leader line, clear of the labels placed before it and of the nodes
+ * they label (see placeLabels). A label whose node is off the canvas gets
+ * no place.
+ */
+function placeForced(
+  context: CanvasRenderingContext2D,
+  labels: readonly FrameLabel[],
+  width: number,
+  height: number,
+): (ForcedSpot | null)[] {
+  if (!labels.length) return [];
+  const order = labels
+    .map((_, i) => i)
+    .filter((i) => {
+      const l = labels[i] as FrameLabel;
+      return (
+        l.nodeX >= 0 && l.nodeX <= width && l.nodeY >= 0 && l.nodeY <= height
+      );
+    })
+    .sort(
+      (a, b) =>
+        (labels[b] as FrameLabel).nodeSize -
+          (labels[a] as FrameLabel).nodeSize || a - b,
+    );
+  const out: (ForcedSpot | null)[] = labels.map(() => null);
+  if (!order.length) return out;
+  const first = labels[order[0] as number] as FrameLabel;
+  const { ascent, descent } = lineBox(context, first.font, first.fontSize);
+  const items = order.map((i) => {
+    const l = labels[i] as FrameLabel;
+    return {
+      x: l.nodeX,
+      y: l.nodeY,
+      r: l.nodeSize,
+      width: l.width,
+      force: true,
+    };
+  });
+  const spots = placeLabels(
+    items,
+    { left: 0, top: 0, right: width, bottom: height },
+    first.fontSize,
+    [],
+    {
+      rings: order.length > FORCED_MANY ? FEW_RINGS : FORCED_RINGS,
+      ascent,
+      descent,
+    },
+  );
+  order.forEach((i, k) => {
+    const s = spots[k];
+    const l = labels[i] as FrameLabel;
+    if (!s) return;
+    out[i] = {
+      text: l.text,
+      x: s.x,
+      baseline: s.y,
+      align: s.anchor === "middle" ? "center" : s.anchor,
+      box: s.box as PlaceBox,
+      leader: s.leader,
+      font: l.font,
+      color: l.color,
+    };
+  });
+  return out;
+}
+
+/**
+ * Draw the labels that always show, and their leader lines first, each
+ * label over a halo of `halo`. The text align of the context is put back.
+ */
+function drawForced(
+  context: CanvasRenderingContext2D,
+  spots: Iterable<ForcedSpot>,
+  halo: string | null,
+  leaderColour: string,
+): void {
+  const list = [...spots];
+  const align = context.textAlign;
+  context.strokeStyle = leaderColour;
+  context.lineWidth = 1;
+  for (const s of list) {
+    if (!s.leader) continue;
+    context.beginPath();
+    context.moveTo(s.leader.x1, s.leader.y1);
+    context.lineTo(s.leader.x2, s.leader.y2);
+    context.stroke();
+  }
+  for (const s of list) {
+    context.font = s.font;
+    context.textAlign = s.align;
+    drawHaloText(context, s.text, s.x, s.baseline, halo);
+    context.fillStyle = s.color;
+    context.fillText(s.text, s.x, s.baseline);
+  }
+  context.textAlign = align;
 }
 
 /**
@@ -478,6 +752,8 @@ class FrameLabels {
   private ranks = new Map<string, number>();
   /** The cells the ranks were read from. */
   private rankedCells: unknown = null;
+  /** Where the labels that always show went in the frame before. */
+  private spots = new Map<string, ForcedSpot>();
 
   /**
    * Read the place of each node in its cell of sigma's label grid, once
@@ -521,6 +797,7 @@ class FrameLabels {
       this.left.has(key),
     );
     this.context = context;
+    const width = context.measureText(data.label).width;
     this.labels.push({
       key,
       left,
@@ -532,6 +809,12 @@ class FrameLabels {
       size: data.size,
       font: context.font,
       color: settings.labelColor.color ?? "#000",
+      forced: !!(data as { forceLabel?: boolean }).forceLabel,
+      nodeX: data.x,
+      nodeY: data.y,
+      nodeSize: data.size,
+      width,
+      fontSize: settings.labelSize,
     });
   };
 
@@ -551,28 +834,65 @@ class FrameLabels {
   }
 
   /**
-   * Draw the labels that keep clear of each other, each over a halo of
-   * `halo`, the background (none for null), and forget them all. With
-   * `remember`, the next frame lets them go first.
+   * Where the label of `key`, one that always shows, went in the frame
+   * before; undefined for any other.
    */
-  draw(remember: boolean, renderer: Sigma | null, halo: string | null): void {
+  spot(key: string): ForcedSpot | undefined {
+    return this.spots.get(key);
+  }
+
+  /**
+   * Draw the labels: first those that always show (see placeForced), then
+   * the others that keep clear of them, of their leader lines and of each
+   * other, each over a halo of `halo`, the background (none for null), and
+   * forget them all. Leader lines are drawn in `leader`. With `remember`,
+   * the next frame lets them go first.
+   */
+  draw(
+    remember: boolean,
+    renderer: Sigma | null,
+    halo: string | null,
+    leader = "#888888",
+  ): void {
     const context = this.context;
     const drawn = new Set<string>();
+    const spots = new Map<string, ForcedSpot>();
     // Sigma builds its grid again in the frame, before it asks for labels.
     if (renderer) this.readRanks(renderer);
     for (const label of this.labels) label.rank = this.ranks.get(label.key);
     if (context) {
-      for (const i of clearLabels(this.labels)) {
-        const label = this.labels[i] as FrameLabel;
+      const t = context.getTransform();
+      const w = context.canvas.width / (t.a || 1);
+      const h = context.canvas.height / (t.d || 1);
+      const forced = this.labels.filter((l) => l.forced);
+      const rest = this.labels.filter((l) => !l.forced);
+      placeForced(context, forced, w, h).forEach((s, k) => {
+        if (s) spots.set((forced[k] as FrameLabel).key, s);
+      });
+      const boxes = [...spots.values()].map((s) => s.box);
+      const leaders = [...spots.values()]
+        .map((s) => s.leader)
+        .filter((l): l is Leader => l !== null);
+      const keep = clearLabels(rest, LABEL_GAP, boxes).filter(
+        (i) =>
+          !leaders.some((l) =>
+            segmentHitsBox(l, (rest[i] as FrameLabel).box, LABEL_GAP),
+          ),
+      );
+      for (const i of keep) {
+        const label = rest[i] as FrameLabel;
         context.font = label.font;
         drawHaloText(context, label.text, label.x, label.baseline, halo);
         context.fillStyle = label.color;
         context.fillText(label.text, label.x, label.baseline);
         drawn.add(label.key);
       }
+      drawForced(context, spots.values(), halo, leader);
+      for (const key of spots.keys()) drawn.add(key);
     }
     if (remember) {
       this.shown = drawn;
+      this.spots = spots;
       this.left = new Set(
         this.labels.filter((label) => label.left).map((label) => label.key),
       );
@@ -714,6 +1034,22 @@ const createUntitled: PlotomicsFactory<NetworkOptions, NetworkInstance> = (
     legendShown?.setActive(active);
     drawFocus();
   });
+  /** The colour bar of the node values, laid out for now; null for none. */
+  let rampBox: RampLegendBox | null = null;
+  /** The id of the gradient of the colour bar, unique on the page. */
+  const rampId = uniqueId("plotomics-network-ramp");
+  /** The outline of the node the link group hovers, over the graph. */
+  const linkLayer = createLinkLayer(plot.box);
+  /** The keys the link group selected, or null for none. */
+  let groupKeys: string[] | null = null;
+  /** The nodes selected, from the link group or by a click; null for none. */
+  let linkSelected: string[] | null = null;
+  /** The key the link group hovers, or null. */
+  let hoverKey: string | null = null;
+  /** The key of the node hovered here, as last sent to the group. */
+  let sentHover: string | null = null;
+  /** The colour of the leader lines of the labels that always show. */
+  let leader = "#888888";
 
   let graph: Graph = new Graph();
   let renderer: Sigma | null = null;
@@ -751,6 +1087,225 @@ const createUntitled: PlotomicsFactory<NetworkOptions, NetworkInstance> = (
     nodes: string[];
     edges: string[];
   } | null = null;
+  /** The nodes selected, and the edges between them. */
+  let chosen: {
+    graph: Graph;
+    ids: string[];
+    nodes: string[];
+    edges: string[];
+  } | null = null;
+
+  /** A number option as a finite number, or null. */
+  const finite = (v: unknown): number | null =>
+    typeof v === "number" && Number.isFinite(v) ? v : null;
+
+  /** The node values of the data, read once for each data. */
+  let valueCache: {
+    data: PlotomicsData;
+    values: Float64Array | null;
+  } | null = null;
+  function values(): Float64Array | null {
+    if (!valueCache || valueCache.data !== data) {
+      valueCache = { data, values: nodeValues(data) };
+    }
+    return valueCache.values;
+  }
+
+  /** The colour range of the node values, or null without a value column. */
+  function valueDomain(): [number, number] | null {
+    const v = values();
+    if (!v) return null;
+    return colorDomain(v, {
+      vmin: finite(opts.vmin),
+      vmax: finite(opts.vmax),
+      diverging: isDivergingRamp(opts.colormap),
+      center: finite(opts.vcenter),
+    });
+  }
+
+  /** The colours of the nodes given in the `nodeColor` column, or null. */
+  function ownColours(): unknown[] | null {
+    const given = data.meta?.nodeColor;
+    return Array.isArray(given) ? given : null;
+  }
+
+  /**
+   * The colour of the node in a row of the data when it does not take the
+   * colour of its group: its own colour, else the colour of its value.
+   * Undefined when the data has neither column.
+   */
+  function nodeColourAt(): ((row: number) => string | undefined) | undefined {
+    const own = ownColours();
+    const v = values();
+    const domain = valueDomain();
+    const byValue =
+      v && domain
+        ? valueColours(v, domain, ramp(opts.colormap), MISSING_GREY)
+        : null;
+    if (!own && !byValue) return undefined;
+    const read = edgeColourReader();
+    return (row) => {
+      const c = own?.[row];
+      if (own && !missingGroup(c)) return read(String(c));
+      return byValue?.[row];
+    };
+  }
+
+  /** Whether a node takes the colour of a missing value. */
+  function missingValues(): boolean {
+    const v = values();
+    if (!v) return false;
+    const own = ownColours();
+    for (let i = 0; i < v.length; i += 1) {
+      if (!Number.isFinite(v[i] as number) && (!own || missingGroup(own[i]))) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /**
+   * What the legend shows: a colour bar of the node values, the node
+   * groups, or nothing when each node has a colour of its own.
+   */
+  function legendKind(): "ramp" | "groups" | "none" {
+    if (values()) return "ramp";
+    return ownColours() ? "none" : "groups";
+  }
+
+  /** The ids of the nodes whose labels always show. */
+  function forcedIds(): Set<string> {
+    return new Set((opts.selectLabels ?? []).map(String));
+  }
+
+  /** The legend entries of the node groups, when the groups colour the nodes. */
+  function groupEntries(
+    colorFor: (group: string) => string,
+  ): GroupLegendEntry[] {
+    if (legendKind() !== "groups") return [];
+    return groupLegend(
+      graph,
+      sigmaColour(opts.defaultNodeColor),
+      groupLevels(),
+      colorFor,
+    );
+  }
+
+  // --- linked plots ---------------------------------------------------------
+
+  /** The nodes of each link key, and the key of each node, for the data. */
+  let keyCache: {
+    data: PlotomicsData;
+    linkKey: string | null;
+    nodes: Map<string, string[]>;
+    keyOf: Map<string, string>;
+  } | null = null;
+  function linkKeysNow() {
+    if (
+      keyCache &&
+      keyCache.data === data &&
+      keyCache.linkKey === opts.linkKey
+    ) {
+      return keyCache;
+    }
+    const ids = (data.columns.id as ArrayLike<unknown> | undefined) ?? [];
+    let col: ArrayLike<unknown> = ids;
+    if (typeof opts.linkKey === "string" && opts.linkKey) {
+      const given = data.columns[opts.linkKey] as
+        | ArrayLike<unknown>
+        | undefined;
+      if (given) col = given;
+      else {
+        console.warn(
+          `plotomics network: linkKey names the column "${opts.linkKey}", which the data does not have; the plot links its nodes by id.`,
+        );
+      }
+    }
+    const nodes = new Map<string, string[]>();
+    const keyOf = new Map<string, string>();
+    for (let i = 0; i < ids.length; i += 1) {
+      const id = String(ids[i]);
+      if (keyOf.has(id)) continue;
+      const k = col[i];
+      if (missingGroup(k)) continue;
+      const key = String(k);
+      keyOf.set(id, key);
+      const list = nodes.get(key);
+      if (list) list.push(id);
+      else nodes.set(key, [id]);
+    }
+    keyCache = { data, linkKey: opts.linkKey, nodes, keyOf };
+    return keyCache;
+  }
+
+  /** The nodes of the graph with one of `keys`. */
+  function nodesOfKeys(keys: readonly string[]): string[] {
+    const { nodes } = linkKeysNow();
+    const out: string[] = [];
+    for (const k of keys) {
+      for (const node of nodes.get(k) ?? []) {
+        if (graph.hasNode(node)) out.push(node);
+      }
+    }
+    return out;
+  }
+
+  const link = createLinkPort({
+    receive(message) {
+      if (message.channel === "select") {
+        groupKeys = message.keys.length ? message.keys : null;
+        linkSelected = groupKeys ? nodesOfKeys(groupKeys) : null;
+        chosen = null;
+        drawFocus();
+      } else if (message.channel === "hover") {
+        hoverKey = message.key;
+        drawLinkHover();
+      }
+    },
+    sent: (message) => opts.onLink?.(message),
+  });
+
+  /** Send the node hovered here to the link group, by its key. */
+  function shareHover(node: string | null) {
+    if (!link.has("hover")) return;
+    const key = node === null ? null : (linkKeysNow().keyOf.get(node) ?? null);
+    if (key === sentHover) return;
+    sentHover = key;
+    link.send({ channel: "hover", key });
+  }
+
+  /**
+   * Select the node clicked, or none for a click on the empty canvas, and
+   * send the selection to the link group, when the plot shares one.
+   */
+  function shareSelect(node: string | null) {
+    if (!link.has("select")) return;
+    const key = node === null ? null : (linkKeysNow().keyOf.get(node) ?? null);
+    if (node === null && linkSelected === null && groupKeys === null) return;
+    linkSelected = node === null ? null : [node];
+    groupKeys = key === null ? null : [key];
+    chosen = null;
+    drawFocus();
+    link.send({ channel: "select", keys: groupKeys ?? [] });
+  }
+
+  /** Circle the nodes of the key the link group hovers. */
+  function drawLinkHover() {
+    const r = renderer;
+    const shapes: { x: number; y: number; r: number }[] = [];
+    if (r && hoverKey !== null) {
+      for (const node of nodesOfKeys([hoverKey])) {
+        const d = r.getNodeDisplayData(node);
+        if (!d || d.hidden) continue;
+        const p = r.framedGraphToViewport(d);
+        if (p.x < 0 || p.x > area.width || p.y < 0 || p.y > area.height) {
+          continue;
+        }
+        shapes.push({ x: p.x, y: p.y + area.top, r: r.scaleSize(d.size) + 3 });
+      }
+    }
+    linkLayer.draw(shapes, theme.foreground, theme.background);
+  }
 
   const lastPointer = { x: 0, y: 0 };
   const onMove = (e: MouseEvent) => {
@@ -830,11 +1385,13 @@ const createUntitled: PlotomicsFactory<NetworkOptions, NetworkInstance> = (
   }
 
   /**
-   * The colours of the `color` column that depend on the page, var() and
-   * currentColor, as read now.
+   * The colours of the `color` column of the edges, or of the `nodeColor`
+   * column of the nodes, that depend on the page, var() and currentColor,
+   * as read now.
    */
-  function pageEdgeColours(): string[] {
-    const given = data.columns.color as unknown;
+  function pageEdgeColours(
+    given: unknown = data.columns.color as unknown,
+  ): string[] {
     if (!Array.isArray(given)) return [];
     const page = new Set<string>();
     for (const c of given) {
@@ -855,6 +1412,8 @@ const createUntitled: PlotomicsFactory<NetworkOptions, NetworkInstance> = (
       defaultEdge(),
       hoverColours(theme, el),
       pageEdgeColours(),
+      pageEdgeColours(data.meta?.nodeColor),
+      plainColour(theme.muted, el),
     ]);
   }
   /** The colours of the last build or recolour, from readColours. */
@@ -871,11 +1430,13 @@ const createUntitled: PlotomicsFactory<NetworkOptions, NetworkInstance> = (
    */
   function recolour(colours: string) {
     const colorFor = groupColours();
+    const at = nodeColourAt();
     graph.forEachNode((node, attrs) => {
       graph.setNodeAttribute(
         node,
         "color",
-        colorFor(attrs.group as string | undefined),
+        at?.(attrs.row as number) ??
+          colorFor(attrs.group as string | undefined),
       );
     });
     // An edge with a colour of its own reads it again; any other takes
@@ -890,15 +1451,11 @@ const createUntitled: PlotomicsFactory<NetworkOptions, NetworkInstance> = (
         raw === undefined ? edge : readEdge(raw),
       );
     });
-    legend = groupLegend(
-      graph,
-      sigmaColour(opts.defaultNodeColor),
-      groupLevels(),
-      colorFor,
-    );
+    legend = groupEntries(colorFor);
     drawnColours = colours;
     hover = hoverColours(theme, el);
     halo = plainColour(theme.background, el);
+    leader = plainColour(theme.muted, el) ?? hover.label;
     hoverEdge = sigmaColour(opts.defaultNodeColor);
     renderer?.setSetting(
       "defaultNodeColor",
@@ -921,6 +1478,8 @@ const createUntitled: PlotomicsFactory<NetworkOptions, NetworkInstance> = (
       defaultNodeSize: opts.defaultNodeSize,
       directed: opts.directed,
       colorFor,
+      nodeColorAt: nodeColourAt(),
+      forcedLabels: forcedIds(),
     });
     if (layout && needsLayout(data, opts.layout)) {
       runForceAtlas2(g, opts.iterations);
@@ -979,6 +1538,7 @@ const createUntitled: PlotomicsFactory<NetworkOptions, NetworkInstance> = (
     frameLabels.clear();
     hover = hoverColours(theme, el);
     halo = plainColour(theme.background, el);
+    leader = plainColour(theme.muted, el) ?? hover.label;
     hoverEdge = sigmaColour(opts.defaultNodeColor);
     renderer = new Sigma(graph, host, {
       ...styleSettings(),
@@ -1027,11 +1587,13 @@ const createUntitled: PlotomicsFactory<NetworkOptions, NetworkInstance> = (
     faded = false;
     renderer.on("beforeRender", () => frameLabels.clear());
     renderer.on("afterRender", () => {
-      frameLabels.draw(true, renderer, halo);
+      frameLabels.draw(true, renderer, halo, leader);
       drawFocus();
+      drawLinkHover();
     });
-    frameLabels.draw(true, renderer, halo);
+    frameLabels.draw(true, renderer, halo, leader);
     drawFocus();
+    drawLinkHover();
     // A hover draws the node's neighbours and their edges on the focus
     // canvas, and fades sigma's canvases, so sigma processes no node or
     // edge again; sigma draws the node itself on its hover layers.
@@ -1040,24 +1602,29 @@ const createUntitled: PlotomicsFactory<NetworkOptions, NetworkInstance> = (
       neighborSet = new Set(graph.neighbors(node));
       drawFocus();
       showTip(node);
+      shareHover(node);
     });
     renderer.on("leaveNode", () => {
       hovered = null;
       neighborSet = new Set();
       drawFocus();
       tooltip.hide();
+      shareHover(null);
     });
     // Clicking a node reports its id through onSelect. In Shiny the runtime
     // injects a handler that pushes the id to input$<outputId>_selected, so a
     // host app can react to the selection; outside Shiny this is a no-op.
+    // In a link group the node is selected, here and in the other plots.
     renderer.on("clickNode", ({ node }) => {
       opts.onSelect?.(node);
+      shareSelect(node);
     });
     // Clicking the empty canvas clears the selection, and a group pinned
     // from the legend.
     renderer.on("clickStage", () => {
       opts.onSelect?.(null);
       emphasis.click(null);
+      shareSelect(null);
     });
   }
 
@@ -1164,6 +1731,37 @@ const createUntitled: PlotomicsFactory<NetworkOptions, NetworkInstance> = (
   }
 
   /**
+   * The colour bar of the node values, laid out for the plot box of now,
+   * where the legend goes, or null for none: with no value column, or with
+   * no room for a bar. It takes the room a legend of the groups takes.
+   */
+  function layoutValueLegend(): RampLegendBox | null {
+    const position = legendPosition();
+    if (position === "none" || legendKind() !== "ramp") return null;
+    if (!(width > 0 && height > 0)) return null;
+    const domain = valueDomain();
+    if (!domain) return null;
+    const right = position === "right";
+    const box = layoutRampLegend({
+      position,
+      color: ramp(opts.colormap),
+      ticks: linearRampTicks(domain[0], domain[1]),
+      title: opts.legendTitle ?? VALUE_TITLE,
+      missing: missingValues()
+        ? { label: MISSING_LABEL, color: MISSING_GREY }
+        : null,
+      maxWidth: right
+        ? Math.floor(width * MAX_LEGEND_SHARE) - 2 * LEGEND_PAD
+        : width,
+      maxHeight: right
+        ? height - LEGEND_PAD / 2
+        : Math.floor(height * LEGEND_ROW_SHARE),
+      theme,
+    });
+    return box.width > 0 && box.height > 0 ? box : null;
+  }
+
+  /**
    * The legend of the node groups, laid out for the plot box of now, or
    * null for none: with no groups, with no room for one entry, or when
    * the width cannot show a few characters of every name (see
@@ -1187,6 +1785,7 @@ const createUntitled: PlotomicsFactory<NetworkOptions, NetworkInstance> = (
       max: LEGEND_MAX,
       position,
       shape: "circle",
+      ...(opts.legendTitle ? { title: opts.legendTitle } : {}),
       maxWidth: right ? Math.floor(width * share) - 2 * LEGEND_PAD : width,
       maxHeight: right
         ? height - LEGEND_PAD / 2
@@ -1206,8 +1805,9 @@ const createUntitled: PlotomicsFactory<NetworkOptions, NetworkInstance> = (
    * room, and draw the legend.
    */
   function layout() {
-    legendBox = layoutGroupLegend();
-    const box = legendBox;
+    rampBox = layoutValueLegend();
+    legendBox = rampBox ? null : layoutGroupLegend();
+    const box = rampBox ?? legendBox;
     let top = 0;
     let w = width;
     let h = height;
@@ -1222,6 +1822,7 @@ const createUntitled: PlotomicsFactory<NetworkOptions, NetworkInstance> = (
     host.style.height = `${area.height}px`;
     svg.setAttribute("width", String(width));
     svg.setAttribute("height", String(height));
+    linkLayer.size(width, height);
     drawGroupLegend();
     resetButton.place(
       { left: 0, top: area.top, width: area.width, height: area.height },
@@ -1234,6 +1835,21 @@ const createUntitled: PlotomicsFactory<NetworkOptions, NetworkInstance> = (
     legendShown?.element.remove();
     legendShown = null;
     while (svg.firstChild) svg.removeChild(svg.firstChild);
+    if (rampBox) {
+      const bar = rampBox;
+      drawRampLegend(svg, bar, {
+        x: bar.position === "right" ? width - LEGEND_PAD - bar.width : 0,
+        y:
+          bar.position === "right"
+            ? LEGEND_PAD / 2
+            : bar.position === "top"
+              ? 0
+              : height - bar.height,
+        id: rampId,
+      });
+      hideUnreadableColours(el, theme, svg);
+      return;
+    }
     const box = legendBox;
     if (!box) return;
     const x = box.position === "right" ? width - LEGEND_PAD - box.width : 0;
@@ -1273,15 +1889,18 @@ const createUntitled: PlotomicsFactory<NetworkOptions, NetworkInstance> = (
   }
 
   /**
-   * What a hover or an emphasis keeps at full colour: for a hover, the
-   * neighbours of the node and its edges, in the hover edge colour (sigma
-   * draws the node itself on its hover layers); for an emphasis, the nodes
-   * of the group and the edges between them. Null for neither.
+   * What a hover, an emphasis or a selection keeps at full colour: for a
+   * hover, the neighbours of the node and its edges, in the hover edge
+   * colour (sigma draws the node itself on its hover layers); for an
+   * emphasis, the nodes of the group and the edges between them; for a
+   * selection, the nodes selected and the edges between them, each with
+   * its label where it has room. Null for none.
    */
   function focusItems(): {
     nodes: string[];
     edges: string[];
     edgeColour: string | null;
+    allLabels?: boolean;
   } | null {
     if (hovered !== null && graph.hasNode(hovered)) {
       return {
@@ -1291,7 +1910,7 @@ const createUntitled: PlotomicsFactory<NetworkOptions, NetworkInstance> = (
       };
     }
     const key = emphasis.active;
-    if (key === null) return null;
+    if (key === null) return selectionItems();
     if (!members || members.graph !== graph || members.key !== key) {
       const nodes: string[] = [];
       graph.forEachNode((node, attrs) => {
@@ -1305,6 +1924,36 @@ const createUntitled: PlotomicsFactory<NetworkOptions, NetworkInstance> = (
       members = { graph, key, nodes, edges };
     }
     return { nodes: members.nodes, edges: members.edges, edgeColour: null };
+  }
+
+  /** The nodes selected and the edges between them, or null for none. */
+  function selectionItems(): {
+    nodes: string[];
+    edges: string[];
+    edgeColour: null;
+    allLabels: boolean;
+  } | null {
+    const ids = linkSelected;
+    if (!ids) return null;
+    if (!chosen || chosen.graph !== graph || chosen.ids !== ids) {
+      const nodes = ids.filter((id) => graph.hasNode(id));
+      const inSet = new Set(nodes);
+      const between = new Set<string>();
+      if (nodes.length > 1) {
+        for (const node of nodes) {
+          graph.forEachEdge(node, (edge, _attrs, source, target) => {
+            if (inSet.has(source) && inSet.has(target)) between.add(edge);
+          });
+        }
+      }
+      chosen = { graph, ids, nodes, edges: [...between] };
+    }
+    return {
+      nodes: chosen.nodes,
+      edges: chosen.edges,
+      edgeColour: null,
+      allLabels: true,
+    };
   }
 
   /** Fade sigma's canvases, or show them in full again. */
@@ -1380,14 +2029,25 @@ const createUntitled: PlotomicsFactory<NetworkOptions, NetworkInstance> = (
       ctx.arc(d.x, d.y, d.size, 0, Math.PI * 2);
       ctx.fill();
     }
-    // The labels sigma would draw at this zoom, larger nodes first.
+    // The labels sigma would draw at this zoom, larger nodes first, or
+    // those of every node of a selection; a label that always shows keeps
+    // its place of the frame.
     const labels: (LabelCandidate & {
       text: string;
       x: number;
       baseline: number;
     })[] = [];
+    const forced: ForcedSpot[] = [];
     for (const d of nodes) {
-      if (!d.label || d.size < settings.labelRenderedSizeThreshold) continue;
+      const spot = frameLabels.spot(d.key);
+      if (spot) {
+        forced.push(spot);
+        continue;
+      }
+      if (!d.label) continue;
+      if (!items.allLabels && d.size < settings.labelRenderedSizeThreshold) {
+        continue;
+      }
       if (d.x < 0 || d.x > w || d.y < 0 || d.y > h) continue;
       const place = labelPlace(ctx, d, settings, frameLabels.wasLeft(d.key));
       labels.push({
@@ -1400,20 +2060,28 @@ const createUntitled: PlotomicsFactory<NetworkOptions, NetworkInstance> = (
       });
     }
     ctx.font = `${settings.labelWeight} ${settings.labelSize}px ${settings.labelFont}`;
-    for (const i of clearLabels(labels)) {
+    const taken = forced.map((s) => s.box);
+    for (const i of clearLabels(labels, LABEL_GAP, taken)) {
       const label = labels[i] as (typeof labels)[number];
       drawHaloText(ctx, label.text, label.x, label.baseline, halo);
       ctx.fillStyle = settings.labelColor.color ?? "#000";
       ctx.fillText(label.text, label.x, label.baseline);
     }
+    drawForced(ctx, forced, halo, leader);
   }
 
   function showTip(node: string) {
     const label = graph.getNodeAttribute(node, "label") as string | undefined;
     const group = graph.getNodeAttribute(node, "group") as string | undefined;
     const deg = graph.degree(node);
+    const value = graph.getNodeAttribute(node, "value") as number | undefined;
     const parts = [`<b>${escapeHtml(label ?? node)}</b>`];
     if (group) parts.push(`group: ${escapeHtml(group)}`);
+    if (value !== undefined) {
+      const name = opts.legendTitle ?? VALUE_TITLE;
+      const text = Number.isFinite(value) ? formatValue(value) : MISSING_LABEL;
+      parts.push(`${escapeHtml(name)}: ${text}`);
+    }
     parts.push(`degree: ${deg}`);
     tooltip.show(parts.join("<br/>"), lastPointer.x, lastPointer.y);
   }
@@ -1425,18 +2093,20 @@ const createUntitled: PlotomicsFactory<NetworkOptions, NetworkInstance> = (
     tooltip.hide();
     const built = buildAndLayout();
     graph = built.graph;
-    legend = groupLegend(
-      graph,
-      sigmaColour(opts.defaultNodeColor),
-      groupLevels(),
-      built.colorFor,
-    );
+    legend = groupEntries(built.colorFor);
     drawnColours = readColours();
     reportDropped(built.dropped);
+    keepSelection();
     // Sigma reads the size of its container when it is created.
     layout();
     keepEmphasis();
     makeRenderer();
+  }
+
+  /** The nodes of the selection of the link group, in the graph of now. */
+  function keepSelection() {
+    chosen = null;
+    linkSelected = groupKeys ? nodesOfKeys(groupKeys) : null;
   }
 
   /**
@@ -1457,16 +2127,13 @@ const createUntitled: PlotomicsFactory<NetworkOptions, NetworkInstance> = (
     const built = buildAndLayout(false);
     copyPositions(graph, built.graph);
     graph = built.graph;
-    legend = groupLegend(
-      graph,
-      sigmaColour(opts.defaultNodeColor),
-      groupLevels(),
-      built.colorFor,
-    );
+    legend = groupEntries(built.colorFor);
     drawnColours = readColours();
     if (report) reportDropped(built.dropped);
+    keepSelection();
     hover = hoverColours(theme, el);
     halo = plainColour(theme.background, el);
+    leader = plainColour(theme.muted, el) ?? hover.label;
     hoverEdge = sigmaColour(opts.defaultNodeColor);
     // The legend can change size, and the graph's room with it.
     layout();
@@ -1482,6 +2149,7 @@ const createUntitled: PlotomicsFactory<NetworkOptions, NetworkInstance> = (
     const m = measure(el);
     fitBox(m.width, m.height);
     applyData();
+    link.join(opts.linkGroup, opts.linkChannels);
   }
 
   const instance: NetworkInstance = {
@@ -1501,6 +2169,19 @@ const createUntitled: PlotomicsFactory<NetworkOptions, NetworkInstance> = (
       opts = mergeOptions(opts, next);
       theme = resolveTheme(opts.theme);
       fitBox();
+      // Another link group shares another selection; a new link key finds
+      // the nodes of the selection again.
+      if (opts.linkGroup !== before.linkGroup) {
+        groupKeys = null;
+        linkSelected = null;
+        chosen = null;
+      } else if (opts.linkKey !== before.linkKey) keepSelection();
+      link.join(opts.linkGroup, opts.linkChannels);
+      if (renderer && linkOnly(before, opts)) {
+        drawFocus();
+        drawLinkHover();
+        return;
+      }
       // New padding, as a title block that grows sends, or a new place for
       // the legend, only moves the graph: as a resize does, with no new
       // graph and no layout.
@@ -1576,6 +2257,8 @@ const createUntitled: PlotomicsFactory<NetworkOptions, NetworkInstance> = (
       });
     },
     destroy() {
+      link.leave();
+      linkLayer.remove();
       releaseContainer(el);
       el.removeEventListener("mousemove", onMove);
       tooltip.destroy();
@@ -1647,12 +2330,42 @@ export const createNetwork = withTitles(createUntitled);
 
 // ---- small utilities ----
 
+/** The options of the link group, which leave the graph as it is. */
+const LINK_KEYS = ["linkGroup", "linkKey", "linkChannels", "onLink"];
+
+/** Whether two option values are alike: the same, or lists alike. */
+function sameOption(a: unknown, b: unknown): boolean {
+  if (Object.is(a, b)) return true;
+  return (
+    Array.isArray(a) &&
+    Array.isArray(b) &&
+    JSON.stringify(a) === JSON.stringify(b)
+  );
+}
+
+/** Whether options `b` differ from `a` only in the options of the link group. */
+function linkOnly(a: NetworkOptions, b: NetworkOptions): boolean {
+  const free = new Set(LINK_KEYS);
+  const keys = new Set([...Object.keys(a), ...Object.keys(b)]) as Set<
+    keyof NetworkOptions
+  >;
+  for (const k of keys) {
+    if (free.has(k)) continue;
+    if (k === "theme") {
+      if (JSON.stringify(a.theme) !== JSON.stringify(b.theme)) return false;
+      continue;
+    }
+    if (!sameOption(a[k], b[k])) return false;
+  }
+  return true;
+}
+
 /**
  * Whether options `b` differ from `a` only in the theme padding and the
  * place of the legend, which move the graph but leave it as it is.
  */
 function placementOnly(a: NetworkOptions, b: NetworkOptions): boolean {
-  const free = new Set(["theme", "legendPosition", "showLegend"]);
+  const free = new Set(["theme", "legendPosition", "showLegend", ...LINK_KEYS]);
   const keys = new Set([...Object.keys(a), ...Object.keys(b)]) as Set<
     keyof NetworkOptions
   >;

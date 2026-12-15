@@ -13,6 +13,8 @@ import {
   runForceAtlas2,
   sameLayoutData,
   edgeWidths,
+  nodeValues,
+  valueColours,
 } from "../src/components/network-core.js";
 import type { PlotomicsData } from "../src/core/index.js";
 
@@ -574,5 +576,93 @@ describe("network restyle without a new layout", () => {
     copyPositions(from, to);
     expect(to.getNodeAttribute("c", "x")).toBe(2);
     expect(to.getNodeAttribute("c", "y")).toBe(7);
+  });
+});
+
+describe("network node values and colours", () => {
+  it("reads the value column, a missing value as NaN", () => {
+    const v = nodeValues({
+      columns: { id: ["a", "b", "c"], value: [1.5, null, -2] as never },
+    });
+    expect(Array.from(v ?? [])).toEqual([1.5, Number.NaN, -2]);
+    expect(nodeValues({ columns: { id: ["a"] } })).toBeNull();
+  });
+
+  it("maps values onto a colour scale, ends clamped, missing in grey", () => {
+    const colours = valueColours(
+      [-5, 0, 5, 10, Number.NaN],
+      [0, 10],
+      (t) => `t${t}`,
+      "grey",
+    );
+    expect(colours).toEqual(["t0", "t0", "t0.5", "t1", "grey"]);
+  });
+
+  it("gives a node its own colour, else that of its value, else its group", () => {
+    const data: PlotomicsData = {
+      columns: { id: ["a", "b", "c"], value: [1, Number.NaN, 3] },
+      meta: { nodeGroup: ["G1", "G1", "G2"] },
+    };
+    const own: (string | undefined)[] = ["#ff0000", undefined, undefined];
+    const byValue = ["#111111", "#bbbbbb", "#333333"];
+    const { graph } = buildGraph(data, {
+      defaultNodeColor: "#000",
+      defaultEdgeColor: "#ccc",
+      defaultNodeSize: 4,
+      colorFor: groupColorResolver(["#a", "#b"], "#000"),
+      nodeColorAt: (row) => own[row] ?? byValue[row],
+    });
+    expect(graph.getNodeAttribute("a", "color")).toBe("#ff0000");
+    expect(graph.getNodeAttribute("b", "color")).toBe("#bbbbbb");
+    expect(graph.getNodeAttribute("c", "color")).toBe("#333333");
+    // The value, a missing one as NaN, and the row stay on the node.
+    expect(graph.getNodeAttribute("a", "value")).toBe(1);
+    expect(graph.getNodeAttribute("b", "value")).toBeNaN();
+    expect(graph.getNodeAttribute("c", "row")).toBe(2);
+    // Without a colour of its own the node takes its group colour.
+    const plain = build({
+      columns: { id: ["a"] },
+      meta: { nodeGroup: ["G1"] },
+    });
+    expect(plain.getNodeAttribute("a", "color")).toBe("#a");
+    expect(plain.getNodeAttribute("a", "value")).toBeUndefined();
+  });
+
+  it("marks the nodes whose labels always show", () => {
+    const { graph } = buildGraph(
+      { columns: { id: ["JUN", "FOS", "MYC"] } },
+      {
+        defaultNodeColor: "#000",
+        defaultEdgeColor: "#ccc",
+        defaultNodeSize: 4,
+        colorFor: () => "#000",
+        forcedLabels: new Set(["JUN", "MYC", "TP53"]),
+      },
+    );
+    expect(graph.getNodeAttribute("JUN", "forceLabel")).toBe(true);
+    expect(graph.getNodeAttribute("FOS", "forceLabel")).toBeUndefined();
+    expect(graph.getNodeAttribute("MYC", "forceLabel")).toBe(true);
+  });
+});
+
+describe("network labels clear of taken boxes", () => {
+  it("leaves out a label that runs into a box taken before", () => {
+    const box = (left: number, top: number): LabelBox => ({
+      left,
+      right: left + 40,
+      top,
+      bottom: top + 10,
+    });
+    const labels = [
+      { box: box(0, 0), size: 4 },
+      { box: box(100, 0), size: 4 },
+      { box: box(0, 50), size: 4 },
+    ];
+    expect(clearLabels(labels)).toEqual([0, 1, 2]);
+    // A label that always shows sits over the second one.
+    expect(clearLabels(labels, 2, [box(110, 5)])).toEqual([0, 2]);
+    // One a little away from it: the gap keeps 2 px between them.
+    expect(clearLabels(labels, 2, [box(141, 0)])).toEqual([0, 2]);
+    expect(clearLabels(labels, 2, [box(143, 0)])).toEqual([0, 1, 2]);
   });
 });

@@ -110,7 +110,7 @@ export function extractEdges(data: PlotomicsData): EdgeSpec[] {
 }
 
 /** Whether a node group or an edge colour is missing: null, NaN or "". */
-function missingGroup(v: unknown): boolean {
+export function missingGroup(v: unknown): boolean {
   return v == null || v === "" || (typeof v === "number" && Number.isNaN(v));
 }
 
@@ -239,6 +239,14 @@ export function buildGraph(
     defaultEdgeColor: string;
     defaultNodeSize: number;
     colorFor: (group: string | undefined) => string;
+    /**
+     * The colour of the node in row `row` of the data when its colour does
+     * not come from its group: from the `nodeColor` column or the `value`
+     * column. Undefined takes the colour of the group.
+     */
+    nodeColorAt?: (row: number) => string | undefined;
+    /** Ids of the nodes whose labels always show. */
+    forcedLabels?: ReadonlySet<string>;
     directed?: boolean;
     /**
      * Reads a colour of the `color` column for the renderer. The colour as
@@ -259,6 +267,7 @@ export function buildGraph(
   const x = cols.x as ArrayLike<number> | undefined;
   const y = cols.y as ArrayLike<number> | undefined;
   const size = cols.size as ArrayLike<number> | undefined;
+  const value = cols.value as ArrayLike<number> | undefined;
   const hasCoords = !!(x && y);
 
   // A missing value is null (R's JSON for NA) or NaN; it never becomes 0.
@@ -300,8 +309,14 @@ export function buildGraph(
       y: ny,
       size: Number.isFinite(nodeSize) ? nodeSize : opts.defaultNodeSize,
       label: missingText(rawLabel) ? id : String(rawLabel),
-      color: opts.colorFor(group),
+      color: opts.nodeColorAt?.(i) ?? opts.colorFor(group),
+      // The row of the node in the data, for its colour and its link key.
+      row: i,
       ...(group !== undefined ? { group } : {}),
+      // A missing value stays NaN, which the tooltip shows as NA.
+      ...(value ? { value: num(value, i) } : {}),
+      // Sigma draws the label of such a node at any zoom and size.
+      ...(opts.forcedLabels?.has(id) ? { forceLabel: true } : {}),
     });
   }
   // The renderer rejects a node without numeric coordinates, so put those
@@ -369,6 +384,48 @@ export function buildGraph(
   }
 
   return { graph, dropped };
+}
+
+/**
+ * The numbers of the `value` column of the nodes, a missing value (null,
+ * as R sends NA) as NaN; null when the data has no such column.
+ */
+export function nodeValues(data: PlotomicsData): Float64Array | null {
+  const v = data.columns.value as ArrayLike<unknown> | undefined;
+  if (!v) return null;
+  const out = new Float64Array(v.length);
+  for (let i = 0; i < v.length; i += 1) {
+    const x = v[i];
+    out[i] = x == null || x === "" ? Number.NaN : Number(x);
+  }
+  return out;
+}
+
+/**
+ * The colour of each value on a colour scale: `color` takes a share from
+ * 0 (the low end of `domain`) to 1 (the high end); a value outside the
+ * domain takes the colour of its end, and a missing value (NaN) takes
+ * `missing`.
+ */
+export function valueColours(
+  values: ArrayLike<number>,
+  domain: readonly [number, number],
+  color: (t: number) => string,
+  missing: string,
+): string[] {
+  const [lo, hi] = domain;
+  const span = hi - lo;
+  const out: string[] = new Array(values.length);
+  for (let i = 0; i < values.length; i += 1) {
+    const v = values[i] as number;
+    if (!Number.isFinite(v)) {
+      out[i] = missing;
+      continue;
+    }
+    const t = span > 0 ? (v - lo) / span : 0.5;
+    out[i] = color(Math.min(1, Math.max(0, t)));
+  }
+  return out;
 }
 
 /** Whether two columns hold the same values, NaN matching NaN. */
@@ -499,10 +556,15 @@ const LABEL_CELL = 64;
  * drops the label that took its room. Then larger nodes go first, as
  * sigma ranks the labels of one grid cell, and labels of nodes of one size
  * go in the order given.
+ *
+ * The boxes in `taken`, such as the labels that always show, are there
+ * before any label: a label whose letters come within `gap` px of one is
+ * left out.
  */
 export function clearLabels(
   labels: readonly LabelCandidate[],
   gap = LABEL_GAP,
+  taken: readonly LabelBox[] = [],
 ): number[] {
   const at = (i: number) => labels[i] as LabelCandidate;
   const rank = (i: number) =>
@@ -519,10 +581,7 @@ export function clearLabels(
   // The boxes taken so far, filed by cell, so a box is checked only
   // against the boxes near it.
   const cells = new Map<string, { box: LabelBox; shown: boolean }[]>();
-  const kept: number[] = [];
-  for (const i of order) {
-    const { box } = at(i);
-    const shown = !!at(i).shown;
+  const cellKeys = (box: LabelBox) => {
     const x0 = Math.floor((box.left - gap) / LABEL_CELL);
     const x1 = Math.floor((box.right + gap) / LABEL_CELL);
     const y0 = Math.floor((box.top - gap) / LABEL_CELL);
@@ -531,6 +590,20 @@ export function clearLabels(
     for (let cx = x0; cx <= x1; cx += 1) {
       for (let cy = y0; cy <= y1; cy += 1) keys.push(`${cx},${cy}`);
     }
+    return keys;
+  };
+  for (const box of taken) {
+    for (const key of cellKeys(box)) {
+      const cell = cells.get(key);
+      if (cell) cell.push({ box, shown: false });
+      else cells.set(key, [{ box, shown: false }]);
+    }
+  }
+  const kept: number[] = [];
+  for (const i of order) {
+    const { box } = at(i);
+    const shown = !!at(i).shown;
+    const keys = cellKeys(box);
     const near = keys.some((key) =>
       (cells.get(key) ?? []).some((o) => {
         const g = shown && o.shown ? -SHOWN_OVERLAP : gap;

@@ -364,14 +364,15 @@ export interface LinkedPlots {
  * others. It puts every plot in one new link group (or the one `group`
  * names) on `channels`: `["select", "hover"]` by default, and add `"view"`
  * for plots that show the same coordinates. The plot handles take part
- * when their component does: the embedding, spatial map, volcano and
- * heatmap.
+ * when their component does: the embedding, spatial map, volcano,
+ * heatmap and network.
  *
  * Plots match their marks by key: each plot's `linkKey` option. The
  * embedding, spatial map and volcano name a data column, and by default
  * take the `label` column, or the row number when there is none. The
  * heatmap takes its row labels, or with `linkKey: "column"` its column
- * labels.
+ * labels. The network names a node column, and by default takes the node
+ * id.
  *
  * ```ts
  * const umap = createEmbedding(a, { data: cells });
