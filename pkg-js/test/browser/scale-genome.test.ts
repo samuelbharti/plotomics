@@ -1,0 +1,117 @@
+import { afterEach, describe, expect, it } from "vitest";
+import cnFile from "../../../docs/data/laml-cn.json";
+import {
+  type LamlCn,
+  lamlCohortSegments,
+  segmentsScale,
+} from "../../dev/real-data.js";
+import {
+  type GenomeInstance,
+  createGenome,
+} from "../../src/components/genome.js";
+import { defaultTheme } from "../../src/core/index.js";
+import { canvasPNG, drawnPixels } from "./helpers.js";
+import { checkTexts } from "./overlap.js";
+
+// The genome plot at the size of a cohort: the 6,470 segments of the 191
+// TCGA LAML patients, and 500,000 segments of those patients drawn again
+// with their breakpoints and means moved a little. The first draw, a hover
+// and a zoom stay quick, and no two names on the axis overlap.
+
+let plots: GenomeInstance[] = [];
+afterEach(() => {
+  for (const p of plots) p.destroy();
+  plots = [];
+  document.body.replaceChildren();
+});
+
+function box(width = 1000, height = 480): HTMLElement {
+  const el = document.createElement("div");
+  el.style.cssText = `width:${width}px;height:${height}px;`;
+  document.body.appendChild(el);
+  return el;
+}
+
+function hover(el: HTMLElement, x: number, y: number): string {
+  el.dispatchEvent(
+    new MouseEvent("mousemove", { clientX: x, clientY: y, bubbles: true }),
+  );
+  const tip = Array.from(el.children).find((c) => c.tagName === "DIV") as
+    | HTMLElement
+    | undefined;
+  return tip && tip.style.opacity === "1" ? tip.innerHTML : "";
+}
+
+/** The first tooltip over a grid of points across the plot area. */
+function firstTip(p: GenomeInstance, el: HTMLElement): string {
+  const a = p.plotArea();
+  const r = el.getBoundingClientRect();
+  for (let j = 0; j < 40; j += 1) {
+    for (let i = 0; i < 40; i += 1) {
+      const tip = hover(
+        el,
+        r.left + a.left + ((i + 0.5) / 40) * a.width,
+        r.top + a.top + ((j + 0.5) / 40) * a.height,
+      );
+      if (tip) return tip;
+    }
+  }
+  return "";
+}
+
+const cn = cnFile as LamlCn;
+
+describe("the genome plot at scale", () => {
+  it("draws every segment of the TCGA LAML cohort, by patient on hover", async () => {
+    const el = box();
+    const plot = lamlCohortSegments(cn);
+    const p = createGenome(el, plot);
+    plots.push(p);
+    expect(await drawnPixels((await canvasPNG(el)) as Blob)).toBeGreaterThan(
+      5000,
+    );
+    expect(firstTip(p, el)).toMatch(/TCGA-AB-\d{4}/);
+    const r = checkTexts(el, defaultTheme.axis);
+    expect([r.overlaps, r.outside, r.onAxis]).toEqual([[], [], []]);
+  });
+
+  it("draws 500,000 segments, hovers and zooms them quickly", async () => {
+    const plot = segmentsScale(cn, 500_000);
+    expect(plot.data.columns.value).toHaveLength(500_000);
+    const el = box();
+    const t0 = performance.now();
+    const p = createGenome(el, plot);
+    plots.push(p);
+    const firstMs = performance.now() - t0;
+    expect(await drawnPixels((await canvasPNG(el)) as Blob)).toBeGreaterThan(
+      20_000,
+    );
+    // The first hover builds the map of what is under each pixel.
+    const t1 = performance.now();
+    const tip = firstTip(p, el);
+    const hoverMs = performance.now() - t1;
+    expect(tip).toMatch(/TCGA-AB-\d{4}\.\d+/);
+    // A wheel step redraws the marks in view.
+    const a = p.plotArea();
+    const r = el.getBoundingClientRect();
+    const t2 = performance.now();
+    el.querySelector("canvas")?.dispatchEvent(
+      new WheelEvent("wheel", {
+        deltaY: -500,
+        clientX: r.left + a.left + a.width / 2,
+        clientY: r.top + a.top + a.height / 2,
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+    const zoomMs = performance.now() - t2;
+    expect(p.view()[1] - p.view()[0]).toBeLessThan(3e9);
+    const c = checkTexts(el, defaultTheme.axis);
+    expect([c.overlaps, c.outside, c.onAxis]).toEqual([[], [], []]);
+    // Loose bounds for a shared CI machine; a fast desktop takes about a
+    // tenth of each.
+    expect(firstMs).toBeLessThan(5000);
+    expect(hoverMs).toBeLessThan(3000);
+    expect(zoomMs).toBeLessThan(2000);
+  });
+});

@@ -18,6 +18,7 @@ import type { ClustermapOptions } from "../src/components/clustermap.js";
 import type { DotplotOptions } from "../src/components/dotplot.js";
 import type { EmbeddingOptions } from "../src/components/embedding.js";
 import type { HeatmapOptions } from "../src/components/heatmap.js";
+import type { GenomeOptions } from "../src/components/genome.js";
 import type { HicOptions } from "../src/components/hic.js";
 import type { IgvOptions } from "../src/components/igv-config.js";
 import type { KmOptions } from "../src/components/km.js";
@@ -194,6 +195,60 @@ export interface Visium {
   image: { width: number; height: number };
 }
 
+/** docs/data/laml-cn.json, written by scripts/demo-data/make_laml_cn.py. */
+export interface LamlCn {
+  genome: string;
+  /** The CBS segments of one patient. */
+  sample: {
+    name: string;
+    chrom: string[];
+    start: number[];
+    end: number[];
+    probes: number[];
+    /** The mean log2 ratio of each segment. */
+    value: number[];
+  };
+  /** The CBS segments of the cohort. */
+  cohort: {
+    samples: string[];
+    /** The index of each segment's patient in `samples`. */
+    sample: number[];
+    chrom: string[];
+    start: number[];
+    end: number[];
+    markers: number[];
+    value: number[];
+  };
+}
+
+/** docs/data/laml-gistic.json, written by scripts/demo-data/make_laml_cn.py. */
+export interface LamlGistic {
+  genome: string;
+  /** The regions of scores.gistic, amplifications ("Amp") and deletions ("Del"). */
+  scores: {
+    type: string[];
+    chrom: string[];
+    start: number[];
+    end: number[];
+    gscore: number[];
+    /** -log10 q-value. */
+    nlq: number[];
+  };
+  /** The peaks of all_lesions.conf_99.txt, with their wide peak limits. */
+  peaks: {
+    type: string[];
+    cytoband: string[];
+    chrom: string[];
+    start: number[];
+    end: number[];
+    peakStart: number[];
+    peakEnd: number[];
+    q: number[];
+    /** The genes in each wide peak. */
+    genes: string[][];
+  };
+}
+
 const cache = new Map<string, Promise<unknown>>();
 
 /** Fetch a file of data/ next to the page once, and read it with `read`. */
@@ -219,6 +274,9 @@ export const loadSbs = () => load<Sbs>("sbs.json", (r) => r.json());
 export const loadPanel = () =>
   load("pbmc-panel.f32", async (r) => new Float32Array(await r.arrayBuffer()));
 export const loadVisium = () => load<Visium>("visium.json", (r) => r.json());
+export const loadLamlCn = () => load<LamlCn>("laml-cn.json", (r) => r.json());
+export const loadLamlGistic = () =>
+  load<LamlGistic>("laml-gistic.json", (r) => r.json());
 export async function loadHic(): Promise<Hic> {
   const [region, counts] = await Promise.all([
     load<HicRegion>("hic.json", (r) => r.json()),
@@ -716,6 +774,135 @@ export function lamlSurvival(l: Laml): Plot<KmOptions> {
       legendTitle: "FAB subtype",
       title: "Overall survival by FAB subtype",
       subtitle: `TCGA LAML, ${k.patients} patients, ${k.pLabel}`,
+    },
+  };
+}
+
+// ---------------------------------------------------------------------------
+// TCGA LAML copy number
+// ---------------------------------------------------------------------------
+
+/** The CBS segments of one patient along the genome. */
+export function lamlCopyNumber(c: LamlCn): Plot<GenomeOptions> {
+  const s = c.sample;
+  return {
+    data: {
+      columns: {
+        chrom: s.chrom,
+        start: s.start,
+        end: s.end,
+        value: s.value,
+        label: s.chrom.map(() => s.name),
+      },
+    },
+    options: {
+      assembly: "hg19",
+      xLabel: "chromosome",
+      yLabel: "log2 copy number ratio",
+      title: `Copy number of ${s.name}`,
+      subtitle: `TCGA LAML, ${count(s.chrom.length)} CBS segments of one patient on ${c.genome}`,
+    },
+  };
+}
+
+/** The CBS segments of every patient of the cohort, overlaid. */
+export function lamlCohortSegments(c: LamlCn): Plot<GenomeOptions> {
+  const k = c.cohort;
+  const name = k.sample.map((i) => k.samples[i] as string);
+  return {
+    data: {
+      columns: {
+        chrom: k.chrom,
+        start: k.start,
+        end: k.end,
+        value: k.value,
+        label: name,
+        group: name,
+      },
+    },
+    options: {
+      assembly: "hg19",
+      segmentWidth: 2,
+      xLabel: "chromosome",
+      yLabel: "segment mean",
+      title: "Copy number of an AML cohort",
+      subtitle: `TCGA LAML, ${count(k.chrom.length)} CBS segments of ${k.samples.length} patients on ${c.genome}`,
+    },
+  };
+}
+
+/** The q-value under which a GISTIC region counts as significant. */
+const GISTIC_Q = 0.25;
+
+/**
+ * The GISTIC G-scores of the cohort: amplifications above the axis and
+ * deletions below it, the regions with q < 0.25 in full colour, a line at
+ * the lowest G-score that reaches it on each side, and a label on each
+ * peak: its cytoband, and its genes when it holds one or two named genes.
+ */
+export function lamlGistic(g: LamlGistic): Plot<GenomeOptions> {
+  const s = g.scores;
+  const cut = -Math.log10(GISTIC_Q);
+  const value = s.gscore.map((v, i) => (s.type[i] === "Del" ? -v : v));
+  const highlight = s.nlq.map((v) => (v > cut ? 1 : 0));
+  let amp = Number.POSITIVE_INFINITY;
+  let del = Number.POSITIVE_INFINITY;
+  s.nlq.forEach((v, i) => {
+    if (!(v > cut)) return;
+    if (s.type[i] === "Del") del = Math.min(del, s.gscore[i] as number);
+    else amp = Math.min(amp, s.gscore[i] as number);
+  });
+  const refLines = [];
+  if (Number.isFinite(amp)) refLines.push({ y: amp, label: `q = ${GISTIC_Q}` });
+  if (Number.isFinite(del))
+    refLines.push({ y: -del, label: `q = ${GISTIC_Q}` });
+  const p = g.peaks;
+  const labelChrom: string[] = [];
+  const labelPos: number[] = [];
+  const labelText: string[] = [];
+  const labelValue: number[] = [];
+  p.type.forEach((type, k) => {
+    // The highest region of the peak's type inside its wide peak.
+    let best = -1;
+    s.type.forEach((t, i) => {
+      if (t !== type || s.chrom[i] !== p.chrom[k]) return;
+      if ((s.end[i] as number) < (p.start[k] as number)) return;
+      if ((s.start[i] as number) > (p.end[k] as number)) return;
+      if (best < 0 || (s.gscore[i] as number) > (s.gscore[best] as number)) {
+        best = i;
+      }
+    });
+    if (best < 0) return;
+    const named = (p.genes[k] ?? []).filter((x) => !x.includes("|"));
+    const genes = named.length <= 2 ? ` ${named.join(", ")}` : "";
+    labelChrom.push(p.chrom[k] as string);
+    labelPos.push(((s.start[best] as number) + (s.end[best] as number)) / 2);
+    labelText.push(`${p.cytoband[k]}${genes}`.trim());
+    labelValue.push(value[best] as number);
+  });
+  const amps = p.type.filter((x) => x === "Amp").length;
+  return {
+    data: {
+      columns: {
+        chrom: s.chrom,
+        start: s.start,
+        end: s.end,
+        value,
+        highlight,
+      },
+      meta: { labelChrom, labelPos, labelText, labelValue },
+    },
+    options: {
+      kind: "bars",
+      assembly: "hg19",
+      gainLabel: "amplification",
+      lossLabel: "deletion",
+      fadedLabel: `q \u2265 ${GISTIC_Q}`,
+      refLines,
+      xLabel: "chromosome",
+      yLabel: "G-score",
+      title: "GISTIC peaks of copy number change in AML",
+      subtitle: `TCGA LAML, G-scores of ${count(s.type.length)} regions on ${g.genome}, ${amps} amplification and ${p.type.length - amps} deletion peaks`,
     },
   };
 }
@@ -1224,6 +1411,58 @@ export function lollipopScale(
     options: {
       title: `Scale test: ${count(n)} variants along ${g.gene}`,
       subtitle: `Drawn from the ${total} TCGA LAML variants of ${g.gene}, about half of them moved along the protein`,
+    },
+  };
+}
+
+/**
+ * `n` segments of patients drawn from the TCGA LAML cohort again and
+ * again, each patient whole, with its breakpoints moved by about 1 Mb and
+ * its segment means by about 0.05.
+ */
+export function segmentsScale(c: LamlCn, n = 500_000): Plot<GenomeOptions> {
+  const k = c.cohort;
+  const r = seededRandom(81);
+  const z = normals(83);
+  // The rows of each patient, in the order of the file.
+  const rows = k.samples.map(() => [] as number[]);
+  k.sample.forEach((s, i) => {
+    rows[s]?.push(i);
+  });
+  const chrom: string[] = new Array(n);
+  const start = new Float64Array(n);
+  const end = new Float64Array(n);
+  const value = new Float32Array(n);
+  const label: string[] = new Array(n);
+  let i = 0;
+  let copy = 0;
+  while (i < n) {
+    const s = Math.floor(r() * k.samples.length);
+    copy += 1;
+    const name = `${k.samples[s]}.${copy}`;
+    for (const j of rows[s] ?? []) {
+      if (i >= n) break;
+      const a = k.start[j] as number;
+      const b = k.end[j] as number;
+      const a2 = Math.max(1, Math.round(a + 1e6 * z()));
+      const b2 = Math.max(a2 + 1000, Math.round(b + 1e6 * z()));
+      chrom[i] = k.chrom[j] as string;
+      start[i] = a2;
+      end[i] = b2;
+      value[i] = (k.value[j] as number) + 0.05 * z();
+      label[i] = name;
+      i += 1;
+    }
+  }
+  return {
+    data: { columns: { chrom, start, end, value, label } },
+    options: {
+      assembly: "hg19",
+      segmentWidth: 2,
+      xLabel: "chromosome",
+      yLabel: "segment mean",
+      title: `Scale test: ${count(n)} copy number segments`,
+      subtitle: `Patients drawn from the ${k.samples.length} of TCGA LAML, breakpoints and means moved a little`,
     },
   };
 }

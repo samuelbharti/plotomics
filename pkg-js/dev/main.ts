@@ -12,6 +12,7 @@
 import { createClustermap } from "../src/components/clustermap.js";
 import { createDotplot } from "../src/components/dotplot.js";
 import { createEmbedding } from "../src/components/embedding.js";
+import { createGenome } from "../src/components/genome.js";
 import { createHeatmap } from "../src/components/heatmap.js";
 import { createHic } from "../src/components/hic.js";
 import { createIgv } from "../src/components/igv.js";
@@ -41,6 +42,9 @@ import {
   contactMap,
   detectedGenes,
   igvMyc,
+  lamlCohortSegments,
+  lamlCopyNumber,
+  lamlGistic,
   lamlLollipop,
   lamlOncoplot,
   lamlSpectra,
@@ -48,6 +52,8 @@ import {
   lamlSurvival,
   loadAirway,
   loadHic,
+  loadLamlCn,
+  loadLamlGistic,
   loadLaml,
   loadPanel,
   loadPbmc,
@@ -59,6 +65,7 @@ import {
   markerViolins,
   neighbourGraph,
   pbmcCells,
+  segmentsScale,
   typeMeans,
   volcanoScale,
 } from "./real-data.js";
@@ -130,6 +137,11 @@ const demos: Record<string, Demo> = {
     createSpatial(el, brainSpots(await loadVisium(), "Mbp")),
   hic: async (el) => createHic(el, contactMap(await loadHic())),
   igv: (el) => createIgv(el, { options: igvMyc }),
+  "copy number": async (el) =>
+    createGenome(el, lamlCopyNumber(await loadLamlCn())),
+  "copy number of a cohort": async (el) =>
+    createGenome(el, lamlCohortSegments(await loadLamlCn())),
+  gistic: async (el) => createGenome(el, lamlGistic(await loadLamlGistic())),
 
   "volcano scale test": async (el) =>
     createVolcano(el, volcanoScale(await loadAirway())),
@@ -154,6 +166,8 @@ const demos: Record<string, Demo> = {
   "lollipop scale test": async (el) =>
     createLollipop(el, lollipopScale(await loadLaml())),
   "hic scale test": async (el) => createHic(el, contactMap(await loadHic(), 2)),
+  "copy number scale test": async (el) =>
+    createGenome(el, segmentsScale(await loadLamlCn())),
   "igv offline test": (el) =>
     createIgv(el, {
       options: {

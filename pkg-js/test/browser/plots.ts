@@ -1,6 +1,7 @@
 import { createClustermap } from "../../src/components/clustermap.js";
 import { createDotplot } from "../../src/components/dotplot.js";
 import { createEmbedding } from "../../src/components/embedding.js";
+import { createGenome } from "../../src/components/genome.js";
 import { createHeatmap } from "../../src/components/heatmap.js";
 import { createHic } from "../../src/components/hic.js";
 import { createKm } from "../../src/components/km.js";
@@ -18,11 +19,20 @@ import type {
   PlotomicsInstance,
   PlotomicsTheme,
 } from "../../src/core/index.js";
+import cnFile from "../../../docs/data/laml-cn.json";
+import gisticFile from "../../../docs/data/laml-gistic.json";
+import {
+  type LamlCn,
+  type LamlGistic,
+  lamlCopyNumber,
+  lamlGistic,
+} from "../../dev/real-data.js";
 
-// Each of the 15 components with data that draws all of its parts: axes,
+// Each of the 16 components with data that draws all of its parts: axes,
 // titles, legends, colour bars, a risk table, banners and dendrograms, and
-// the spatial colour bar and network legend besides. The heights are the
-// default widget heights of the R and Python packages.
+// the spatial colour bar, the network legend and the genome bars with
+// their peak labels besides. The heights are the default widget heights
+// of the R and Python packages.
 
 type Theme = Partial<PlotomicsTheme>;
 
@@ -395,6 +405,18 @@ function treemapData(): PlotomicsData {
 
 const o = (theme?: Theme) => ({ theme: theme ?? {} });
 
+/**
+ * The copy number segments of one TCGA LAML patient and the GISTIC
+ * scores of the cohort, as the dev page draws them, without the titles.
+ */
+const cn = lamlCopyNumber(cnFile as LamlCn);
+const gistic = lamlGistic(gisticFile as LamlGistic);
+const untitled = <T extends object>(options: T) => ({
+  ...options,
+  title: "",
+  subtitle: "",
+});
+
 export const PLOTS: Plot[] = [
   {
     name: "volcano",
@@ -501,6 +523,29 @@ export const PLOTS: Plot[] = [
     name: "treemap",
     height: 480,
     make: (el, t) => createTreemap(el, { data: treemapData(), options: o(t) }),
+  },
+  {
+    name: "genome",
+    height: 420,
+    make: (el, t) =>
+      createGenome(el, {
+        data: cn.data,
+        options: { ...untitled(cn.options), ...o(t) },
+      }),
+    hoverMake: (el, t) =>
+      createGenome(el, {
+        data: cn.data,
+        options: { ...untitled(cn.options), segmentWidth: 14, ...o(t) },
+      }),
+  },
+  {
+    name: "genome bars",
+    height: 420,
+    make: (el, t) =>
+      createGenome(el, {
+        data: gistic.data,
+        options: { ...untitled(gistic.options), ...o(t) },
+      }),
   },
 ];
 
