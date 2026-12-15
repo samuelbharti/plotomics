@@ -193,7 +193,7 @@ stack_plots <- function(...,
 #' @noRd
 stack_kinds <- c("track", "heatmap", "clustermap", "hic", "lollipop", "stack")
 
-#' The widget name of plot `i` of a stack, or a clear error
+#' The widget name of plot `i` of a stack, else an error
 #' @noRd
 stack_plot_name <- function(w, i) {
   name <- class(w)[1]

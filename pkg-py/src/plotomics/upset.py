@@ -26,14 +26,14 @@ from ._base import (
 class Upset(PlotomicsWidget):
     """Set intersections as a bar chart over a membership matrix.
 
-    Venn diagrams become hard to read past four sets. UpSet replaces the areas with an explicit matrix, so it scales to
-    dozens of sets and stays exact.
+    A matrix of sets and intersections takes the place of the areas of a Venn
+    diagram, so the plot stays readable for dozens of sets, where a Venn
+    diagram is hard to read past four.
 
     Intersections are exclusive: a column counts the elements in exactly that
     combination of sets and in no other set. The columns therefore sum to the
     union, with no element counted twice, and a small ``A + B`` bar next to
-    large ``A`` and ``B`` bars is evidence of mutual exclusivity, not an
-    artefact.
+    large ``A`` and ``B`` bars shows mutual exclusivity.
 
     Each set takes a colour of its own by default, on its set-size bar, its
     dots and the bar of the intersection that holds it alone; see
@@ -54,8 +54,8 @@ class Upset(PlotomicsWidget):
         draws the first ones that fit and says "first k of n intersections"
         in the corner.
     sets:
-        Set names, top to bottom. A missing name (None or NaN) is sent as
-        null, as R sends an NA, and reads "NA".
+        Set names, top to bottom. A missing name (None or NaN) is sent as null
+        and reads "NA".
     membership:
         Boolean or numeric array shaped (intersections, sets): True, or any
         number other than 0, marks a member, and a missing value does not.
@@ -89,11 +89,12 @@ class Upset(PlotomicsWidget):
     y_label:
         Axis label for the intersection bars.
     theme:
-        Optional theme overrides, forwarded to the JS renderer.
-        Its ``padding`` entry is the space in px between the edge of the widget
-        and the plot: one number for every side, or a dict with any of the keys
-        ``top``, ``right``, ``bottom`` and ``left``. A side left out keeps the
-        default of 10.
+        Optional dict of theme overrides, such as colours and fonts, merged
+        over the defaults of the plot in the browser. ``None`` uses the default
+        theme. Its ``padding`` entry is the space in px between the edge of the
+        widget and the plot: one number for every side, or a dict with any of
+        the keys ``top``, ``right``, ``bottom`` and ``left``. A side left out
+        keeps the default of 10.
         A colour given as a CSS custom property, such as
         ``"background": "var(--bg)"``, takes the value the page gives it when
         the plot draws. When the page later changes the property, the parts
@@ -391,10 +392,10 @@ def upset_intersections(
 ) -> dict[str, Any]:
     """Exclusive set intersections from a membership table.
 
-    Counts the elements that belong to exactly each combination of sets seen
-    in ``m``, as R's ``upset_intersections()`` does, in the same order: the
-    largest intersection first, and equal sizes by their membership read as
-    0/1 text, so ``"01"`` (only the second set) comes before ``"10"``.
+    Counts the elements that belong to exactly each combination of sets seen in
+    ``m``, in this order: the largest intersection first, and equal sizes by
+    their membership read as 0/1 text, so ``"01"`` (only the second set) comes
+    before ``"10"``.
     Elements in no set are left out, since they have no column to sit in.
 
     Parameters

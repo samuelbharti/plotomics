@@ -37,17 +37,15 @@ def memo_sort(
     """Return the conventional oncoplot row and column order.
 
     With ``genes=None``, the genes are those of ``alt_gene``, ordered by the
-    number of samples in ``samples`` they are altered in (several mutations
-    in one sample count once); a gene altered only in other samples comes
-    last, by name. Given genes keep their order, as in R's
-    ``oncoplot_memo_sort()``; ``sort_genes=True`` orders them by that count
-    too. Samples are then ordered so that the carriers of the top gene come
-    first, with ties broken by the next gene down. This is the "memo sort"
+    number of samples in ``samples`` they are altered in (several mutations in
+    one sample count once); a gene altered only in other samples comes last, by
+    name. Given genes keep their order; ``sort_genes=True`` orders them by that
+    count too. Samples are then ordered so that the carriers of the top gene
+    come first, with ties broken by the next gene down. This is the "memo sort"
     that cBioPortal popularised, and it shows mutual exclusivity between
     drivers as a staircase.
 
-    Remaining ties go by name in code point order, which is the order R's
-    ``oncoplot_memo_sort()`` uses, so both give the same rows and columns.
+    Remaining ties go by name in code point order, whatever the locale.
 
     The function is exported on its own so that a caller can compute the order
     once and reuse it for both an interactive widget and a static rendering.
@@ -101,7 +99,7 @@ class Oncoplot(PlotomicsWidget):
         columns ``gene``, ``sample`` and ``class``. Unaltered pairs are not in
         it, and the full grid is rebuilt from ``genes`` and ``samples``. A row
         with a missing gene or sample is left out before anything is counted,
-        as in R, so it adds no sample column, gene row or class.
+        so it adds no sample column, gene row or class.
     genes, samples:
         Explicit row and column order. Defaults to the memo-sorted order of the
         genes and samples present in the data; with ``samples`` given, only
@@ -112,11 +110,10 @@ class Oncoplot(PlotomicsWidget):
     classes:
         Alteration classes, fixing both legend order and colour assignment.
         Defaults to the classes present, most frequent first, with equal counts
-        by name, as in R. A missing class stops with an error, as in R, unless
-        ``classes`` holds None too: then it is a class of its own, sent as
-        null. A gene and sample with two or more different classes is drawn as
-        ``"Multi-hit"``, in dark grey, which is added to the classes when it
-        occurs.
+        by name. A missing class stops with an error, unless ``classes`` holds
+        None too: then it is a class of its own, sent as null. A gene and
+        sample with two or more different classes is drawn as ``"Multi-hit"``,
+        in dark grey, which is added to the classes when it occurs.
     class_colors:
         One hex colour per entry of ``classes``. A dict, or a pandas Series
         indexed by class, gives each class the colour under its name,
@@ -139,17 +136,17 @@ class Oncoplot(PlotomicsWidget):
     annotations:
         Optional clinical strips, each a mapping with ``name``, ``values`` and
         optional ``colors``. ``values`` keyed by sample (a dict, or a pandas
-        Series whose index names samples) are matched to the columns by name.
-        A plain list, or a Series indexed by row number, is read in the order
-        of ``samples``, so it needs ``samples``. The levels of a strip, in
-        legend order, are the categories of a pandas Categorical, unused ones
-        included, the distinct numbers in increasing order for numeric
-        values, so 10 comes after 2, written as R writes them (``1``, not
-        ``1.0``), and otherwise the distinct values in code point order, as
-        in R. ``colors`` as a dict, or a pandas Series whose index names
-        levels, gives each level the colour under its name, whatever the
-        order, and every level needs one. A list of ``colors``, or a Series
-        whose index names no level, goes to the levels in that order.
+        Series whose index names samples) are matched to the columns by name. A
+        plain list, or a Series indexed by row number, is read in the order of
+        ``samples``, so it needs ``samples``. The levels of a strip, in legend
+        order, are the categories of a pandas Categorical, unused ones
+        included, the distinct numbers in increasing order for numeric values,
+        so 10 comes after 2, written without a trailing ``.0`` (``1``, not
+        ``1.0``), and otherwise the distinct values in code point order.
+        ``colors`` as a dict, or a pandas Series whose index names levels,
+        gives each level the colour under its name, whatever the order, and
+        every level needs one. A list of ``colors``, or a Series whose index
+        names no level, goes to the levels in that order.
     show_burden, show_frequency, show_annotations, show_legend:
         Toggle the surrounding panels.
     empty_color:
@@ -184,11 +181,12 @@ class Oncoplot(PlotomicsWidget):
         on a cell, keeps it picked out until a second click on it or a click
         on empty space.
     theme:
-        Optional theme overrides, forwarded to the JS renderer.
-        Its ``padding`` entry is the space in px between the edge of the widget
-        and the plot: one number for every side, or a dict with any of the keys
-        ``top``, ``right``, ``bottom`` and ``left``. A side left out keeps the
-        default of 10.
+        Optional dict of theme overrides, such as colours and fonts, merged
+        over the defaults of the plot in the browser. ``None`` uses the default
+        theme. Its ``padding`` entry is the space in px between the edge of the
+        widget and the plot: one number for every side, or a dict with any of
+        the keys ``top``, ``right``, ``bottom`` and ``left``. A side left out
+        keeps the default of 10.
         Its ``categorical`` entry is an ordered palette: a list of colours that
         go to the alteration classes in order, in place of the fixed colours of
         the common classes. Colours are not matched by name.

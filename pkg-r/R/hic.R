@@ -1,11 +1,11 @@
 #' Hi-C contact matrix
 #'
 #' `hic()` draws a Hi-C chromatin contact map on the GPU. The matrix is
-#' normalized to an 8-bit texture and drawn as one WebGL quad (via `regl`), and
-#' the fragment shader applies the colormap, so panning and zooming stay smooth
-#' on very large matrices. A precomputed level-of-detail pyramid keeps
-#' interaction fast when zoomed out. The axes (genomic coordinate ticks) and the
-#' colorbar are drawn as vector overlays. No tile server is needed.
+#' normalised to an 8-bit texture and drawn as one WebGL quad (via `regl`), and
+#' the fragment shader applies the colormap, so panning and zooming stay
+#' interactive on very large matrices. A precomputed level-of-detail pyramid
+#' keeps interaction fast when zoomed out. The axes (genomic coordinate ticks)
+#' and the colour bar are drawn as vector overlays. No tile server is needed.
 #'
 #' @param mat A square numeric matrix of contact counts, a sparse matrix from
 #'   the Matrix package (such as a `dgCMatrix`, `dgTMatrix` or `dsCMatrix`),
@@ -45,7 +45,7 @@
 #'   log transform, or when `vmin` is 0 or more, values at or below it are
 #'   drawn as background. With the linear transform and a negative `vmin` (for
 #'   example observed/expected log2 ratios), values below it take the lowest
-#'   color. `NULL` (or `NA`) picks it: 0 on the linear scale, the smallest
+#'   colour. `NULL` (or `NA`) picks it: 0 on the linear scale, the smallest
 #'   positive value on the log scale, and for a diverging colormap the mirror
 #'   of `vmax` about the middle.
 #' @param symmetric Mirror sparse `i`/`j`/`v` entries across the diagonal:
@@ -53,18 +53,7 @@
 #' @param label Axis title (overrides `chrom` when set).
 #' @param legend_title Title of the colour bar, a single string. `NULL` writes
 #'   "contacts (log)" with the log transform and "contacts" otherwise.
-#' @param theme Optional named list of theme overrides (colors, fonts, ...),
-#'   merged over the component defaults in the browser. `NULL` uses the default
-#'   theme.
-#'   Its `padding` entry is the space in px between the edge of the widget and
-#'   the plot: one number for every side, or numbers named `top`, `right`,
-#'   `bottom` and `left` in a list or vector. A side left out keeps the default
-#'   of 10.
-#'   A colour given as a CSS custom property, such as
-#'   `background = "var(--bg)"`, takes the value the page gives it when the plot
-#'   draws. When the page later changes the property, the parts drawn on a
-#'   canvas keep the old colour until the plot draws again. To update them,
-#'   resize the widget or render it again.
+#' @template param-theme
 #' @param width,height Widget dimensions (any valid CSS size).
 #' @param element_id Optional explicit DOM id.
 #' @param legend_position Where the colour bar goes: `"right"`, the default,

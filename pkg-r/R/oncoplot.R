@@ -27,11 +27,11 @@
 #'   to count unaltered samples of the cohort too.
 #' @param classes Character vector of alteration classes, which fixes both the
 #'   legend order and the colour assignment. Defaults to the classes present,
-#'   most frequent first, with equal counts by name in code point order, as in
-#'   Python. A missing class (`NA`) stops with an error, unless `classes` holds
-#'   `NA` too: then it is a class of its own, sent as null. A gene and sample
-#'   with two or more different classes is drawn as `"Multi-hit"`, in dark grey,
-#'   which is added to the classes when it occurs.
+#'   most frequent first, with equal counts by name in code point order. A
+#'   missing class (`NA`) stops with an error, unless `classes` holds `NA` too:
+#'   then it is a class of its own, sent as null. A gene and sample with two or
+#'   more different classes is drawn as `"Multi-hit"`, in dark grey, which is
+#'   added to the classes when it occurs.
 #' @param class_colors Character vector of hex colours, one per entry of
 #'   `classes`. Colours named by class go to the class of that name, whatever
 #'   their order, and every class needs one but `"Multi-hit"`, which keeps
@@ -54,7 +54,7 @@
 #'   `samples` to be given. The levels of a strip, in legend order, are the
 #'   levels of a factor, unused ones included, the distinct numbers in
 #'   increasing order for numeric values, so 10 comes after 2, and otherwise
-#'   the distinct values in code point order, as in Python. Named `colors` go to the level
+#'   the distinct values in code point order. Named `colors` go to the level
 #'   of the same name, whatever their order, and every level needs one.
 #'   Unnamed `colors` go to the levels in that order.
 #' @param show_burden,show_frequency,show_annotations,show_legend Toggle the
@@ -83,20 +83,11 @@
 #'   bars; or `"none"`. Hovering a class in the legend fades the cells of the
 #'   other classes. A click on a class, in the legend or on a cell, keeps it
 #'   picked out until a second click on it or a click on empty space.
-#' @param theme Optional named list of theme overrides, merged over the
-#'   component defaults in the browser.
-#'   Its `padding` entry is the space in px between the edge of the widget and
-#'   the plot: one number for every side, or numbers named `top`, `right`,
-#'   `bottom` and `left` in a list or vector. A side left out keeps the default
-#'   of 10.
-#'   Its `categorical` entry is an ordered palette: the colours go to the
-#'   alteration classes in order, in place of the fixed colours of the common
-#'   classes, and names on the colours are not matched to them.
-#'   A colour given as a CSS custom property, such as
-#'   `background = "var(--bg)"`, takes the value the page gives it when the plot
-#'   draws. When the page later changes the property, the parts drawn on a
-#'   canvas keep the old colour until the plot draws again. To update them,
-#'   resize the widget or render it again.
+#' @template param-theme
+#' @templateVar theme_palette Its `categorical` entry is an ordered palette: the
+#'   colours go to the alteration classes in order, in place of the fixed
+#'   colours of the common classes, and names on the colours are not matched to
+#'   them.
 #' @param width,height Widget dimensions (any valid CSS size).
 #' @param element_id Optional explicit DOM id.
 #' @param title,subtitle,caption Optional text around the plot, each a
@@ -372,9 +363,8 @@ oncoplot <- function(alterations,
 #'
 #' The function is exported on its own so that a caller can compute the order
 #' once and reuse it for both an interactive [oncoplot()] and a static
-#' rendering. Two implementations then cannot break ties differently. Remaining
-#' ties go by name in code point order, whatever the locale, which is the order
-#' Python's `memo_sort()` uses.
+#' rendering, so both break ties the same way. Remaining ties go by name in code
+#' point order, whatever the locale.
 #'
 #' @param alterations A data frame with columns `gene`, `sample` and `class`.
 #' @param genes Optional character vector to use instead of the derived gene
@@ -383,7 +373,7 @@ oncoplot <- function(alterations,
 #' @param samples Optional character vector of the samples to order, such as
 #'   every sample of a cohort. They are memo-sorted as the samples present
 #'   in `alterations` are, so a sample with no alteration in `genes` comes
-#'   last, by name, as Python's `memo_sort()` orders them. Without it, the
+#'   last, by name. Without it, the
 #'   samples are those present in `alterations`.
 #' @return A list with `genes` and `samples` character vectors.
 #' @examples

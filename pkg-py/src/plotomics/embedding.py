@@ -43,15 +43,15 @@ class Embedding(PlotomicsWidget):
         colours: a string or categorical column gets a discrete legend, and a
         numeric column a continuous colormap. Text categories are sorted in
         natural order ("cluster 2" before "cluster 10"). A pandas
-        ``Categorical`` color column fixes the legend order and the color
+        ``Categorical`` ``color`` column fixes the legend order and the colour
         assignment to its categories, and keeps unused ones in the legend. A
-        missing color is drawn grey and keyed "NA", and a row with a missing
-        ``x`` or ``y`` is not drawn. An optional ``label`` column supplies
-        per-point tooltip text.
+        missing ``color`` is drawn grey and keyed "NA", and a row with a
+        missing ``x`` or ``y`` is not drawn. An optional ``label`` column
+        supplies per-point tooltip text.
     point_scale_mode:
         How ``point_size`` responds to zoom. ``"asinh"`` and ``"linear"``
-        shrink points as you zoom out, which keeps a dense embedding readable,
-        but both floor at one pixel once the camera scale drops below
+        shrink points as the view zooms out, which keeps a dense embedding
+        readable, but both floor at one pixel once the camera scale drops below
         ``1 / point_size``. ``"constant"`` sizes points in literal pixels.
     point_size:
         Point diameter in px. ``None``, the default, sizes the points by how
@@ -65,7 +65,7 @@ class Embedding(PlotomicsWidget):
         the ``color`` column. ``"categorical"`` or ``"continuous"`` forces one
         of the two. ``"continuous"`` needs a numeric ``color``.
     colormap:
-        Color ramp for continuous coloring: ``"viridis"``, ``"rdbu"``,
+        Colour ramp for continuous colouring: ``"viridis"``, ``"rdbu"``,
         ``"ltc"`` (an earthy teal to sand to rust sequential ramp) or
         ``"ltcdiv"`` (its diverging counterpart, neutral cream at the midpoint).
     vmin, vmax:
@@ -98,7 +98,7 @@ class Embedding(PlotomicsWidget):
     show_axes:
         Draw the axis frame and ticks. Embeddings usually hide their axes.
     show_legend:
-        Draw the legend (discrete swatches or a colorbar).
+        Draw the legend (discrete swatches or a colour bar).
     mouse_mode:
         What a plain drag does: ``"panZoom"`` (the default) pans and zooms, and
         ``"lasso"`` draws a selection.
@@ -110,14 +110,15 @@ class Embedding(PlotomicsWidget):
         goes back to the view of all the data. A double-click also clears the
         lasso selection.
     theme:
-        Optional theme overrides, forwarded to the JS renderer.
-        Its ``padding`` entry is the space in px between the edge of the widget
-        and the plot: one number for every side, or a dict with any of the keys
-        ``top``, ``right``, ``bottom`` and ``left``. A side left out keeps the
-        default of 10.
+        Optional dict of theme overrides, such as colours and fonts, merged
+        over the defaults of the plot in the browser. ``None`` uses the default
+        theme. Its ``padding`` entry is the space in px between the edge of the
+        widget and the plot: one number for every side, or a dict with any of
+        the keys ``top``, ``right``, ``bottom`` and ``left``. A side left out
+        keeps the default of 10.
         Its ``categorical`` entry is an ordered palette: a list of colours that
-        go to the categories in order. Colours are not matched by name. It
-        can also name a built-in palette, as for :class:`~plotomics.Km`. The
+        go to the categories in order. Colours are not matched by name. It can
+        also name a built-in palette, as for :class:`~plotomics.Km`. The
         default gives up to six categories the six hues of Paul Tol's bright
         scheme, and more categories the 20-, 28- or 100-colour palette; a
         missing value is grey.

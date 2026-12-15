@@ -37,13 +37,13 @@ class Clustermap(PlotomicsWidget):
     """Hierarchically-clustered expression heatmap with dendrograms.
 
     The plot follows the style of ``seaborn.clustermap`` and Morpheus. The
-    matrix is drawn on a GPU or canvas data layer, so large matrices stay
-    smooth, and the dendrograms, tick labels and colorbar are vector overlays.
-    Agglomerative clustering reorders the rows and columns, so structure
-    appears as blocks along the diagonal. A matrix with more rows or columns
-    than the plot has pixels is pooled for drawing: each pixel shows the mean
-    of the cells under it, so a lone outlier row still shows, fainter the more
-    rows share its pixel.
+    matrix is drawn on a canvas, so large matrices stay interactive, and the
+    dendrograms, tick labels and colour bar are vector overlays. Agglomerative
+    clustering reorders the rows and columns, so structure appears as blocks
+    along the diagonal. A matrix with more rows or columns than the plot has
+    pixels is pooled for drawing: each pixel shows the mean of the cells under
+    it, so a lone outlier row still shows, fainter the more rows share its
+    pixel.
 
     Clustering builds a full distance matrix, so its time and memory grow
     with the square of the number of rows or columns, and it runs in the
@@ -74,7 +74,7 @@ class Clustermap(PlotomicsWidget):
         and it assumes the euclidean metric (a warning says so for
         correlation).
     colormap:
-        Color ramp: sequential ``"viridis"`` or ``"ltc"`` (an earthy teal to
+        Colour ramp: sequential ``"viridis"`` or ``"ltc"`` (an earthy teal to
         sand to rust ramp), or diverging ``"rdbu"`` or ``"ltcdiv"`` (its
         counterpart, neutral cream at the midpoint), whose range is symmetric
         about zero. ``None`` (the default) uses ``"rdbu"`` when ``z_score`` is
@@ -90,7 +90,7 @@ class Clustermap(PlotomicsWidget):
         z-scores, a single finite number. ``None`` uses 0. A sequential
         colormap ignores it.
     z_score:
-        Standardize each row to mean 0 and sd 1 before coloring.
+        Standardise each row to mean 0 and sd 1 before colouring.
     cluster_rows, cluster_cols:
         Cluster and reorder the rows or the columns. Ignored for an axis that
         has a precomputed ``row_linkage`` or ``col_linkage``.
@@ -101,7 +101,7 @@ class Clustermap(PlotomicsWidget):
         the text, every 2nd, 3rd or 4th label is drawn, and when they are
         smaller still, none.
     legend_title:
-        Colorbar legend title.
+        Colour bar legend title.
     row_labels, col_labels:
         Explicit labels. They override any labels taken from a DataFrame.
     row_linkage, col_linkage:
@@ -113,11 +113,12 @@ class Clustermap(PlotomicsWidget):
         ``{"left", "right", "height"}``; leaves are ``0..n-1`` and internal
         node ``k`` is ``n + k``).
     theme:
-        Optional theme overrides, forwarded to the JS renderer.
-        Its ``padding`` entry is the space in px between the edge of the widget
-        and the plot: one number for every side, or a dict with any of the keys
-        ``top``, ``right``, ``bottom`` and ``left``. A side left out keeps the
-        default of 10.
+        Optional dict of theme overrides, such as colours and fonts, merged
+        over the defaults of the plot in the browser. ``None`` uses the default
+        theme. Its ``padding`` entry is the space in px between the edge of the
+        widget and the plot: one number for every side, or a dict with any of
+        the keys ``top``, ``right``, ``bottom`` and ``left``. A side left out
+        keeps the default of 10.
         A colour given as a CSS custom property, such as
         ``"background": "var(--bg)"``, takes the value the page gives it when
         the plot draws. When the page later changes the property, the parts

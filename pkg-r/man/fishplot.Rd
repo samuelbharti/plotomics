@@ -88,16 +88,20 @@ tree, each a single string; \code{""} draws none.}
 \item{time_label}{Optional title under the time point labels, a single
 string.}
 
-\item{theme}{Optional named list of theme overrides (colors, fonts, ...),
-merged over the component defaults in the browser. \code{NULL} uses the
-default theme.
-Its \code{padding} entry is the space in px between the edge of the widget
-and the plot: one number for every side, or numbers named \code{top},
-\code{right}, \code{bottom} and \code{left} in a list or vector. A side left out keeps
-the default of 10.
-Its \code{categorical} entry is an ordered palette: the colours go to the
-clones in the order of the rows, and names on the colours are not
-matched to them.}
+\item{theme}{Optional named list of theme overrides, such as colours and
+fonts, merged over the defaults of the plot in the browser. \code{NULL} uses the
+default theme. Its \code{padding} entry is the space in px between the edge of
+the widget and the plot: one number for every side, or numbers named
+\code{top}, \code{right}, \code{bottom} and \code{left} in a list or vector. A side left out
+keeps the default of 10.
+Its \code{categorical} entry is an ordered palette: the
+colours go to the clones in the order of the rows, and names on the colours
+are not matched to them.
+A colour given as a CSS custom property, such as
+\code{background = "var(--bg)"}, takes the value the page gives it when the plot
+draws. When the page later changes the property, the parts drawn on a
+canvas keep the old colour until the plot draws again. To update them,
+resize the widget or render it again.}
 
 \item{width, height}{Widget dimensions (any valid CSS size).}
 

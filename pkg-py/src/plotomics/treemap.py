@@ -59,7 +59,7 @@ class Treemap(PlotomicsWidget):
         of it, the tiles are drawn edge to edge, so a group of thousands of
         tiles shows its colour, not the background.
     color_by:
-        Color the tiles by ``"parent"`` (their top-level group) or by
+        Colour the tiles by ``"parent"`` (their top-level group) or by
         ``"value"`` (a ramp). With ``"parent"``, the header strip of a group
         right under the root takes the group's palette colour, and the groups
         and tiles inside take tints of it, mixed toward the background a step
@@ -75,14 +75,15 @@ class Treemap(PlotomicsWidget):
         Minimum tile side (px) before a label is drawn, at the default font
         size. It grows with ``theme["fontSize"]``.
     theme:
-        Optional theme overrides, forwarded to the JS renderer.
-        Its ``padding`` entry is the space in px between the edge of the widget
-        and the plot: one number for every side, or a dict with any of the keys
-        ``top``, ``right``, ``bottom`` and ``left``. A side left out keeps the
-        default of 10.
+        Optional dict of theme overrides, such as colours and fonts, merged
+        over the defaults of the plot in the browser. ``None`` uses the default
+        theme. Its ``padding`` entry is the space in px between the edge of the
+        widget and the plot: one number for every side, or a dict with any of
+        the keys ``top``, ``right``, ``bottom`` and ``left``. A side left out
+        keeps the default of 10.
         Its ``categorical`` entry is an ordered palette: a list of colours that
-        go to the top-level branches in the order of their rows in the
-        data, whatever their size. Colours are not matched by name.
+        go to the top-level branches in the order of their rows in the data,
+        whatever their size. Colours are not matched by name.
         A colour given as a CSS custom property, such as
         ``"background": "var(--bg)"``, takes the value the page gives it when
         the plot draws. When the page later changes the property, the parts

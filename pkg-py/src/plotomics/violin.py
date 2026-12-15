@@ -28,16 +28,16 @@ from ._base import (
 class Violin(PlotomicsWidget):
     """Stacked violin plot, with one row per feature and one violin per group.
 
-    A box plot hides bimodality, which in single-cell data is usually the whole
-    story: a gene expressed in half a cluster and silent in the other half
-    can have the same median as one expressed weakly everywhere. The violin
-    shows the shape, and with the rows stacked on a shared x axis, a marker
-    panel reads down the page.
+    A violin draws the shape of each distribution, so a bimodal gene stands out
+    where a box plot hides it: a gene expressed in half a cluster and silent in
+    the other half can have the same median as one expressed weakly everywhere.
+    With the rows stacked on a shared x axis, a marker panel reads down the
+    page.
 
     The widget draws the densities it is given and estimates none itself. Each
     violin arrives as a vector of density values on a shared grid, because the
-    choice of kernel bandwidth changes what the figure claims and belongs with
-    the data. Sending densities also keeps the payload proportional to the
+    kernel bandwidth changes the shape of each violin and is a choice of the
+    analysis. Sending densities also keeps the payload proportional to the
     grid, not to the cell count.
 
     Parameters
@@ -89,11 +89,12 @@ class Violin(PlotomicsWidget):
         grid, as many as keep a line and a half of text between their labels,
         and the one nearest the middle on a row too short for two.
     theme:
-        Optional theme overrides, forwarded to the JS renderer.
-        Its ``padding`` entry is the space in px between the edge of the widget
-        and the plot: one number for every side, or a dict with any of the keys
-        ``top``, ``right``, ``bottom`` and ``left``. A side left out keeps the
-        default of 10.
+        Optional dict of theme overrides, such as colours and fonts, merged
+        over the defaults of the plot in the browser. ``None`` uses the default
+        theme. Its ``padding`` entry is the space in px between the edge of the
+        widget and the plot: one number for every side, or a dict with any of
+        the keys ``top``, ``right``, ``bottom`` and ``left``. A side left out
+        keeps the default of 10.
         Its ``categorical`` entry is an ordered palette: a list of colours that
         go to the groups in order. Colours are not matched by name.
         A colour given as a CSS custom property, such as
@@ -253,9 +254,8 @@ def violin_density(
 ) -> dict[str, Any]:
     """Kernel densities for :class:`Violin`, on one grid shared by all violins.
 
-    This is the same computation as R's ``violin_density()``, so the same
-    values give the same violins in R and Python: a Gaussian kernel with R's
-    default bandwidth (``bw.nrd0``) times ``adjust``, evaluated the way R's
+    Each violin is a Gaussian kernel density, with the default bandwidth of
+    ``density()`` in R (``bw.nrd0``) times ``adjust``, evaluated the way
     ``density()`` evaluates it. Uses numpy only.
 
     Parameters
@@ -268,7 +268,7 @@ def violin_density(
     n:
         Number of grid points.
     adjust:
-        Bandwidth multiplier, as in R's ``density()``.
+        Bandwidth multiplier, the ``adjust`` of ``density()`` in R.
     per_feature_grid:
         Give each feature its own grid, from the smallest to the largest of
         its own values, and evaluate its violins there. The violins of one

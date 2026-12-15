@@ -26,7 +26,7 @@
 #'   group whose tiles are so small that these borders would cover more than a
 #'   third of it, the tiles are drawn edge to edge, so a group of thousands of
 #'   tiles shows its colour, not the background.
-#' @param color_by Color the tiles by `"parent"` (their top-level group) or by
+#' @param color_by Colour the tiles by `"parent"` (their top-level group) or by
 #'   `"value"` (a sequential or diverging ramp). With `"parent"`, the header
 #'   strip of a group right under the root takes the group's palette colour,
 #'   and the groups and tiles inside take tints of it, mixed toward the
@@ -38,21 +38,10 @@
 #'   diverging ramp has its midpoint halfway between the two.
 #' @param label_min_size Minimum tile side (px) before a label is drawn, at
 #'   the default font size. It grows with `theme$fontSize`.
-#' @param theme Optional named list of theme overrides (colors, fonts, ...),
-#'   merged over the component defaults in the browser. `NULL` uses the default
-#'   theme.
-#'   Its `padding` entry is the space in px between the edge of the widget and
-#'   the plot: one number for every side, or numbers named `top`, `right`,
-#'   `bottom` and `left` in a list or vector. A side left out keeps the default
-#'   of 10.
-#'   Its `categorical` entry is an ordered palette: the colours go to the
-#'   top-level branches in the order of their rows in `data`, whatever their
-#'   size, and names on the colours are not matched to them.
-#'   A colour given as a CSS custom property, such as
-#'   `background = "var(--bg)"`, takes the value the page gives it when the plot
-#'   draws. When the page later changes the property, the parts drawn on a
-#'   canvas keep the old colour until the plot draws again. To update them,
-#'   resize the widget or render it again.
+#' @template param-theme
+#' @templateVar theme_palette Its `categorical` entry is an ordered palette: the
+#'   colours go to the top-level branches in the order of their rows in `data`,
+#'   whatever their size, and names on the colours are not matched to them.
 #' @param width,height Widget dimensions (any valid CSS size).
 #' @param element_id Optional explicit DOM id.
 #' @param root_label Name of the root that holds the rows with no parent when

@@ -31,14 +31,13 @@ class Km(PlotomicsWidget):
 
     The widget draws a right-continuous step curve per stratum, with censoring
     ticks, an optional pointwise confidence band and the number-at-risk table
-    underneath. The table is on by default, because without it a survival curve
-    hides how much of its tail rests on a handful of patients, and readers
-    over-read that tail.
+    underneath. The table is on by default: it shows how many patients each
+    part of a curve rests on, and the tail of a curve often rests on a handful.
 
     The widget draws the estimates it is given and computes none itself. Pass
-    what your fit produced, from ``lifelines``, ``scikit-survival`` or anywhere
-    else, so a figure rendered here and the same figure rendered by your
-    library cannot disagree about where a curve steps.
+    the estimates of a fit from ``lifelines``, ``scikit-survival`` or any other
+    library; each curve steps at the times and values given, where the plot of
+    that library steps.
 
     Parameters
     ----------
@@ -50,13 +49,13 @@ class Km(PlotomicsWidget):
         after time 0 starts at 100% at time 0, as a Kaplan-Meier curve does.
         Within a stratum, the rows need to be in ascending time order.
         A row with a missing ``time`` or ``surv`` (None or NaN) is left out
-        with a warning, as in R, so the step before it runs on to the next row.
-        An infinite ``time`` is not drawn, and a missing or infinite ``lower``
-        or ``upper`` leaves a gap in the band. Both give a warning, as in R.
+        with a warning, so the step before it runs on to the next row. An
+        infinite ``time`` is not drawn, and a missing or infinite ``lower`` or
+        ``upper`` leaves a gap in the band. Both give a warning.
     groups:
         Fixes the stratum order and colour assignment. Defaults to order of
         appearance, or to the categories of a pandas Categorical that have
-        rows, as R does with the levels of a factor.
+        rows.
     group_colors:
         One hex colour per stratum. ``None`` uses the categorical palette. A
         dict, or a pandas Series indexed by stratum, goes to the stratum of
@@ -66,10 +65,9 @@ class Km(PlotomicsWidget):
         are not used.
     censor:
         Optional mapping with ``time`` and ``surv`` arrays, and an optional
-        ``group`` array, marking censoring ticks. R's ``km(censor =)`` takes
-        the same columns. A tick with a missing or infinite ``time`` or
-        ``surv`` has no place on the plot and is left out with a warning, as
-        in R.
+        ``group`` array, for the censoring ticks. A tick with a missing or
+        infinite ``time`` or ``surv`` has no place on the plot and is left out
+        with a warning.
     risk_times:
         Times for the at-risk table, also used as the x-axis ticks.
     risk_counts:
@@ -77,8 +75,9 @@ class Km(PlotomicsWidget):
         A missing count (None or NaN) reads "NA" in the table.
     p_label:
         Optional annotation drawn inside the panel, e.g.
-        ``"log-rank p = 0.02"``. The widget does not compute it: pass what your
-        test returned. ``p_label_position`` sets the corner it goes in.
+        ``"log-rank p = 0.02"``. The widget does not compute it: pass the
+        result of a test as text. ``p_label_position`` sets the corner it goes
+        in.
     show_ci, show_censors, show_risk_table, show_legend:
         Toggle the confidence band, censoring ticks, at-risk table and legend.
     y_from_zero:
@@ -108,14 +107,15 @@ class Km(PlotomicsWidget):
         ``"top-left"``, ``"top-right"``, ``"bottom-left"`` or
         ``"bottom-right"`` puts it in that corner.
     theme:
-        Optional theme overrides, forwarded to the JS renderer.
-        Its ``padding`` entry is the space in px between the edge of the widget
-        and the plot: one number for every side, or a dict with any of the keys
-        ``top``, ``right``, ``bottom`` and ``left``. A side left out keeps the
-        default of 10.
+        Optional dict of theme overrides, such as colours and fonts, merged
+        over the defaults of the plot in the browser. ``None`` uses the default
+        theme. Its ``padding`` entry is the space in px between the edge of the
+        widget and the plot: one number for every side, or a dict with any of
+        the keys ``top``, ``right``, ``bottom`` and ``left``. A side left out
+        keeps the default of 10.
         Its ``categorical`` entry is an ordered palette: a list of colours that
-        go to the strata in order. Colours are not matched by name. It can
-        also name a built-in palette: ``"tol-bright"``, the default,
+        go to the strata in order. Colours are not matched by name. It can also
+        name a built-in palette: ``"tol-bright"``, the default,
         ``"tol-muted"``, ``"okabe-ito"``, ``"tableau-10"``, ``"palette-20"``,
         ``"palette-28"`` or ``"palette-100"``. The default gives up to six
         strata the six hues of Paul Tol's bright scheme, and more strata the

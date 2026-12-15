@@ -26,11 +26,11 @@ _COLORMAPS = ("viridis", "rdbu", "ltc", "ltcdiv")
 class HiC(PlotomicsWidget):
     """GPU-accelerated Hi-C chromatin contact map.
 
-    The contact matrix is normalized to an 8-bit texture and drawn as one WebGL
+    The contact matrix is normalised to an 8-bit texture and drawn as one WebGL
     quad, and the fragment shader applies the colormap, so panning and zooming
-    stay smooth on very large matrices. A precomputed level-of-detail pyramid
-    keeps interaction fast when zoomed out. Genomic coordinate ticks and the
-    colorbar are vector overlays. No tile server is needed.
+    stay interactive on very large matrices. A precomputed level-of-detail
+    pyramid keeps interaction fast when zoomed out. Genomic coordinate ticks
+    and the colour bar are vector overlays. No tile server is needed.
 
     Parameters
     ----------
@@ -84,7 +84,7 @@ class HiC(PlotomicsWidget):
         transform, or when ``vmin`` is 0 or more, values at or below it are
         drawn as background. With the linear transform and a negative
         ``vmin`` (for example observed/expected log2 ratios), values below it
-        take the lowest color. ``None`` picks it: 0 on the linear scale, the
+        take the lowest colour. ``None`` picks it: 0 on the linear scale, the
         smallest positive value on the log scale, and for a diverging colormap
         the mirror of ``vmax`` about the middle.
     symmetric:
@@ -96,11 +96,12 @@ class HiC(PlotomicsWidget):
         Title of the colour bar, a single string. ``None`` writes
         "contacts (log)" with the log transform and "contacts" otherwise.
     theme:
-        Optional theme overrides, forwarded to the JS renderer.
-        Its ``padding`` entry is the space in px between the edge of the widget
-        and the plot: one number for every side, or a dict with any of the keys
-        ``top``, ``right``, ``bottom`` and ``left``. A side left out keeps the
-        default of 10.
+        Optional dict of theme overrides, such as colours and fonts, merged
+        over the defaults of the plot in the browser. ``None`` uses the default
+        theme. Its ``padding`` entry is the space in px between the edge of the
+        widget and the plot: one number for every side, or a dict with any of
+        the keys ``top``, ``right``, ``bottom`` and ``left``. A side left out
+        keeps the default of 10.
         A colour given as a CSS custom property, such as
         ``"background": "var(--bg)"``, takes the value the page gives it when
         the plot draws. When the page later changes the property, the parts

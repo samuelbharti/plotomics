@@ -175,7 +175,7 @@ track <- function(values,
   widget
 }
 
-#' A single string, or a clear error
+#' A single string, else an error
 #' @noRd
 track_text <- function(x, name) {
   if (!is.character(x) || length(x) != 1L || is.na(x)) {
@@ -184,7 +184,7 @@ track_text <- function(x, name) {
   x
 }
 
-#' A range of two finite numbers, the low one first, or a clear error
+#' A range of two finite numbers, the low one first, else an error
 #' @noRd
 track_range <- function(x, name) {
   if (!is.numeric(x) || length(x) != 2L || !all(is.finite(x)) ||

@@ -98,16 +98,18 @@ opacity to read the histology underneath.}
 
 \item{show_image, show_legend}{Toggle the underlay and the legend.}
 
-\item{theme}{Optional named list of theme overrides.
-Its \code{padding} entry is the space in px between the edge of the widget and
-the plot: one number for every side, or numbers named \code{top}, \code{right},
-\code{bottom} and \code{left} in a list or vector. A side left out keeps the default
-of 10.
-Its \code{categorical} entry is an ordered palette: the colours go to the
-categories in order, and names on the colours are not matched to them.
-It can also name a built-in palette, as for \code{\link[=km]{km()}}. The default gives up
-to six categories the six hues of Paul Tol's bright scheme, and more
-categories the 20-, 28- or 100-colour palette; a missing value is grey.
+\item{theme}{Optional named list of theme overrides, such as colours and
+fonts, merged over the defaults of the plot in the browser. \code{NULL} uses the
+default theme. Its \code{padding} entry is the space in px between the edge of
+the widget and the plot: one number for every side, or numbers named
+\code{top}, \code{right}, \code{bottom} and \code{left} in a list or vector. A side left out
+keeps the default of 10.
+Its \code{categorical} entry is an ordered palette: the
+colours go to the categories in order, and names on the colours are not
+matched to them. It can also name a built-in palette, as for \code{\link[=km]{km()}}. The
+default gives up to six categories the six hues of Paul Tol's bright
+scheme, and more categories the 20-, 28- or 100-colour palette; a missing
+value is grey.
 A colour given as a CSS custom property, such as
 \code{background = "var(--bg)"}, takes the value the page gives it when the plot
 draws. When the page later changes the property, the parts drawn on a
@@ -151,9 +153,8 @@ An \code{htmlwidget} object.
 \description{
 \code{spatial()} plots measurements at their real coordinates on a slide, on top
 of the histology image they came from. This is the layout of a spatial
-transcriptomics experiment. For a spatial assay the tissue is the axis, and a
-cluster that traces the edge of an invasive front shows something an
-embedding cannot.
+transcriptomics experiment: a cluster that follows a structure of the tissue,
+such as the edge of an invasive front, shows on the image.
 }
 \details{
 The image and the spots share one "contain" fit, computed once, so the spots
@@ -161,7 +162,7 @@ stay in place over the histology on resize, in full screen and on a high-DPI
 display.
 
 \code{color} can be a character vector (categorical, discrete legend) or numeric
-(continuous, sequential ramp with a colourbar), so one view can switch
+(continuous, sequential ramp with a colour bar), so one view can switch
 between colouring by cluster and by a gene's expression. The legend sits in a
 gutter to the right of the image, so it never covers the tissue.
 

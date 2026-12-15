@@ -79,8 +79,8 @@ class Lollipop(PlotomicsWidget):
     stem has a head whose area is proportional to recurrence, and an optional
     post-translational modification track runs below. Variants at one residue
     stack on one stem, most recurrent at the bottom, so the top of a stem is
-    the residue's total. The figure is there to show how hotspots inside a
-    functional domain differ from truncating variants scattered across one.
+    the residue's total. A hotspot inside a functional domain stands out from
+    truncating variants scattered across one.
 
     Stems and domains are drawn on a canvas, so a protein with thousands of
     variants stays responsive. Labels, axis and legend are a vector overlay.
@@ -107,8 +107,8 @@ class Lollipop(PlotomicsWidget):
         Identifiers shown on the axis title.
     domains:
         Optional domain rectangles with ``name``, ``start`` and ``end``: a
-        pandas or polars ``DataFrame`` with those columns, as R takes a data
-        frame, or a list of mappings with those keys. A domain whose name is
+        pandas or polars ``DataFrame`` with those columns, or a list of
+        mappings with those keys. A domain whose name is
         missing (``None``, NaN or pandas NA) is drawn with no name.
     ptms:
         Optional modification sites with ``position`` and ``type``, as a
@@ -140,14 +140,14 @@ class Lollipop(PlotomicsWidget):
         Label the n most recurrent variants. The stems to label are chosen here
         and sent to the browser, so a redraw, an export and any static
         counterpart all label the same ones. ``0`` labels none and ``math.inf``
-        labels all, as ``Inf`` does in R.
+        labels all.
     show_ptms, show_domains, show_legend:
         Toggle the surrounding tracks.
     min_head_radius, max_head_radius:
         Range of the stem head radius, in pixels. The head area, not the
         radius, is proportional to recurrence, so the two values bound the
         mapping and do not set a size. Raise ``max_head_radius`` when one
-        hotspot dwarfs the rest and you want the difference to read at a
+        hotspot dwarfs the rest and the difference has to read at a
         glance. A head with a quarter of the top count or more is drawn at
         least large enough to hold its count in the font of the page, up to
         twice ``max_head_radius``. Where the heads crowd, the others are
@@ -158,15 +158,16 @@ class Lollipop(PlotomicsWidget):
         tooltip: "12 samples" with the default, and "frequency: 0.3" for
         ``y_label="frequency"``.
     backbone_color, stem_color:
-        Hex colors for the protein backbone rectangle and the mutation stems.
+        Hex colours for the protein backbone rectangle and the mutation stems.
     theme:
-        Optional theme overrides, forwarded to the JS renderer. Its
-        ``categorical`` palette colours the variant classes only, and never the
-        domains (see ``domain_colors``).
-        Its ``padding`` entry is the space in px between the edge of the widget
-        and the plot: one number for every side, or a dict with any of the keys
-        ``top``, ``right``, ``bottom`` and ``left``. A side left out keeps the
-        default of 10.
+        Optional dict of theme overrides, such as colours and fonts, merged
+        over the defaults of the plot in the browser. ``None`` uses the default
+        theme. Its ``padding`` entry is the space in px between the edge of the
+        widget and the plot: one number for every side, or a dict with any of
+        the keys ``top``, ``right``, ``bottom`` and ``left``. A side left out
+        keeps the default of 10.
+        Its ``categorical`` palette colours the variant classes only, and never
+        the domains (see ``domain_colors``).
         A colour given as a CSS custom property, such as
         ``"background": "var(--bg)"``, takes the value the page gives it when
         the plot draws. When the page later changes the property, the parts

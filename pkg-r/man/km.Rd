@@ -36,19 +36,19 @@ km(
 \item{data}{Either a \code{survival::survfit} object, or a data frame with numeric
 \code{time} and \code{surv} columns and optional \code{lower}, \code{upper}, \code{group} and
 \code{n_risk} columns. \code{n_risk} is the number at risk just before each row's
-time; the tooltip shows it, and a \code{survfit} gives it. A stratum whose
-first row comes after time 0 starts at 100\% at time 0, as a Kaplan-Meier
-curve does. Within a stratum, the rows need to be in ascending time order. A
-row with a missing \code{time} or \code{surv} (\code{NA} or \code{NaN}) is left out with a
-warning, so the step before it runs on to the next row. An infinite \code{time}
-is not drawn, and a missing or infinite \code{lower} or \code{upper} leaves a gap in
-the band. Both give a warning, as in Python, except for the bounds of a
-\code{survfit}, which are \code{NA} where the fit has no interval. When the variable
-names can be read from the formula of the fit, a \code{survfit} stratum is named
-by its levels alone: \code{"sex=1, ph.ecog=0"} becomes \code{"1, 0"}. Otherwise the
-name survfit gives is kept. A \code{survfit} of a Cox model with several
-\code{newdata} rows draws one curve per row, named by the row names of \code{newdata}
-(\code{"1"}, \code{"2"}, ... unless set).}
+time; the tooltip shows it, and a \code{survfit} gives it. A stratum whose first
+row comes after time 0 starts at 100\% at time 0, as a Kaplan-Meier curve
+does. Within a stratum, the rows need to be in ascending time order. A row
+with a missing \code{time} or \code{surv} (\code{NA} or \code{NaN}) is left out with a warning,
+so the step before it runs on to the next row. An infinite \code{time} is not
+drawn, and a missing or infinite \code{lower} or \code{upper} leaves a gap in the
+band. Both give a warning, except for the bounds of a \code{survfit}, which are
+\code{NA} where the fit has no interval. When the variable names can be read
+from the formula of the fit, a \code{survfit} stratum is named by its levels
+alone: \code{"sex=1, ph.ecog=0"} becomes \code{"1, 0"}. Otherwise the name survfit
+gives is kept. A \code{survfit} of a Cox model with several \code{newdata} rows draws
+one curve per row, named by the row names of \code{newdata} (\code{"1"}, \code{"2"}, ...
+unless set).}
 
 \item{groups}{Character vector fixing the stratum order and colour
 assignment. Defaults to the levels of a factor \code{group} column that have
@@ -69,8 +69,8 @@ both \code{risk_counts} and \code{risk_times}. A missing count (\code{NA}) reads
 the table.}
 
 \item{p_label}{Optional annotation drawn inside the panel, e.g.
-\code{"log-rank p = 0.02"}. The widget does not compute it: pass what your test
-returned. \code{p_label_position} sets the corner it goes in.}
+\code{"log-rank p = 0.02"}. The widget does not compute it: pass the result of a
+test as text. \code{p_label_position} sets the corner it goes in.}
 
 \item{show_ci, show_censors, show_risk_table, show_legend}{Toggle the confidence
 band, censoring ticks, at-risk table and legend.}
@@ -83,17 +83,19 @@ separation between curves.}
 
 \item{x_label, y_label}{Axis titles.}
 
-\item{theme}{Optional named list of theme overrides.
-Its \code{padding} entry is the space in px between the edge of the widget and
-the plot: one number for every side, or numbers named \code{top}, \code{right},
-\code{bottom} and \code{left} in a list or vector. A side left out keeps the default
-of 10.
-Its \code{categorical} entry is an ordered palette: the colours go to the strata
-in order, and names on the colours are not matched to them. It can also
-name a built-in palette: \code{"tol-bright"}, the default, \code{"tol-muted"},
-\code{"okabe-ito"}, \code{"tableau-10"}, \code{"palette-20"}, \code{"palette-28"} or
-\code{"palette-100"}. The default gives up to six strata the six hues of Paul
-Tol's bright scheme, and more strata the 20-, 28- or 100-colour palette.
+\item{theme}{Optional named list of theme overrides, such as colours and
+fonts, merged over the defaults of the plot in the browser. \code{NULL} uses the
+default theme. Its \code{padding} entry is the space in px between the edge of
+the widget and the plot: one number for every side, or numbers named
+\code{top}, \code{right}, \code{bottom} and \code{left} in a list or vector. A side left out
+keeps the default of 10.
+Its \code{categorical} entry is an ordered palette: the
+colours go to the strata in order, and names on the colours are not matched
+to them. It can also name a built-in palette: \code{"tol-bright"}, the default,
+\code{"tol-muted"}, \code{"okabe-ito"}, \code{"tableau-10"}, \code{"palette-20"},
+\code{"palette-28"} or \code{"palette-100"}. The default gives up to six strata the
+six hues of Paul Tol's bright scheme, and more strata the 20-, 28- or
+100-colour palette.
 A colour given as a CSS custom property, such as
 \code{background = "var(--bg)"}, takes the value the page gives it when the plot
 draws. When the page later changes the property, the parts drawn on a
@@ -105,12 +107,12 @@ resize the widget or render it again.}
 \item{element_id}{Optional explicit DOM id.}
 
 \item{censor}{Optional data frame of censoring ticks, with numeric \code{time} and
-\code{surv} columns and an optional \code{group} column naming each tick's stratum,
-as Python's \code{Km(censor=)} takes. The column names need to match exactly.
-With a \code{survfit} object, the ticks are read off the fit unless \code{censor} is
-given. A tick with a missing or infinite \code{time} or \code{surv} has no place on
-the plot and is left out with a warning, as in Python. \code{censor} comes
-after the arguments of earlier releases, so those keep their positions.}
+\code{surv} columns and an optional \code{group} column naming each tick's stratum.
+The column names need to match exactly. With a \code{survfit} object, the ticks
+are read off the fit unless \code{censor} is given. A tick with a missing or
+infinite \code{time} or \code{surv} has no place on the plot and is left out with a
+warning. \code{censor} comes after the arguments of earlier releases, so those
+keep their positions.}
 
 \item{legend_title}{Optional title for the stratum legend, such as the
 name of the variable the strata come from, in bold. In a legend in a row
@@ -143,16 +145,14 @@ An \code{htmlwidget} object.
 \description{
 \code{km()} draws a right-continuous step curve per stratum, with censoring ticks,
 an optional pointwise confidence band and the number-at-risk table
-underneath. The table is on by default, because without it a survival curve
-hides how much of its tail rests on a handful of patients, and readers
-over-read that tail.
+underneath. The table is on by default: it shows how many patients each part
+of a curve rests on, and the tail of a curve often rests on a handful.
 }
 \details{
 The widget draws the estimates it is given and computes none itself. From a
 \code{survfit} object it reads the estimates off the fit, and a data frame is used
-as given. Either way the numbers on screen are the ones your model produced,
-so a figure rendered here and the same figure rendered by \code{plot()} cannot
-disagree about where a curve steps.
+as given. Either way each curve steps at the times and values of the
+estimates, where \code{plot()} of the same fit steps.
 }
 \examples{
 df <- data.frame(

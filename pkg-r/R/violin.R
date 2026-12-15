@@ -1,15 +1,15 @@
 #' Stacked violin plot
 #'
-#' `violin()` draws one row per feature and one violin per group. A box plot
-#' hides bimodality, which in single-cell data is usually the whole story: a
-#' gene expressed in half a cluster and silent in the other half can have the
-#' same median as one expressed weakly everywhere. The violin shows the shape, and
-#' with the rows stacked on a shared x axis, a marker panel reads down the page.
+#' `violin()` draws one row per feature and one violin per group. A violin draws
+#' the shape of each distribution, so a bimodal gene stands out where a box plot
+#' hides it: a gene expressed in half a cluster and silent in the other half can
+#' have the same median as one expressed weakly everywhere. With the rows
+#' stacked on a shared x axis, a marker panel reads down the page.
 #'
 #' The widget draws the densities it is given and estimates none itself. Each
 #' violin arrives as a vector of density values on a shared grid, because the
-#' choice of kernel bandwidth changes what the figure claims and belongs with
-#' the data. [violin_density()] computes the densities from raw values with
+#' kernel bandwidth changes the shape of each violin and is a choice of the
+#' analysis. [violin_density()] computes the densities from raw values with
 #' [stats::density()].
 #'
 #' @param data A data frame with `feature` and `group` key columns, one row per
@@ -45,18 +45,10 @@
 #'   values along the row's grid, as many as keep a line and a half of text
 #'   between their labels, and the one nearest the middle on a row too short
 #'   for two.
-#' @param theme Optional named list of theme overrides.
-#'   Its `padding` entry is the space in px between the edge of the widget and
-#'   the plot: one number for every side, or numbers named `top`, `right`,
-#'   `bottom` and `left` in a list or vector. A side left out keeps the default
-#'   of 10.
-#'   Its `categorical` entry is an ordered palette: the colours go to the groups
-#'   in order, and names on the colours are not matched to them.
-#'   A colour given as a CSS custom property, such as
-#'   `background = "var(--bg)"`, takes the value the page gives it when the plot
-#'   draws. When the page later changes the property, the parts drawn on a
-#'   canvas keep the old colour until the plot draws again. To update them,
-#'   resize the widget or render it again.
+#' @template param-theme
+#' @templateVar theme_palette Its `categorical` entry is an ordered palette: the
+#'   colours go to the groups in order, and names on the colours are not matched
+#'   to them.
 #' @param width,height Widget dimensions (any valid CSS size).
 #' @param element_id Optional explicit DOM id.
 #' @param title,subtitle,caption Optional text around the plot, each a

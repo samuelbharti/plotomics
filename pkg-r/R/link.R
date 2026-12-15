@@ -19,7 +19,7 @@
 #' @section Linked plots in Shiny, R Markdown and Quarto:
 #' The linked plots print one under the other, in the RStudio Viewer, R
 #' Markdown and Quarto. `[[i]]` gives back the i-th plot, to place it in a
-#' layout of your own. In a Shiny app each plot sits in its own output: give
+#' custom layout. In a Shiny app each plot sits in its own output: give
 #' each plot the same `link_group` (or pass each through `link_plots()` with
 #' the same `group`), and they link in the browser. A selection that a plot
 #' takes from the group goes to `input$<output_id>_selected` as its own does.

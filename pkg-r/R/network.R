@@ -7,7 +7,7 @@
 #' browser; otherwise the given `x` and `y` are used. Categorical node groups
 #' take the theme's palette: Paul Tol's bright palette (colour-blind safe) for
 #' up to 7 groups, and a 20-colour palette past 7. Hovering over a node
-#' fades the rest of the graph and keeps the node, its neighbors and their
+#' fades the rest of the graph and keeps the node, its neighbours and their
 #' edges in full colour, and zoom and pan use sigma's camera. When the nodes
 #' have groups, a legend of the groups sits where `legend_position` puts it.
 #' A numeric `value` column, such as a log2 fold change, colours the nodes on
@@ -24,7 +24,7 @@
 #' @param nodes A data frame of nodes, with an `id` column (coerced to
 #'   character). Optional columns are `x` and `y` (precomputed coordinates),
 #'   `size` (node radius in px), `group` (categorical, mapped to a palette
-#'   color), `label` (display name, `id` by default), `value` (numeric, mapped
+#'   colour), `label` (display name, `id` by default), `value` (numeric, mapped
 #'   to a colour scale, see `colormap`) and `color` (a colour per node, any
 #'   CSS or R colour). A factor `group` fixes the order of the legend and the
 #'   colours to its levels, and keeps unused levels in the legend, the way
@@ -37,7 +37,7 @@
 #'   `value` column there is no legend.
 #' @param edges A data frame of edges with columns `source` and `target` holding
 #'   node ids, an optional numeric `weight` column, and an optional `color`
-#'   column giving a per-edge color (edges without one take
+#'   column giving a per-edge colour (edges without one take
 #'   `default_edge_color`). Edge width follows the absolute weight, scaled over
 #'   the weights in the graph to 1.7-6 px, and the layout pulls nodes together
 #'   by the absolute weight, so a negative weight (as in a correlation network)
@@ -45,7 +45,7 @@
 #' @param layout Either `"forceatlas2"` (run a layout when coordinates are
 #'   missing) or `"precomputed"` (require and use `x`/`y` from `nodes`).
 #' @param iterations Number of ForceAtlas2 iterations (bounded internally).
-#' @param default_node_color Fallback node color for nodes without a `group`.
+#' @param default_node_color Fallback node colour for nodes without a `group`.
 #' @param default_edge_color Colour of an edge with no colour of its own.
 #'   `NULL` (the default) takes the theme background with a fifth of the
 #'   theme foreground mixed in, so edges stay quieter than the nodes and the
@@ -59,7 +59,7 @@
 #' @param directed Draw the graph as directed, with arrowheads. When `TRUE`,
 #'   `A -> B` and `B -> A` are kept as distinct edges; when `FALSE` (the default)
 #'   the graph is undirected and a reciprocal pair collapses to one line.
-#' @param palette Optional character vector of hex colors that replaces the
+#' @param palette Optional character vector of hex colours that replaces the
 #'   default categorical palette of the node groups.
 #' @param show_legend Draw a legend of the node groups, where
 #'   `legend_position` puts it, when `nodes` has a `group` column.
@@ -68,20 +68,10 @@
 #'   stops at 1/10,000 of its range. `FALSE` lets the view move freely. Either
 #'   way, a double-click or the reset button in the top right corner of the plot
 #'   goes back to the view of the whole graph.
-#' @param theme Optional named list of theme overrides (colors, fonts, ...),
-#'   merged over the component defaults in the browser. `NULL` uses the default
-#'   theme.
-#'   Its `padding` entry is the space in px between the edge of the widget and
-#'   the plot: one number for every side, or numbers named `top`, `right`,
-#'   `bottom` and `left` in a list or vector. A side left out keeps the default
-#'   of 10.
-#'   Its `categorical` entry is an ordered palette: the colours go to the node
-#'   groups in order, and names on the colours are not matched to them.
-#'   A colour given as a CSS custom property, such as
-#'   `background = "var(--bg)"`, takes the value the page gives it when the plot
-#'   draws. When the page later changes the property, the parts drawn on a
-#'   canvas keep the old colour until the plot draws again. To update them,
-#'   resize the widget or render it again.
+#' @template param-theme
+#' @templateVar theme_palette Its `categorical` entry is an ordered palette: the
+#'   colours go to the node groups in order, and names on the colours are not
+#'   matched to them.
 #' @param width,height Widget dimensions (any valid CSS size).
 #' @param element_id Optional explicit DOM id.
 #' @param colormap Colour scale of the `value` column of `nodes`:

@@ -1,9 +1,9 @@
 """Shared base widget and binary column packing for plotomics components.
 
-Large datasets are packed into a single contiguous ``bytes`` buffer plus a tiny
-JSON schema (mirroring ``plotomics/core``'s ``BufferSchema``) instead of being
-serialized as JSON. anywidget delivers the buffer to the browser as a
-``DataView`` which the JS core decodes zero-copy into typed arrays.
+Large datasets are packed into one contiguous ``bytes`` buffer and a small
+JSON schema (the ``BufferSchema`` of ``plotomics/core``), not serialised as
+JSON. anywidget delivers the buffer to the browser as a ``DataView``, and the
+JS core reads typed arrays from it without a copy.
 """
 
 from __future__ import annotations
@@ -39,7 +39,7 @@ _NON_NUMERIC_KINDS = frozenset("OUSMmV")
 
 
 def _ensure_numeric(arr: np.ndarray, name: str) -> np.ndarray:
-    """Raise a clear, column-named error if ``arr`` is not a numeric dtype."""
+    """Raise an error that names the column if ``arr`` is not numeric."""
     if arr.dtype.kind in _NON_NUMERIC_KINDS:
         raise ValueError(
             f"column '{name}' must be numeric; got dtype {arr.dtype.name}"
@@ -48,11 +48,11 @@ def _ensure_numeric(arr: np.ndarray, name: str) -> np.ndarray:
 
 
 def _to_float32(values: Any, name: str) -> np.ndarray:
-    """Coerce ``values`` to a ``float32`` array, with a clear error on bad dtype.
+    """Coerce ``values`` to a ``float32`` array, with an error on a bad dtype.
 
-    Components use this for coordinate/weight columns so that a string or object
-    column raises a helpful, column-named message instead of numpy's raw
-    ``could not convert string to float`` error.
+    Components use this for coordinate and weight columns, so a string or
+    object column raises an error that names the column, in place of the
+    ``could not convert string to float`` error of numpy.
     """
     arr = np.asarray(values)
     if arr.dtype.kind in _NON_NUMERIC_KINDS:
@@ -120,9 +120,9 @@ def _to_transport(
 
     Raises ``ValueError`` (naming the column) on a non-numeric dtype or on 64-bit
     integer values that would overflow ``int32``; warns once on NaN/Inf unless
-    ``warn`` is false. Keeps the float32/float64 and small-int fast paths
-    untouched. The array comes back in little-endian byte order, whatever
-    order it came in.
+    ``warn`` is false. A float32, float64 or small integer column keeps its
+    dtype. The array comes back in little-endian byte order, whatever order it
+    came in.
     """
     arr = np.ascontiguousarray(arr)
     dtype = arr.dtype
@@ -224,9 +224,9 @@ def _column(data: Any, name: str) -> Any | None:
     """Fetch a column from a DataFrame-like or mapping; ``None`` if absent.
 
     A plain numpy array has no named columns, so indexing it by a string key
-    would silently yield ``None`` and later surface as a confusing error about
-    missing x and y columns. Instead, reject it up front with an actionable
-    message telling the caller to pass a DataFrame / dict of named columns.
+    would give ``None``, and the error would come later and be about missing x
+    and y columns. So a numpy array stops here, with an error that asks for a
+    DataFrame or a dict of named columns.
     """
     if isinstance(data, np.ndarray):
         raise ValueError(
@@ -257,7 +257,7 @@ def _column(data: Any, name: str) -> Any | None:
 
 
 def _reject_lazy(data: Any) -> None:
-    """Stop with a clear message for a polars LazyFrame.
+    """Stop with an error for a polars LazyFrame.
 
     A LazyFrame holds a query, not its rows, so it has no column to read:
     indexing it fails, and reading its column names runs part of the query.
@@ -603,8 +603,8 @@ def _as_matrix(matrix: Any) -> tuple[np.ndarray, list | None, list | None]:
 def _check_labels(labels: Any, n: int, name: str) -> list[str | None] | None:
     """Labels as text, checked to have one entry per row or column.
 
-    A missing label (None, NaN, pandas NA) is None, which crosses as null, as
-    R sends an NA row or column name; the browser draws no text for it.
+    A missing label (None, NaN, pandas NA) is None, which is sent as null, like
+    an NA row or column name from R; the browser draws no text for it.
     """
     if labels is None:
         return None
@@ -615,10 +615,10 @@ def _check_labels(labels: Any, n: int, name: str) -> list[str | None] | None:
 
 
 def _require_flag(value: Any, name: str) -> bool:
-    """``value`` as one plain ``bool``, or a clear error, as R checks it.
+    """``value`` as one plain ``bool``, else an error.
 
     A numpy bool and a 0-d array of one count. Anything else, ``None``, a
-    number, a string or a longer array, stops with the message R gives.
+    number, a string or a longer array, stops with the error R gives.
     """
     if isinstance(value, np.ndarray) and value.ndim == 0:
         value = value.item()
@@ -628,7 +628,7 @@ def _require_flag(value: Any, name: str) -> bool:
 
 
 def _check_choice(value: Any, name: str, choices: tuple[str, ...]) -> str:
-    """Stop with a clear message when ``value`` is not one of ``choices``.
+    """Stop with an error when ``value`` is not one of ``choices``.
 
     The browser cannot draw an unknown colormap or mode and would leave the
     widget blank, so the wrappers check every choice the way R's
@@ -703,7 +703,7 @@ def _titles(
 
 
 def _check_legend_position(value: Any) -> str:
-    """Stop with a clear message when ``value`` is not a legend position.
+    """Stop with an error when ``value`` is not a legend position.
 
     The matrix plots put their legend at ``"right"``, ``"top"``,
     ``"bottom"`` or nowhere (``"none"``); the browser would guess for any

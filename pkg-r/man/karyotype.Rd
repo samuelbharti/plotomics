@@ -39,13 +39,13 @@ karyotype(
 )
 }
 \arguments{
-\item{variants}{A data frame with a row per variant, such as a MAF file
-or a table of chromosomes and positions; \code{NULL} (the default) for
-none. The columns of a MAF are found without help: \code{Chromosome},
-\code{Start_Position}, \code{Variant_Classification} for the class,
-\code{Hugo_Symbol} and \code{HGVSp_Short} or \code{Protein_Change} for the tooltip,
-and \code{Tumor_Sample_Barcode} for the sample. A chromosome may be named
-\code{"7"} or \code{"chr7"}, and 23 and 24 stand for X and Y.}
+\item{variants}{A data frame with a row per variant, such as a MAF file or a
+table of chromosomes and positions; \code{NULL} (the default) for none. The
+columns of a MAF are recognised: \code{Chromosome}, \code{Start_Position},
+\code{Variant_Classification} for the class, \code{Hugo_Symbol} and \code{HGVSp_Short} or
+\code{Protein_Change} for the tooltip, and \code{Tumor_Sample_Barcode} for the
+sample. A chromosome may be named \code{"7"} or \code{"chr7"}, and 23 and 24 stand
+for X and Y.}
 
 \item{segments}{A data frame of copy number segments, as for
 \code{\link[=copy_number]{copy_number()}}: chromosome, start, end and value, and optionally the
@@ -118,13 +118,12 @@ the tooltip.}
 \item{legend_title}{The title of the legend of the groups. \code{NULL} (the
 default) takes \code{"variant class"} for the classes of a MAF, else none.}
 
-\item{theme}{Optional named list of theme overrides (colors, fonts, ...),
-merged over the component defaults in the browser. \code{NULL} uses the default
-theme.
-Its \code{padding} entry is the space in px between the edge of the widget and
-the plot: one number for every side, or numbers named \code{top}, \code{right},
-\code{bottom} and \code{left} in a list or vector. A side left out keeps the default
-of 10.
+\item{theme}{Optional named list of theme overrides, such as colours and
+fonts, merged over the defaults of the plot in the browser. \code{NULL} uses the
+default theme. Its \code{padding} entry is the space in px between the edge of
+the widget and the plot: one number for every side, or numbers named
+\code{top}, \code{right}, \code{bottom} and \code{left} in a list or vector. A side left out
+keeps the default of 10.
 A colour given as a CSS custom property, such as
 \code{background = "var(--bg)"}, takes the value the page gives it when the plot
 draws. When the page later changes the property, the parts drawn on a

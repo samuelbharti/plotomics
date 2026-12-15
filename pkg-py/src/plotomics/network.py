@@ -36,7 +36,7 @@ class Network(PlotomicsWidget):
     otherwise the given ``x`` and ``y`` are used. Categorical node groups take
     the theme's palette: Paul Tol's bright palette (colour-blind safe) for up
     to 7 groups, and a 20-colour palette past 7. Hovering over a node fades
-    the rest of the graph and keeps the node, its neighbors and their edges
+    the rest of the graph and keeps the node, its neighbours and their edges
     in full colour. When the nodes have groups, a legend of the groups sits
     where ``legend_position`` puts it. A numeric ``value`` column, such as a
     log2 fold change, colours the nodes on a colour scale with a colour bar
@@ -54,22 +54,21 @@ class Network(PlotomicsWidget):
         A pandas ``DataFrame`` or mapping of arrays describing the nodes, with
         an ``id`` column. Optional columns are ``x`` and ``y`` (precomputed
         coordinates), ``size`` (node radius in px), ``group`` (categorical,
-        mapped to a palette color), ``label`` (display name, the id by
+        mapped to a palette colour), ``label`` (display name, the id by
         default), ``value`` (numeric, mapped to a colour scale, see
         ``colormap``) and ``color`` (a CSS colour per node). A pandas
         ``Categorical`` group fixes the order of the legend and the colours to
-        its categories, and keeps unused ones in the legend. Other groups go
-        in the order the nodes have them. R does the same with a factor. A
-        node takes its colour from ``color``, else from ``value``, else from
-        ``group``; a node with a missing ``value`` is grey, with an "NA" entry
-        under the colour bar. An infinite ``value`` is drawn the same way,
-        with a warning. With a ``value`` column the colour bar takes the
-        place of the legend of the groups, and with a ``color`` column and no
-        ``value`` column there is no legend.
+        its categories, and keeps unused ones in the legend. Other groups go in
+        the order the nodes have them. A node takes its colour from ``color``,
+        else from ``value``, else from ``group``; a node with a missing
+        ``value`` is grey, with an "NA" entry under the colour bar. An infinite
+        ``value`` is drawn the same way, with a warning. With a ``value``
+        column the colour bar takes the place of the legend of the groups, and
+        with a ``color`` column and no ``value`` column there is no legend.
     edges:
         A ``DataFrame`` or mapping with ``source`` and ``target`` columns of
         node ids, an optional numeric ``weight`` column and an optional
-        ``color`` column giving a per-edge color (edges without one take
+        ``color`` column giving a per-edge colour (edges without one take
         ``default_edge_color``). Edge width follows the absolute weight, scaled
         over the weights in the graph to 1.7-6 px, and the layout pulls nodes
         together by the absolute weight, so a negative weight (as in a
@@ -80,7 +79,7 @@ class Network(PlotomicsWidget):
     iterations:
         Number of ForceAtlas2 iterations (bounded internally).
     default_node_color:
-        Fallback node color for nodes without a group.
+        Fallback node colour for nodes without a group.
     default_edge_color:
         Colour of an edge with no colour of its own. ``None`` (the default)
         takes the theme background with a fifth of the theme foreground mixed
@@ -99,7 +98,7 @@ class Network(PlotomicsWidget):
         and ``B -> A`` are kept as distinct edges; when ``False`` (the default)
         the graph is undirected and a reciprocal pair collapses to one line.
     palette:
-        Optional list of hex colors that replaces the default categorical
+        Optional list of hex colours that replaces the default categorical
         palette.
     show_legend:
         Draw a legend of the node groups, where ``legend_position`` puts it,
@@ -111,11 +110,12 @@ class Network(PlotomicsWidget):
         a double-click or the reset button in the top right corner of the plot
         goes back to the view of the whole graph.
     theme:
-        Optional theme overrides, forwarded to the JS renderer.
-        Its ``padding`` entry is the space in px between the edge of the widget
-        and the plot: one number for every side, or a dict with any of the keys
-        ``top``, ``right``, ``bottom`` and ``left``. A side left out keeps the
-        default of 10.
+        Optional dict of theme overrides, such as colours and fonts, merged
+        over the defaults of the plot in the browser. ``None`` uses the default
+        theme. Its ``padding`` entry is the space in px between the edge of the
+        widget and the plot: one number for every side, or a dict with any of
+        the keys ``top``, ``right``, ``bottom`` and ``left``. A side left out
+        keeps the default of 10.
         Its ``categorical`` entry is an ordered palette: a list of colours that
         go to the node groups in order. Colours are not matched by name.
         A colour given as a CSS custom property, such as
@@ -203,7 +203,7 @@ class Network(PlotomicsWidget):
 
     A group or a label that is a whole number given as a float, as pandas
     makes an integer column with a missing value, is sent without its
-    ".0": ``1.0`` reads "1", as in R.
+    ".0": ``1.0`` reads "1".
 
     Examples
     --------

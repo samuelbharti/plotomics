@@ -25,9 +25,9 @@ class Profile(PlotomicsWidget):
 
     It was built for the 96-context mutational signature plot, where the bars
     are the trinucleotide contexts and the six blocks are the substitution
-    classes. That layout is conventional enough that readers parse it without a
-    legend. The widget works for any ordered categorical profile that groups
-    into runs, hence the generic name.
+    classes. This layout is the standard one and reads without a legend. The
+    widget works for any ordered categorical profile that groups into runs,
+    hence the generic name.
 
     Bars are drawn on a canvas, so a few thousand bins (a binned copy-number
     profile, a coverage track) work as well as 96 contexts.
@@ -49,8 +49,8 @@ class Profile(PlotomicsWidget):
         become the header blocks) and ``label`` (per-bar tick label) columns.
     groups:
         Fixes the group order and colour assignment. Defaults to the order of
-        appearance. A missing group (None or NaN) is sent as null and, as in R,
-        is a group of its own, drawn as an unnamed block.
+        appearance. A missing group (None or NaN) is sent as null and is a
+        group of its own, drawn as an unnamed block.
     group_colors:
         One hex colour per group. ``None`` uses the categorical palette.
     title:
@@ -69,11 +69,12 @@ class Profile(PlotomicsWidget):
     y_label:
         Axis label.
     theme:
-        Optional theme overrides, forwarded to the JS renderer.
-        Its ``padding`` entry is the space in px between the edge of the widget
-        and the plot: one number for every side, or a dict with any of the keys
-        ``top``, ``right``, ``bottom`` and ``left``. A side left out keeps the
-        default of 10.
+        Optional dict of theme overrides, such as colours and fonts, merged
+        over the defaults of the plot in the browser. ``None`` uses the default
+        theme. Its ``padding`` entry is the space in px between the edge of the
+        widget and the plot: one number for every side, or a dict with any of
+        the keys ``top``, ``right``, ``bottom`` and ``left``. A side left out
+        keeps the default of 10.
         Its ``categorical`` entry is an ordered palette: a list of colours that
         go to the groups in order. Colours are not matched by name.
         A colour given as a CSS custom property, such as

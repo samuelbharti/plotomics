@@ -121,13 +121,12 @@ class Karyotype(PlotomicsWidget):
     ----------
     variants:
         A pandas or polars DataFrame, or a dict of columns, with a row per
-        variant, such as a MAF file or a table of chromosomes and
-        positions; ``None`` (the default) for none. The columns of a MAF
-        are found without help: ``Chromosome``, ``Start_Position``,
-        ``Variant_Classification`` for the class, ``Hugo_Symbol`` and
-        ``HGVSp_Short`` or ``Protein_Change`` for the tooltip, and
-        ``Tumor_Sample_Barcode`` for the sample. A chromosome may be named
-        ``"7"`` or ``"chr7"``, and 23 and 24 stand for X and Y.
+        variant, such as a MAF file or a table of chromosomes and positions;
+        ``None`` (the default) for none. The columns of a MAF are recognised:
+        ``Chromosome``, ``Start_Position``, ``Variant_Classification`` for the
+        class, ``Hugo_Symbol`` and ``HGVSp_Short`` or ``Protein_Change`` for
+        the tooltip, and ``Tumor_Sample_Barcode`` for the sample. A chromosome
+        may be named ``"7"`` or ``"chr7"``, and 23 and 24 stand for X and Y.
     segments:
         A table of copy number segments, as for `CopyNumber`: chromosome,
         start, end and value, and optionally the sample; ``None`` (the
@@ -198,8 +197,17 @@ class Karyotype(PlotomicsWidget):
         The title of the legend of the groups. ``None`` (the default) takes
         ``"variant class"`` for the classes of a MAF, else none.
     theme:
-        Optional dict of theme overrides (colours, fonts, ``padding``),
-        merged over the defaults in the browser.
+        Optional dict of theme overrides, such as colours and fonts, merged
+        over the defaults of the plot in the browser. ``None`` uses the default
+        theme. Its ``padding`` entry is the space in px between the edge of the
+        widget and the plot: one number for every side, or a dict with any of
+        the keys ``top``, ``right``, ``bottom`` and ``left``. A side left out
+        keeps the default of 10.
+        A colour given as a CSS custom property, such as
+        ``"background": "var(--bg)"``, takes the value the page gives it when
+        the plot draws. When the page later changes the property, the parts
+        drawn on a canvas keep the old colour until the plot draws again. To
+        update them, resize the widget or display it again.
     height:
         Height of the widget in CSS px. 560 by default.
     title, subtitle, caption:

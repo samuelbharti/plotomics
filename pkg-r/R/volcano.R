@@ -13,12 +13,12 @@
 #'   tooltips and top-hit labels. A `y` of `Inf` (p = 0) is drawn just above the
 #'   highest finite value and the p-value threshold, and counts as significant.
 #'   Rows with `NA` or `NaN` in `x` or `y`, or a `y` of `-Inf`, are not drawn,
-#'   and a warning gives their count. Python gives the same warning.
+#'   and a warning gives their count.
 #' @param fc_threshold Absolute log2 fold-change cutoff for calling a hit.
 #' @param p_threshold P-value cutoff (applied on the `-log10` scale).
 #' @param point_size Point diameter in pixels.
 #' @param opacity Point opacity in `[0, 1]`.
-#' @param colors Optional named list of hex colors for the three point classes:
+#' @param colors Optional named list of hex colours for the three point classes:
 #'   `up`, `down` and `ns` (not significant). `NULL` (the default) uses the
 #'   component's built-in palette.
 #' @param x_label,y_label Axis titles.
@@ -43,18 +43,7 @@
 #'   stops at 1/10,000 of its range. `FALSE` lets the view move freely. Either
 #'   way, a double-click or the reset button in the top right corner of the plot
 #'   goes back to the view of all the data.
-#' @param theme Optional named list of theme overrides (colors, fonts, ...),
-#'   merged over the component defaults in the browser. `NULL` uses the default
-#'   theme.
-#'   Its `padding` entry is the space in px between the edge of the widget and
-#'   the plot: one number for every side, or numbers named `top`, `right`,
-#'   `bottom` and `left` in a list or vector. A side left out keeps the default
-#'   of 10.
-#'   A colour given as a CSS custom property, such as
-#'   `background = "var(--bg)"`, takes the value the page gives it when the plot
-#'   draws. When the page later changes the property, the parts drawn on a
-#'   canvas keep the old colour until the plot draws again. To update them,
-#'   resize the widget or render it again.
+#' @template param-theme
 #' @param width,height Widget dimensions (any valid CSS size).
 #' @param element_id Optional explicit DOM id.
 #' @param link_group Name of a link group: a selection or hover in this plot

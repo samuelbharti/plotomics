@@ -1,10 +1,9 @@
 #' Shared input-validation helpers
 #'
-#' Internal helpers used by every component constructor to keep validation
-#' behaviour and error wording consistent across widgets (and parallel to the
-#' Python package). They centralize numeric coercion, finiteness, equal-length
-#' and non-empty checks so bad input fails loudly and early instead of producing
-#' silently-wrong payloads.
+#' Internal helpers used by every component constructor, so all widgets check
+#' their input the same way and word their errors as the Python package does.
+#' They cover numeric coercion, finiteness, equal lengths and non-empty input,
+#' and stop on bad input before a wrong payload reaches the browser.
 #'
 #' @keywords internal
 #' @noRd
@@ -32,9 +31,10 @@ bv_require_numeric <- function(x, name) {
 
 #' Warn (once) about missing or infinite values in a numeric column.
 #'
-#' Counts the `NA`, `NaN`, `Inf` and `-Inf` entries and, if any, emits a
-#' single `warning()` naming the column and the count, in the words Python
-#' uses. Never errors: such values are a data-quality issue, not a fatal one.
+#' Counts the `NA`, `NaN`, `Inf` and `-Inf` entries and, if there are any,
+#' gives one `warning()` naming the column and the count, in the words of the
+#' Python package. It never stops: such values point to a problem in the data,
+#' and the plot can still be drawn.
 #'
 #' @param x A numeric vector.
 #' @param name Column name used in the warning message.
@@ -213,7 +213,7 @@ bv_titles <- function(options, title = NULL, subtitle = NULL, caption = NULL) {
 #' Check `legend_position`
 #'
 #' The places a matrix plot can put its legend. An unknown one would leave
-#' the browser to guess, so it stops here with a clear message.
+#' the browser to guess, so it stops here with an error.
 #'
 #' @param x The value given for `legend_position`.
 #' @return `x`, one of "right", "top", "bottom" or "none".

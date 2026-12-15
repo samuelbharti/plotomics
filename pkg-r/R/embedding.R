@@ -12,8 +12,8 @@
 #' @param data A data frame with numeric columns `x` and `y` (the embedding
 #'   coordinates). An optional `color` column sets the colours: a character or
 #'   factor column is categorical (discrete legend), and a numeric column is
-#'   continuous (sequential colormap and colorbar). A factor `color` fixes the
-#'   legend order and the color assignment to its levels, and keeps unused
+#'   continuous (sequential colormap and colour bar). A factor `color` fixes the
+#'   legend order and the colour assignment to its levels, and keeps unused
 #'   levels in the legend, the way `drop = FALSE` does in ggplot2. Character
 #'   categories are sorted in natural order ("cluster 2" before "cluster 10"). A
 #'   missing `color` is drawn grey and keyed "NA", and a row with a missing `x`
@@ -27,14 +27,14 @@
 #'   the camera and clamps it to one pixel on a widely scaled plot. Set
 #'   `point_scale_mode = "constant"` to draw points at exactly this size.
 #' @param point_scale_mode How `point_size` responds to zoom. `"asinh"` and
-#'   `"linear"` shrink points as you zoom out, which keeps a dense embedding
-#'   readable, but both floor at one pixel once the camera scale drops below
-#'   `1 / point_size`. `"constant"` sizes points in literal pixels.
+#'   `"linear"` shrink points as the view zooms out, which keeps a dense
+#'   embedding readable, but both floor at one pixel once the camera scale drops
+#'   below `1 / point_size`. `"constant"` sizes points in literal pixels.
 #' @param opacity Point opacity in `[0, 1]`.
 #' @param color_mode How to read the `color` column. `"auto"` decides from its
 #'   type, and `"categorical"` or `"continuous"` forces one of the two.
 #'   `"continuous"` needs a numeric `color`.
-#' @param colormap Color ramp for continuous coloring: `"viridis"`, `"rdbu"`,
+#' @param colormap Colour ramp for continuous colouring: `"viridis"`, `"rdbu"`,
 #'   `"ltc"` (an earthy teal to sand to rust sequential ramp) or `"ltcdiv"`
 #'   (its diverging counterpart, neutral cream at the midpoint).
 #' @param vmin,vmax Low and high ends of the continuous colour range. `NULL`
@@ -61,30 +61,20 @@
 #'   the canvas border does not clip the outermost points.
 #' @param show_axes Draw the axis frame and ticks. Embeddings usually hide their
 #'   axes.
-#' @param show_legend Draw the legend (discrete swatches or a colorbar).
+#' @param show_legend Draw the legend (discrete swatches or a colour bar).
 #' @param bounded_view Keep pan and zoom inside the data: zooming out stops at
 #'   the view that shows all of it, a pan stops at its edges, and zooming in
 #'   stops at 1/10,000 of its range. `FALSE` lets the view move freely. Either
 #'   way, a double-click or the reset button in the top right corner of the plot
 #'   goes back to the view of all the data. A double-click also clears the lasso
 #'   selection.
-#' @param theme Optional named list of theme overrides (colors, fonts, ...),
-#'   merged over the component defaults in the browser. `NULL` uses the default
-#'   theme.
-#'   Its `padding` entry is the space in px between the edge of the widget and
-#'   the plot: one number for every side, or numbers named `top`, `right`,
-#'   `bottom` and `left` in a list or vector. A side left out keeps the default
-#'   of 10.
-#'   Its `categorical` entry is an ordered palette: the colours go to the
-#'   categories in order, and names on the colours are not matched to them.
-#'   It can also name a built-in palette, as for [km()]. The default gives up
-#'   to six categories the six hues of Paul Tol's bright scheme, and more
-#'   categories the 20-, 28- or 100-colour palette; a missing value is grey.
-#'   A colour given as a CSS custom property, such as
-#'   `background = "var(--bg)"`, takes the value the page gives it when the plot
-#'   draws. When the page later changes the property, the parts drawn on a
-#'   canvas keep the old colour until the plot draws again. To update them,
-#'   resize the widget or render it again.
+#' @template param-theme
+#' @templateVar theme_palette Its `categorical` entry is an ordered palette: the
+#'   colours go to the categories in order, and names on the colours are not
+#'   matched to them. It can also name a built-in palette, as for [km()]. The
+#'   default gives up to six categories the six hues of Paul Tol's bright
+#'   scheme, and more categories the 20-, 28- or 100-colour palette; a missing
+#'   value is grey.
 #' @param width,height Widget dimensions (any valid CSS size).
 #' @param element_id Optional explicit DOM id.
 #' @param link_group Name of a link group: a selection or hover in this plot

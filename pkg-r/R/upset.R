@@ -1,13 +1,14 @@
 #' UpSet plot of set intersections
 #'
 #' `upset()` draws set intersections as a bar chart over a membership matrix.
-#' Venn diagrams become hard to read past four sets. UpSet replaces the areas with an explicit matrix, so it scales to
-#' dozens of sets and stays exact.
+#' A matrix of sets and intersections takes the place of the areas of a Venn
+#' diagram, so the plot stays readable for dozens of sets, where a Venn diagram
+#' is hard to read past four.
 #'
 #' Intersections are exclusive: a column counts the elements in exactly that
 #' combination of sets and in no other set. The columns therefore sum to the
 #' union, with no element counted twice, and a small `A + B` bar next to large
-#' `A` and `B` bars is evidence of mutual exclusivity, not an artefact.
+#' `A` and `B` bars shows mutual exclusivity.
 #' [upset_intersections()] computes them from a logical matrix.
 #'
 #' Each set takes a colour of its own by default, on its set-size bar, its
@@ -51,16 +52,7 @@
 #'   every bar and filled dot. With `"set"` or `"degree"`, it fills only the
 #'   marks the mode leaves without a colour of their own.
 #' @param y_label Axis label for the intersection bars.
-#' @param theme Optional named list of theme overrides.
-#'   Its `padding` entry is the space in px between the edge of the widget and
-#'   the plot: one number for every side, or numbers named `top`, `right`,
-#'   `bottom` and `left` in a list or vector. A side left out keeps the default
-#'   of 10.
-#'   A colour given as a CSS custom property, such as
-#'   `background = "var(--bg)"`, takes the value the page gives it when the plot
-#'   draws. When the page later changes the property, the parts drawn on a
-#'   canvas keep the old colour until the plot draws again. To update them,
-#'   resize the widget or render it again.
+#' @template param-theme
 #' @param width,height Widget dimensions (any valid CSS size).
 #' @param element_id Optional explicit DOM id.
 #' @param color_by How to colour the plot:

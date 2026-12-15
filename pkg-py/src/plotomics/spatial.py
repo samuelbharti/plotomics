@@ -39,15 +39,15 @@ class Spatial(PlotomicsWidget):
 
     This is the layout of a spatial transcriptomics experiment, with the
     capture spots on the slide drawn on top of the H&E section they came from.
-    For a spatial assay the tissue is the axis, and a cluster that traces the
-    edge of an invasive front shows something an embedding cannot.
+    A cluster that follows a structure of the tissue, such as the edge of an
+    invasive front, shows on the image.
 
     The image and the spots share one "contain" fit, computed once, so the
     spots stay in place over the histology on resize, in full screen and on a
     high-DPI display.
 
     ``color`` can be strings (categorical, discrete legend) or numbers
-    (continuous, sequential ramp with a colourbar), so one view can switch
+    (continuous, sequential ramp with a colour bar), so one view can switch
     between colouring by cluster and by a gene's expression. The legend sits in
     a gutter to the right of the image, so it never covers the tissue.
 
@@ -94,7 +94,7 @@ class Spatial(PlotomicsWidget):
         neighbouring spots touch.
     levels, colors:
         Fix the categorical order and colours. ``None`` takes the categories of
-        a pandas ``Categorical`` color, else the distinct values (text in
+        a pandas ``Categorical`` ``color``, else the distinct values (text in
         natural order, "2" before "10"; numbers by value), and the theme
         palette. When ``levels`` is given, ``colors`` needs one entry per
         level, and without ``levels`` at least one per level. Values of
@@ -129,14 +129,15 @@ class Spatial(PlotomicsWidget):
     show_image, show_legend:
         Toggle the underlay and the legend.
     theme:
-        Optional theme overrides, forwarded to the JS renderer.
-        Its ``padding`` entry is the space in px between the edge of the widget
-        and the plot: one number for every side, or a dict with any of the keys
-        ``top``, ``right``, ``bottom`` and ``left``. A side left out keeps the
-        default of 10.
+        Optional dict of theme overrides, such as colours and fonts, merged
+        over the defaults of the plot in the browser. ``None`` uses the default
+        theme. Its ``padding`` entry is the space in px between the edge of the
+        widget and the plot: one number for every side, or a dict with any of
+        the keys ``top``, ``right``, ``bottom`` and ``left``. A side left out
+        keeps the default of 10.
         Its ``categorical`` entry is an ordered palette: a list of colours that
-        go to the categories in order. Colours are not matched by name. It
-        can also name a built-in palette, as for :class:`~plotomics.Km`. The
+        go to the categories in order. Colours are not matched by name. It can
+        also name a built-in palette, as for :class:`~plotomics.Km`. The
         default gives up to six categories the six hues of Paul Tol's bright
         scheme, and more categories the 20-, 28- or 100-colour palette; a
         missing value is grey.

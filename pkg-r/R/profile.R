@@ -3,9 +3,9 @@
 #' `bioprofile()` draws an ordered bar profile whose categories collapse into
 #' coloured header blocks. It was built for the 96-context mutational signature
 #' plot, where the bars are the trinucleotide contexts and the six blocks are
-#' the substitution classes. That layout is conventional enough that readers
-#' parse it without a legend. The widget works for any ordered categorical
-#' profile that groups into runs, hence the generic name.
+#' the substitution classes. This layout is the standard one and reads without a
+#' legend. The widget works for any ordered categorical profile that groups into
+#' runs, hence the generic name.
 #'
 #' Bars are drawn on a canvas, so a few thousand bins (a binned copy-number
 #' profile, a coverage track) work as well as 96 contexts.
@@ -35,18 +35,10 @@
 #'   A group name too long for its block is cut with an ellipsis, and hovering
 #'   a block shows its group, its number of bars and their total.
 #' @param y_label Axis label.
-#' @param theme Optional named list of theme overrides.
-#'   Its `padding` entry is the space in px between the edge of the widget and
-#'   the plot: one number for every side, or numbers named `top`, `right`,
-#'   `bottom` and `left` in a list or vector. A side left out keeps the default
-#'   of 10.
-#'   Its `categorical` entry is an ordered palette: the colours go to the groups
-#'   in order, and names on the colours are not matched to them.
-#'   A colour given as a CSS custom property, such as
-#'   `background = "var(--bg)"`, takes the value the page gives it when the plot
-#'   draws. When the page later changes the property, the parts drawn on a
-#'   canvas keep the old colour until the plot draws again. To update them,
-#'   resize the widget or render it again.
+#' @template param-theme
+#' @templateVar theme_palette Its `categorical` entry is an ordered palette: the
+#'   colours go to the groups in order, and names on the colours are not matched
+#'   to them.
 #' @param width,height Widget dimensions (any valid CSS size).
 #' @param element_id Optional explicit DOM id.
 #' @param subtitle,caption Optional text around the plot, each a single

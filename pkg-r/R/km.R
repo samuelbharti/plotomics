@@ -2,32 +2,30 @@
 #'
 #' `km()` draws a right-continuous step curve per stratum, with censoring ticks,
 #' an optional pointwise confidence band and the number-at-risk table
-#' underneath. The table is on by default, because without it a survival curve
-#' hides how much of its tail rests on a handful of patients, and readers
-#' over-read that tail.
+#' underneath. The table is on by default: it shows how many patients each part
+#' of a curve rests on, and the tail of a curve often rests on a handful.
 #'
 #' The widget draws the estimates it is given and computes none itself. From a
 #' `survfit` object it reads the estimates off the fit, and a data frame is used
-#' as given. Either way the numbers on screen are the ones your model produced,
-#' so a figure rendered here and the same figure rendered by `plot()` cannot
-#' disagree about where a curve steps.
+#' as given. Either way each curve steps at the times and values of the
+#' estimates, where `plot()` of the same fit steps.
 #'
 #' @param data Either a `survival::survfit` object, or a data frame with numeric
 #'   `time` and `surv` columns and optional `lower`, `upper`, `group` and
 #'   `n_risk` columns. `n_risk` is the number at risk just before each row's
-#'   time; the tooltip shows it, and a `survfit` gives it. A stratum whose
-#'   first row comes after time 0 starts at 100% at time 0, as a Kaplan-Meier
-#'   curve does. Within a stratum, the rows need to be in ascending time order. A
-#'   row with a missing `time` or `surv` (`NA` or `NaN`) is left out with a
-#'   warning, so the step before it runs on to the next row. An infinite `time`
-#'   is not drawn, and a missing or infinite `lower` or `upper` leaves a gap in
-#'   the band. Both give a warning, as in Python, except for the bounds of a
-#'   `survfit`, which are `NA` where the fit has no interval. When the variable
-#'   names can be read from the formula of the fit, a `survfit` stratum is named
-#'   by its levels alone: `"sex=1, ph.ecog=0"` becomes `"1, 0"`. Otherwise the
-#'   name survfit gives is kept. A `survfit` of a Cox model with several
-#'   `newdata` rows draws one curve per row, named by the row names of `newdata`
-#'   (`"1"`, `"2"`, ... unless set).
+#'   time; the tooltip shows it, and a `survfit` gives it. A stratum whose first
+#'   row comes after time 0 starts at 100% at time 0, as a Kaplan-Meier curve
+#'   does. Within a stratum, the rows need to be in ascending time order. A row
+#'   with a missing `time` or `surv` (`NA` or `NaN`) is left out with a warning,
+#'   so the step before it runs on to the next row. An infinite `time` is not
+#'   drawn, and a missing or infinite `lower` or `upper` leaves a gap in the
+#'   band. Both give a warning, except for the bounds of a `survfit`, which are
+#'   `NA` where the fit has no interval. When the variable names can be read
+#'   from the formula of the fit, a `survfit` stratum is named by its levels
+#'   alone: `"sex=1, ph.ecog=0"` becomes `"1, 0"`. Otherwise the name survfit
+#'   gives is kept. A `survfit` of a Cox model with several `newdata` rows draws
+#'   one curve per row, named by the row names of `newdata` (`"1"`, `"2"`, ...
+#'   unless set).
 #' @param groups Character vector fixing the stratum order and colour
 #'   assignment. Defaults to the levels of a factor `group` column that have
 #'   rows, or else to order of appearance.
@@ -43,8 +41,8 @@
 #'   both `risk_counts` and `risk_times`. A missing count (`NA`) reads "NA" in
 #'   the table.
 #' @param p_label Optional annotation drawn inside the panel, e.g.
-#'   `"log-rank p = 0.02"`. The widget does not compute it: pass what your test
-#'   returned. `p_label_position` sets the corner it goes in.
+#'   `"log-rank p = 0.02"`. The widget does not compute it: pass the result of a
+#'   test as text. `p_label_position` sets the corner it goes in.
 #' @param show_ci,show_censors,show_risk_table,show_legend Toggle the confidence
 #'   band, censoring ticks, at-risk table and legend.
 #' @param y_from_zero Start the y axis at zero. This is on by default and is
@@ -52,31 +50,23 @@
 #'   separation between curves.
 #' @param line_width Curve stroke width in pixels.
 #' @param x_label,y_label Axis titles.
-#' @param theme Optional named list of theme overrides.
-#'   Its `padding` entry is the space in px between the edge of the widget and
-#'   the plot: one number for every side, or numbers named `top`, `right`,
-#'   `bottom` and `left` in a list or vector. A side left out keeps the default
-#'   of 10.
-#'   Its `categorical` entry is an ordered palette: the colours go to the strata
-#'   in order, and names on the colours are not matched to them. It can also
-#'   name a built-in palette: `"tol-bright"`, the default, `"tol-muted"`,
-#'   `"okabe-ito"`, `"tableau-10"`, `"palette-20"`, `"palette-28"` or
-#'   `"palette-100"`. The default gives up to six strata the six hues of Paul
-#'   Tol's bright scheme, and more strata the 20-, 28- or 100-colour palette.
-#'   A colour given as a CSS custom property, such as
-#'   `background = "var(--bg)"`, takes the value the page gives it when the plot
-#'   draws. When the page later changes the property, the parts drawn on a
-#'   canvas keep the old colour until the plot draws again. To update them,
-#'   resize the widget or render it again.
+#' @template param-theme
+#' @templateVar theme_palette Its `categorical` entry is an ordered palette: the
+#'   colours go to the strata in order, and names on the colours are not matched
+#'   to them. It can also name a built-in palette: `"tol-bright"`, the default,
+#'   `"tol-muted"`, `"okabe-ito"`, `"tableau-10"`, `"palette-20"`,
+#'   `"palette-28"` or `"palette-100"`. The default gives up to six strata the
+#'   six hues of Paul Tol's bright scheme, and more strata the 20-, 28- or
+#'   100-colour palette.
 #' @param width,height Widget dimensions (any valid CSS size).
 #' @param element_id Optional explicit DOM id.
 #' @param censor Optional data frame of censoring ticks, with numeric `time` and
-#'   `surv` columns and an optional `group` column naming each tick's stratum,
-#'   as Python's `Km(censor=)` takes. The column names need to match exactly.
-#'   With a `survfit` object, the ticks are read off the fit unless `censor` is
-#'   given. A tick with a missing or infinite `time` or `surv` has no place on
-#'   the plot and is left out with a warning, as in Python. `censor` comes
-#'   after the arguments of earlier releases, so those keep their positions.
+#'   `surv` columns and an optional `group` column naming each tick's stratum.
+#'   The column names need to match exactly. With a `survfit` object, the ticks
+#'   are read off the fit unless `censor` is given. A tick with a missing or
+#'   infinite `time` or `surv` has no place on the plot and is left out with a
+#'   warning. `censor` comes after the arguments of earlier releases, so those
+#'   keep their positions.
 #' @param legend_title Optional title for the stratum legend, such as the
 #'   name of the variable the strata come from, in bold. In a legend in a row
 #'   it comes first, with a colon; in a legend at the right it sits above the

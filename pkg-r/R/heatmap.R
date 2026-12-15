@@ -3,10 +3,10 @@
 #' `bioheatmap()` draws a heatmap of a large expression matrix (samples x genes)
 #' on the GPU. The matrix is uploaded to the GPU as a single texture and
 #' colormapped in a fragment shader (via `regl`), so matrices with a million or
-#' more cells pan and zoom smoothly. The colorbar legend and the row and column
-#' tick labels are vector overlays. When rows or columns are too tight for every
-#' label, every second, third or fourth label is drawn, and zooming in shows the
-#' rest.
+#' more cells stay interactive under pan and zoom. The colour bar legend and the
+#' row and column tick labels are vector overlays. When rows or columns are too
+#' tight for every label, every second, third or fourth label is drawn, and
+#' zooming in shows the rest.
 #'
 #' A matrix with more rows or columns than the plot has pixels is pooled for
 #' drawing: each pixel shows the mean of the cells under it, so a lone outlier
@@ -30,32 +30,21 @@
 #'   of the colour range and the z-score, with a warning. Where several rows or
 #'   columns share a pixel, the pixel shows the mean of their finite cells, so
 #'   it is grey only when all of them are missing.
-#' @param colormap Color ramp: sequential `"viridis"` or `"ltc"` (an earthy
+#' @param colormap Colour ramp: sequential `"viridis"` or `"ltc"` (an earthy
 #'   teal to sand to rust ramp), or diverging `"rdbu"` or `"ltcdiv"` (its
 #'   counterpart, neutral cream at the midpoint). `NULL` (the default) uses
 #'   `"rdbu"` when `z_score` is `TRUE`, so values above and below the row
 #'   mean get opposite colours, and `"viridis"` otherwise.
-#' @param z_score Logical. If `TRUE`, each row is z-score normalized before
-#'   coloring (a row-centered heatmap).
-#' @param vmin,vmax Lower and upper clamp of the color domain. `NULL` (the
+#' @param z_score Logical. If `TRUE`, each row is z-score normalised before
+#'   colouring (a row-centred heatmap).
+#' @param vmin,vmax Lower and upper clamp of the colour domain. `NULL` (the
 #'   default) auto-scales from the data. For a diverging colormap the auto
 #'   domain is symmetric about zero, and a positive `vmax` or a negative `vmin`
 #'   given alone is mirrored about zero, so zero keeps the neutral colour.
-#' @param show_colorbar Logical. Whether to draw the colorbar legend.
-#' @param legend_title Colorbar title. `NULL` (the default) uses `"value"`, or
+#' @param show_colorbar Logical. Whether to draw the colour bar legend.
+#' @param legend_title Colour bar title. `NULL` (the default) uses `"value"`, or
 #'   `"z-score"` when `z_score = TRUE`.
-#' @param theme Optional named list of theme overrides (colors, fonts, ...),
-#'   merged over the component defaults in the browser. `NULL` uses the default
-#'   theme.
-#'   Its `padding` entry is the space in px between the edge of the widget and
-#'   the plot: one number for every side, or numbers named `top`, `right`,
-#'   `bottom` and `left` in a list or vector. A side left out keeps the default
-#'   of 10.
-#'   A colour given as a CSS custom property, such as
-#'   `background = "var(--bg)"`, takes the value the page gives it when the plot
-#'   draws. When the page later changes the property, the parts drawn on a
-#'   canvas keep the old colour until the plot draws again. To update them,
-#'   resize the widget or render it again.
+#' @template param-theme
 #' @param width,height Widget dimensions (any valid CSS size).
 #' @param element_id Optional explicit DOM id.
 #' @param link_group Name of a link group: a selection or hover in this plot

@@ -36,9 +36,9 @@ copy_number_heatmap(
 }
 \arguments{
 \item{segments}{A data frame with a row per segment: its sample, its
-chromosome, its start and end in base pairs and its value. The column
-names of CBS output and of TCGA and GDC segment files are found
-without help, as for \code{\link[=copy_number]{copy_number()}}.}
+chromosome, its start and end in base pairs and its value. The column names
+of CBS output and of TCGA and GDC segment files are recognised, as for
+\code{\link[=copy_number]{copy_number()}}.}
 
 \item{sample, chrom, start, end, value}{The names of the columns of
 \code{segments} that hold the sample, the chromosome, the start, the end and
@@ -89,13 +89,12 @@ the chromosome names, \code{y_label} left of the rows. \code{NULL} draws no
 \item{legend_title}{The title of the colour bar, which also names the
 value in the tooltip.}
 
-\item{theme}{Optional named list of theme overrides (colors, fonts, ...),
-merged over the component defaults in the browser. \code{NULL} uses the default
-theme.
-Its \code{padding} entry is the space in px between the edge of the widget and
-the plot: one number for every side, or numbers named \code{top}, \code{right},
-\code{bottom} and \code{left} in a list or vector. A side left out keeps the default
-of 10.
+\item{theme}{Optional named list of theme overrides, such as colours and
+fonts, merged over the defaults of the plot in the browser. \code{NULL} uses the
+default theme. Its \code{padding} entry is the space in px between the edge of
+the widget and the plot: one number for every side, or numbers named
+\code{top}, \code{right}, \code{bottom} and \code{left} in a list or vector. A side left out
+keeps the default of 10.
 A colour given as a CSS custom property, such as
 \code{background = "var(--bg)"}, takes the value the page gives it when the plot
 draws. When the page later changes the property, the parts drawn on a

@@ -42,7 +42,7 @@ network(
 \item{nodes}{A data frame of nodes, with an \code{id} column (coerced to
 character). Optional columns are \code{x} and \code{y} (precomputed coordinates),
 \code{size} (node radius in px), \code{group} (categorical, mapped to a palette
-color), \code{label} (display name, \code{id} by default), \code{value} (numeric, mapped
+colour), \code{label} (display name, \code{id} by default), \code{value} (numeric, mapped
 to a colour scale, see \code{colormap}) and \code{color} (a colour per node, any
 CSS or R colour). A factor \code{group} fixes the order of the legend and the
 colours to its levels, and keeps unused levels in the legend, the way
@@ -56,7 +56,7 @@ place of the legend of the groups, and with a \code{color} column and no
 
 \item{edges}{A data frame of edges with columns \code{source} and \code{target} holding
 node ids, an optional numeric \code{weight} column, and an optional \code{color}
-column giving a per-edge color (edges without one take
+column giving a per-edge colour (edges without one take
 \code{default_edge_color}). Edge width follows the absolute weight, scaled over
 the weights in the graph to 1.7-6 px, and the layout pulls nodes together
 by the absolute weight, so a negative weight (as in a correlation network)
@@ -67,7 +67,7 @@ missing) or \code{"precomputed"} (require and use \code{x}/\code{y} from \code{n
 
 \item{iterations}{Number of ForceAtlas2 iterations (bounded internally).}
 
-\item{default_node_color}{Fallback node color for nodes without a \code{group}.}
+\item{default_node_color}{Fallback node colour for nodes without a \code{group}.}
 
 \item{default_edge_color}{Colour of an edge with no colour of its own.
 \code{NULL} (the default) takes the theme background with a fifth of the
@@ -86,7 +86,7 @@ the label of the smaller node is left out.}
 \code{A -> B} and \code{B -> A} are kept as distinct edges; when \code{FALSE} (the default)
 the graph is undirected and a reciprocal pair collapses to one line.}
 
-\item{palette}{Optional character vector of hex colors that replaces the
+\item{palette}{Optional character vector of hex colours that replaces the
 default categorical palette of the node groups.}
 
 \item{show_legend}{Draw a legend of the node groups, where
@@ -98,15 +98,15 @@ stops at 1/10,000 of its range. \code{FALSE} lets the view move freely. Either
 way, a double-click or the reset button in the top right corner of the plot
 goes back to the view of the whole graph.}
 
-\item{theme}{Optional named list of theme overrides (colors, fonts, ...),
-merged over the component defaults in the browser. \code{NULL} uses the default
-theme.
-Its \code{padding} entry is the space in px between the edge of the widget and
-the plot: one number for every side, or numbers named \code{top}, \code{right},
-\code{bottom} and \code{left} in a list or vector. A side left out keeps the default
-of 10.
-Its \code{categorical} entry is an ordered palette: the colours go to the node
-groups in order, and names on the colours are not matched to them.
+\item{theme}{Optional named list of theme overrides, such as colours and
+fonts, merged over the defaults of the plot in the browser. \code{NULL} uses the
+default theme. Its \code{padding} entry is the space in px between the edge of
+the widget and the plot: one number for every side, or numbers named
+\code{top}, \code{right}, \code{bottom} and \code{left} in a list or vector. A side left out
+keeps the default of 10.
+Its \code{categorical} entry is an ordered palette: the
+colours go to the node groups in order, and names on the colours are not
+matched to them.
 A colour given as a CSS custom property, such as
 \code{background = "var(--bg)"}, takes the value the page gives it when the plot
 draws. When the page later changes the property, the parts drawn on a
@@ -193,7 +193,7 @@ nodes have no coordinates, a bounded ForceAtlas2 layout places them in the
 browser; otherwise the given \code{x} and \code{y} are used. Categorical node groups
 take the theme's palette: Paul Tol's bright palette (colour-blind safe) for
 up to 7 groups, and a 20-colour palette past 7. Hovering over a node
-fades the rest of the graph and keeps the node, its neighbors and their
+fades the rest of the graph and keeps the node, its neighbours and their
 edges in full colour, and zoom and pan use sigma's camera. When the nodes
 have groups, a legend of the groups sits where \code{legend_position} puts it.
 A numeric \code{value} column, such as a log2 fold change, colours the nodes on

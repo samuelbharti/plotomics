@@ -37,7 +37,7 @@ class IGV(PlotomicsWidget):
         genome, so igv.js starts with no reference loaded, as ``genome: null``
         does in JavaScript. For an assembly igv.js does not know, pass a
         ``config`` with a ``reference``. Tracks need a genome, so ``None``
-        with ``tracks`` and no ``config`` raises an error, as in R.
+        with ``tracks`` and no ``config`` raises an error.
     locus:
         Optional initial locus, e.g. ``"chr8:127,736,588-127,739,371"``, or a
         gene symbol.

@@ -35,7 +35,7 @@ volcano(
 tooltips and top-hit labels. A \code{y} of \code{Inf} (p = 0) is drawn just above the
 highest finite value and the p-value threshold, and counts as significant.
 Rows with \code{NA} or \code{NaN} in \code{x} or \code{y}, or a \code{y} of \code{-Inf}, are not drawn,
-and a warning gives their count. Python gives the same warning.}
+and a warning gives their count.}
 
 \item{fc_threshold}{Absolute log2 fold-change cutoff for calling a hit.}
 
@@ -45,7 +45,7 @@ and a warning gives their count. Python gives the same warning.}
 
 \item{opacity}{Point opacity in \verb{[0, 1]}.}
 
-\item{colors}{Optional named list of hex colors for the three point classes:
+\item{colors}{Optional named list of hex colours for the three point classes:
 \code{up}, \code{down} and \code{ns} (not significant). \code{NULL} (the default) uses the
 component's built-in palette.}
 
@@ -76,13 +76,12 @@ stops at 1/10,000 of its range. \code{FALSE} lets the view move freely. Either
 way, a double-click or the reset button in the top right corner of the plot
 goes back to the view of all the data.}
 
-\item{theme}{Optional named list of theme overrides (colors, fonts, ...),
-merged over the component defaults in the browser. \code{NULL} uses the default
-theme.
-Its \code{padding} entry is the space in px between the edge of the widget and
-the plot: one number for every side, or numbers named \code{top}, \code{right},
-\code{bottom} and \code{left} in a list or vector. A side left out keeps the default
-of 10.
+\item{theme}{Optional named list of theme overrides, such as colours and
+fonts, merged over the defaults of the plot in the browser. \code{NULL} uses the
+default theme. Its \code{padding} entry is the space in px between the edge of
+the widget and the plot: one number for every side, or numbers named
+\code{top}, \code{right}, \code{bottom} and \code{left} in a list or vector. A side left out
+keeps the default of 10.
 A colour given as a CSS custom property, such as
 \code{background = "var(--bg)"}, takes the value the page gives it when the plot
 draws. When the page later changes the property, the parts drawn on a
