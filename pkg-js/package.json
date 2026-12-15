@@ -117,7 +117,8 @@
     "lint": "tsc --noEmit",
     "docs:build": "typedoc",
     "test": "vitest run",
-    "test:browser": "vitest run --config vitest.browser.config.ts"
+    "test:browser": "vitest run --config vitest.browser.config.ts",
+    "bench": "vitest run --config vitest.bench.config.ts"
   },
   "dependencies": {
     "@types/d3-hierarchy": "^3.1.7",
