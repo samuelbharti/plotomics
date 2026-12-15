@@ -90,12 +90,15 @@ reference:
   desc: >
     Copy number, GISTIC scores, GWAS p-values and the distances between
     mutations along every chromosome, on one genome axis that zooms in to
-    10 kb.
+    10 kb; and the chromosomes as ideograms, with variants and copy number
+    on them.
   contents:
   - copy_number
+  - copy_number_heatmap
   - gistic
   - manhattan
   - rainfall
+  - karyotype
 - title: Genome and chromatin
   desc: Contact matrices and a genome browser.
   contents:

@@ -86,7 +86,7 @@ tutorial.
 | An AnnData object from scanpy | [Single-cell data with scanpy](articles/single-cell.qmd) |
 | A results table from DESeq2, edgeR or limma | [Differential expression results](articles/differential-expression.qmd) |
 | A MAF file of somatic mutations, with a clinical table | [Mutations from a MAF file](articles/cancer-genomics.qmd) |
-| Copy number segments, a GISTIC 2.0 run, GWAS summary statistics or the SNVs of a tumour | [Plots along the whole genome](articles/genome-wide-plots.qmd) |
+| Copy number segments, a GISTIC 2.0 run, GWAS summary statistics, the SNVs of a tumour or the variants of a MAF on a karyotype | [Plots along the whole genome](articles/genome-wide-plots.qmd) |
 | A notebook or an app to put the plots in | [Plots in notebooks and apps](articles/apps.qmd) |
 
 [Get started](get-started.qmd) shows the steps every plot shares. The

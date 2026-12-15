@@ -48,6 +48,19 @@ be behind the tag.
   rainfall plot draws each SNV of one tumour at its distance to the SNV
   before it, on a log axis, coloured by its class on the pyrimidine strand.
   The article "Plots along the whole genome" has a section on each.
+- Karyotype and copy number heatmap: `karyotype()` in R, `Karyotype` in
+  Python and `createKaryotype()` in JavaScript draw the chromosomes as
+  ideograms, with the Giemsa bands of hg38 or hg19 (from the cytoband tables
+  of maftools) or of another genome. Beside them go a tick at each variant,
+  coloured by its class, a block over each copy number segment, coloured by
+  its value, and a strip of the number of variants in each megabase. The
+  chromosomes stand upright in rows or lie flat one under the other, and
+  100,000 variants draw in about 0.1 s. `copy_number_heatmap()` in R and
+  `CopyNumberHeatmap` in Python draw the segments of a cohort on the genome
+  axis as a heatmap, one row per sample: the genome plot in JavaScript has
+  a fourth kind, `"matrix"`. A pixel over several segments takes the value
+  farthest from 0, and 2,000 samples draw in well under a second. The
+  article "Plots along the whole genome" has a section on each.
 
 ### Changed
 

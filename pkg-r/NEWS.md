@@ -15,6 +15,12 @@
   `rainfall()` draws each SNV of one tumour at its distance to the SNV
   before it, on a log axis, coloured by its substitution class. Both draw
   their points with WebGL.
+* `karyotype()` draws the chromosomes as ideograms with their Giemsa bands,
+  with the variants and the copy number segments of a sample beside them
+  and a strip of the number of variants per Mb. `karyotypeOutput()` and
+  `renderKaryotype()` are its Shiny bindings. `copy_number_heatmap()` draws
+  the segments of a cohort on the genome axis as a heatmap, one row per
+  sample.
 * A new article, "Plots along the whole genome", on the website.
 
 ## Changes

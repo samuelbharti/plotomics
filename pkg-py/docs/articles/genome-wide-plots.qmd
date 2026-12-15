@@ -7,7 +7,7 @@ axis, chromosome 1 on the left. The wheel zooms in, down to 10 kb, and a
 drag pans. A double-click on a chromosome fills the plot with it, and a
 second double-click shows the whole genome again. Once the view holds less
 than one chromosome, the tick labels name the chromosome and the position
-in Mb.
+in Mb. The last section, the karyotype, draws each chromosome on its own.
 
 The data are the copy number segments and a GISTIC 2.0 run of TCGA LAML,
 the acute myeloid leukaemia cohort shipped in maftools, on hg19; a GWAS of
@@ -84,6 +84,36 @@ The axis has the chromosomes of the assembly, 1 to 22, X and Y, with X
 and Y left out when no segment sits on them. Keep a set of chromosomes with
 `chromosomes`, start on one region with `region`, and give the lengths of
 another genome with `chrom_sizes`.
+
+### A heatmap of the cohort
+
+Drawn over each other, the segments of 191 patients hide each other.
+`CopyNumberHeatmap` gives each sample a row of its own, with the genome
+across, and fills each segment of the sample in its row in the colour of
+its value. Where a row is thinner than a pixel, or a segment narrower, the
+pixel takes the value farthest from 0 of those on it, so a short change
+stays in sight. The rows follow the order of the samples in the table;
+`samples` gives another order, and keeps only the samples it names.
+
+```{python}
+from plotomics import CopyNumberHeatmap
+
+CopyNumberHeatmap(
+    seg,
+    assembly="hg19",
+    legend_title="segment mean",
+    title="Copy number of an AML cohort",
+    subtitle=f"TCGA LAML, {len(seg):,} CBS segments of {seg['Sample'].nunique()} patients on hg19, one row each",
+)
+```
+
+In ten patients, segment means under -0.3 cover more than half of
+chromosome 5 from 90 Mb to its end: the loss of 5q is a blue block in their
+rows. Hover a row to read its sample, the locus of the segment under the
+pointer and its segment mean. The chromosome names are over the rows, and
+the wheel, a drag and a double-click zoom and pan as in the plots above.
+Each row has its sample name at its left when the rows are tall enough for
+one.
 
 ## GISTIC peaks
 
@@ -232,7 +262,74 @@ chromosomes 8, 12 and 17 are clusters; the longest, 22 SNVs in 6.4 kb at
 124.1 Mb on chromosome 8, holds 21 C>T. Hover a point to read its gene and
 its change, its locus, its distance and its class.
 
-Data: TCGA LAML, with its CBS segments and its GISTIC 2.0 run, and the
-SNVs of TCGA-A8-A08B of TCGA BRCA, as shipped in maftools. The GWAS of
-type 2 diabetes is study GCST90468151 of the GWAS Catalog (Loya et al.
-2025, Nature Genetics), released under CC0 1.0.
+## Karyotype
+
+A karyotype draws each chromosome on its own, as an ideogram with its
+Giemsa bands and its centromere, to scale and with an axis in Mb.
+`Karyotype` puts marks beside the ideograms: a tick at each variant,
+coloured by its class, and a block over each copy number segment, coloured
+by its value. The bands of hg19 and hg38 come with the package, from the
+cytoband tables of maftools; give the bands of another genome with
+`cytobands`.
+
+`Karyotype` reads a MAF as it is. It finds the chromosome, the position,
+the variant class, the gene, the protein change and the sample. TCGA files
+number X as 23, as this MAF does, and the karyotype puts those variants on
+X. When both tables have a sample column, `sample` picks one patient from
+each.
+
+```{python}
+from plotomics import Karyotype
+
+laml = pd.read_csv(MAFTOOLS + "tcga_laml.maf.gz", sep="\t", comment="#")
+seg_3009 = pd.read_csv(MAFTOOLS + "TCGA.AB.3009.hg19.seg.txt", sep="\t")
+n_3009 = (laml["Tumor_Sample_Barcode"] == "TCGA-AB-3009").sum()
+Karyotype(
+    laml,
+    seg_3009,
+    sample="TCGA-AB-3009",
+    assembly="hg19",
+    color_limit=1,
+    title="Variants and copy number of TCGA-AB-3009",
+    subtitle=f"TCGA LAML on hg19: {n_3009} somatic variants by class, {len(seg_3009)} CBS segments",
+)
+```
+
+The chromosomes stand upright side by side, the short arm at the top, in as
+many rows as their names need. The segments run left of each ideogram and
+the ticks right of it. Of the 42 variants of this patient, 25 are missense,
+8 silent and 5 frameshift insertions, among them RUNX1 on chromosome 21 and
+WT1 on chromosome 11. Most of chromosome Y, from 2.7 to 59.0 Mb, sits in
+two segments with means of -0.44 and -0.39, which draw in blue. Hover a
+band, a tick or a block to read it.
+
+### The variants of a cohort
+
+Without `sample`, every variant of the table draws. `layout="stacked"` lays
+the chromosomes flat, one under the other, the short arm at the left, and
+`density=True` adds a strip of the number of variants in each megabase,
+from pale to dark.
+
+```{python}
+Karyotype(
+    laml,
+    assembly="hg19",
+    layout="stacked",
+    density=True,
+    title="Somatic variants of an AML cohort",
+    subtitle=f"TCGA LAML on hg19: {len(laml):,} variants of {laml['Tumor_Sample_Barcode'].nunique()} patients by class, and their number per Mb",
+)
+```
+
+The darkest steps of the strip are the genes mutated in many patients: 56
+variants fall on chromosome 2 from 25 to 26 Mb, 54 of them in DNMT3A; 54 on
+chromosome 13 from 28 to 29 Mb, 52 of them in FLT3; and 34 on chromosome 5
+from 170 to 171 Mb, all in NPM1. The ticks of one pixel in one colour draw
+once, so 100,000 variants draw in about 0.1 s on a desktop.
+
+Data: TCGA LAML, with its CBS segments, its GISTIC 2.0 run and the segments
+of TCGA-AB-3009, and the SNVs of TCGA-A8-A08B of TCGA BRCA, as shipped in
+maftools. The cytobands of hg19 and hg38 come from the cytoband tables
+shipped in maftools. The GWAS of type 2 diabetes is study GCST90468151 of
+the GWAS Catalog (Loya et al. 2025, Nature Genetics), released under CC0
+1.0.

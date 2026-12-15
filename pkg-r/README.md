@@ -10,7 +10,7 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](https://github.com/samuelbharti/plotomics/blob/main/LICENSE)
 <!-- badges: end -->
 
-plotomics brings twenty-one GPU- and canvas-accelerated bioinformatics widgets to
+plotomics brings twenty-three GPU- and canvas-accelerated bioinformatics widgets to
 R through [htmlwidgets](https://www.htmlwidgets.org). A shared JavaScript core
 draws them. Every widget renders in the RStudio Viewer, R Markdown, Quarto and
 Shiny, and each has a matching `*Output()` / `render*()` pair for Shiny apps.
@@ -92,7 +92,7 @@ km(survival::survfit(survival::Surv(time, status) ~ sex,
 | Single-cell and spatial | `embedding()`, `spatial()` |
 | Cohort and variant | `oncoplot()`, `lollipop()`, `km()`, `bioprofile()` |
 | Sets, hierarchies, networks | `upset()`, `treemap()`, `network()` |
-| Whole genome | `copy_number()`, `gistic()`, `manhattan()`, `rainfall()` |
+| Whole genome | `copy_number()`, `copy_number_heatmap()`, `gistic()`, `manhattan()`, `rainfall()`, `karyotype()` |
 | Genome and chromatin | `hic()`, `igv()` |
 | Stacked plots | `stack_plots()`, `track()` |
 
@@ -118,10 +118,10 @@ shows in the top right corner of the plot, and a double-click also brings the
 whole plot back. `bounded_view = FALSE` turns the limits off on the volcano,
 embedding and network.
 
-`copy_number()`, `gistic()`, `manhattan()` and `rainfall()` zoom and pan
-along the genome axis only, from the whole genome down to 10 kb. A
-double-click on a chromosome fills the plot with it, and a second
-double-click shows the whole genome again.
+`copy_number()`, `copy_number_heatmap()`, `gistic()`, `manhattan()` and
+`rainfall()` zoom and pan along the genome axis only, from the whole genome
+down to 10 kb. A double-click on a chromosome fills the plot with it, and a
+second double-click shows the whole genome again.
 
 ## Stacking
 

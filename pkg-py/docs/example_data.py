@@ -8,9 +8,10 @@ another folder.
 
 - airway: Himes et al. 2014, via Bioconductor, tested with DESeq2.
 - TCGA LAML: the MAF, the clinical table, the protein domains, the CBS
-  copy number segments and a GISTIC 2.0 run, as shipped in maftools. The
-  MAF, the clinical table, the segments and the GISTIC files are read from
-  the maftools repository, the way a reader of the pages can read them.
+  copy number segments of the cohort and of TCGA-AB-3009, and a GISTIC 2.0
+  run, as shipped in maftools. The MAF, the clinical table, the segments
+  and the GISTIC files are read from the maftools repository, the way a
+  reader of the pages can read them.
 - PBMC 3k: 10x Genomics, CC BY 4.0, as processed in the scanpy tutorial.
 - Visium adult mouse brain: 10x Genomics, CC BY 4.0, as processed for the
   squidpy tutorials.
@@ -109,6 +110,16 @@ def laml_segments() -> pd.DataFrame:
     ``Start.bp``, ``End.bp``, ``Num.Markers`` and ``Seg.CN``.
     """
     return pd.read_csv(MAFTOOLS + "LAML_CBS_segments.tsv.gz", sep="\t")
+
+
+def laml_sample_segments() -> pd.DataFrame:
+    """The CBS copy number segments of the TCGA LAML patient TCGA-AB-3009,
+    on hg19.
+
+    One row per segment, with the columns ``Sample``, ``Chromosome``,
+    ``Start``, ``End``, ``Num_Probes`` and ``Segment_Mean``.
+    """
+    return pd.read_csv(MAFTOOLS + "TCGA.AB.3009.hg19.seg.txt", sep="\t")
 
 
 def laml_gistic() -> dict[str, str]:
