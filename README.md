@@ -68,9 +68,9 @@ notebook, and I cannot say which one is correct without reading both.
 
 So I wrote each component once, in TypeScript, and wrapped it thinly for both
 languages. Every component renders on the GPU or a canvas, and R and Python
-send large data as binary. It exports real SVG and PNG, not a screenshot. And
-the same object works in a Jupyter notebook, a Shiny app, the RStudio Viewer,
-Quarto or a plain web page.
+send large data as binary. Each plot exports to SVG and PNG. And the same
+object works in a Jupyter notebook, a Shiny app, the RStudio Viewer, Quarto or
+a plain web page.
 
 plotomics is deliberately not a general plotting library, and for a small,
 static figure, better tools already exist.
@@ -85,12 +85,10 @@ languages. Each language names them its own way: the R constructor is
 snake_case (`oncoplot()`), the Python class is PascalCase (`Oncoplot`) and the
 JS factory is `createOncoplot`.
 
-The figure column uses the name a paper would give the figure, so you can find
-a component from the figure you already have in mind. The engine column names
-the library that does the drawing. The scale column gives the size of the
-data that the dev harness drives, where its scale tests sample public data
-sets again with jitter: each component is built for and exercised at that
-size, but the number is neither a benchmark nor a ceiling.
+The figure column gives the name a paper uses for the figure, and the engine
+column names the library that draws it. The scale column gives the size of the
+data that the scale tests of the dev harness draw, sampled again with jitter
+from public data sets. It is a tested size, not an upper limit.
 
 | Component | Figure it produces | Engine | Scale exercised |
 |---|---|---|---|
@@ -109,15 +107,15 @@ size, but the number is neither a benchmark nor a ceiling.
 | UpSet plot | UpSet: intersection bars over a membership matrix | canvas 2-D + SVG; exclusive intersections computed in R or Python | dozens of sets |
 | Gene treemap | Treemap of gene sets and pathway composition | canvas 2-D + `d3-hierarchy` (squarified layout) | 60k leaves |
 | Network graph | Force-directed PPI, co-expression and regulatory graphs | `sigma` v3 (WebGL) + `graphology` + `graphology-layout-forceatlas2` | 5k nodes |
-| Genome-wide plot | Copy number segments, alone or as a heatmap with one row per sample, GISTIC G-scores, GWAS p-values (Manhattan plot) and the distances between the mutations of a tumour (rainfall plot) along every chromosome, with labelled peaks; zooms from the whole genome down to 10 kb | canvas 2-D, one mark per pixel column past one mark per pixel; the heatmap as an `ImageData` of one pixel per row and column; points on `regl` (WebGL); + SVG axes and labels | 500k segments, 12.8M points, 2,000 samples |
+| Genome-wide plot | Copy number segments, alone or as a heatmap with one row per sample, GISTIC G-scores, GWAS p-values (Manhattan plot) and the distances between the mutations of a tumour (rainfall plot) along every chromosome, with labelled peaks; zooms from the whole genome down to 10 kb | canvas 2-D, one mark per pixel column past one mark per pixel; the heatmap as an `ImageData` of one pixel per row and column; points on `regl` (WebGL); + SVG axes and labels | 500k segments, 1M points, 2,000 samples |
 | Karyotype | Chromosome ideograms with their Giemsa bands, and beside them variant ticks coloured by class, copy number segments and the number of variants per Mb | canvas 2-D, the ticks of one pixel in one colour drawn once, + SVG names, axes and legends | 100k variants |
 | Hi-C contact matrix | Hi-C / Micro-C contact maps | `regl` (WebGL) with a level-of-detail pyramid, no tile server | 1024 × 1024 ≈ 1M bins |
 | Signal track | Bars, a line or an area along the columns of a matrix or a genome range: library size, a score per gene, read coverage | canvas 2-D, one minimum and maximum per pixel column, + SVG axes | 1M points, 5,000 bars |
 | Genome viewer (igv.js) | Track browser: BAM, BigWig, VCF, BED, refGene | `igv.js`, streams and tiles internally | whole genome, server-streamed |
 
-`clustermap` and `heatmap` look alike but are built differently: the first is
-a scaled 2-D canvas, the second a WebGL texture. A large figure does not always
-need a shader. What every component avoids is per-datum DOM.
+`clustermap` and `heatmap` look alike and are built differently: the first is
+a scaled 2-D canvas, the second a WebGL texture. No component makes one DOM
+node per data point.
 
 Three components ship data helpers that run the statistics in the wrapper,
 outside the renderer, where you can see them: `oncoplot_memo_sort()`,
@@ -138,8 +136,8 @@ against roughly 40 MB of JSON text that would otherwise be parsed first.
 
 That path has no H&E underlay. The component that puts measurements on the
 image is `spatial`, which draws one canvas arc per spot and is sized for
-Visium-scale slides. It does not register a million single cells onto the
-histology today. That is a real limitation, not an oversight to work around.
+Visium-scale slides. No component puts a million single cells on the histology
+today.
 
 ### Data transfer from R
 
@@ -168,28 +166,21 @@ positions. A missing value arrives as NaN, which the plots read as they read
 the null of JSON. `options(plotomics.binary = FALSE)` sends everything as JSON
 text.
 
-### Compared with plotly
+### Compared with general charting libraries
 
-For the scatter, plotly can largely do this. `plotly.js` has a WebGL trace,
-`scattergl`, that will draw a million points. A claim that plotly cannot is
-about the default SVG `scatter` trace, which emits one DOM node per point. The
-differences that remain are narrower:
+plotomics differs from a general charting library in three ways:
 
-- Since plotly.py 6.0, plotly's Python binding encodes numpy arrays as base64
-  text inside the figure JSON, and its R binding sends JSON numbers. From
-  Python, plotomics sends numeric columns as one binary buffer through
-  anywidget, and the browser reads it as typed arrays. From R, plotomics sends
-  large numeric vectors as base64 text inside the widget JSON, about a quarter
-  of the size of JSON numbers.
-- The domain figures here (an oncoprint with margins, a KM with an aligned risk
-  table, an UpSet matrix, an SBS96 profile) are each a substantial custom build
-  in plotly and one call here.
-- plotly's R and Python APIs are separate surfaces that drift. Here both
-  wrappers pack one payload for one renderer.
+- From Python, plotomics sends numeric columns as one binary buffer through
+  anywidget, and the browser reads it as typed arrays. From R, it sends large
+  numeric vectors as base64 text inside the widget JSON, about a quarter of the
+  size of JSON numbers.
+- The domain figures (an oncoprint with margins, a KM with an aligned risk
+  table, an UpSet matrix, an SBS96 profile) are each one call.
+- The R and Python wrappers pack one payload for one renderer.
 
-Against that, plotly is far more general and more mature. See
-[docs/motivation.md](docs/motivation.md) for the cases where an established
-package should win.
+A general charting library covers far more chart types and is more mature.
+[docs/motivation.md](docs/motivation.md) lists the cases where an established
+package is the better choice.
 
 ## Repository layout
 
@@ -231,7 +222,7 @@ df = pd.DataFrame({"x": np.random.randn(n), "y": np.abs(np.random.randn(n))*3,
 Volcano(df)
 ```
 
-A large single-cell embedding (UMAP/t-SNE), colored by cluster, with lasso
+A large single-cell embedding (UMAP/t-SNE), coloured by cluster, with lasso
 selection:
 
 ```python
