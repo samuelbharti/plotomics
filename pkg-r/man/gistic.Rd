@@ -115,8 +115,10 @@ label on its highest bar, clear of the bars and of the other labels; a
 label with no free place is left out.
 }
 \details{
-The genome axis zooms and pans as in \code{\link[=copy_number]{copy_number()}}, and the tooltip
-gives the locus and the G-score of the region under the pointer.
+The genome axis zooms and pans as in \code{\link[=copy_number]{copy_number()}}. The tooltip names
+the region under the pointer an amplification or a deletion and gives
+its locus, its G-score as the file gives it, positive for both, and its
+q-value.
 }
 \examples{
 # The highest region of each of the 16 GISTIC peaks of the TCGA LAML
