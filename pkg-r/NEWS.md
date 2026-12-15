@@ -13,8 +13,9 @@
   at p = 5e-8 and 1e-5 and the rsID of the lead variant of each locus, and
   `manhattan_thin()` keeps the variants of a GWAS that change the picture.
   `rainfall()` draws each SNV of one tumour at its distance to the SNV
-  before it, on a log axis, coloured by its substitution class. Both draw
-  their points with WebGL.
+  before it, on a log axis, coloured by its substitution class, and marks
+  the kataegis foci that `kataegis()` finds. Both draw their points with
+  WebGL.
 * `karyotype()` draws the chromosomes as ideograms with their Giemsa bands,
   with the variants and the copy number segments of a sample beside them
   and a strip of the number of variants per Mb. `karyotypeOutput()` and

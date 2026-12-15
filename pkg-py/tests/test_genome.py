@@ -247,6 +247,20 @@ def test_gistic_draws_deletions_below_the_axis_and_fades_q_over_the_cutoff():
         rtol=1e-6,
     )
     assert _column(w, "highlight").tolist() == [0, 1, 1, 1, 0]
+    # The tooltip names the direction, gives the G-score as the file has it
+    # and the q-value of the region.
+    cols = w.data["columns"]
+    assert cols["label"] == ["amplification"] * 3 + ["deletion"] * 2
+    np.testing.assert_allclose(
+        _column(w, "tipValue"), SCORES["G-score"].to_numpy(), rtol=1e-6
+    )
+    assert cols["detail"] == [
+        "q-value: 0.644",
+        "q-value: 1.15e-08",
+        "q-value: 3.02e-06",
+        "q-value: 1.3e-07",
+        "q-value: 0.794",
+    ]
     o = w.options
     assert o["kind"] == "bars"
     assert o["colorBy"] == "sign"

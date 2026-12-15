@@ -46,8 +46,11 @@ be behind the tag.
   variants of a whole GWAS draw in under a second. `manhattan_thin()`, in R
   and Python, keeps the variants of a GWAS that change the picture. The
   rainfall plot draws each SNV of one tumour at its distance to the SNV
-  before it, on a log axis, coloured by its class on the pyrimidine strand.
-  The article "Plots along the whole genome" has a section on each.
+  before it, on a log axis, coloured by its class on the pyrimidine strand,
+  and marks its kataegis foci with a bracket each. `kataegis()`, in R and
+  Python, finds the foci: six or more SNVs in a row with a mean distance of
+  1,000 bp or less, the rule maftools documents. The article "Plots along
+  the whole genome" has a section on each.
 - Karyotype and copy number heatmap: `karyotype()` in R, `Karyotype` in
   Python and `createKaryotype()` in JavaScript draw the chromosomes as
   ideograms, with the Giemsa bands of hg38 or hg19 (from the cytoband tables

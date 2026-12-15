@@ -25,6 +25,7 @@ rainfall(
   zoom = TRUE,
   legend_position = c("top", "right", "bottom", "none"),
   legend_title = "substitution",
+  kataegis = TRUE,
   theme = NULL,
   width = NULL,
   height = NULL,
@@ -87,6 +88,9 @@ names the distance in the tooltip.}
 
 \item{legend_title}{The title of the legend of the classes.}
 
+\item{kataegis}{Whether to mark the kataegis foci, as \code{\link[=kataegis]{kataegis()}} finds
+them with its defaults.}
+
 \item{theme}{Optional named list of theme overrides (colors, fonts, ...),
 merged over the component defaults in the browser. \code{NULL} uses the default
 theme.
@@ -130,6 +134,11 @@ out, and so are other variants, such as insertions and deletions. The
 genome axis zooms and pans as in \code{\link[=copy_number]{copy_number()}}, and the tooltip gives
 the gene and the change, the locus, the distance and the class of the
 substitution under the pointer.
+
+With \code{kataegis = TRUE} (the default), a bracket over the plot marks each
+kataegis focus that \code{\link[=kataegis]{kataegis()}} finds, with its chromosome and its size
+over it. A label with no room clear of the others is left out; zoom in
+to read it.
 }
 \examples{
 # Three clusters of SNVs of the breast cancer TCGA-A8-A08B, from
@@ -182,5 +191,5 @@ if (!is.null(maf)) {
 }
 }
 \seealso{
-\code{\link[=manhattan]{manhattan()}}.
+\code{\link[=kataegis]{kataegis()}} for the table of the foci, \code{\link[=manhattan]{manhattan()}}.
 }

@@ -1,0 +1,13 @@
+The kataegis foci of one breast cancer: runs of six or more SNVs on one
+chromosome with a mean distance of 1,000 bp or less between them. Five of
+the seven are on chromosome 8; the largest holds 22 SNVs in 6.4 kb.
+
+```{python}
+import pandas as pd
+from plotomics import kataegis
+from example_data import brca_maf
+
+pd.DataFrame(kataegis(brca_maf()))
+```
+
+Data: the SNVs of TCGA-A8-A08B, brca.maf.gz as shipped in maftools.

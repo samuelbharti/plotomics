@@ -122,6 +122,7 @@ reference:
     estimate, so these run the statistics in R where you can see them.
   contents:
   - gistic_peaks
+  - kataegis
   - manhattan_thin
   - oncoplot_memo_sort
   - upset_intersections

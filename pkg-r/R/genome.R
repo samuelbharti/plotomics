@@ -648,8 +648,10 @@ copy_number_heatmap <- function(segments,
 #' label on its highest bar, clear of the bars and of the other labels; a
 #' label with no free place is left out.
 #'
-#' The genome axis zooms and pans as in [copy_number()], and the tooltip
-#' gives the locus and the G-score of the region under the pointer.
+#' The genome axis zooms and pans as in [copy_number()]. The tooltip names
+#' the region under the pointer an amplification or a deletion and gives
+#' its locus, its G-score as the file gives it, positive for both, and its
+#' q-value.
 #'
 #' @param scores The regions of the run: the `scores.gistic` file GISTIC
 #'   writes, as its path or URL, or as a data frame read from it, with the
@@ -817,9 +819,17 @@ gistic <- function(scores,
       y = max(values[strong & is_del]), label = paste("q =", q_text)
     )
   }
+  # The tooltip names the direction and gives the G-score as the file
+  # has it, with the q-value of the region.
+  q <- 10^(-nlq)
   columns <- list(
     chrom = chroms, start = starts, end = ends, value = values,
-    highlight = as.integer(strong)
+    highlight = as.integer(strong),
+    label = ifelse(is_del, "deletion", "amplification"),
+    tipValue = abs(g),
+    detail = ifelse(is.finite(q),
+      paste("q-value:", formatC(q, digits = 3, format = "g")), ""
+    )
   )
   meta <- list()
   if (!is.null(peaks)) {
