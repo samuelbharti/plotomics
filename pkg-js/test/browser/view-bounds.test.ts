@@ -14,15 +14,13 @@ import {
 } from "../../src/core/index.js";
 import { canvasPNG, drawnPixels } from "./helpers.js";
 
-// The volcano and the embedding (regl-scatterplot) and the network (sigma)
-// had no limits on pan and zoom: a view could zoom out forever, pan the
-// data off into empty space, and zoom in until the axes ran out of digits.
-// Now zooming out stops at the view of all the data, a pan stops at its
-// edges, and zooming in stops at 1/10,000 of its range, unless boundedView
-// is false. The heatmap and the Hi-C map were bounded already. None of the
-// five had a way back: each now has a reset button in the top right corner
-// of its plot area, shown while the view is away from home, a double-click
-// that goes home, and resetView().
+// Pan and zoom in the volcano and the embedding (regl-scatterplot) and the
+// network (sigma) stay inside the data: zooming out stops at the view of all
+// the data, a pan stops at its edges, and zooming in stops at 1/10,000 of its
+// range, unless boundedView is false. The heatmap and the Hi-C map are always
+// bounded. Each of the five has a reset button in the top right corner of its
+// plot area, shown while the view is away from home, a double-click that goes
+// home, and resetView().
 
 const poll = { timeout: 10_000, interval: 50 };
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -309,7 +307,6 @@ describe.each(SCATTERS)("$name view limits", (c) => {
     const { el, canvas, home } = await startScatter(c);
     wheel(canvas, 240, 10);
     await settle();
-    // Before the fix the view went on growing.
     expect(sameView(scatterView(el), home, home)).toBe(true);
     expect(buttonShown(el)).toBe(false);
     // In and back out again ends exactly at the start view.
@@ -365,7 +362,6 @@ describe.each(SCATTERS)("$name view limits", (c) => {
       await settle();
       const v = scatterView(el);
       const what = `a drag of (${dx}, ${dy})`;
-      // Before the fix the view went on past the data.
       expect(inside(v, home), what).toBe(true);
       const axis = dx !== 0 ? home.x : home.y;
       expect(Math.abs(edge(v) - want), what).toBeLessThanOrEqual(
@@ -566,7 +562,6 @@ describe.each(["volcano", "embedding"])(
       await resizeTo(d, 900, 480);
       const after = scatterView(d.el);
       const [w1] = size(d.canvas);
-      // Before the fix both axes zoomed out 1.5 times.
       expect(same(after.y, before.y), JSON.stringify([before, after])).toBe(
         true,
       );
@@ -607,7 +602,6 @@ describe.each(["volcano", "embedding"])(
       for (let cycle = 1; cycle <= 2; cycle += 1) {
         await resizeTo(d, 420, 480);
         await resizeTo(d, 640, 480);
-        // Before the fix one cycle zoomed out 1.7 times, and two went home.
         expect(
           sameRange(scatterView(d.el), before),
           `width, cycle ${cycle}: ${JSON.stringify([before, scatterView(d.el)])}`,
@@ -676,8 +670,6 @@ describe.each(["volcano", "embedding"])(
       const after = scatterView(d.el);
       const [w1, h1] = size(d.canvas);
       const what = JSON.stringify([before, after, w0, h0, w1, h1]);
-      // Before the fix each change fitted the view again around what it
-      // showed, and the view drifted out.
       for (const [k, ratio] of [
         ["x", (w1 as number) / (w0 as number)],
         ["y", (h1 as number) / (h0 as number)],
@@ -721,8 +713,6 @@ describe.each(["volcano", "embedding"])(
           6,
         );
         expect(buttonShown(d.el)).toBe(true);
-        // Before the fix the zoom out stopped short of the new threshold
-        // line, or at the home view of the old plot area.
         await homeAgrees(d, 640, 480, options);
       });
     }
@@ -781,8 +771,6 @@ describe("volcano home view after a deep zoom", () => {
     await settle();
     await wait(300);
     await settle();
-    // Before the fix the zoom out ended at x from -4.404 to 4.404, short of
-    // the home view of a fit at 620 px, with the button hidden.
     const fresh = container(620, 480);
     instances.push(
       createVolcano(fresh, {
@@ -817,7 +805,6 @@ describe.each(SCATTERS)("$name with no data to draw", (c) => {
       await settle();
       expect(buttonShown(el)).toBe(true);
       plot.setData(data as never);
-      // Before the fix the button stayed, and did nothing.
       await expect.poll(() => buttonShown(el), poll).toBe(false);
       plot.resetView();
       await settle();
@@ -1080,7 +1067,6 @@ describe("network view limits", () => {
   it("stops zooming out at the view of the whole graph", async () => {
     const { el } = await startNetwork();
     await wheelNetwork(el, 200, 3);
-    // Before the fix each step zoomed out further.
     expect(atHome(el)).toBe(true);
     expect(buttonShown(el)).toBe(false);
     await wheelNetwork(el, -200, 2);
@@ -1112,7 +1098,6 @@ describe("network view limits", () => {
       await dragNetwork(el, dx, dy);
       const v = graphBox(el);
       const what = `a drag of (${dx}, ${dy})`;
-      // Before the fix the graph went off the screen.
       expect(inside(v, home, 1e-6), what).toBe(true);
       const axis = dx !== 0 ? "x" : "y";
       const touches = Math.min(
@@ -1148,7 +1133,6 @@ describe("network view limits", () => {
   it("stops zooming in at 1/10,000 of the view of the whole graph", async () => {
     const { el } = await startNetwork();
     await wheelNetwork(el, -200, 22);
-    // Before the fix the ratio went on falling, to 1.7^-22.
     expect(cameraOf(el).ratio).toBeCloseTo(1e-4, 12);
     const home = graphBox(el, HOME);
     const v = graphBox(el);
@@ -1185,7 +1169,7 @@ describe("network view limits", () => {
           clientY: c.y + 30,
         }),
       );
-    // At home a double-click does nothing: before the fix it zoomed in.
+    // At home a double-click does nothing.
     click();
     await wait(40);
     click();
@@ -1505,7 +1489,6 @@ describe.each(ZOOMABLE)("$name reset", (z) => {
       cancelable: true,
     });
     button.dispatchEvent(turn);
-    // Before the fix the wheel scrolled the page, and the view stayed.
     expect(turn.defaultPrevented).toBe(true);
     await expect.poll(() => z.view(el) !== before, poll).toBe(true);
   });

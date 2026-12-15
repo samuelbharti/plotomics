@@ -693,7 +693,7 @@ describe("network text sizes", () => {
 });
 
 // ---------------------------------------------------------------------------
-// Cases from the review of PR #198
+// Hover labels, NA keys and the breadcrumb in small widgets
 // ---------------------------------------------------------------------------
 
 /**
@@ -750,7 +750,7 @@ async function hoverLabels(
   return { label: latest("labels"), hover: latest("hovers") };
 }
 
-describe("review cases", () => {
+describe("hover labels, NA keys and the breadcrumb in small widgets", () => {
   it("draws a hovered node's label once, on its side, at 600 x 480", async () => {
     const rec = recordCanvasText();
     try {
@@ -774,8 +774,6 @@ describe("review cases", () => {
         "CDKN2A-AS1",
         sizesOf({}).label,
       );
-      // Before the fix the hover box drew it again right of the node, from
-      // 575.5 to 640.9 px.
       expect(hover?.right).toBeLessThanOrEqual(hover?.width ?? 0);
       expect(hover?.left).toBeCloseTo(label?.left ?? Number.NaN, 0);
     } finally {
@@ -910,7 +908,6 @@ describe("review cases", () => {
         (t) => t.getAttribute("font-weight") === "600",
       );
       expect(last?.textContent).toMatch(/^Interferon/);
-      // Before the fix the last crumb ran past the right edge.
       expect(outside(el)).toEqual([]);
       expect(overlaps(svgTexts(el))).toEqual([]);
     });

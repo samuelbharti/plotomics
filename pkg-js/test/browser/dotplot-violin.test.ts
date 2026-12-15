@@ -186,7 +186,6 @@ describe("dotplot colour bar", () => {
   });
 
   it("labels round values with the decimals the step needs", () => {
-    // Before the fix a domain of [0, 0.004] read "0.00" at both ends.
     const el = container();
     instances.push(createDotplot(el, { data: four([0, 0.001, 0.003, 0.004]) }));
     const labels = barLabels(el).map((t) => t.textContent);
@@ -194,7 +193,6 @@ describe("dotplot colour bar", () => {
   });
 
   it("gives every label of a bar the same decimals", () => {
-    // Before the fix the bar from 0 to 3 read "3.0" and "0.00".
     const el = container();
     instances.push(
       createDotplot(el, {
@@ -287,8 +285,6 @@ describe("dotplot colour bar", () => {
   });
 
   it("puts the one label of a flat domain in the middle of the bar", () => {
-    // Before the fix a valueDomain of 0.3 to 0.1 + 0.2 put "0.3" at the top
-    // of the bar and the two dots at the two ends of the ramp.
     const el = container();
     instances.push(
       createDotplot(el, {
@@ -314,8 +310,6 @@ describe("dotplot colour bar", () => {
   });
 
   it("follows a reversed domain with the labels and the dots", () => {
-    // Before the fix every label sat at the middle of the bar and every
-    // dot took the middle colour.
     const el = container();
     instances.push(
       createDotplot(el, {
@@ -400,8 +394,6 @@ describe("dotplot gridlines", () => {
   }
 
   it("draws the gridlines under the dots on screen and in the PNG", async () => {
-    // Before the fix the gridlines were SVG lines over the canvas, so a
-    // pale line crossed every dot.
     const el = container(400, 300);
     const plot = createDotplot(el, { data, options: { showLegend: false } });
     instances.push(plot);
@@ -470,8 +462,6 @@ describe("violin value axis and missing medians", () => {
   });
 
   it("labels round values of a row in one format, each at its value", () => {
-    // Before the fix the axis printed its raw ends, each in its own
-    // format: "4.02" over "-2.9".
     const el = container(800, 700);
     instances.push(
       createViolin(el, {
@@ -569,8 +559,8 @@ describe("violin value axis and missing medians", () => {
   });
 
   it("draws no median tick for a missing median", () => {
-    // A null median used to draw a background-coloured tick at value 0,
-    // the bottom of the row. The bottom of B's violin keeps its colour.
+    // A tick for a null median would sit at value 0, the bottom of the row. The
+    // bottom of B's violin keeps its colour.
     const el = container(400, 300);
     const one = {
       columns: { feature: ["CD3E", "CD3E"], group: ["T", "B"] },
@@ -857,7 +847,6 @@ describe("violin medians", () => {
   const bump = grid.map((g) => Math.exp(-((g - 2) ** 2) / 0.5));
 
   it("draws a violin whose values are all equal as a line at its median", () => {
-    // Before the fix such a group, a gene silent in a cluster, drew nothing.
     const el = container(600, 300);
     instances.push(
       createViolin(el, {
@@ -880,8 +869,6 @@ describe("violin medians", () => {
   });
 
   it("draws the median tick in a colour that reads on the violin", () => {
-    // Before the fix the tick took the background colour: none on a clear
-    // background, and white on a pale violin on a white one.
     for (const background of ["transparent", "#ffffff"]) {
       const el = container(600, 300);
       instances.push(
@@ -917,7 +904,6 @@ describe("violin medians", () => {
   const hump = wide.map((g) => Math.exp(-((g - 1000) ** 2) / 50000));
 
   it("gives the median in full in the tooltip", () => {
-    // Before the fix 1057 read "1057.00" and 0.004 read "0.00".
     const el = container(600, 300);
     instances.push(
       createViolin(el, {
@@ -941,7 +927,6 @@ describe("violin medians", () => {
   });
 
   it("writes NA for a missing name", () => {
-    // Before the fix the missing names were blank on the axes.
     const el = container(600, 300);
     instances.push(
       createViolin(el, {
@@ -992,8 +977,6 @@ describe("violin row separators", () => {
   }
 
   it("draws them on the canvas under the violins, on screen and in both exports", async () => {
-    // Before the fix they were SVG lines over the canvas, where they could
-    // cross the tips of the violins.
     const el = container(600, 400);
     const plot = createViolin(el, { data, options: { showValueAxis: false } });
     instances.push(plot);
@@ -1241,7 +1224,6 @@ describe("violin shape", () => {
 
 describe("dotplot colour bar units", () => {
   it("prints every colour bar label in one unit", () => {
-    // Before the fix the bar read "980k" under "1.00M".
     const el = container();
     instances.push(
       createDotplot(el, {
@@ -1264,8 +1246,6 @@ describe("dotplot colour bar units", () => {
 
 describe("dotplot colour bar far from 0", () => {
   it("labels no value outside a narrow range far from 0", () => {
-    // Before the fix the bar of 150000123 to 150001123 read 150001200,
-    // over its own title.
     const el = container();
     instances.push(
       createDotplot(el, {
@@ -1292,7 +1272,7 @@ describe("dotplot colour bar far from 0", () => {
 
 describe("dotplot with a diverging ramp", () => {
   it("puts the middle colour on 0", () => {
-    // Values from -2.5 to 4.5; before the fix the middle colour sat at 1.
+    // Values from -2.5 to 4.5, whose middle is 1.
     const gene: string[] = [];
     const cluster: string[] = [];
     const value: number[] = [];
@@ -1330,8 +1310,7 @@ describe("dotplot with a diverging ramp", () => {
 
 describe("dotplot names and sizes", () => {
   it("writes a missing gene or group name as NA on the axes", () => {
-    // R and Python send a missing name as null; before the fix its label
-    // was blank.
+    // R and Python send a missing name as null.
     const el = container();
     instances.push(
       createDotplot(el, {
@@ -1393,8 +1372,6 @@ describe("dotplot names and sizes", () => {
 
 describe("dotplot PNG export", () => {
   it("draws the dots at the scale of the image", async () => {
-    // Before the fix the dots were drawn at screen size and scaled up, so
-    // at scale 2 every edge pixel came as a square of four.
     const el = container(300, 240);
     const plot = createDotplot(el, {
       data: {

@@ -240,8 +240,6 @@ describe("volcano threshold line and p = 0", () => {
   const line = -Math.log10(0.05);
 
   it("draws p = 0 above the threshold line when no finite y reaches it", () => {
-    // Before the fix p = 0 went to 1.0 with no finite y, and to 0.525 over
-    // a finite 0.5, both under the line at 1.3.
     const all = preparePoints([2, -2, 3], [inf, inf, inf], undefined, line);
     for (const y of all.yDraw) expect(y).toBeCloseTo(line * 1.05, 10);
     const one = preparePoints([2, -2, 3], [inf, inf, 0.5], undefined, line);
@@ -268,8 +266,6 @@ describe("volcano threshold line and p = 0", () => {
   it("keeps room above p = 0 next to a high finite y", () => {
     const p = preparePoints([2, -2, 3], [inf, inf, 20], undefined, line);
     expect(p.yDraw[0]).toBeCloseTo(21, 10);
-    // Before the fix the axis ended at 21.04, 4% of the spread of the
-    // drawn values above them, and the top cut the p = 0 points.
     const [lo, hi] = yRange(p.yDraw, line);
     expect(lo).toBe(0);
     expect(hi).toBeCloseTo(21 * 1.04, 10);

@@ -72,7 +72,6 @@ describe("km in a browser", () => {
     });
     instances.push(km);
     // At t = 8, T is at 90% (its step at 5) and C at 80% (its step at 7).
-    // Before the fix, T's curve ran through C's point at 7 and read 80%.
     const tip = hoverAt(el, tickX(el, "8"), tickY(el, "50%"));
     expect(tip).toContain("T 90%");
     expect(tip).toContain("C 80%");
@@ -134,7 +133,6 @@ describe("km in a browser", () => {
       ).data;
       hit = !(r === 255 && g === 255 && b === 255);
     }
-    // Before the fix the curve stopped at 10 and this spot was background.
     expect(hit).toBe(true);
   });
 
@@ -325,7 +323,6 @@ describe("km in a browser", () => {
         }
         return false;
       };
-      // Before the fix the missing group ran on at 50% with a grey tick at 4.
       expect(inkAt(tickX(el, "3"), tickY(el, "50%"))).toBe(false);
       expect(inkAt(tickX(el, "4"), tickY(el, "50%"))).toBe(false);
       const tip = hoverAt(el, tickX(el, "3"), tickY(el, "50%"));
@@ -405,9 +402,7 @@ describe("km rows with a missing time or survival", () => {
         options: { showCI: false },
       });
       instances.push(km);
-      // The curve holds 80% from 4 to 12, then steps down to 40%. Before
-      // the fix NaN drew a slope through 60% at 10, and null dropped the
-      // curve to 0% at 8.
+      // The curve holds 80% from 4 to 12, then steps down to 40%.
       expect(inkNear(el, timeX(el, 10), survY(el, 0.8))).toBe(true);
       expect(inkNear(el, timeX(el, 10), survY(el, 0.6))).toBe(false);
       expect(inkNear(el, timeX(el, 10), survY(el, 0))).toBe(false);
@@ -435,9 +430,8 @@ describe("km rows with a missing time or survival", () => {
       instances.push(km);
       // From 4 to 8 the band spans 70% to 90%.
       expect(inkNear(el, timeX(el, 6), survY(el, 0.85))).toBe(true);
-      // From 8 to 12 the lower bound is missing: no band, and the curve
-      // holds 60%. Before the fix null pulled the band down to 0 there, and
-      // NaN drew it across the gap, through 70% at 10.
+      // From 8 to 12 the lower bound is missing: no band, and the curve holds
+      // 60%.
       expect(inkNear(el, timeX(el, 10), survY(el, 0.6))).toBe(true);
       expect(inkNear(el, timeX(el, 10), survY(el, 0.7))).toBe(false);
       expect(inkNear(el, timeX(el, 10), survY(el, 0.2))).toBe(false);
@@ -462,7 +456,6 @@ describe("km rows with a missing time or survival", () => {
     )
       .map((t) => Number(t.textContent))
       .filter((v) => Number.isFinite(v));
-    // Before the fix the time axis ran to 100.
     expect(ticks.length).toBeGreaterThan(1);
     expect(Math.max(...ticks)).toBeLessThanOrEqual(10);
   });
@@ -486,7 +479,6 @@ describe("km rows with a missing time or survival", () => {
       .map((t) => t.textContent ?? "")
       .filter((s) => s.endsWith("%"))
       .map((s) => Number(s.slice(0, -1)));
-    // Before the fix the axis ran from 0% to fit the 5% of the left-out row.
     expect(Math.min(...percents)).toBeGreaterThanOrEqual(50);
   });
 
@@ -504,8 +496,6 @@ describe("km rows with a missing time or survival", () => {
       options: { showCI: false },
     });
     instances.push(km);
-    // Before the fix the row with no time sorted to 0, so T read 60% from
-    // the start and ran back and forth.
     expect(inkNear(el, timeX(el, 10), survY(el, 0.8))).toBe(true);
     expect(inkNear(el, timeX(el, 2), survY(el, 0.6))).toBe(false);
     const tip = hoverAt(el, timeX(el, 5), survY(el, 0.5));
@@ -526,8 +516,6 @@ describe("km survival ticks on a short panel", () => {
     ) as SVGTextElement[];
 
   it("keeps the labels clear at 200 and 160 px, with a gridline for each", () => {
-    // Before the fix the five labels from 0 to 100% stayed, 10 px from each
-    // other in a 40 px panel at a 16 px font.
     for (const height of [200, 160]) {
       const el = container(640, height);
       instances.push(
@@ -658,9 +646,7 @@ function boxIn(el: HTMLElement, node: Element) {
 
 describe("km y ticks when y does not start at 0", () => {
   it("labels round percentages, each on its gridline", () => {
-    // The lowest estimate is 25%, so the axis starts at 15%. Before the fix
-    // the ticks sat at 15, 36.25, 57.5, 78.75 and 100% and read 15, 36, 58,
-    // 79 and 100%.
+    // The lowest estimate is 25%, so the axis starts at 15%.
     const el = container(800, 520);
     const km = createKm(el, {
       data: {
@@ -699,8 +685,6 @@ describe("km y ticks when y does not start at 0", () => {
 
 describe("km risk table at short heights", () => {
   it("keeps every text inside the plot box, leaving the table out when it cannot fit", () => {
-    // Before the fix the panel kept 40 px and the rows ran past the bottom
-    // edge: below 160 px with 2 strata, 180 px with 4 and 240 px with 8.
     const cases: [string[], number[]][] = [
       [
         ["1", "2"],
@@ -738,8 +722,7 @@ describe("km risk table at short heights", () => {
 
 describe("km time labels on a narrow axis", () => {
   it("thins the time labels and the counts under them so none run together", () => {
-    // risk_times = seq(0, 1000, 50) at 400 px. Before the fix all 21 labels
-    // and counts were drawn, as "0 50100150..." and "138128114102...".
+    // risk_times = seq(0, 1000, 50) at 400 px.
     const times = Array.from({ length: 21 }, (_, i) => i * 50);
     const el = container(400, 520);
     instances.push(createKm(el, { data: strataData(["1", "2"], times) }));
@@ -789,8 +772,6 @@ describe("km time labels on a narrow axis", () => {
 
 describe("km legend", () => {
   it("keeps the legend off the curve panel with many long strata names", () => {
-    // Before the fix the legend sat in the top-right corner of the panel
-    // and, with eight strata at 400 px, covered the curves.
     for (const [w, h] of [
       [400, 520],
       [800, 520],
@@ -826,9 +807,6 @@ describe("km legend", () => {
 
 describe("km at the smallest heights", () => {
   it("draws no text outside the plot box at any height", () => {
-    // Before the fix the panel kept 40 px at any height, so in an element
-    // shorter than about 115 px the time labels and the x title ran past
-    // the bottom of the plot box, and below 75 px the survival labels too.
     const single: PlotomicsData = {
       columns: { time: [0, 300, 700, 1000], surv: [1, 0.8, 0.5, 0.3] },
       meta: { pLabel: "log-rank p = 0.003" },
@@ -930,9 +908,6 @@ describe("km time labels from risk times in any order", () => {
   ];
   for (const [given, shown] of cases) {
     it(`labels the times that clear their neighbours from ${given.join(", ")}`, () => {
-      // Before the fix one stride in the given order kept 0, 30, 180 and
-      // 730 of the first; 1000 alone of the second; 0, 250 and 750 of the
-      // third; and dropped 500 from the fourth.
       // Wide enough that 30 clears 0 with the fonts of any machine, while 7
       // stays too close to 0.
       const el = container(1200, 520);
@@ -978,9 +953,7 @@ describe("km time labels from risk times in any order", () => {
 
 describe("km risk table before the legend", () => {
   it("keeps the table and leaves the legend out of a short plot", () => {
-    // Two strata with risk times 0 to 1000 by 50, at 800 x 160 px. Before
-    // the fix the legend took its row first and the table was left out,
-    // although the table fits with no legend.
+    // Two strata with risk times 0 to 1000 by 50, at 800 x 160 px.
     const times = Array.from({ length: 21 }, (_, i) => i * 50);
     const el = container(800, 160);
     instances.push(createKm(el, { data: strataData(["1", "2"], times) }));
@@ -989,8 +962,7 @@ describe("km risk table before the legend", () => {
   });
 
   it("keeps a table of seven strata at a large font size", () => {
-    // Strata of sex and ph.ecog at 600 x 300 px with fontSize 20. Before
-    // the fix the legend showed six entries and the table was left out.
+    // Strata of sex and ph.ecog at 600 x 300 px with fontSize 20.
     const names = [
       "sex=1, ph.ecog=0",
       "sex=1, ph.ecog=1",
@@ -1011,8 +983,7 @@ describe("km risk table before the legend", () => {
   });
 
   it("leaves the panel two thirds of the height it has with no legend", () => {
-    // Eight long strata at 800 x 300 px. Before the fix the legend took
-    // three rows and left the panel 53 px of the 102 it has without them.
+    // Eight long strata at 800 x 300 px.
     const panelHeight = (showLegend: boolean) => {
       const el = container(800, 300);
       instances.push(
@@ -1029,9 +1000,7 @@ describe("km risk table before the legend", () => {
 });
 
 describe("km censoring ticks with a missing time or survival", () => {
-  // R's JSON sends a missing value as null. Before the fix a tick with a
-  // null time was drawn at time 0, one with a null survival at 0%, and one
-  // at an infinite time stretched the time axis until no curve was drawn.
+  // R's JSON sends a missing value as null.
   /** The canvas pixels of a curve with the censoring ticks given. */
   function canvasPixels(censorTime: unknown[], censorSurv: unknown[]) {
     const el = container();
@@ -1080,9 +1049,7 @@ describe("km censoring ticks with a missing time or survival", () => {
 
 describe("km tooltip with a colour that paints nothing", () => {
   it("leaves out the stratum whose curve is left out", () => {
-    // "grey50" is R's name, which CSS lacks. Before the fix the tooltip
-    // listed its stratum with a white square, though its curve and legend
-    // key were left out.
+    // "grey50" is R's name, which CSS lacks.
     const km = PLOTS.find((p) => p.name === "km");
     if (!km) throw new Error("no km plot");
     for (const second of ["grey50", "none", "#12345"]) {
@@ -1138,7 +1105,6 @@ describe("km start, tooltip, risk counts and legend title", () => {
       options: { showCI: false },
     });
     instances.push(km);
-    // Before the fix the curve began at time 4, partway down.
     expect(inkNear(el, timeX(el, 2), survY(el, 1))).toBe(true);
     expect(inkNear(el, timeX(el, 4), survY(el, 0.9))).toBe(true);
     expect(hoverAt(el, timeX(el, 2), survY(el, 0.5))).toContain("100%");
@@ -1180,7 +1146,6 @@ describe("km start, tooltip, risk counts and legend title", () => {
     });
     instances.push(km);
     const tip = hoverAt(el, timeX(el, 5), survY(el, 0.5));
-    // Before the fix the label read as a unit after the time: "5 months".
     expect(tip).toMatch(/^months: \d/);
     // The first row at or after time 5 is that of time 8, with 15 at risk.
     expect(tip).toContain("80%, CI 70-90%, 15 at risk");
@@ -1221,7 +1186,6 @@ describe("km start, tooltip, risk counts and legend title", () => {
     const texts = Array.from(el.querySelectorAll("svg text")).map(
       (n) => n.textContent,
     );
-    // Before the fix the count read "null".
     expect(texts).toContain("NA");
     expect(texts).not.toContain("null");
     expect(texts).toContain("20");

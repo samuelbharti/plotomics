@@ -54,11 +54,11 @@ describe("plotomics/core", () => {
 });
 
 describe("ramps guard against a non-finite input", () => {
-  // Regression: a NaN t indexed the stop array with NaN, handed back undefined
-  // and threw on the next property read, blanking whichever view was mid
-  // render. It reached the ramp whenever a caller's colour mode said
-  // "continuous" one render before the numeric column arrived.
-  it("returns the low stop rather than throwing", () => {
+  // A NaN t would index the stop array with NaN, hand back undefined and throw
+  // on the next property read, blanking the view in the middle of a render. A
+  // ramp gets one when a caller's colour mode says "continuous" one render
+  // before the numeric column arrives.
+  it("returns the low stop and does not throw", () => {
     for (const [name, fn] of RAMP_FNS) {
       expect(() => fn(Number.NaN), name).not.toThrow();
       expect(fn(Number.NaN), name).toEqual(fn(0));
@@ -85,7 +85,7 @@ describe("ramps still behave normally", () => {
     }
   });
 
-  it("moves through the ramp rather than returning one flat colour", () => {
+  it("moves through the ramp instead of returning one flat colour", () => {
     for (const [name, fn] of RAMP_FNS) {
       expect(rgbToHex(fn(0)), name).not.toBe(rgbToHex(fn(1)));
       expect(rgbToHex(fn(0.5)), name).not.toBe(rgbToHex(fn(0)));
@@ -135,7 +135,7 @@ describe("categoricalColors", () => {
     expect(categoricalColors(TOL_BRIGHT, 21)).toEqual(PALETTE_28.slice(0, 21));
     expect(categoricalColors(TOL_BRIGHT, 28)).toEqual(PALETTE_28);
     expect(categoricalColors(TOL_BRIGHT, 29)).toEqual(PALETTE_100.slice(0, 29));
-    // 40 clusters take 40 colours: cluster 21 no longer shares cluster 1's.
+    // 40 clusters take 40 colours: cluster 21 does not share cluster 1's.
     const forty = categoricalColors(undefined, 40);
     expect(new Set(forty).size).toBe(40);
     expect(forty[20]).not.toBe(forty[0]);

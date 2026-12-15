@@ -96,7 +96,7 @@ describe("oncoplot hit testing", () => {
     ).toBeNull();
   });
 
-  it("clamps at the far edge rather than reporting an out-of-range cell", () => {
+  it("clamps at the far edge instead of reporting an out-of-range cell", () => {
     const hit = hitTest(
       layout.left + layout.gridW - 0.5,
       layout.top + layout.gridH - 0.5,

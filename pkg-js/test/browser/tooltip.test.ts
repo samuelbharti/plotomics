@@ -6,11 +6,8 @@ import {
   defaultTheme,
 } from "../../src/core/index.js";
 
-// A tooltip stays inside its widget: it flips to the other side of the
-// pointer near the right and bottom edges, and long text wraps. Before the
-// fix it always sat right of and below the pointer on one line, and ran up
-// to 248 px past the edge of a heatmap with long names, which gave the page
-// a horizontal scroll.
+// A tooltip stays inside its widget: it flips to the other side of the pointer
+// near the right and bottom edges, and long text wraps.
 
 let instances: PlotomicsInstance<unknown>[] = [];
 afterEach(() => {
@@ -139,9 +136,6 @@ function phrases(n: number): string[] {
 
 describe("a tooltip placed near an edge", () => {
   it("wraps as it was measured, wherever it is placed", () => {
-    // Before the fix a tooltip set against the right edge was up to a
-    // pixel narrower than measured, wrapped one more line, and came down
-    // over the pointer; 44 of 196 strings changed height.
     const el = container(400, 300);
     const tip = createTooltip(el, defaultTheme);
     const box = el.getBoundingClientRect();
@@ -171,9 +165,8 @@ describe("a tooltip placed near an edge", () => {
   });
 
   it("does not run past the right of a short widget at the page edge", () => {
-    // A tooltip too wide and too tall for either side of the pointer used to
-    // move right when that ran past the widget the least, and grew the page
-    // a horizontal scroll.
+    // A tooltip too wide and too tall for either side of the pointer stays
+    // inside the widget, and gives the page no horizontal scroll.
     const el = document.createElement("div");
     el.style.cssText =
       "position:absolute;right:0;top:40px;width:600px;height:140px;";
@@ -192,8 +185,6 @@ describe("a tooltip placed near an edge", () => {
   });
 
   it("does not sit on the pointer in a small widget", () => {
-    // Before the fix a long text in a widget it fits in neither way was
-    // clamped inside along both sides, over the pointer.
     const html = `<b>${"HALLMARK_OXIDATIVE_PHOSPHORYLATION interferon response ".repeat(3)}</b><br/>value 1.25`;
     for (const [w, h] of [
       [160, 100],

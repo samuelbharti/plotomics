@@ -220,8 +220,6 @@ describe("km survival ticks", () => {
   });
 
   it("takes fewer ticks on a short axis, never closer than the label size", () => {
-    // Before the fix the five ticks stayed at any height: on a 40 px axis
-    // with 14.7 px labels they were 10 px from each other.
     expect(survivalTicks(0, 40, 14.7)).toEqual([0, 0.5, 1]);
     expect(survivalTicks(0, 30, 14.7)).toEqual([0, 1]);
     expect(survivalTicks(0, 10, 14.7)).toEqual([1]);
@@ -243,8 +241,6 @@ describe("km survival ticks above a floor", () => {
   );
 
   it("puts the ticks on round percentages above a floor that is not 0", () => {
-    // Before the fix a floor of 15% gave ticks at 15, 36.25, 57.5, 78.75
-    // and 100%, labelled 15, 36, 58, 79 and 100%.
     expect(survivalTicks(0.2 - 0.05, 300, 11)).toEqual([0.2, 0.4, 0.6, 0.8, 1]);
     expect(survivalTicks(0.9 - 0.05, 300, 11)).toEqual([0.85, 0.9, 0.95, 1]);
     for (const lo of floors) {
@@ -281,9 +277,6 @@ describe("km survival ticks above a floor", () => {
 
 describe("km layout at short heights", () => {
   it("keeps the risk table inside the element, or leaves it out", () => {
-    // Before the fix the panel kept 40 px and the rows ran on past the
-    // bottom: in an 800 px element below 160 px with 2 strata, 180 px with
-    // 4 and 240 px with 8.
     for (const fontSize of [12, 16]) {
       const s = textSizes({ fontSize });
       for (let h = 60; h <= 400; h += 5) {
@@ -471,7 +464,6 @@ describe("km time labels on a narrow axis", () => {
   const xs = Array.from({ length: 21 }, (_, i) => i * 15.2);
 
   it("keeps a column when it clears the last one kept", () => {
-    // Before the fix every one of the 19 px labels was drawn.
     expect(
       thinColumns(
         xs,

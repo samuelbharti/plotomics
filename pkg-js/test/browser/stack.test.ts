@@ -394,7 +394,8 @@ describe("createStack", () => {
       StackablePlot,
     ];
     const all = cells(el);
-    // Cells: the top track, the inner stack, then the heatmap and the side track in it.
+    // Cells: the top track, the inner stack, then the heatmap and the side
+    // track in it.
     const [cTop, , cHeat, cSide] = all as HTMLElement[];
     const t = pageArea(top, cTop as HTMLElement);
     const h = pageArea(heatmap, cHeat as HTMLElement);

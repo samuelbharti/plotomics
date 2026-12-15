@@ -2,9 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { createDotplot } from "../../src/components/dotplot.js";
 import type { PlotomicsInstance } from "../../src/core/index.js";
 
-// A dot plot with more genes or groups than its cells have room for. Before
-// the fix the dot radius went to 0 or below, so no dot was drawn, and the
-// size legend wrote a negative radius, which the browser logs as an error.
+// A dot plot with more genes or groups than its cells have room for.
 
 let instances: PlotomicsInstance<unknown>[] = [];
 afterEach(() => {

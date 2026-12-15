@@ -189,7 +189,8 @@ describe("precomputed order/linkage validation", () => {
 
 describe("dendrogram layout positions", () => {
   it("places leaves at their slot and internal nodes at child midpoints", () => {
-    // 3 leaves, order [2,0,1]. Merge 0 joins leaves 0&1 -> node 3; merge 1 joins node 3 & leaf 2.
+    // 3 leaves, order [2,0,1]. Merge 0 joins leaves 0 and 1 into node 3; merge
+    // 1 joins node 3 and leaf 2.
     const d = {
       n: 3,
       order: [2, 0, 1],

@@ -38,10 +38,10 @@ import {
 } from "../../dev/real-data.js";
 
 // Each of the 18 components with data that draws all of its parts: axes,
-// titles, legends, colour bars, a risk table, banners and dendrograms, and
-// the spatial colour bar, the network legend, the genome bars with their
-// peak labels and the copy number heatmap besides. The heights are the default widget heights
-// of the R and Python packages.
+// titles, legends, colour bars, a risk table, banners and dendrograms, and the
+// spatial colour bar, the network legend, the genome bars with their peak
+// labels and the copy number heatmap besides. The heights are the default
+// widget heights of the R and Python packages.
 
 type Theme = Partial<PlotomicsTheme>;
 

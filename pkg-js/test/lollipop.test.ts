@@ -571,8 +571,6 @@ describe("lollipop domain names", () => {
   });
 
   it("has light fills far from the coding class colours, with dark names that read", () => {
-    // Before the fix the fills were solid colours at a CIE76 distance of 10
-    // to 20 from class colours, so a domain could read as a head.
     const classColors = new Set(
       [
         ...TOL_BRIGHT,
