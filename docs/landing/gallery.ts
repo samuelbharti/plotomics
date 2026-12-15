@@ -14,6 +14,7 @@ import {
   contactMap,
   detectedGenes,
   igvMyc,
+  lamlGistic,
   lamlLollipop,
   lamlOncoplot,
   lamlSpectra,
@@ -21,6 +22,7 @@ import {
   loadAirway,
   loadHic,
   loadLaml,
+  loadLamlGistic,
   loadPbmc,
   loadSbs,
   loadVisium,
@@ -34,6 +36,7 @@ import {
 import { createClustermap } from "../../pkg-js/src/components/clustermap.js";
 import { createDotplot } from "../../pkg-js/src/components/dotplot.js";
 import { createEmbedding } from "../../pkg-js/src/components/embedding.js";
+import { createGenome } from "../../pkg-js/src/components/genome.js";
 import { createHeatmap } from "../../pkg-js/src/components/heatmap.js";
 import { createHic } from "../../pkg-js/src/components/hic.js";
 import { createIgv } from "../../pkg-js/src/components/igv.js";
@@ -102,6 +105,7 @@ const MAKERS: Record<string, (el: HTMLElement) => Promise<Plot>> = {
   treemap: async (el) =>
     createTreemap(el, airwayTreemap(await loadAirway(), true)),
   network: async (el) => createNetwork(el, neighbourGraph(await loadPbmc())),
+  genome: async (el) => createGenome(el, lamlGistic(await loadLamlGistic())),
   hic: async (el) => createHic(el, contactMap(await loadHic())),
   igv: async (el) => createIgv(el, { options: igvMyc }),
   track: async (el) => {

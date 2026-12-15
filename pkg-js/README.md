@@ -136,6 +136,10 @@ const plot = createVolcano(el, {
 plot.resetView();
 ```
 
+`createGenome()` zooms and pans along the genome axis only, from the whole
+genome down to 10 kb. A double-click on a chromosome fills the plot with it,
+and a second double-click or `resetView()` shows the whole genome again.
+
 ## Stacking
 
 `createStack()` from `plotomics/core` puts plots in one element, lined up on
@@ -198,14 +202,14 @@ reuse the colour scales.
 ## Optional engine peer dependencies
 
 The heavy rendering engines are optional `peerDependencies`, so
-`npm install plotomics` does not pull them all in. Fifteen of the seventeen
+`npm install plotomics` does not pull them all in. Sixteen of the eighteen
 components render on `regl`, the canvas 2-D context or `d3`, all bundled as
 regular dependencies, and need nothing extra. The other two need an engine
 installed alongside:
 
 | Import | Install alongside |
 | --- | --- |
-| `/volcano`, `/embedding`, `/heatmap`, `/clustermap`, `/hic`, `/treemap`, `/dotplot`, `/violin`, `/spatial`, `/oncoplot`, `/lollipop`, `/km`, `/profile`, `/upset`, `/track` | *(nothing extra)* |
+| `/volcano`, `/embedding`, `/heatmap`, `/clustermap`, `/hic`, `/treemap`, `/dotplot`, `/violin`, `/spatial`, `/oncoplot`, `/lollipop`, `/km`, `/profile`, `/upset`, `/track`, `/genome` | *(nothing extra)* |
 | `plotomics/igv` | `igv` |
 | `plotomics/network` | `sigma graphology graphology-layout-forceatlas2` |
 

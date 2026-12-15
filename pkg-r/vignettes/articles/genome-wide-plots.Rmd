@@ -1,0 +1,139 @@
+---
+title: "Plots along the whole genome"
+---
+
+```{r setup, include = FALSE}
+knitr::opts_chunk$set(collapse = TRUE, comment = "#>")
+```
+
+The plots of this article lay the chromosomes end to end on one genome
+axis, chromosome 1 on the left. The wheel zooms in, down to 10 kb, and a
+drag pans. A double-click on a chromosome fills the plot with it, and a
+second double-click shows the whole genome again. Once the view holds less
+than one chromosome, the tick labels name the chromosome and the position
+in Mb.
+
+The data are the copy number segments and a GISTIC 2.0 run of TCGA LAML,
+the acute myeloid leukaemia cohort shipped in maftools, on hg19.
+
+## Copy number segments
+
+A segmentation such as CBS splits the genome of each sample into segments
+of constant copy number and writes one row per segment: the sample, the
+chromosome, the start, the end and the segment mean. `copy_number()` finds
+these columns under the names segment files give them, as in the SEG files
+of TCGA or the output of DNAcopy. Name other columns with `sample`,
+`chrom`, `start`, `end` and `value`.
+
+The file below holds the CBS segments of the whole cohort, one patient
+after the other. It is downloaded first, since it is gzipped; read your own
+the same way, from its path.
+
+```{r segments}
+library(plotomics)
+
+maftools <- "https://raw.githubusercontent.com/PoisonAlien/maftools/master/inst/extdata/"
+seg_file <- tempfile(fileext = ".tsv.gz")
+download.file(paste0(maftools, "LAML_CBS_segments.tsv.gz"), seg_file,
+              mode = "wb", quiet = TRUE)
+seg <- read.delim(seg_file)
+head(seg)
+```
+
+### One patient
+
+Segments above zero are gains and draw in red, those below zero are losses
+and draw in blue, and the colour bar on top gives the scale. The full
+colours start at `color_limit`, by default the 98th percentile of the
+absolute segment means. This patient has gains on 1p and
+8p, a loss on the long arm of chromosome 5 from 89.9 to 157.7 Mb, and a
+loss on 16q.
+
+```{r one-patient}
+one <- seg[seg$Sample == "TCGA-AB-2878", ]
+copy_number(
+  one,
+  assembly = "hg19",
+  y_label = "segment mean",
+  title = "Copy number of TCGA-AB-2878",
+  subtitle = sprintf("TCGA LAML, %d CBS segments of one patient on hg19",
+                     nrow(one))
+)
+```
+
+Hover a segment to read its sample, its locus and its segment mean.
+
+### The cohort
+
+With more than one sample, the segments of all of them draw over each
+other, and the tooltip names the sample of the segment under the pointer.
+`color_by = "sample"` gives each sample its own colour
+instead, which reads well for a few samples.
+
+```{r cohort}
+copy_number(
+  seg,
+  assembly = "hg19",
+  segment_width = 2,
+  y_label = "segment mean",
+  title = "Copy number of an AML cohort",
+  subtitle = sprintf("TCGA LAML, %s CBS segments of %d patients on hg19",
+                     format(nrow(seg), big.mark = ","),
+                     length(unique(seg$Sample)))
+)
+```
+
+The axis has the chromosomes of the assembly, 1 to 22, X and Y. Y is left
+out when no segment sits on it. Keep a set of chromosomes with
+`chromosomes`, start on one region with `region`, and give the lengths of
+another genome with `chrom_sizes`.
+
+## GISTIC peaks
+
+GISTIC 2.0 looks across a cohort for regions gained or lost more often than
+chance. It gives each region a G-score, which takes in both how often and
+how strongly the region changes, and a q-value. Its `scores.gistic` file
+holds one row per region, its `all_lesions.conf_99.txt` file one row per
+peak, and its `amp_genes.conf_99.txt` and `del_genes.conf_99.txt` files the
+genes of each peak.
+
+[`gistic_peaks()`](../reference/gistic_peaks.html) reads the peaks and
+their genes. The label of each peak is its cytoband, followed by its genes
+when it holds at most `label_genes` named genes, two by default.
+
+```{r peaks}
+peaks <- gistic_peaks(
+  paste0(maftools, "all_lesions.conf_99.txt"),
+  amp_genes = paste0(maftools, "amp_genes.conf_99.txt"),
+  del_genes = paste0(maftools, "del_genes.conf_99.txt")
+)
+peaks[, c("type", "cytoband", "chrom", "start", "end", "q_value", "label")]
+```
+
+`gistic()` draws the G-score of each amplified region as a bar above the
+axis and of each deleted region below it. Regions with a q-value under
+`q_cutoff`, 0.25 here, are in full colour and the others faded, and a
+dashed line on each side marks the lowest G-score that reaches the cutoff.
+Each peak has its label on its highest bar, clear of the bars and of the
+other labels. A label with no free place is left out of the view; zoom in
+and the labels are placed again for the peaks in view.
+
+```{r gistic}
+scores <- read.delim(paste0(maftools, "scores.gistic"), check.names = FALSE)
+gistic(
+  scores,
+  peaks = peaks,
+  assembly = "hg19",
+  title = "GISTIC peaks of copy number change in AML",
+  subtitle = sprintf(
+    "TCGA LAML, G-scores of %s regions on hg19, %d amplification and %d deletion peaks",
+    format(nrow(scores), big.mark = ","),
+    sum(peaks$type == "Amp"), sum(peaks$type == "Del")
+  )
+)
+```
+
+Hover a bar to read its locus and its G-score, negative for a deletion.
+
+Data: TCGA LAML, with its CBS segments and its GISTIC 2.0 run, as shipped
+in maftools.

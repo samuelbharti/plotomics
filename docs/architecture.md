@@ -122,6 +122,7 @@ output. By component:
 | igv | streams and tiles internally | `igv.js` |
 | clustermap | canvas 2-D `ImageData`, one pixel per cell, then scaled | none: its own nearest-neighbour chain clustering |
 | treemap | canvas 2-D | `d3-hierarchy` for the squarified layout |
+| genome | canvas 2-D; past one mark per pixel, the bars of a pixel column draw as one and segments on the same pixels draw once | none |
 | oncoplot, lollipop, km, profile, upset, violin, dotplot, spatial | canvas 2-D | none |
 
 Two things in that table surprise people.

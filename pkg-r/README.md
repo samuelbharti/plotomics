@@ -10,7 +10,7 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](https://github.com/samuelbharti/plotomics/blob/main/LICENSE)
 <!-- badges: end -->
 
-plotomics brings seventeen GPU- and canvas-accelerated bioinformatics widgets to
+plotomics brings nineteen GPU- and canvas-accelerated bioinformatics widgets to
 R through [htmlwidgets](https://www.htmlwidgets.org). A shared JavaScript core
 draws them. Every widget renders in the RStudio Viewer, R Markdown, Quarto and
 Shiny, and each has a matching `*Output()` / `render*()` pair for Shiny apps.
@@ -92,12 +92,15 @@ km(survival::survfit(survival::Surv(time, status) ~ sex,
 | Single-cell and spatial | `embedding()`, `spatial()` |
 | Cohort and variant | `oncoplot()`, `lollipop()`, `km()`, `bioprofile()` |
 | Sets, hierarchies, networks | `upset()`, `treemap()`, `network()` |
+| Whole genome | `copy_number()`, `gistic()` |
 | Genome and chromatin | `hic()`, `igv()` |
 | Stacked plots | `stack_plots()`, `track()` |
 
-Three helpers prepare the data: `oncoplot_memo_sort()` gives the conventional
+Four helpers prepare the data: `oncoplot_memo_sort()` gives the conventional
 oncoplot column order, `upset_intersections()` computes exclusive set
-intersections, and `violin_density()` computes the densities in R.
+intersections, `violin_density()` computes the densities in R, and
+`gistic_peaks()` reads the peaks of a GISTIC run for the labels of
+`gistic()`.
 
 Two functions do not have the obvious name, so that attaching the package
 masks nothing in base or the recommended packages. The heatmap is
@@ -113,6 +116,10 @@ and zooming in at 1/10,000 of it. Once the view moves, a **Reset view** button
 shows in the top right corner of the plot, and a double-click also brings the
 whole plot back. `bounded_view = FALSE` turns the limits off on the volcano,
 embedding and network.
+
+`copy_number()` and `gistic()` zoom and pan along the genome axis only, from
+the whole genome down to 10 kb. A double-click on a chromosome fills the plot
+with it, and a second double-click shows the whole genome again.
 
 ## Stacking
 

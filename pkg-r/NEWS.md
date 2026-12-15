@@ -1,5 +1,16 @@
 # plotomics (development version)
 
+## New features
+
+* `copy_number()` draws copy number segments along the whole genome, for one
+  sample or a cohort, coloured by value or by sample. `gistic()` draws the
+  G-scores of a GISTIC run, amplifications above the axis and deletions below
+  it, with a label on each peak; `gistic_peaks()` reads the peaks and their
+  genes from the files GISTIC writes. Both plots share one genome axis, for
+  hg38, hg19 or the chromosome sizes of another genome, that zooms down to
+  10 kb. `genomeOutput()` and `renderGenome()` are their Shiny bindings.
+* A new article, "Plots along the whole genome", on the website.
+
 ## Changes
 
 * Chart text takes its size from `theme$fontSize`. At the default of 12,
