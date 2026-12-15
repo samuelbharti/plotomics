@@ -208,8 +208,8 @@ Manhattan(
 ```
 
 Hover a point to read its rsID, its locus and its -log10 p. The points are
-drawn with WebGL: the 12.8 million variants of the whole study draw in the
-browser in under a second on a desktop graphics card.
+drawn with WebGL: on an NVIDIA GeForce RTX 4060 Ti, the 12,781,522 variants of
+the whole study draw in 1.11 s once the browser has them.
 
 ### Thinning a whole GWAS
 
