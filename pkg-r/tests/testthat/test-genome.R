@@ -196,6 +196,14 @@ test_that("gistic() draws deletions below the axis and fades q >= cutoff", {
   cols <- w$x$data$columns
   expect_identical(cols$value, c(0.021761, 0.189224, 0.142557, -0.109965, -0.01))
   expect_identical(cols$highlight, c(0L, 1L, 1L, 1L, 0L))
+  # The tooltip names the direction, gives the G-score as the file has it
+  # and the q-value of the region.
+  expect_identical(cols$label, c(rep("amplification", 3), rep("deletion", 2)))
+  expect_identical(cols$tipValue, scores_laml$`G-score`)
+  expect_identical(cols$detail, c(
+    "q-value: 0.644", "q-value: 1.15e-08", "q-value: 3.02e-06",
+    "q-value: 1.3e-07", "q-value: 0.794"
+  ))
   o <- w$x$options
   expect_identical(o$kind, "bars")
   expect_identical(o$colorBy, "sign")

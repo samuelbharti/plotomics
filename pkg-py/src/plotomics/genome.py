@@ -571,8 +571,10 @@ class Gistic(_GenomeWidget):
     peak has a label on its highest bar, clear of the bars and of the other
     labels; a label with no free place is left out.
 
-    The genome axis zooms and pans as in `CopyNumber`, and the tooltip
-    gives the locus and the G-score of the region under the pointer.
+    The genome axis zooms and pans as in `CopyNumber`. The tooltip names
+    the region under the pointer an amplification or a deletion and gives
+    its locus, its G-score as the file gives it, positive for both, and its
+    q-value.
 
     Parameters
     ----------
@@ -724,19 +726,29 @@ class Gistic(_GenomeWidget):
             legend_title=legend_title,
             theme=theme,
         )
+        # The tooltip names the direction and gives the G-score as the
+        # file has it, with the q-value of the region.
+        with np.errstate(over="ignore"):
+            q = 10.0**-nlq
+        labels = ["deletion" if d else "amplification" for d in is_del]
+        detail = [f"q-value: {v:.3g}" if math.isfinite(v) else "" for v in q]
         buffer, schema = pack_columns(
             {
                 "start": starts,
                 "end": ends,
                 "value": values.astype(np.float32),
                 "highlight": strong.astype(np.uint8),
+                "tipValue": np.abs(g).astype(np.float32),
             },
-            quiet=("start", "end", "value"),
+            quiet=("start", "end", "value", "tipValue"),
         )
         super().__init__(
             buffer=buffer,
             schema=schema,
-            data={"columns": {"chrom": chroms}, "meta": meta},
+            data={
+                "columns": {"chrom": chroms, "label": labels, "detail": detail},
+                "meta": meta,
+            },
             options=_titles(options, title, subtitle, caption),
             _height=height,
             **kwargs,
