@@ -17,6 +17,7 @@
 import type { ClustermapOptions } from "../src/components/clustermap.js";
 import type { DotplotOptions } from "../src/components/dotplot.js";
 import type { EmbeddingOptions } from "../src/components/embedding.js";
+import type { FishplotOptions } from "../src/components/fishplot.js";
 import type { HeatmapOptions } from "../src/components/heatmap.js";
 import type { HicOptions } from "../src/components/hic.js";
 import type { IgvOptions } from "../src/components/igv-config.js";
@@ -150,6 +151,30 @@ export interface Laml {
   };
 }
 
+/** docs/data/aml1-clones.json, written by scripts/demo-data/make_clonevol.R. */
+export interface Aml1Clones {
+  /** The samples, "P" and "R", and their names. */
+  samples: string[];
+  sampleNames: string[];
+  clones: {
+    id: string[];
+    /** The parent of each clone; null for the founding clone. */
+    parent: (string | null)[];
+    /** The colour clonevol gives each clone. */
+    color: string[];
+    /** The cell fraction of each clone in each sample, in percent. */
+    fraction: number[][];
+  };
+  /** The variants, with their cluster and their VAF in percent. */
+  variants: {
+    cluster: string[];
+    gene: string[];
+    driver: boolean[];
+    vafP: number[];
+    vafR: number[];
+  };
+}
+
 /** One group of TCGA LAML patients in docs/data/sbs.json. */
 export interface SbsSet {
   name: string;
@@ -261,6 +286,8 @@ function load<T>(name: string, read: (r: Response) => Promise<T>) {
 export const loadPbmc = () => load<Pbmc>("pbmc.json", (r) => r.json());
 export const loadAirway = () => load<Airway>("airway.json", (r) => r.json());
 export const loadLaml = () => load<Laml>("laml.json", (r) => r.json());
+export const loadClones = () =>
+  load<Aml1Clones>("aml1-clones.json", (r) => r.json());
 export const loadSbs = () => load<Sbs>("sbs.json", (r) => r.json());
 /** The panel genes of every cell, cells x genes, as in pbmc.json `panel`. */
 export const loadPanel = () =>
@@ -1039,6 +1066,47 @@ export function lamlSpectra(
   };
 }
 
+/**
+ * The genes of the driver mutations of each AML1 clone, in the order of
+ * the variants, from the cluster and the driver columns of the variants;
+ * null for a clone with none.
+ */
+export function aml1Drivers(a: Aml1Clones): (string | null)[] {
+  const genes = new Map<string, string[]>();
+  a.variants.cluster.forEach((cluster, k) => {
+    if (!a.variants.driver[k]) return;
+    const list = genes.get(cluster) ?? [];
+    list.push(a.variants.gene[k] as string);
+    genes.set(cluster, list);
+  });
+  return a.clones.id.map((id) => genes.get(id)?.join(", ") ?? null);
+}
+
+/**
+ * The clones of AML1 in its primary tumour and its relapse, as clonevol
+ * infers them, each with the genes of its driver mutations.
+ */
+export function aml1Fishplot(a: Aml1Clones): Plot<FishplotOptions> {
+  return {
+    data: {
+      columns: {
+        clone: a.clones.id,
+        parent: a.clones.parent.map((p) => p ?? ""),
+        fraction: a.clones.fraction.flat(),
+        color: a.clones.color,
+        // An empty text is none, as the parent of the founding clone.
+        annotation: aml1Drivers(a).map((g) => g ?? ""),
+      },
+      meta: { times: a.sampleNames },
+    },
+    options: {
+      timeLabel: "sample",
+      title: "Clonal evolution of a relapsed leukaemia",
+      subtitle: `AML1, acute myeloid leukaemia (Ding et al. 2012): ${a.clones.id.length} clones from clonevol`,
+    },
+  };
+}
+
 // ---------------------------------------------------------------------------
 // Scale tests: the real data sampled again, with jitter
 // ---------------------------------------------------------------------------
@@ -1295,6 +1363,120 @@ export function cohortScale(l: Laml, n = 1200): Plot<OncoplotOptions> {
       title: `Scale test: ${genes} genes by ${count(n)} patients`,
       subtitle:
         "Patients drawn from TCGA LAML, each with the mutations of its source",
+    },
+  };
+}
+
+/**
+ * `n` clones at `t` time points, built from the clones of AML1. Each clone
+ * after the founding one takes a parent among the clones before it, comes
+ * in a time point or more after its parent, and takes a share of its
+ * parent that moves the way the share of one AML1 clone moves from the
+ * primary tumour to the relapse, with jitter, over a stretch of time
+ * points. Where the children of a clone would hold more than 90% of it,
+ * they are scaled down to fit. Each clone carries the driver genes of the
+ * AML1 clone whose share it takes, and the founding clone those of the
+ * AML1 founding clone.
+ */
+export function fishplotScale(
+  a: Aml1Clones,
+  n = 60,
+  t = 40,
+): Plot<FishplotOptions> {
+  const { id, parent: parents, fraction } = a.clones;
+  const drivers = aml1Drivers(a);
+  // The share of its parent each AML1 clone holds in each sample, and the
+  // driver genes of that clone.
+  const shares: [number, number][] = [];
+  const shareNotes: string[] = [];
+  parents.forEach((p, i) => {
+    const q = p === null ? -1 : id.indexOf(p);
+    if (q < 0) return;
+    const f = fraction[i] as number[];
+    const g = fraction[q] as number[];
+    const of = (k: number) =>
+      (g[k] as number) > 0 ? (f[k] as number) / (g[k] as number) : 0;
+    shares.push([of(0), of(1)]);
+    shareNotes.push(drivers[i] ?? "");
+  });
+  const notes: string[] = Array.from({ length: n }, () => "");
+  notes[0] = drivers[parents.indexOf(null)] ?? "";
+  const r = seededRandom(83);
+  const z = normals(89);
+  const jitter = (s: number) => Math.min(1, Math.max(0, s + 0.08 * z()));
+  const parent = new Int32Array(n).fill(-1);
+  const birth = new Int32Array(n);
+  const share = Array.from({ length: n }, () => new Float64Array(t));
+  (share[0] as Float64Array).fill(1);
+  for (let k = 1; k < n; k += 1) {
+    // A parent that came in early enough to leave room for a child.
+    let p = 0;
+    for (let tries = 0; tries < 20; tries += 1) {
+      const q = Math.floor(r() * k);
+      if ((birth[q] as number) < t - 3) {
+        p = q;
+        break;
+      }
+    }
+    parent[k] = p;
+    const from = birth[p] as number;
+    const b = Math.min(t - 2, from + 1 + Math.floor(r() * (t - from) * 0.5));
+    birth[k] = b;
+    const pick = Math.floor(r() * shares.length);
+    const [s0, s1] = shares[pick] as [number, number];
+    notes[k] = shareNotes[pick] ?? "";
+    const start = jitter(s0);
+    const end = jitter(s1);
+    const stretch = 2 + Math.floor(r() * 12);
+    const own = share[k] as Float64Array;
+    for (let j = b; j < t; j += 1) {
+      const u = Math.min(1, (j - b) / stretch);
+      own[j] = start + (end - start) * u;
+    }
+  }
+  // Fractions from the founding clone down: each child's share of its
+  // parent, the children of a clone held to 90% of it.
+  const f = Array.from({ length: n }, () => new Float64Array(t));
+  (f[0] as Float64Array).fill(100);
+  const children: number[][] = Array.from({ length: n }, () => []);
+  for (let k = 1; k < n; k += 1) children[parent[k] as number]?.push(k);
+  for (let p = 0; p < n; p += 1) {
+    const kids = children[p] as number[];
+    for (let j = 0; j < t; j += 1) {
+      const room = 0.9 * ((f[p] as Float64Array)[j] as number);
+      let sum = 0;
+      for (const c of kids) {
+        const v = (share[c] as Float64Array)[j] as number;
+        (f[c] as Float64Array)[j] = v * ((f[p] as Float64Array)[j] as number);
+        sum += (f[c] as Float64Array)[j] as number;
+      }
+      if (sum > room && sum > 0) {
+        for (const c of kids) {
+          (f[c] as Float64Array)[j] =
+            (((f[c] as Float64Array)[j] as number) * room) / sum;
+        }
+      }
+    }
+  }
+  const clones = Array.from({ length: n }, (_, k) => String(k + 1));
+  return {
+    data: {
+      columns: {
+        clone: clones,
+        parent: Array.from(parent, (p) => (p < 0 ? "" : (clones[p] as string))),
+        // Rounded down to three decimals, so the children still fit.
+        fraction: f.flatMap((row) =>
+          Array.from(row, (v) => Math.floor(v * 1000) / 1000),
+        ),
+        annotation: notes,
+      },
+      meta: { times: Array.from({ length: t }, (_, j) => String(j + 1)) },
+    },
+    options: {
+      timeLabel: "time point",
+      title: `Scale test: ${n} clones at ${t} time points`,
+      subtitle:
+        "Each clone takes the share of its parent that an AML1 clone takes from primary to relapse, with jitter",
     },
   };
 }

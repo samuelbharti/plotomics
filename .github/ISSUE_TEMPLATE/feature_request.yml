@@ -44,6 +44,7 @@ body:
         - Lollipop
         - Kaplan-Meier (km)
         - Profile
+        - Fish plot
         - UpSet
         - Treemap
         - Network

@@ -8,6 +8,7 @@
 #
 # - airway: Himes et al. 2014, via Bioconductor, tested with DESeq2.
 # - TCGA LAML: the protein domains, as shipped in maftools.
+# - AML1: clonevol data(aml1), GPL-3, Ding et al. 2012.
 # - PBMC 3k: 10x Genomics, CC BY 4.0, as processed in the scanpy tutorial.
 # - STRING: version 12.5, CC BY 4.0, Szklarczyk et al. 2025.
 
@@ -73,6 +74,36 @@ laml_protein <- function(gene) {
   # jsonlite reads the domains of all genes as one data frame of lists.
   domains <- as.data.frame(lapply(lollipops$domains, `[[`, k))
   list(length = lollipops$length[k], domains = domains)
+}
+
+# AML1, a relapsed acute myeloid leukaemia (Ding et al. 2012), as clonevol
+# ships it in data(aml1). A list of `clones`, the five clones with their
+# parent (NA for the founding clone) and the colour clonevol gave them;
+# `fractions`, the cell fraction of each clone in the primary tumour and
+# at relapse in percent, as a clones x samples matrix from clonevol's
+# generateFishplotInputs(); and `variants`, the 378 variants with their
+# cluster, gene ("-" for none), driver flag and VAF in each sample in
+# percent.
+aml1_clones <- function() {
+  a <- read_docs_json("aml1-clones.json")
+  # jsonlite reads the fractions as a matrix, one row per clone.
+  fractions <- a$clones$fraction
+  dimnames(fractions) <- list(a$clones$id, a$sampleNames)
+  list(
+    clones = data.frame(
+      clone = a$clones$id,
+      parent = a$clones$parent,
+      color = a$clones$color
+    ),
+    fractions = fractions,
+    variants = data.frame(
+      cluster = a$variants$cluster,
+      gene = a$variants$gene,
+      driver = a$variants$driver,
+      vaf_primary = a$variants$vafP,
+      vaf_relapse = a$variants$vafR
+    )
+  )
 }
 
 # The 2,638 cells of PBMC 3k, one row per cell: the barcode, the UMAP

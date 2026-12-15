@@ -55,6 +55,7 @@ articles:
   - articles/differential-expression
   - articles/cancer-genomics
   - articles/network-analysis
+  - articles/clonal-evolution
   - articles/shiny
 
 reference:
@@ -74,12 +75,15 @@ reference:
   - embedding
   - spatial
 - title: Cohort and variant genomics
-  desc: Alteration landscapes, variant positions, survival and signature profiles.
+  desc: >
+    Alteration landscapes, variant positions, survival, signature profiles
+    and clonal evolution.
   contents:
   - oncoplot
   - lollipop
   - km
   - bioprofile
+  - fishplot
 - title: Sets, hierarchies and networks
   desc: Set intersections, hierarchical composition and large graphs.
   contents:

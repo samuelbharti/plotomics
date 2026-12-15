@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { createClustermap } from "../../src/components/clustermap.js";
 import { createDotplot } from "../../src/components/dotplot.js";
 import { createEmbedding } from "../../src/components/embedding.js";
+import { createFishplot } from "../../src/components/fishplot.js";
 import { createHeatmap } from "../../src/components/heatmap.js";
 import { createHic } from "../../src/components/hic.js";
 import { createKm } from "../../src/components/km.js";
@@ -54,6 +55,7 @@ const FACTORIES: Record<string, PlotomicsFactory<Record<string, unknown>>> = {
   clustermap: createClustermap,
   dotplot: createDotplot,
   embedding: createEmbedding,
+  fishplot: createFishplot,
   heatmap: createHeatmap,
   hic: createHic,
   km: createKm,

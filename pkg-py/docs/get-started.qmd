@@ -118,6 +118,8 @@ The articles take the same steps from the objects of a full analysis:
   oncoplot, a lollipop plot and survival curves.
 - [Gene networks](articles/network-analysis.qmd), with the STRING network
   of the airway genes and a co-expression network of PBMC marker genes.
+- [Clonal evolution](articles/clonal-evolution.qmd), with the clones of a
+  relapsed leukaemia in a fish plot and the VAFs of their mutations.
 - [Plots in notebooks and apps](articles/apps.qmd), for marimo, Shiny for
   Python and Streamlit.
 

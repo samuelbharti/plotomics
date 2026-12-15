@@ -35,6 +35,8 @@ website:
             href: articles/cancer-genomics.qmd
           - text: Gene networks
             href: articles/network-analysis.qmd
+          - text: Clonal evolution
+            href: articles/clonal-evolution.qmd
           - text: Plots in notebooks and apps
             href: articles/apps.qmd
       - text: Reference
@@ -84,12 +86,15 @@ quartodoc:
         - Embedding
         - Spatial
     - title: Cohort and variant genomics
-      desc: Alteration landscapes, variant positions, survival and signature profiles.
+      desc: >
+        Alteration landscapes, variant positions, survival, signature profiles
+        and clonal evolution.
       contents:
         - Oncoplot
         - Lollipop
         - Km
         - Profile
+        - Fishplot
     - title: Sets, hierarchies and networks
       desc: Set intersections, hierarchical composition and large graphs.
       contents:

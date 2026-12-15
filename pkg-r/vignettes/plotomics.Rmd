@@ -184,7 +184,7 @@ shinyApp(ui, server)
 
 ## Next steps
 
-All 17 plots work the same way: pass a data frame or a matrix (for `igv()`,
+All 18 plots work the same way: pass a data frame or a matrix (for `igv()`,
 a genome and the URLs of its tracks), set the options, and get back an
 htmlwidget. The function reference lists each plot and its arguments. The
 articles on the website, <https://www.samuelbharti.com/plotomics/r/>, use

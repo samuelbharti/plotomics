@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>plotomics: interactive omics figures for R, Python and the web</title>
-<meta name="description" content="plotomics draws interactive omics figures for R, Python and the web: volcano plots, heatmaps, dot plots, violins, embeddings, spatial tissue maps, oncoprints, lollipops, Kaplan-Meier curves, signature profiles, UpSet plots, treemaps, networks, Hi-C maps and genome browsers, all with WebGL and canvas from one TypeScript core." />
+<meta name="description" content="plotomics draws interactive omics figures for R, Python and the web: volcano plots, heatmaps, dot plots, violins, embeddings, spatial tissue maps, oncoprints, lollipops, Kaplan-Meier curves, signature profiles, fish plots of clonal evolution, UpSet plots, treemaps, networks, Hi-C maps and genome browsers, all with WebGL and canvas from one TypeScript core." />
 <link rel="icon" href="favicon.svg" type="image/svg+xml" />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -360,7 +360,7 @@
       </p>
       <p class="lead">
         The same figure works in a Jupyter notebook, a Shiny app, the RStudio Viewer, Quarto or a
-        plain web page. <a href="#try">Try seven of the components live</a> below, or see all 17
+        plain web page. <a href="#try">Try seven of the components live</a> below, or see all 18
         in the <a href="#gallery">gallery</a>.
       </p>
     </section>
@@ -605,7 +605,7 @@ createVolcano(el, { data: { columns: { x, y } } });</code></pre>
   <section id="gallery" class="band" aria-labelledby="gallery-title">
     <div class="wrap wide">
       <h2 id="gallery-title">Gallery</h2>
-      <p>The gallery shows all 17 components, grouped as in the R reference. Each image is the
+      <p>The gallery shows all 18 components, grouped as in the R reference. Each image is the
         component's own export of a real public data set, and the links under it open its reference page
         in each language. The data sources are listed under the gallery.</p>
 
@@ -756,6 +756,18 @@ createVolcano(el, { data: { columns: { x, y } } });</code></pre>
               </p>
             </div>
           </article>
+          <article class="card">
+            <img src="gallery/fishplot.webp" width="800" height="600" loading="lazy" decoding="async" alt="Fish plot of the five clones of AML1, a relapsed acute myeloid leukaemia, from the primary tumour to the relapse: a blue clone holds half the primary tumour and is gone at relapse, and a pink clone that descends from the green one fills most of the relapse, with the clone tree beside the shapes." />
+            <div class="card-body">
+              <h4>Fish plot</h4>
+              <p>The clones of a tumour across time points as nested shapes, with the clone tree beside them.</p>
+              <p class="refs">
+                <a href="https://www.samuelbharti.com/plotomics/r/reference/fishplot.html">R <code>fishplot()</code></a>
+                <a href="https://www.samuelbharti.com/plotomics/py/plotomics.html#Fishplot">Python <code>Fishplot</code></a>
+                <a href="https://www.samuelbharti.com/plotomics/js/variables/plotomics.createFishplot.html">JS <code>createFishplot</code></a>
+              </p>
+            </div>
+          </article>
         </div>
       </div>
 
@@ -857,7 +869,8 @@ createVolcano(el, { data: { columns: { x, y } } });</code></pre>
       <p class="credits">Data: PBMC 3k and the Visium mouse brain from 10x Genomics (CC BY 4.0), as processed
         for scanpy and squidpy; airway (Himes et al. 2014) from Bioconductor, with the STRING 12.5 network of
         its genes (Szklarczyk et al. 2025, CC BY 4.0); TCGA LAML as shipped in
-        maftools, with SNV contexts from the UCSC hg19 genome; HFF Micro-C (Krietenstein et al. 2020) from
+        maftools, with SNV contexts from the UCSC hg19 genome; AML1 (Ding et al. 2012) as shipped in
+        clonevol (GPL-3); HFF Micro-C (Krietenstein et al. 2020) from
         the cooltools test data; CTCF ChIP-seq from ENCODE (ENCFF761RHS); hg38 and RefSeq genes from igv.org.
         <a href="https://github.com/samuelbharti/plotomics/blob/main/docs/data/README.md">Sources and terms</a>.</p>
     </div>
@@ -911,7 +924,7 @@ createVolcano(el, { data: { columns: { x, y } } });</code></pre>
       </ul>
       <p>
         Against that, plotly is far more general, more mature and better documented. For a chart
-        that is not one of the 17 components, plotly is the better tool.
+        that is not one of the 18 components, plotly is the better tool.
       </p>
     </section>
 

@@ -36,6 +36,17 @@
   respond to dexamethasone, its communities from igraph, the network linked
   to the volcano, and a co-expression network of PBMC marker genes. igraph
   is in Suggests.
+* `fishplot()` draws the clones of a tumour across time points as nested
+  shapes, with a clone tree and a legend, and `fishplotOutput()` and
+  `renderFishplot()` put it in a Shiny app. Each clone is as tall as its
+  cell fraction and sits inside its parent. `fishplot()` stops with an
+  error that names the time point and the clone when the children of a
+  clone add up to more than it. `annotations` gives each clone a short text,
+  such as the genes of its driver mutations, shown in the tree and the
+  tooltip.
+* A "Clonal evolution" article: the clones of AML1, a relapsed acute
+  myeloid leukaemia, from clonevol, in a fish plot, with a scatter of the
+  variant allele frequencies of the primary tumour and the relapse.
 
 ## Bug fixes
 

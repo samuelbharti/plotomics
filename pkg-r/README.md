@@ -10,7 +10,7 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](https://github.com/samuelbharti/plotomics/blob/main/LICENSE)
 <!-- badges: end -->
 
-plotomics brings seventeen GPU- and canvas-accelerated bioinformatics widgets to
+plotomics brings eighteen GPU- and canvas-accelerated bioinformatics widgets to
 R through [htmlwidgets](https://www.htmlwidgets.org). A shared JavaScript core
 draws them. Every widget renders in the RStudio Viewer, R Markdown, Quarto and
 Shiny, and each has a matching `*Output()` / `render*()` pair for Shiny apps.
@@ -90,7 +90,7 @@ km(survival::survfit(survival::Surv(time, status) ~ sex,
 | --- | --- |
 | Expression and abundance | `volcano()`, `bioheatmap()`, `clustermap()`, `dotplot()`, `violin()` |
 | Single-cell and spatial | `embedding()`, `spatial()` |
-| Cohort and variant | `oncoplot()`, `lollipop()`, `km()`, `bioprofile()` |
+| Cohort and variant | `oncoplot()`, `lollipop()`, `km()`, `bioprofile()`, `fishplot()` |
 | Sets, hierarchies, networks | `upset()`, `treemap()`, `network()` |
 | Genome and chromatin | `hic()`, `igv()` |
 | Stacked plots | `stack_plots()`, `track()` |

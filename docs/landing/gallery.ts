@@ -7,6 +7,7 @@
  * part of the landing page bundle.
  */
 import {
+  aml1Fishplot,
   airwayClustermap,
   airwayTreemap,
   airwayVolcano,
@@ -19,6 +20,7 @@ import {
   lamlSpectra,
   lamlSurvival,
   loadAirway,
+  loadClones,
   loadHic,
   loadLaml,
   loadPbmc,
@@ -35,6 +37,7 @@ import {
 import { createClustermap } from "../../pkg-js/src/components/clustermap.js";
 import { createDotplot } from "../../pkg-js/src/components/dotplot.js";
 import { createEmbedding } from "../../pkg-js/src/components/embedding.js";
+import { createFishplot } from "../../pkg-js/src/components/fishplot.js";
 import { createHeatmap } from "../../pkg-js/src/components/heatmap.js";
 import { createHic } from "../../pkg-js/src/components/hic.js";
 import { createIgv } from "../../pkg-js/src/components/igv.js";
@@ -58,7 +61,9 @@ type Plot = PlotomicsInstance<unknown>;
  * One maker per component, named as the files in docs/gallery/. Where a
  * full plot is too dense for a 400 x 300 card, the maker draws less of it:
  * fewer labels or genes, the strongest genes of the treemap, no risk table
- * under the survival curves, and the lollipop labels beside their heads.
+ * under the survival curves, the lollipop labels beside their heads, and
+ * no legend beside the clone tree of the fish plot, whose nodes name the
+ * clones.
  */
 const MAKERS: Record<string, (el: HTMLElement) => Promise<Plot>> = {
   volcano: async (el) =>
@@ -97,6 +102,16 @@ const MAKERS: Record<string, (el: HTMLElement) => Promise<Plot>> = {
       sizes: m.sizes,
       gap: 4,
       plots: m.panels.map((p) => (cell: HTMLElement) => createProfile(cell, p)),
+    });
+  },
+  fishplot: async (el) => {
+    const f = aml1Fishplot(await loadClones());
+    // The driver genes of the clones need more room than the tree of a
+    // card has, so the card leaves them to the demo.
+    const { annotation: _, ...columns } = f.data.columns;
+    return createFishplot(el, {
+      data: { ...f.data, columns },
+      options: { ...f.options, legendPosition: "none" },
     });
   },
   upset: async (el) => createUpset(el, detectedGenes(await loadPbmc())),

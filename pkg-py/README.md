@@ -19,7 +19,7 @@ for Python and Streamlit. Large numeric columns go to the browser as a single
 binary buffer instead of JSON, so several hundred thousand points stay
 interactive.
 
-The package has seventeen components, the same ones as the R and JavaScript
+The package has eighteen components, the same ones as the R and JavaScript
 packages.
 
 ## Installation

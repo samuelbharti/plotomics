@@ -44,6 +44,22 @@ be behind the tag.
   airway genes that respond to dexamethasone, its Louvain communities, the
   network linked to the volcano, and a co-expression network of PBMC marker
   genes. The STRING data (version 12.5, CC BY 4.0) is in `docs/data/`.
+- A fish plot of clonal evolution: `createFishplot()` in JavaScript,
+  `fishplot()` in R and `Fishplot` in Python. It draws the clones of a
+  tumour across time points as nested shapes, each as tall as its cell
+  fraction and inside its parent, with a clone tree and a legend beside
+  them. Hovering a clone in the shapes, the tree or the legend picks out the
+  clone and its descendants, and the tooltip gives its cell fraction at each
+  time point. The R and Python wrappers check that the children of each
+  clone fit inside it at every time point, and that one founding clone heads
+  the tree. A clone can carry a short text, such as the genes of its driver
+  mutations (`annotations` in R and Python, `columns.annotation` in
+  JavaScript), shown after its id in the tree and in the tooltip.
+- A "Clonal evolution" article for R and Python: the clones of AML1, a
+  relapsed acute myeloid leukaemia (Ding et al. 2012), as clonevol infers
+  them, in a fish plot with the genes of their driver mutations, next to the
+  variant allele frequencies of the primary tumour and the relapse. The AML1
+  data, from the R package clonevol (GPL-3), is in `docs/data/`.
 
 ### Changed
 

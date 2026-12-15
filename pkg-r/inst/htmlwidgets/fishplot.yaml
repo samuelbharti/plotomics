@@ -1,0 +1,6 @@
+dependencies:
+  - name: plotomics-fishplot
+    version: 0.0.0
+    src: htmlwidgets/lib/plotomics
+    script: fishplot.js
+    all_files: false
