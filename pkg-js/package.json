@@ -156,7 +156,7 @@
     "graphology": "^0.26.0",
     "graphology-layout-forceatlas2": "^0.10.1",
     "igv": "^3.8.10",
-    "playwright": "^1.65.2",
+    "playwright": "^1.66.0",
     "sigma": "^3.0.3",
     "typedoc": "^0.28.20",
     "typescript": "^5.6.3",
