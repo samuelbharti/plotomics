@@ -32,7 +32,7 @@ identifiers:
       each version also receives its own DOI on Zenodo.
 license: MIT
 version: 0.3.0
-date-released: "2026-11-19"
+date-released: "2026-12-15"
 keywords:
   - bioinformatics
   - visualization

@@ -12,7 +12,7 @@ be behind the tag.
 
 ## [Unreleased]
 
-## [0.3.0] - 2026-11-19
+## [0.3.0] - 2026-12-15
 
 ### Added
 
