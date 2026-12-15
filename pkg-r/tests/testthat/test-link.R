@@ -38,6 +38,21 @@ test_that("the linked plots print together in the viewer and in documents", {
   expect_match(html, "spatial", fixed = TRUE)
 })
 
+test_that("linked plots open the viewer only when asked or interactive", {
+  opened <- 0L
+  old <- options(
+    viewer = function(url, ...) opened <<- opened + 1L,
+    browser = function(url, ...) opened <<- opened + 1L
+  )
+  on.exit(options(old), add = TRUE)
+  linked <- link_plots(embedding(cells), spatial(cells), group = "cells")
+  expect_s3_class(linked, "shiny.tag.list")
+  expect_invisible(print(linked))
+  expect_identical(opened, 0L)
+  print(linked, view = TRUE)
+  expect_identical(opened, 1L)
+})
+
 test_that("one plot comes back as the plot, for a Shiny render function", {
   w <- link_plots(embedding(cells), group = "cells", channels = "view")
   expect_s3_class(w, "embedding")

@@ -709,6 +709,9 @@ be behind the tag.
 
 ### Fixed
 
+- R: printing the plots of `link_plots()` opens the viewer only in an
+  interactive session, as a single widget does. From Rscript and in
+  `R CMD check` it opened a browser.
 - The IGV examples in R and Python load the GRCh38 CTCF track ENCFF734CUT
   from the ENCODE bucket on S3. They linked an hg19 file through a download
   URL that answers 405 to the browser, so the track never drew. (#272)
