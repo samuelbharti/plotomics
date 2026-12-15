@@ -13,8 +13,8 @@
 plotomics brings twenty-four interactive bioinformatics plots to R through
 [htmlwidgets](https://www.htmlwidgets.org). A shared JavaScript core draws
 them. The plots that hold the most data are GPU-accelerated: volcano plots,
-embeddings, heatmaps, Hi-C maps, networks, and Manhattan and rainfall plots
-draw through WebGL, and the others draw on canvas. Every widget renders in the
+embeddings, expression heatmaps, Hi-C maps, networks, and Manhattan and
+rainfall plots draw through WebGL, and the others draw on canvas. Every widget renders in the
 RStudio Viewer, R Markdown, Quarto and Shiny, and each has a matching
 `*Output()` / `render*()` pair for Shiny apps.
 

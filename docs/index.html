@@ -358,7 +358,8 @@
         and for Python with <a href="https://anywidget.dev/">anywidget</a>. Rendering runs on
         WebGL or canvas, and Python sends numeric columns to the browser as a binary buffer instead
         of JSON, so plots stay interactive at hundreds of thousands of points.
-        On an NVIDIA GeForce RTX 4060 Ti, an embedding of 1,000,000 cells draws in 747 ms and a
+        On an NVIDIA GeForce RTX 4060 Ti, once the data is in the browser, an embedding of
+        1,000,000 cells draws in 747 ms and a
         Manhattan plot of 1,000,000 variants in 145 ms, and a frame of a pan takes 2.4 ms on the
         embedding and 11 ms on the Manhattan plot, inside the 16.7 ms a 60 Hz screen gives each
         frame.
@@ -1020,7 +1021,11 @@ createVolcano(el, { data: { columns: { x, y } } });</code></pre>
 
     <section id="plotly" aria-labelledby="plotly-title">
       <h2 id="plotly-title">Compared with general charting libraries</h2>
-      <p>plotomics differs from a general charting library in three ways:</p>
+      <p>
+        A general charting library covers far more chart types, is more mature and is better
+        documented, and several draw a million points with WebGL. For a chart that none of the
+        20 components draws, it is the better tool. What plotomics brings for omics work:
+      </p>
       <ul>
         <li>Numeric columns travel as bytes. From Python, plotomics sends them as one binary
           buffer through anywidget, which the browser reads as typed arrays. From R, it
@@ -1029,12 +1034,9 @@ createVolcano(el, { data: { columns: { x, y } } });</code></pre>
         <li>The domain figures are already built. An oncoprint with burden and frequency margins,
           a Kaplan-Meier curve with an aligned number-at-risk table, an UpSet matrix and an SBS96
           profile are each one function call.</li>
-        <li>One renderer serves R and Python: both wrappers pack the same payload for it.</li>
+        <li>The same function, with the same arguments, in R and Python: both wrappers pack
+          the same payload for one renderer.</li>
       </ul>
-      <p>
-        A general charting library covers far more chart types, is more mature and is better
-        documented. For a chart that none of the 20 components draws, it is the better tool.
-      </p>
     </section>
 
     <section id="resources" aria-labelledby="resources-title">

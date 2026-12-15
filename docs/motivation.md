@@ -99,7 +99,7 @@ its defaults encode more accumulated taste.
 | Set intersections | `UpSetR`, `UpSetPlot` | Similar figure. plotomics computes exclusive intersections in R and Python via `upset_intersections()` so the columns sum to the union. |
 | Violin, dot plot | `Seurat`, `scanpy` plotting | Those are integrated with their own object models, which is an advantage. plotomics takes plain data frames and works from either language. |
 | Embeddings | `Seurat`/`scanpy`, `cellxgene`, `Vitessce` | `cellxgene` and `Vitessce` are full browsers with many more features. plotomics is an embeddable widget. |
-| Generic interactive charts | `plotly`, `bokeh`, `altair`/Vega | Far more general. The differences are the data transport and the domain figures; see below. |
+| Generic interactive charts | `plotly`, `bokeh`, `altair`/Vega | Far more general, and several draw a million points with WebGL. plotomics brings the domain figures; see below. |
 | Genome tracks | `igv.js` | Not a comparison; plotomics wraps it. |
 | Hi-C | `HiGlass`, `cooltools` | `HiGlass` is a full solution with a tile server. plotomics builds a level-of-detail pyramid in the browser and needs no tile server, which is simpler but bounded by memory. |
 
@@ -118,9 +118,9 @@ against roughly 40 MB of equivalent JSON text. Colour by cluster or by a
 gene, lasso a region, and read the indices back in Shiny through
 `input$<outputId>_selected`.
 
-For calibration: the dev harness drives the embedding at 150,000 points, and the
-README example at 500,000. A million is the design target and the transport is
-built for it, but the largest figure exercised in this repository is 500k.
+For calibration: the dev harness drives the embedding at 150,000 points, the
+README example at 500,000, and the drawing benchmark in `pkg-js/bench` at
+1,000,000, which draws in 747 ms on an NVIDIA GeForce RTX 4060 Ti.
 
 That path has no tissue image. The component that puts measurements on the H&E
 is `spatial`, and it draws one canvas 2-D arc per spot. That suits a Visium
@@ -134,7 +134,10 @@ because the figure is bounded in one dimension and only grows in the other.
 
 ## Compared with general charting libraries
 
-plotomics differs from a general charting library in four ways:
+A general charting library covers far more chart types, is more mature and
+better documented, and has a larger community. Several draw a million points
+with WebGL. For a figure that is not one of the components here, use one.
+What plotomics brings for omics work:
 
 1. Numeric columns travel as bytes. From Python, plotomics ships them as one
    binary buffer through anywidget, and the browser reads it as typed arrays:
@@ -147,15 +150,11 @@ plotomics differs from a general charting library in four ways:
    to the same time grid, an UpSet matrix with exclusive intersections and an
    SBS96 profile with its six-block banner are each one function call here,
    and a custom build in a general charting library.
-3. One renderer serves both languages (goal 1). The R and Python wrappers pack
-   the same payload for it.
+3. The same function, with the same arguments, in R and Python. Both wrappers
+   pack the same payload for one renderer (goal 1).
 4. The overlay exports as vectors. Axes, guides, legends and labels are SVG and
    come out as SVG, with the data layer rasterised, so the text of a figure in
    a manuscript stays sharp.
-
-A general charting library covers far more chart types, is more mature and
-better documented, and has a larger community. For a figure that is not one of
-the components here, use one.
 
 ## When to use something else
 

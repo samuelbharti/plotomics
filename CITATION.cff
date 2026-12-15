@@ -11,7 +11,7 @@ abstract: >-
   networks, genome-wide copy number, GISTIC, Manhattan and rainfall plots,
   copy number heatmaps, karyotypes, Hi-C contact matrices, signal tracks and a
   genome browser. The plots that hold the most data, such as volcano plots,
-  embeddings, heatmaps, Hi-C maps, networks and Manhattan plots, draw on the
+  embeddings, expression heatmaps, Hi-C maps, networks and Manhattan plots, draw on the
   GPU through WebGL. Large numeric data reaches the browser as binary, so plots
   of hundreds of thousands of points stay interactive in the browser, the
   RStudio Viewer, Jupyter, Quarto and Shiny.

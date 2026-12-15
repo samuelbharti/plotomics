@@ -25,12 +25,12 @@ it to R (via [htmlwidgets](https://www.htmlwidgets.org/)) and Python (via
 [anywidget](https://anywidget.dev/)).
 
 The plots that hold the most data are GPU-accelerated: volcano plots,
-embeddings, heatmaps, Hi-C maps, networks, and Manhattan and rainfall plots
-draw through WebGL, and the others draw on canvas. R and Python send large
-numeric data to the browser as binary. On a desktop with an NVIDIA GeForce
-RTX 4060 Ti, an embedding of 1,000,000 cells draws in 747 ms and pans at
-2.4 ms a frame, and a Manhattan plot of all 12,781,522 variants of a GWAS
-draws in 1.11 s. Every figure exports to SVG and PNG.
+embeddings, expression heatmaps, Hi-C maps, networks, and Manhattan and
+rainfall plots draw through WebGL, and the others draw on canvas. R and Python
+send large numeric data to the browser as binary. On a desktop with an NVIDIA
+GeForce RTX 4060 Ti, once the data is in the browser, an embedding of
+1,000,000 cells draws in 747 ms and pans at 2.4 ms a frame, and a Manhattan
+plot of all 12,781,522 variants of a GWAS draws in 1.11 s. Every figure exports to SVG and PNG.
 
 ## Installation
 
@@ -99,7 +99,7 @@ from public data sets. It is a tested size, not an upper limit.
 | Clustered heatmap | Clustered heatmap with dendrograms, the `seaborn.clustermap` / Morpheus layout | canvas 2-D `ImageData`, one pixel per cell then scaled; nearest-neighbour chain clustering; SVG dendrograms | 49 × 2,638 |
 | Marker gene dot plot | Dot plot, the `scanpy sc.pl.dotplot` / Seurat `DotPlot()` figure | canvas 2-D + SVG | features × groups |
 | Stacked violin | Stacked violin panel, `scanpy sc.pl.stacked_violin` / Seurat `VlnPlot()` | canvas 2-D + SVG; densities estimated upstream | scales with the density grid, not cells |
-| Embedding | UMAP, t-SNE and PCA score plots, with lasso selection | `regl-scatterplot` (WebGL point sprites), `d3-scale` | 1M points in the drawing benchmark |
+| Embedding | UMAP, t-SNE and PCA score plots, with lasso selection | `regl-scatterplot` (WebGL point sprites), `d3-scale` | 150k harness, 1M in the drawing benchmark |
 | Spatial tissue map | Visium-style spot map over the H&E section | canvas 2-D, one arc per spot, shared image/spot fit | ~4k spots (Visium scale, **not** Xenium) |
 | Oncoplot (OncoPrint) | OncoPrint: gene × sample alteration classes with burden and frequency margins, the `maftools` / cBioPortal figure | canvas 2-D grid + SVG labels | 60 × 1,200 = 72k cells |
 | Protein domain lollipop | Lollipop, also called a mutation needle plot, over Pfam/InterPro domains | canvas 2-D + SVG | hundreds to thousands of variants |
@@ -174,7 +174,7 @@ The benchmark in [pkg-js/bench](pkg-js/bench) draws each GPU plot at scale in
 headless Chromium and times it. First draw runs from the call that creates the
 plot to the end of the first frame that shows its marks. A pan or zoom frame
 is the work of one frame of a scripted drag or wheel zoom, with the wait for
-the GPU: the median over 90 frames. Each time is the median of 5 runs, rounded
+the GPU: the median over the 90 frames of a zoom or the 91 of a drag. Each time is the median of 5 runs, rounded
 up:
 
 | Plot | Size | First draw | Pan frame | Zoom frame |
@@ -212,17 +212,18 @@ pnpm --filter plotomics bench
 
 ### Compared with general charting libraries
 
-plotomics differs from a general charting library in three ways:
+A general charting library covers far more chart types and is more mature,
+and several draw a million points with WebGL. What plotomics brings for omics
+work:
 
-- From Python, plotomics sends numeric columns as one binary buffer through
-  anywidget, and the browser reads it as typed arrays. From R, it sends large
-  numeric vectors as base64 text inside the widget JSON, about a quarter of the
-  size of JSON numbers.
 - The domain figures (an oncoprint with margins, a KM with an aligned risk
-  table, an UpSet matrix, an SBS96 profile) are each one call.
-- The R and Python wrappers pack one payload for one renderer.
+  table, an UpSet matrix, an SBS96 profile), each one call with the same
+  arguments in R and Python.
+- Binary transport from both languages. From Python, numeric columns go as one
+  binary buffer through anywidget, and the browser reads it as typed arrays.
+  From R, large numeric vectors go as base64 text inside the widget JSON, about
+  a quarter of the size of JSON numbers.
 
-A general charting library covers far more chart types and is more mature.
 [docs/motivation.md](docs/motivation.md) lists the cases where an established
 package is the better choice.
 

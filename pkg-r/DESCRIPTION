@@ -77,7 +77,7 @@ Description: Interactive bioinformatics plots (volcano plots, expression and
     number heatmaps, karyotypes, Hi-C contact matrices and a genome browser)
     from a shared JavaScript core, exposed to R through 'htmlwidgets'. The
     plots that hold the most data, such as volcano plots, embeddings,
-    heatmaps, Hi-C maps, networks and Manhattan plots, draw on the GPU
+    expression heatmaps, Hi-C maps, networks and Manhattan plots, draw on the GPU
     through WebGL. Large numeric data reaches the browser as binary, so
     plots of hundreds of thousands of points stay interactive in the
     browser, the 'RStudio' Viewer, R Markdown, Quarto and Shiny.

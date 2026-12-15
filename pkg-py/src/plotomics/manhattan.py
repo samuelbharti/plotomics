@@ -371,9 +371,9 @@ class Manhattan(_GenomeWidget):
 
     The points are drawn with WebGL: on an NVIDIA GeForce RTX 4060 Ti, the
     12,781,522 variants of a whole GWAS draw in 1.11 s once the browser has
-    them. The widget itself still holds every row, about 740 MB for that
-    GWAS: `manhattan_thin` keeps the 91,696 variants that change the
-    picture, and the widget holds 5.3 MB.
+    them. The widget itself still holds every row, and the page of that
+    GWAS weighs about 740 MB: `manhattan_thin` keeps the 91,696 variants
+    that change the picture, and the page weighs 5.3 MB.
 
     The genome axis zooms and pans as in `CopyNumber`, down to 10 kb. The
     tooltip gives the label, the locus and the -log10 p of the variant under

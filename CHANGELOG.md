@@ -78,8 +78,8 @@ be behind the tag.
   value axis (`yScale: "log"`). The Manhattan plot draws the -log10 p of
   each variant of a GWAS in two alternating colours by chromosome, with
   dashed lines at p = 5e-8 and 1e-5 and the rsID of the lead variant of
-  each locus, clear of the points and of each other; a scale test draws
-  1,000,000 points in 145 ms on an NVIDIA GeForce RTX 4060 Ti.
+  each locus, clear of the points and of each other; the drawing benchmark
+  draws 1,000,000 points in 145 ms on an NVIDIA GeForce RTX 4060 Ti.
   `manhattan_thin()`, in R and Python, keeps the variants of a GWAS that
   change the picture. The
   rainfall plot draws each SNV of one tumour at its distance to the SNV
