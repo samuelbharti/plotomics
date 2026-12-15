@@ -119,6 +119,25 @@ Rscript -e 'pkgdown::build_site("pkg-r", install = FALSE, new_process = FALSE)'
 cd pkg-py && pip install -e ".[dev]" && pytest && cd ..
 ```
 
+## Versions
+
+Between releases, `main` carries a development version, so a build from
+`main` never claims to be the release before it. Right after a release, each
+package moves to the development version of the next patch:
+
+| File | Released | Development |
+|---|---|---|
+| `pkg-r/DESCRIPTION` | `0.3.0` | `0.3.0.9000` |
+| `pkg-py/pyproject.toml` and `pkg-py/src/plotomics/__init__.py` | `0.3.0` | `0.3.1.dev0` |
+| `package.json` and `pkg-js/package.json` | `0.3.0` | `0.3.1-dev.0` |
+
+`pkg-r/NEWS.md` starts with `# plotomics (development version)` and
+`CHANGELOG.md` with `## [Unreleased]`, and new entries go under those headings.
+To release, set the real version in all five files, rename both headings to
+that version, set the date in `CHANGELOG.md` and `CITATION.cff`, and tag after
+CRAN accepts the R package. `CITATION.cff` keeps the released version between
+releases.
+
 ## The only shared files (append, don't rewrite, and keep sorted)
 
 - `pkg-js/src/lib/index.ts`
