@@ -20,11 +20,13 @@ plotomics does not install.
 
 ## Motivation
 
-I kept running into two problems. The first is size: omics data outgrew the
-plotting stack I used to draw it. A 500,000-cell embedding or a 20,000-gene
-volcano plot is common work today, but most plotting tools were built for a
-few thousand marks. Past that count, rendering slows down, and hundreds of
-thousands of opaque points merge into one shape.
+I kept running into two problems. The first is interactivity: the
+high-throughput data I work with had few interactive plots. I build apps and
+tools around omics data and present it, and in each of them I want to hover
+over a gene, zoom into a cluster or select a group of cells. A 500,000-cell
+embedding or a 20,000-gene volcano plot is common work today, but most
+interactive plotting tools were built for a few thousand marks. Past that
+count, rendering slows down until hovering and zooming lag.
 
 The second is the two languages. My work runs on both R and Python, so the
 same figure gets built twice, once in each language, and the two copies

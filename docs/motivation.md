@@ -1,8 +1,10 @@
 # Motivation
 
-## The first problem: size
+## The first problem: interactive plots of high-throughput data
 
-Omics data outgrew the plotting stack it is usually drawn with.
+High-throughput omics data has few interactive plots. Apps, analysis tools
+and presentations all need them: a reader hovers over a gene, zooms into a
+cluster or selects a group of cells. The difficulty is the size of the data.
 
 A single-cell atlas with 500,000 cells is ordinary now. So is a differential
 expression table with 20,000 genes, a cohort of 1,000 tumours, or a contact
