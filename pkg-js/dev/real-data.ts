@@ -962,7 +962,8 @@ export function aml1Fishplot(a: Aml1Clones): Plot<FishplotOptions> {
         parent: a.clones.parent.map((p) => p ?? ""),
         fraction: a.clones.fraction.flat(),
         color: a.clones.color,
-        annotation: aml1Drivers(a),
+        // An empty text is none, as the parent of the founding clone.
+        annotation: aml1Drivers(a).map((g) => g ?? ""),
       },
       meta: { times: a.sampleNames },
     },
@@ -1255,7 +1256,7 @@ export function fishplotScale(
   // The share of its parent each AML1 clone holds in each sample, and the
   // driver genes of that clone.
   const shares: [number, number][] = [];
-  const shareNotes: (string | null)[] = [];
+  const shareNotes: string[] = [];
   parents.forEach((p, i) => {
     const q = p === null ? -1 : id.indexOf(p);
     if (q < 0) return;
@@ -1264,10 +1265,10 @@ export function fishplotScale(
     const of = (k: number) =>
       (g[k] as number) > 0 ? (f[k] as number) / (g[k] as number) : 0;
     shares.push([of(0), of(1)]);
-    shareNotes.push(drivers[i] ?? null);
+    shareNotes.push(drivers[i] ?? "");
   });
-  const notes: (string | null)[] = Array.from({ length: n }, () => null);
-  notes[0] = drivers[parents.indexOf(null)] ?? null;
+  const notes: string[] = Array.from({ length: n }, () => "");
+  notes[0] = drivers[parents.indexOf(null)] ?? "";
   const r = seededRandom(83);
   const z = normals(89);
   const jitter = (s: number) => Math.min(1, Math.max(0, s + 0.08 * z()));
@@ -1291,7 +1292,7 @@ export function fishplotScale(
     birth[k] = b;
     const pick = Math.floor(r() * shares.length);
     const [s0, s1] = shares[pick] as [number, number];
-    notes[k] = shareNotes[pick] ?? null;
+    notes[k] = shareNotes[pick] ?? "";
     const start = jitter(s0);
     const end = jitter(s1);
     const stretch = 2 + Math.floor(r() * 12);

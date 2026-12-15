@@ -390,7 +390,7 @@ describe("fishplot of AML1", () => {
       ...plot.data,
       columns: {
         ...plot.data.columns,
-        annotation: [null, all, null, null, null],
+        annotation: ["", all, "", "", ""],
       },
     });
     const cut = notesOf(el)["2"] ?? "";
