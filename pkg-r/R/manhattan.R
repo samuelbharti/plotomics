@@ -610,6 +610,11 @@ kataegis_regions <- function(foci) {
 #' [rainfall()] marks the foci on the plot.
 #'
 #' @inheritParams rainfall
+#' @param sample The sample to read, when `variants` holds several.
+#' @param chrom,pos,ref,alt,sample_column The names of the columns of
+#'   `variants` that hold the chromosome, the position, the reference base,
+#'   the alternative base and the sample of each variant. `NULL` (the
+#'   default) finds them by name.
 #' @param min_snvs The fewest substitutions in a focus.
 #' @param max_distance The largest mean distance between the substitutions
 #'   of a focus, in base pairs.

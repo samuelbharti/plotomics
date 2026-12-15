@@ -24,7 +24,12 @@ are found without help, such as \code{Chromosome}, \code{Start_Position},
 \code{Reference_Allele}, \code{Tumor_Seq_Allele2}, \code{Tumor_Sample_Barcode} and
 \code{Hugo_Symbol}, or \code{CHROM}, \code{POS}, \code{REF} and \code{ALT}.}
 
-\item{sample}{The sample to draw, when \code{variants} holds several.}
+\item{sample}{The sample to read, when \code{variants} holds several.}
+
+\item{chrom, pos, ref, alt, sample_column}{The names of the columns of
+\code{variants} that hold the chromosome, the position, the reference base,
+the alternative base and the sample of each variant. \code{NULL} (the
+default) finds them by name.}
 
 \item{min_snvs}{The fewest substitutions in a focus.}
 
