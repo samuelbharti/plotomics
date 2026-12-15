@@ -3,12 +3,8 @@ import { createIgv } from "../../src/components/igv.js";
 import type { PlotomicsInstance } from "../../src/core/index.js";
 import { PLOTS, settled } from "./plots.js";
 
-// destroy() is documented as idempotent. Before the fix a second call threw
-// in the volcano and embedding (regl-scatterplot destroyed twice), the
-// heatmap and Hi-C (regl destroyed twice), and a resize(), setOptions() or
-// setData() after destroy() drew on the destroyed plot: the volcano and
-// embedding then threw from a later frame. Now a second destroy() and every
-// call after it do nothing, and the exports give null.
+// destroy() is idempotent: a second destroy() and every call after it do
+// nothing, and the exports give null.
 
 const fastaURL = new URL("./fixtures/tiny.fa", import.meta.url).href;
 

@@ -201,9 +201,8 @@ describe("network helpers", () => {
   });
 
   it("gives an edge with a missing colour the default colour", () => {
-    // R sends NA as null, and Python None and NaN as null; NaN and "" may
-    // come from other callers. Before the fix each became the text "null",
-    // "NaN" or "", which sigma draws black.
+    // R sends NA as null, and Python None and NaN as null; NaN and "" may come
+    // from other callers.
     const color = ["#f00", null, Number.NaN, ""] as unknown as string[];
     const parsed = extractEdges({
       columns: {
@@ -379,7 +378,6 @@ describe("network group levels", () => {
       "High",
       "Low",
     ]);
-    // Before the fix "Low", met first, took the first colour.
     expect(color("Low")).toBe("#b");
     expect(color("High")).toBe("#a");
     expect(color("Mid")).toBe("#c");
@@ -422,8 +420,7 @@ describe("network labels that keep clear of each other", () => {
   });
 
   it("keeps two labels with room between their letters", () => {
-    // 8.6 px between the letters: before the fix the full height of the
-    // font made them collide.
+    // 8.6 px between the letters.
     expect(
       clearLabels([
         { box: box(0, 0), size: 4 },
@@ -445,8 +442,6 @@ describe("network labels that keep clear of each other", () => {
   });
 
   it("keeps a label drawn in the frame before, then the larger node's", () => {
-    // Before the fix the hub's label took the room of a label already on
-    // screen, which then blinked out as a zoom brought the hub in.
     const labels = [
       { box: box(0, 0), size: 4, shown: true },
       { box: box(30, 5), size: 16 },

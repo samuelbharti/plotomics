@@ -89,7 +89,7 @@ import {
   type Cytobands,
   cytobands,
 } from "../core/cytobands.js";
-import { guardDestroy, uniqueId } from "../core/dom.js";
+import { escapeHTML, guardDestroy, uniqueId } from "../core/dom.js";
 import {
   chromKey,
   divergingSteps,
@@ -560,20 +560,6 @@ function mergeOptions(
 ): KaryotypeOptions {
   if (!next) return { ...base };
   return { ...base, ...next, theme: { ...base.theme, ...(next.theme ?? {}) } };
-}
-
-function escapeHTML(s: string): string {
-  return s.replace(/[&<>"']/g, (c) =>
-    c === "&"
-      ? "&amp;"
-      : c === "<"
-        ? "&lt;"
-        : c === ">"
-          ? "&gt;"
-          : c === '"'
-            ? "&quot;"
-            : "&#39;",
-  );
 }
 
 /** A rectangle with rounded ends added to `p`. */

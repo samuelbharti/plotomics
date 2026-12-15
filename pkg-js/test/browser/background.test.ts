@@ -16,7 +16,7 @@ import { PLOTS, settled } from "./plots.js";
 // A theme background given as a custom property, var(--plot-bg), paints the
 // colour the page gives it, as the same colour given directly does: on the
 // canvases, in the PNG export and in the SVG export. A canvas cannot read
-// var(), so before the fix such a background painted black, or white in the
+// var(): given one as it is, it paints the background black, or white in the
 // Hi-C map.
 
 const BG = "#2a3f5c";
@@ -117,9 +117,7 @@ describe.each(PLOTS)("$name with a var() background", (plot) => {
 });
 
 describe("the background of a regl-scatterplot", () => {
-  // regl-scatterplot reads hex and RGBA only. Before the fix a var()
-  // background reached it as it was: it warned "Only HEX, RGB, and RGBA are
-  // handled", took white, and styled its lasso for a white plot.
+  // regl-scatterplot reads hex and RGBA only.
 
   /** The lasso handles regl-scatterplot has added to the page. */
   const handles = () =>
@@ -222,7 +220,6 @@ describe("the background of a WebGL matrix", () => {
   });
 
   it("clears an empty heatmap to the theme background, not white", async () => {
-    // Before the fix the canvas was cleared white in every theme.
     const el = container(W, 480);
     instances.push(
       createHeatmap(el, {

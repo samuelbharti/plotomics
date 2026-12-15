@@ -129,9 +129,6 @@ function checkNoGrid(
 }
 
 describe("a grid colour that paints nothing", () => {
-  // Before the fix a canvas kept its last stroke style for such a colour,
-  // so the gridline was drawn in black, or in the colour of the last line.
-
   it("draws no profile gridline", () => {
     checkNoGrid(
       (el, grid) =>
@@ -249,8 +246,6 @@ describe("KM gridlines", () => {
   }
 
   it("draws them under the band and the curve, on screen and in the PNG", async () => {
-    // Before the fix they were SVG lines over the canvas, so the 50% line
-    // crossed the curve and the 25% and 75% lines showed over the band.
     const el = container(W, 400);
     const plot = createKm(el, { data, options: { showLegend: false } });
     instances.push(plot);
@@ -304,9 +299,8 @@ describe("KM gridlines", () => {
 });
 
 describe("grid colours that depend on the page", () => {
-  // The SVG gridlines of main took a custom property and the text colour.
-  // Before the fix a canvas could not read var(), so the gridline was left
-  // out, and it drew currentColor in black.
+  // An SVG gridline can take a custom property or the text colour, which a
+  // canvas cannot read as they are.
   const RED = [255, 0, 0];
   const GREEN = [0, 160, 0];
 
@@ -389,8 +383,6 @@ describe("setCanvasColour", () => {
     .getContext("2d") as CanvasRenderingContext2D;
 
   it("paints nothing with a colour whose alpha is 0, in any syntax", () => {
-    // Before the fix only the rgba(r, g, b, 0) form was caught, so these
-    // returned true though nothing painted.
     for (const colour of [
       "color(display-p3 1 0 0 / 0)",
       "oklch(0.7 0.1 200 / 0)",

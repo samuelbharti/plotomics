@@ -199,7 +199,6 @@ describe.each(SCATTERS)("$name drawn again with the same values", (c) => {
     plot.setOptions({ ...c.options, onSelect: () => {} });
     await settle();
     await wait(300);
-    // Before the fix the view went back to all of the data.
     expect(sameView(scatterView(el), zoomed, home, 1e-3)).toBe(true);
 
     // Data with another extent is fitted.
@@ -260,7 +259,6 @@ describe("embedding with axes", () => {
     window.dispatchEvent(new MouseEvent("mouseup", opts(c.x, c.y - 120, 0)));
     window.dispatchEvent(new KeyboardEvent("keyup", { key: "Alt" }));
     await settle();
-    // Before the fix the line turned with the drag, under axes that did not.
     const after = await markBox((await canvasPNG(el)) as Blob);
     expect(after && after.bottom - after.top).toBeLessThan(0.2);
   });
@@ -426,7 +424,6 @@ describe("network updated with the same layout", () => {
     await wait(300);
     await frames(2);
     const state = rendererOf(el).getCamera().getState();
-    // Before the fix each call built the graph again and went home.
     expect(state.ratio).toBeCloseTo(zoomed.ratio, 6);
     expect(state.x).toBeCloseTo(zoomed.x, 6);
     expect(state.y).toBeCloseTo(zoomed.y, 6);

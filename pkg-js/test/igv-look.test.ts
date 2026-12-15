@@ -85,7 +85,7 @@ describe("igv look colours", () => {
     for (let i = 1; i < stains.length; i++) {
       expect(stains[i]).toBeGreaterThan(stains[i - 1] as number);
     }
-    // The darkest stain is no longer black, and white stays white.
+    // The darkest stain is not black, and white stays white.
     expect(stains[0]).toBeGreaterThan(90);
     expect(stains[5]).toBe(255);
     // Centromere, outline and the box over the view lose their red and black.
@@ -276,8 +276,6 @@ describe("igv feature track margin", () => {
   });
 
   it("starts the features under the track name", () => {
-    // Before the fix the first row of features started 10 px down, under
-    // the track name igv.js sets 8 px down in a line 1.4 times its size.
     const track = feature({ name: "genes" });
     dressTrack(track, look);
     expect(track.margin).toBe(featureMargin(look));

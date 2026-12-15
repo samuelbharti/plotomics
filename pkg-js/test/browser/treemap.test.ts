@@ -66,7 +66,6 @@ describe("treemap in a browser", () => {
     const tm = createTreemap(el, { data: pathways(false) });
     instances.push(tm);
     const png = await canvasPNG(el);
-    // Before the fix every leaf weighed 0 and the canvas was empty.
     expect(await drawnPixels(png as Blob)).toBeGreaterThan(10_000);
   });
 
@@ -91,7 +90,7 @@ describe("treemap in a browser", () => {
     expect(tip?.textContent).toContain("group: Pathway two");
   });
 
-  it("shows a value key when colored by value", () => {
+  it("shows a value key when coloured by value", () => {
     const el = container();
     const tm = createTreemap(el, {
       data: pathways(true),
@@ -222,8 +221,6 @@ describe("treemap palette", () => {
   });
 
   it("gives the top-level groups the palette in row order, at any size", () => {
-    // Before the fix the largest group took the first colour, and the
-    // colours swapped when new data changed the sizes.
     const el = container();
     const palette = ["#cc3311", "#0077bb", "#009988"];
     const tm = createTreemap(el, {
@@ -275,7 +272,6 @@ describe("treemap levels", () => {
   }
 
   it("frames and names the groups of every level that has room", () => {
-    // Before the fix only the first level had a frame and a name.
     const el = document.createElement("div");
     el.style.cssText = "width:900px;height:480px;";
     document.body.appendChild(el);
@@ -288,8 +284,6 @@ describe("treemap levels", () => {
   });
 
   it("zooms one level down on a click", () => {
-    // Before the fix a click from the root went straight to the second
-    // level, past the first.
     const el = document.createElement("div");
     el.style.cssText = "width:900px;height:480px;";
     document.body.appendChild(el);
@@ -464,7 +458,6 @@ describe("treemap zoom motion", () => {
 
 describe("treemap roots and problems", () => {
   it("draws several rows with no parent under one named root", () => {
-    // Before the fix two roots drew a blank plot.
     const el = container();
     instances.push(
       createTreemap(el, {
@@ -559,7 +552,6 @@ describe("treemap roots and problems", () => {
 
 describe("treemap value key", () => {
   it("prints both ends as the values they are, in one notation", () => {
-    // Before the fix the key read "4.0e-3" and "15.75".
     const el = container();
     instances.push(
       createTreemap(el, {
@@ -590,7 +582,6 @@ describe("treemap value key in one notation", () => {
   });
 
   it("prints small ends in the exponent form", () => {
-    // Before the fix the key read "0.000123457" and "0.00121".
     const el = container();
     instances.push(
       createTreemap(el, {
@@ -603,7 +594,6 @@ describe("treemap value key in one notation", () => {
   });
 
   it("never mixes the exponent form with fixed point", () => {
-    // Before the fix the key read "5e-7" next to "3".
     const el = container();
     instances.push(
       createTreemap(el, {
@@ -647,8 +637,6 @@ describe("treemap value key in a narrow widget", () => {
       .filter((s) => /e[+-]\d+$/.test(s));
 
   const cases: [number[], number, string[], RegExp, RegExp][] = [
-    // Before the fix the key went away at 250 px, fontSize 12, and at
-    // 300 px, fontSize 16, where main showed "1.2e-4" and "1.2e-3".
     [
       [0.000123457, 0.0005, 0.00121],
       12,
@@ -694,7 +682,6 @@ describe("treemap value key in a narrow widget", () => {
   }
 
   it("prints a zero end as 0", () => {
-    // Before the fix the key read "0e+0" next to "5e-7".
     const el = container();
     instances.push(
       createTreemap(el, {
@@ -734,8 +721,6 @@ describe("treemap value key whose ends round to one value", () => {
   }
 
   const cases: [number[], number, string[], string[]][] = [
-    // Before the fix the key read "100" at both ends at 250 px, fontSize
-    // 16, and "1.2e-4" at both ends at 300 px, fontSize 20.
     [[100.1, 100.25, 100.4], 16, ["100", "100"], ["100.1", "100.4"]],
     [
       [0.000123457, 0.0001237, 0.000123999],
@@ -804,7 +789,6 @@ describe("treemap tooltip values", () => {
       createTreemap(el, { data: genes([45678, 2500000, 1234567, 1000000]) }),
     );
     const seen = tipValues(el);
-    // Before the fix these read "4.6e+4", "2.5e+6", "1.2e+6" and "1.0e+6".
     for (const v of [45678, 2500000, 1234567, 1000000]) {
       expect(seen, String(v)).toContain(v.toLocaleString());
     }
@@ -816,7 +800,6 @@ describe("treemap tooltip values", () => {
       createTreemap(el, { data: genes([1234.56789, 999.5, 1500.25, 1100]) }),
     );
     const seen = tipValues(el);
-    // Before the fix these read "1.2e+3", "999.5" and "1.5e+3".
     expect(seen).toContain((1234.57).toLocaleString());
     expect(seen).toContain("999.5");
     expect(seen).toContain((1500.25).toLocaleString());
@@ -826,7 +809,6 @@ describe("treemap tooltip values", () => {
         data: genes([0.000123456789, 0.0002, 0.00015, 0.00018]),
       }),
     );
-    // Before the fix it read "1.2e-4".
     expect(tipValues(small)).toContain(
       (0.000123457).toLocaleString(undefined, {
         maximumFractionDigits: 9,

@@ -6,6 +6,22 @@ import {
   themePadding,
 } from "./theme.js";
 
+const HTML_ESCAPES: Record<string, string> = {
+  "&": "&amp;",
+  "<": "&lt;",
+  ">": "&gt;",
+  '"': "&quot;",
+  "'": "&#39;",
+};
+
+/**
+ * Escape text for HTML, such as the text of a tooltip: `&`, `<`, `>` and
+ * both quotes become entities. `null` and `undefined` give "".
+ */
+export function escapeHTML(s: string | null | undefined): string {
+  return String(s ?? "").replace(/[&<>"']/g, (c) => HTML_ESCAPES[c] ?? c);
+}
+
 export function clearElement(el: HTMLElement): void {
   while (el.firstChild) el.removeChild(el.firstChild);
 }
@@ -64,10 +80,10 @@ export function tipPosition(
 }
 
 /**
- * A lightweight absolutely-positioned tooltip anchored to a container. It
- * sits right of and below the pointer, and flips to the left or above it
- * near the right or bottom edge, so it stays inside the container and off
- * the pointer. Text wider than 320 px, or than the container, wraps.
+ * An absolutely positioned tooltip anchored to a container. It sits right of
+ * and below the pointer, and flips to the left or above it near the right or
+ * bottom edge, so it stays inside the container and off the pointer. Text wider
+ * than 320 px, or than the container, wraps.
  */
 export function createTooltip(
   container: HTMLElement,

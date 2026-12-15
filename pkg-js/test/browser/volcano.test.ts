@@ -95,7 +95,6 @@ describe("volcano in a browser", () => {
       .toSatisfy(
         (b: MarkBox | null) => b !== null && b.top < 0.06 && b.bottom > 0.94,
       );
-    // Before the fix, Infinity collapsed the y axis to 0..1.
     expect(Math.max(...yTicks(el))).toBeGreaterThanOrEqual(20);
   });
 
@@ -348,8 +347,6 @@ describe("volcano gridlines", () => {
   }
 
   it("draws the gridlines under the points, on screen and in the PNG", async () => {
-    // Before the fix the gridlines were SVG lines over the canvas, so a
-    // pale line crossed every point under it.
     const el = container(W, 400);
     const plot = createVolcano(el, { data: blockData(), options });
     instances.push(plot);
@@ -550,9 +547,6 @@ describe("volcano tick labels", () => {
   }
 
   it("labels a narrow range once per tick, in one format", async () => {
-    // Before the fix the y axis over 0 to 0.03 read "0, 5.0e-3, 0.01,
-    // 0.01, 0.02, 0.03, 0.03", and an x axis over -0.03 to 0.03 also
-    // repeated its labels.
     const n = 40;
     const narrowY = container(800, 480);
     instances.push(
@@ -591,8 +585,7 @@ describe("volcano tick labels", () => {
   });
 
   it("keeps the labels exact after a deep zoom", async () => {
-    // 20,000 genes, zoomed in with 20 wheel steps. Before the fix the x
-    // axis read "-0.01, -0.01, -5.0e-3, 0, 5.0e-3, 0.01, 0.01".
+    // 20,000 genes, zoomed in with 20 wheel steps.
     let s = 3;
     const r = () => {
       s = (s * 1103515245 + 12345) % 2147483648;
@@ -652,10 +645,8 @@ describe("volcano tick labels", () => {
 describe("volcano tick labels deep in a zoom", () => {
   it("keeps every tick label clear of the axis titles and inside the plot", async () => {
     // The 20,000 genes of the zoom test above, zoomed 40 and then 60 wheel
-    // steps. Before the fix the exact y labels, such as "0.85630" and
-    // "0.8562928", ran under the y title, as the margin held about five
-    // characters. A bounded view stops at 1/10,000 of the data, short of
-    // such labels, so this view is free.
+    // steps. A bounded view stops at 1/10,000 of the data, short of such
+    // labels, so this view is free.
     let s = 3;
     const r = () => {
       s = (s * 1103515245 + 12345) % 2147483648;
@@ -759,9 +750,8 @@ describe("volcano tick labels deep in a zoom", () => {
 
 describe("volcano zoomed past the precision of its numbers", () => {
   it("draws no tick label off its axis", async () => {
-    // At 250 px, about 70 wheel steps leave the view no width. Before the
-    // fix its one tick had no place and its label went to the corner. Only
-    // a free view zooms that far.
+    // At 250 px, about 70 wheel steps leave the view no width. Only a free view
+    // zooms that far.
     const n = 2000;
     let s = 3;
     const r = () => {
@@ -885,7 +875,6 @@ describe("volcano p = 0 and the threshold line", () => {
       Number.POSITIVE_INFINITY,
       Number.POSITIVE_INFINITY,
     ]);
-    // Before the fix the genes sat at y 1.0, under the line at 1.3.
     expect(line).not.toBeNull();
     expect(rows.hit.bottom).toBeLessThan(line as number);
   });
@@ -896,8 +885,6 @@ describe("volcano p = 0 and the threshold line", () => {
       Number.POSITIVE_INFINITY,
       20,
     ]);
-    // Before the fix p = 0 sat at 21 with the axis top at 21.04, so the
-    // top of the plot cut the points.
     expect(rows.hit.top).toBeGreaterThan(6);
   });
 
@@ -907,8 +894,6 @@ describe("volcano p = 0 and the threshold line", () => {
       Number.POSITIVE_INFINITY,
       0.5,
     ]);
-    // Before the fix the y axis ended at about 0.54, so the line at 1.3
-    // was out of view and p = 0 sat at about 0.52.
     expect(line).not.toBeNull();
     expect(rows.hit.bottom).toBeLessThan(line as number);
     expect(rows.ns.top).toBeGreaterThan(line as number);
@@ -999,7 +984,6 @@ describe("volcano tooltip after the view moves", () => {
     }
     await expect.poll(() => yTicks(el).join(","), slow).not.toBe(start);
     await new Promise((res) => setTimeout(res, 300));
-    // Before the fix the tooltip stayed until the pointer moved.
     expect(tip().style.opacity).not.toBe("1");
     // The gene is still under the pointer, and a move names it again. A
     // slow machine can still be settling the view, which hides it again,
@@ -1020,7 +1004,6 @@ describe("volcano tooltip after the view moves", () => {
     await drag(canvas, centre);
     await expect.poll(() => yTicks(el).join(","), slow).not.toBe(start);
     await new Promise((res) => setTimeout(res, 300));
-    // Before the fix the tooltip stayed where the drag began, naming G2.
     expect(tip().style.opacity).not.toBe("1");
     // The gene moved with the drag, to where it ended, and a move there
     // names it again, once the view has settled.
@@ -1046,7 +1029,6 @@ describe("volcano tooltip after the view moves", () => {
     // Shift and a drag draw a lasso, which stops the hover.
     await drag(canvas, centre, { shiftKey: true });
     await new Promise((res) => setTimeout(res, 300));
-    // Before the fix the tooltip stayed through the lasso.
     expect(tip().style.opacity).not.toBe("1");
   });
 });
@@ -1069,8 +1051,6 @@ describe("volcano refit for a new threshold", () => {
     await expect.poll(() => top(el), slow).toBeLessThan(0.7);
     v.setOptions({ showThresholdLines: true });
     await expect.poll(() => top(el), slow).toBeGreaterThanOrEqual(1.2);
-    // Before the fix a new threshold kept the old range, and its line at 3
-    // was out of view.
     v.setOptions({ pThreshold: 0.001 });
     await expect.poll(() => top(el), slow).toBeGreaterThanOrEqual(3);
 
@@ -1125,8 +1105,6 @@ describe("volcano background", () => {
       // The plot's frame paints the theme background over the element.
       expect(await gradientPixels(el), name).toBeLessThan(50);
       v.destroy();
-      // Before the fix a var() shorthand followed by a colour came back
-      // with no image: the browser reads such a shorthand back as empty.
       expect(style.backgroundImage, name).toBe(image);
       expect(style.backgroundColor, name).toBe(colour);
       el.remove();
@@ -1152,8 +1130,6 @@ describe("volcano large points", () => {
     v.setOptions({ pointSize: 30 });
     await new Promise((r) => setTimeout(r, 500));
     const box = (await markBox((await canvasPNG(el)) as Blob)) as MarkBox;
-    // Before the fix the plot kept the room of 3 px points, and the 30 px
-    // points ran to the edges.
     expect(box.top).toBeGreaterThan(0);
     expect(box.left).toBeGreaterThan(0);
     expect(box.bottom).toBeLessThan(1);
@@ -1206,8 +1182,6 @@ describe("volcano large points", () => {
         .toBeGreaterThan(0);
       await new Promise((r) => setTimeout(r, 300));
       const box = (await markBox((await canvasPNG(el)) as Blob)) as MarkBox;
-      // Before the fix the top point touched row 0: the 4% of room above
-      // it was less than its radius of 10 px.
       const at = JSON.stringify(y.map(String));
       expect(box.top, at).toBeGreaterThan(0);
       expect(box.left, at).toBeGreaterThan(0);
@@ -1655,8 +1629,6 @@ describe("volcano padding change", () => {
 });
 
 describe("volcano points where the axes put them", () => {
-  // Before the fix, setting the camera view after a resize left the
-  // scales of the axes behind, so the axes and the points disagreed.
   const isUp = (rgb: number[]) =>
     (rgb[0] as number) > 150 &&
     (rgb[1] as number) < 90 &&

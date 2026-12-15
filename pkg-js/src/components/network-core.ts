@@ -1,6 +1,6 @@
 /**
  * Pure helpers for the network component, with no GPU: parsing of the input
- * data, graph construction, mapping of groups to colors and the ForceAtlas2
+ * data, graph construction, mapping of groups to colours and the ForceAtlas2
  * layout call.
  *
  * They live outside `network.ts` so the unit tests can run them in plain Node.
@@ -21,9 +21,12 @@ import forceAtlas2 from "graphology-layout-forceatlas2";
  * x/y in the data and never runs a layout. */
 export type NetworkLayout = "forceatlas2" | "precomputed";
 
-/** Normalized edge endpoints extracted from either the columnar form
+/**
+ * Normalized edge endpoints extracted from either the columnar form
  * (`source`/`target` string columns, optional numeric `weight`) or the
- * `meta.edges` pair form. Missing endpoints are dropped by {@link buildGraph}. */
+ * `meta.edges` pair form. Missing endpoints are dropped by
+ * {@link buildGraph}.
+ */
 export interface EdgeSpec {
   source: string;
   target: string;
@@ -31,8 +34,10 @@ export interface EdgeSpec {
   color?: string;
 }
 
-/** Counts of edges that {@link buildGraph} left out of the graph, so a caller
- * can report them rather than silently showing an incomplete picture. */
+/**
+ * Counts of the edges that {@link buildGraph} left out of the graph, for a
+ * caller to report, so an incomplete graph never looks complete.
+ */
 export interface EdgeDrops {
   /** An endpoint id that is not in the node table. */
   missingEndpoint: number;
@@ -143,7 +148,7 @@ export function groupOrder(
 
 /**
  * Build a color-resolver for node groups from a palette. Nodes with no group
- * fall back to `defaultColor`. Colors are stable per group key. The groups
+ * fall back to `defaultColor`. Colours are stable per group key. The groups
  * in `order` take the palette colours by their place in it; any other group
  * takes the next colour when first asked for.
  */
@@ -219,18 +224,18 @@ export function needsLayout(
 }
 
 /**
- * Construct a graphology graph from a dataset. Numeric attributes (x, y, size,
- * weight) come from numeric columns; labels/groups/color from meta. Edges whose
- * endpoints are unknown nodes are skipped rather than throwing, since real
- * interaction tables often reference filtered-out nodes.
+ * Build a graphology graph from a dataset. Numeric attributes (x, y, size,
+ * weight) come from numeric columns; labels, groups and colours from meta.
+ * Edges whose endpoints are unknown nodes are skipped and do not throw, since
+ * real interaction tables often name nodes that were filtered out.
  *
- * `colorFor` maps a group key to a hex color. When `x`/`y` are present they are
- * assigned; otherwise nodes are seeded on a ring for a caller-run layout.
+ * `colorFor` maps a group key to a hex colour. When `x`/`y` are present they
+ * are assigned; otherwise nodes are seeded on a ring for a caller-run layout.
  *
- * Returns the graph plus an {@link EdgeDrops} tally of the edges that were left
- * out (unknown endpoint, self-loop, or a parallel edge in the simple graph).
- * When `directed` is true the graph is built directed, so `A -> B` and `B -> A`
- * are kept as distinct edges and drawn with arrowheads by the renderer.
+ * Returns the graph plus an {@link EdgeDrops} tally of the edges left out
+ * (unknown endpoint, self-loop, or a parallel edge in the simple graph). When
+ * `directed` is true the graph is built directed: `A -> B` and `B -> A` are
+ * kept as distinct edges and drawn with arrowheads by the renderer.
  */
 export function buildGraph(
   data: PlotomicsData,
@@ -286,7 +291,7 @@ export function buildGraph(
   for (let i = 0; i < n; i += 1) {
     const id = String(ids[i]);
     if (graph.hasNode(id)) continue;
-    // A node with no group takes the default color, not a "null" category.
+    // A node with no group takes the default colour, not a "null" category.
     const rawGroup = groups?.[i];
     const group = missingText(rawGroup) ? undefined : String(rawGroup);
     const rawLabel = labels?.[i];

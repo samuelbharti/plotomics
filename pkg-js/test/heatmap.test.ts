@@ -48,7 +48,7 @@ describe("heatmap helpers", () => {
   });
 
   it("z-scores each row to mean 0, sd 1", () => {
-    // Row 0: [1,2,3] -> mean 2, sd sqrt(2/3); Row 1: constant -> centered at 0.
+    // Row 0: [1,2,3] -> mean 2, sd sqrt(2/3); Row 1: constant -> centred at 0.
     const z = zScoreRows([1, 2, 3, 5, 5, 5], 2, 3);
     // Middle of row 0 is the mean, so exactly 0.
     expect(z[1]).toBeCloseTo(0, 6);
@@ -158,8 +158,6 @@ describe("heatmap helpers", () => {
   });
 
   it("widens a domain whose ends differ only in their last digits", () => {
-    // Before the fix 0.3 to 0.1 + 0.2 stayed that narrow, and its cells took
-    // the two ends of the ramp.
     for (const opts of [
       { vmin: null, vmax: null },
       { vmin: 0.3, vmax: 0.1 + 0.2 },

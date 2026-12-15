@@ -201,7 +201,10 @@ interface Roles {
   labels: SVGTextElement[];
   /** Texts at the axis title size: axis, legend and colour bar titles. */
   titles: SVGTextElement[];
-  /** Groups of labels the layout spaces out, which must not overlap. */
+  /**
+   * Groups of labels the layout spaces out, which have to stay clear of each
+   * other.
+   */
   spaced: Record<string, SVGTextElement[]>;
 }
 
@@ -425,7 +428,7 @@ interface Hard {
   width: number;
   height: number;
   make(el: HTMLElement): PlotomicsInstance<unknown>;
-  /** Labels that must be drawn in full, not shortened or cut. */
+  /** Labels that have to be drawn in full, not shortened or cut. */
   shows?: string[];
 }
 

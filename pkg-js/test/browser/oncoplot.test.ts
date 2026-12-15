@@ -296,7 +296,6 @@ describe("oncoplot sample count", () => {
   };
 
   it("reads 1 sample for one column with the default label", () => {
-    // Before the fix: "1 samples".
     expect(make(1)).toBe("1 sample");
     expect(make(2)).toBe("2 samples");
   });

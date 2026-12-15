@@ -2,7 +2,7 @@
  * Pure helpers for the clustered heatmap: data handling and hierarchical
  * clustering.
  *
- * Nothing here uses the GPU and every result is deterministic, so the unit
+ * Nothing here uses the DOM and every result is deterministic, so the unit
  * tests run without a browser (see test/clustermap.test.ts). The factory in
  * `clustermap.ts` draws the results on a canvas and in SVG.
  *
@@ -15,11 +15,10 @@
 import { condensedDistances, linkageTree } from "./clustermap-hclust.js";
 
 /**
- * Above this many rows/cols, refuse to auto-cluster (document precomputed
- * path). Clustering runs on the page's main thread, and its time and
- * memory grow with the square of the leaves: at this many leaves of 200
- * values each, the distances take 36 MB and the clustering about a second
- * (1000 leaves took 3 s before, with an O(n^3) method).
+ * The most rows or columns clustered automatically; a larger axis needs a
+ * precomputed order. Clustering runs on the page's main thread, and its time
+ * and memory grow with the square of the leaves: at this many leaves of 200
+ * values each, the distances take 36 MB and the clustering about a second.
  */
 export const MAX_CLUSTER_N = 3000;
 
@@ -36,7 +35,8 @@ export type Linkage = "average" | "complete" | "ward";
  * refers to earlier nodes by index: leaves are `0..n-1`, internal node k is
  * `n + k`. `left`/`right` are those references, `height` is the merge
  * dissimilarity. `order` is the leaf sequence to lay branches out without
- * crossings. This is what we render and what a host may precompute and pass in.
+ * crossings. The plot draws this shape, and a host may precompute it and pass
+ * it in.
  */
 export interface Dendrogram {
   /** Number of leaves (rows or columns). */
@@ -245,10 +245,10 @@ export function clusterVectors(
 }
 
 /**
- * Validate + normalize a precomputed dendrogram supplied via meta. Accepts our
- * {@link Dendrogram} shape or a bare `number[]` leaf order. Returns null if the
- * value is unusable (wrong length, out-of-range indices) so callers fall back
- * to clustering / identity order rather than rendering garbage.
+ * Validate and normalize a precomputed dendrogram from `meta`. It takes a
+ * {@link Dendrogram} or a bare `number[]` leaf order. Returns null when the
+ * value cannot be used (wrong length, out-of-range indices), and the caller
+ * then falls back to clustering or to the identity order.
  */
 export function normalizePrecomputed(
   value: unknown,

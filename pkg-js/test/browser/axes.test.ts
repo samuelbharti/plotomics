@@ -172,8 +172,6 @@ describe("ticks on short or narrow plots", () => {
   }
 
   it("keeps profile tick labels clear of each other at 150 and 130 px", () => {
-    // Before the fix the plot box of a 130 px widget kept 0 and 20 for a
-    // top of 12.4, 3 px from each other.
     for (const height of [150, 130]) {
       const el = container(900, height);
       instances.push(
@@ -380,8 +378,6 @@ describe("upset set sizes below 10,000", () => {
   };
 
   it("prints the set sizes as the axis prints its ticks", () => {
-    // Before the fix the set sizes read "5k" to "1k" beside an axis of
-    // 0, 500, 1000 and on.
     const all = plot([5000, 3000, 2000, 1000], [2500, 1200, 800]);
     expect(all).toContain("1000");
     for (const s of ["5000", "3000", "2000"]) expect(all).toContain(s);
@@ -389,7 +385,6 @@ describe("upset set sizes below 10,000", () => {
   });
 
   it("keeps a fractional set size exact", () => {
-    // Before the fix 2.5 printed "3".
     const all = plot([2.5, 4], [3, 2]);
     expect(all).toContain("2.5");
     expect(all).toContain("4.0");

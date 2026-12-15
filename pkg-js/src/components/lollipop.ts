@@ -12,37 +12,35 @@
  * coordinates, and a lollipop works in amino-acid coordinates over a domain
  * architecture that has no genomic extent.
  *
- * Stems, domains and the gridlines under the stems are drawn on a canvas, so a
- * protein with thousands of variants stays responsive. Labels, the axes and the
- * legend are an SVG overlay. The count axis has round, whole-number ticks (see
- * {@link countTicks}).
+ * Stems, domains and the gridlines under the stems are drawn on a canvas, with
+ * no DOM node per variant. Labels, the axes and the legend are an SVG overlay.
+ * The count axis has round, whole-number ticks (see {@link countTicks}).
  *
  * Variants at one residue stack on one stem (see {@link stackVariants}), so
  * equal counts never hide each other and the top of a stem is the residue's
  * total.
  *
- * No two heads overlap: a head that would lie over another moves sideways
- * off its stem, keeping the height of its count, and a thin line joins it
- * to the stem (see {@link dodgeHeads}). Where the heads crowd, they are all
- * drawn smaller, down to half size, and a head with no room even so is
- * left out, its stem drawn in its class colour. The count axis starts a
- * few px above the domain band, so every head clears the band. A domain
- * name too long for its domain goes whole in a row under the band, or in a
- * second row, and is cut only when neither has room.
+ * No two heads overlap: a head that would lie over another moves sideways off
+ * its stem, keeping the height of its count, and a thin line joins it to the
+ * stem (see {@link dodgeHeads}). Where the heads crowd, they are all drawn
+ * smaller, down to half size, and a head with no room even so is left out, its
+ * stem drawn in its class colour. The count axis starts a few px above the
+ * domain band, which keeps every head clear of the band. A domain name too long
+ * for its domain goes whole in a row under the band, or in a second row, and is
+ * cut only when neither has room.
  *
- * A head large enough to hold its count shows it, in a colour that reads on
- * the head. A head with a quarter of the top count or more is drawn at
- * least as large as its count needs, measured in the font of the page, and
- * keeps that size where the heads crowd, so the hotspots show their
- * counts at any font. The variant labels sit above the plot by default, rotated and
- * joined to their stems by thin leader lines that fan out sideways where
- * hotspots crowd (see {@link spreadLabels}); `labelLayout: "beside"` puts
- * each next to its head, which suits small widgets, and a widget with too
- * little room above the plot to show most labels whole falls back to it.
- * The count axis is
- * linear, square-root or log10 (`yScale`, see {@link countAxis}). Heads and
- * stems of rare variants are drawn lighter, so a dense run of one-off
- * variants reads as a quiet band along the baseline.
+ * A head large enough to hold its count shows it, in a colour that reads on the
+ * head. A head with a quarter of the top count or more is drawn at least as
+ * large as its count needs, measured in the font of the page, and keeps that
+ * size where the heads crowd: the hotspots show their counts at any font. The
+ * variant labels sit above the plot by default, rotated and joined to their
+ * stems by thin leader lines that fan out sideways where hotspots crowd (see
+ * {@link spreadLabels}); `labelLayout: "beside"` puts each next to its head,
+ * which suits small widgets, and a widget with too little room above the plot
+ * to show most labels whole falls back to it. The count axis is linear,
+ * square-root or log10 (`yScale`, see {@link countAxis}). Heads and stems of
+ * rare variants are drawn lighter, and a dense run of one-off variants reads as
+ * a pale band along the baseline.
  *
  * The legend of the variant classes goes where `legendPosition` puts it.
  * Hovering a class in it fades the heads, the stems and the labels of the
@@ -50,11 +48,11 @@
  * out.
  *
  * When `meta.labelIndex` is given, it decides which stems get a text label.
- * Label choice is a judgement call, and a renderer that makes it on its own is
- * how two views of one dataset end up labelling different hotspots, so the R
- * and Python wrappers always send it. Without it, the `labelTopN` most
- * recurrent variants are labelled, chosen the way the wrappers choose them (see
- * {@link topLabelIndex}).
+ * Label choice is a judgement call, and a renderer that makes it on its own
+ * lets two views of one dataset label different hotspots. The R and Python
+ * wrappers always send it. Without it, the `labelTopN` most recurrent variants
+ * are labelled, chosen the way the wrappers choose them (see {@link
+ * topLabelIndex}).
  *
  * ## Data
  * - `columns.position`  `number[]`  amino-acid position, 1-based (required)
@@ -120,7 +118,7 @@ import {
 } from "../core/index.js";
 import { type TitleOptions, titleGaps, withTitles } from "../core/titles.js";
 import { placeAxisTitle } from "../core/axis.js";
-import { guardDestroy, textDescent } from "../core/dom.js";
+import { escapeHTML, guardDestroy, textDescent } from "../core/dom.js";
 import {
   canvasColours,
   hideUnreadableColours,
@@ -452,7 +450,7 @@ function lollipopText(s: TextSizes) {
 }
 
 // ---------------------------------------------------------------------------
-// Pure helpers (unit-tested without a GPU; see test/lollipop.test.ts)
+// Pure helpers (unit-tested without a browser; see test/lollipop.test.ts)
 // ---------------------------------------------------------------------------
 
 export interface LollipopLayout {
@@ -575,8 +573,8 @@ export function layoutLollipop(
 }
 
 /**
- * Head radius for a recurrence count. Area scales with count (so a variant seen
- * twice as often looks twice as big, rather than four times), which is the
+ * Head radius for a recurrence count. Area scales with count (a variant seen
+ * twice as often looks twice as big, not four times as big), which is the
  * convention every published lollipop uses.
  */
 export function headRadius(
@@ -717,7 +715,7 @@ function countOf(v: number | null | undefined): number {
   return typeof v === "number" && Number.isFinite(v) && v > 0 ? v : 0;
 }
 
-/** A box in px, used for labels and the heads they must not cover. */
+/** A box in px, used for labels and the heads they keep clear of. */
 export interface Box {
   x0: number;
   y0: number;
@@ -880,12 +878,12 @@ export function residueTicks(length: number, count = 6): number[] {
 
 /**
  * Ticks for the count axis of stems up to `max` on an axis `lengthPx` tall:
- * round values from 0, as many as keep `minGapPx` between neighbouring
- * labels, and 0 and the top alone when they keep `endGapPx` (see
- * {@link fitZeroTicks}). With `integer`, for counts that are all whole numbers, the steps
- * are whole numbers too, since a count of samples has no fractions; without
- * it, counts below 1, such as frequencies, get decimal steps. The stems are
- * scaled against `top`, the round value at the top of the axis.
+ * round values from 0, as many as keep `minGapPx` between neighbouring labels,
+ * and 0 and the top alone when they keep `endGapPx` (see {@link fitZeroTicks}).
+ * With `integer`, for counts that are all whole numbers, the steps are whole
+ * numbers too, since a count of samples has no fractions; without it, counts
+ * below 1, such as frequencies, get decimal steps. The stems are scaled against
+ * `top`, the round value at the top of the axis.
  */
 export function countTicks(
   max: number,
@@ -2630,16 +2628,16 @@ const createUntitled: PlotomicsFactory<LollipopOptions, LollipopInstance> = (
       const unit = (opts.yLabel ?? "").trim() || "samples";
       const amount = (v: number) =>
         unit === "samples"
-          ? `${esc(fmtCount(v))} sample${v === 1 ? "" : "s"}`
-          : `${esc(unit)}: ${esc(fmtCount(v))}`;
+          ? `${escapeHTML(fmtCount(v))} sample${v === 1 ? "" : "s"}`
+          : `${escapeHTML(unit)}: ${escapeHTML(fmtCount(v))}`;
       const more =
         total > n
           ? unit === "samples"
-            ? `<br/>residue ${esc(String(p))}: ${amount(total)} in total`
-            : `<br/>residue ${esc(String(p))} in total, ${amount(total)}`
+            ? `<br/>residue ${escapeHTML(String(p))}: ${amount(total)} in total`
+            : `<br/>residue ${escapeHTML(String(p))} in total, ${amount(total)}`
           : "";
       tooltip.show(
-        `<b>${esc(lab)}</b><br/>${esc(cls)}<br/>${amount(n)}${more}`,
+        `<b>${escapeHTML(lab)}</b><br/>${escapeHTML(cls)}<br/>${amount(n)}${more}`,
         lastPointer.x,
         lastPointer.y,
       );
@@ -2670,7 +2668,7 @@ const createUntitled: PlotomicsFactory<LollipopOptions, LollipopInstance> = (
     }
     if (!hit) return false;
     tooltip.show(
-      `<b>${esc(hit.name ?? "NA")}</b><br/>${esc(String(hit.start))}-${esc(String(hit.end))}`,
+      `<b>${escapeHTML(hit.name ?? "NA")}</b><br/>${escapeHTML(String(hit.start))}-${escapeHTML(String(hit.end))}`,
       lastPointer.x,
       lastPointer.y,
     );
@@ -2690,7 +2688,7 @@ const createUntitled: PlotomicsFactory<LollipopOptions, LollipopInstance> = (
     if (!first) return false;
     const types = [...new Set(hit.map((p) => p.type ?? "NA"))];
     tooltip.show(
-      `<b>${esc(types.join(", "))}</b><br/>residue ${esc(String(first.position))}`,
+      `<b>${escapeHTML(types.join(", "))}</b><br/>residue ${escapeHTML(String(first.position))}`,
       lastPointer.x,
       lastPointer.y,
     );
@@ -3722,19 +3720,6 @@ export function shortDomain(name: string | null | undefined): string {
  */
 function fmtCount(v: number): string {
   return Number.isInteger(v) ? String(v) : String(Number(v.toPrecision(7)));
-}
-function esc(s: string): string {
-  return s.replace(/[&<>"']/g, (c) =>
-    c === "&"
-      ? "&amp;"
-      : c === "<"
-        ? "&lt;"
-        : c === ">"
-          ? "&gt;"
-          : c === '"'
-            ? "&quot;"
-            : "&#39;",
-  );
 }
 function mergeOptions(
   base: LollipopOptions,

@@ -5,9 +5,9 @@
  * @module plotomics
  */
 
-// Programmatic entry for direct npm/bundler consumers (e.g. custom dashboards).
-// Re-export each component factory + its options type here. Keep entries sorted
-// so parallel PRs append cleanly.
+// The entry for npm and bundler users, such as a custom dashboard. Each
+// component factory and its options type is exported here, in alphabetical
+// order.
 
 export { makeAnywidget, type AnyModel } from "./anywidget.js";
 export { registerComponent, type AnyFactory } from "./umd.js";

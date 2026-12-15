@@ -165,8 +165,6 @@ describe("profile gridlines", () => {
   }
 
   it("draws the gridlines under the bars, on screen and in the PNG", async () => {
-    // Before the fix the gridlines were SVG lines over the canvas, so a
-    // pale line crossed every bar.
     const el = container(W, 300);
     const plot = createProfile(el, { data });
     instances.push(plot);
@@ -215,7 +213,6 @@ describe("upset with more intersections than fit", () => {
   }
 
   it("draws the first ones that fit and says so", () => {
-    // Before the fix the 1,500 columns ran past the right edge, with no note.
     const el = container(600, 400);
     instances.push(createUpset(el, { data: many(1500) }));
     const note = texts(el).find((t) =>
@@ -293,7 +290,6 @@ describe("upset counts above the bars", () => {
 
 describe("upset sizes below 0", () => {
   it("draws no bar for them and says so in the console", () => {
-    // Before the fix a size of -3 drew a bar down into the matrix.
     const warn = console.warn;
     const seen: string[] = [];
     console.warn = (...args: unknown[]) => {
@@ -327,7 +323,6 @@ describe("upset sizes below 0", () => {
 
 describe("upset matrix", () => {
   it("draws the line between filled dots over the empty dots", () => {
-    // Before the fix an empty dot was drawn over the line through it.
     const el = container(400, 400);
     instances.push(
       createUpset(el, {
@@ -408,8 +403,6 @@ describe("upset gridlines", () => {
   }
 
   it("draws the gridlines under the bars, on screen and in the PNG", async () => {
-    // Before the fix the gridlines were SVG lines over the canvas, so a
-    // pale line crossed every bar.
     const el = container(W, 400);
     const plot = createUpset(el, { data });
     instances.push(plot);
@@ -483,8 +476,6 @@ describe("profile with values that are not finite, as shares", () => {
   }
 
   it("leaves a NaN out of the total, so the bars and the percent axis agree", () => {
-    // Before the fix the NaN made the total NaN: the bars kept their raw
-    // values and the axis read up to 500%.
     const el = container(W, 300);
     instances.push(
       createProfile(el, { data: python, options: { asFraction: true } }),
@@ -516,8 +507,6 @@ describe("profile with values that are not finite, as shares", () => {
   });
 
   it("gives the share of the finite total on hover, and no value for a missing one", () => {
-    // Before the fix every share read 0.0% with a NaN in the data, and a
-    // missing value from R threw on hover.
     for (const data of [python, r]) {
       const el = container(W, 300);
       instances.push(
@@ -534,9 +523,7 @@ describe("profile shares that are not defined", () => {
   const W = 500;
 
   it("draws the values on a plain number axis, with no share on hover", () => {
-    // Shares of a total with mixed signs, or of a total of 0, are not
-    // defined. Before the fix [2, -2, 1, -1] read 0% to 200% with a tooltip
-    // of "2 (0.0%)", and [3, -1] drew bars of 150% and -50%.
+    // Shares of a total with mixed signs, or of a total of 0, are not defined.
     for (const value of [
       [2, -2, 1, -1],
       [3, -1],
@@ -565,8 +552,6 @@ describe("profile with negative values", () => {
   const data = { columns: { value: [5, -3, 2], label: ["a", "b", "c"] } };
 
   it("keeps a negative bar inside the plot, down from the zero line", () => {
-    // Before the fix the axis started at 0, and the bar of -3 ran from the
-    // bottom of the plot down through the bar labels and off the canvas.
     const el = container(W, 300);
     instances.push(createProfile(el, { data }));
     // The bar labels are right-aligned too; the tick labels are numbers.
@@ -624,7 +609,6 @@ describe("profile banner", () => {
   const isCut = (t: string) => t.startsWith("5+") && t.endsWith("\u2026");
 
   it("cuts a name too long for its block with an ellipsis", () => {
-    // Before the fix such a name was left out, and the block had no name.
     const el = container(500, 300);
     instances.push(createProfile(el, { data: { columns: { value, group } } }));
     const names = texts(el).map((t) => t.textContent ?? "");
@@ -633,7 +617,6 @@ describe("profile banner", () => {
   });
 
   it("names the block, its bars and their total in a tooltip", () => {
-    // Before the fix the banner had no tooltip.
     const el = container(500, 300);
     instances.push(createProfile(el, { data: { columns: { value, group } } }));
     const o = boxOffset(el);
@@ -653,7 +636,6 @@ describe("profile banner", () => {
   });
 
   it("counts the bars from 1 in the tooltip when they have no labels", () => {
-    // Before the fix the first bar read "0".
     const el = container(500, 300);
     instances.push(createProfile(el, { data: { columns: { value: [4, 6] } } }));
     const y = tick(el, "0").y - 5;
@@ -664,8 +646,7 @@ describe("profile banner", () => {
 
 describe("profile tooltip of a negative zero", () => {
   it("reads 0, not -0", () => {
-    // Python sends -0 for a tiny negative value that float32 rounds. Before
-    // the fix the tooltip read "-0 (0.0%)".
+    // Python sends -0 for a tiny negative value that float32 rounds.
     const el = container(500, 300);
     instances.push(
       createProfile(el, {
@@ -680,8 +661,7 @@ describe("profile tooltip of a negative zero", () => {
 
 describe("profile tooltip of a small value", () => {
   it("prints its significant digits", () => {
-    // A COSMIC signature fraction. Before the fix the tooltip read
-    // "0.00 (0.1%)".
+    // A COSMIC signature fraction.
     const el = container(500, 300);
     instances.push(
       createProfile(el, {
@@ -745,8 +725,6 @@ describe("upset total in a narrow widget", () => {
 
   for (const fontSize of [16, 20]) {
     it(`keeps "20,000 total" clear of the top tick at fontSize ${fontSize}`, () => {
-      // Before the fix, at 300 px wide, the top tick ("3000" or "3k") ran
-      // into the total.
       const el = container(300, 312);
       instances.push(
         createUpset(el, {
@@ -782,8 +760,6 @@ describe("upset total in a narrow widget", () => {
 
 describe("profile tooltip of a large value", () => {
   it("prints its fraction with thousands separators", () => {
-    // Before the fix 1234567.5 read "1234568" and 123456.789 "123457",
-    // next to "1,234,567" for a whole value.
     const el = container(500, 300);
     const value = [1234567.5, 123456.789, 1234567];
     instances.push(createProfile(el, { data: { columns: { value } } }));

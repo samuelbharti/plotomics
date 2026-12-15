@@ -219,8 +219,6 @@ function bruteForce(xs: (number | null)[], ys: (number | null)[]) {
 
 describe("spatial spot spacing on awkward layouts", () => {
   it("stays fast on a thin strip with one spot far off", () => {
-    // Before the fix each ring of the search walked rows above and below
-    // the one-row grid: 21 s at this size.
     const n = 90_000;
     const xs = Array.from({ length: n }, (_, i) => i * 0.01);
     xs[0] = 1e6;
@@ -231,7 +229,6 @@ describe("spatial spot spacing on awkward layouts", () => {
   });
 
   it("stays fast with every spot at one of two places", () => {
-    // Before the fix: 3 s for 1,000 spots, and longer with more.
     for (const n of [1000, 90_000]) {
       const xs = Array.from({ length: n }, (_, i) => (i % 2) * 50);
       const ys = new Array<number>(n).fill(0);
@@ -286,9 +283,6 @@ function timed(xs: number[], ys: number[]) {
 
 describe("spatial spot spacing with spots far off", () => {
   it("stays as fast with one spot far off as without it", () => {
-    // Before the fix one far spot crowded the slide into a few cells and
-    // every query scanned all of it: 26 s for the first layout below,
-    // about 0.5 s for the other two.
     const rand = seeded(3);
     const n = 1_000_000;
     const rx = Array.from({ length: n }, () => rand() * 20000);
@@ -340,7 +334,6 @@ describe("spatial spot spacing with spots far off", () => {
   });
 
   it("gives null for coordinates whose squared distances overflow or underflow", () => {
-    // Before the fix the first two never returned.
     const huge = Array.from({ length: 1000 }, (_, i) => -1e308 + i * 2e305);
     expect(medianNeighbourDistance(huge, new Array(1000).fill(0))).toBeNull();
     const { xs, ys } = grid(70, 70, 1e-300);

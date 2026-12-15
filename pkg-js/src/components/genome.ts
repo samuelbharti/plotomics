@@ -125,7 +125,7 @@ import {
   textWidth,
 } from "../core/index.js";
 import { placeAxisTitle } from "../core/axis.js";
-import { guardDestroy, uniqueId } from "../core/dom.js";
+import { escapeHTML, guardDestroy, uniqueId } from "../core/dom.js";
 import { releaseRegl } from "../core/gl.js";
 import createREGL from "regl";
 import type { Buffer as GLBuffer, DrawCommand, Regl, Texture2D } from "regl";
@@ -211,13 +211,13 @@ export interface GenomeOptions extends TitleOptions {
    */
   region: string | null;
   /**
-   * What colours the marks: "value" (the default for segments and the
-   * only one for a matrix), a diverging scale around 0 with a colour bar; "sign" (the default for
-   * bars), `gainColor` above 0 and `lossColor` below it; "group", a colour
-   * per group from `meta.groupColors` or `theme.categorical`, with a
+   * What colours the marks: "value" (the default for segments and the only one
+   * for a matrix), a diverging scale around 0 with a colour bar; "sign" (the
+   * default for bars), `gainColor` above 0 and `lossColor` below it; "group", a
+   * colour per group from `meta.groupColors` or `theme.categorical`, with a
    * legend (the default for points with groups); "chromosome", the two
-   * `chromColors` by turns from one chromosome to the next (the default
-   * for points without groups).
+   * `chromColors` by turns from one chromosome to the next (the default for
+   * points without groups).
    */
   colorBy: GenomeColorBy | null;
   /** The colour of gains: values above 0. */
@@ -904,20 +904,6 @@ function mergeOptions(
 ): GenomeOptions {
   if (!next) return { ...base };
   return { ...base, ...next, theme: { ...base.theme, ...(next.theme ?? {}) } };
-}
-
-function escapeHTML(s: string): string {
-  return s.replace(/[&<>"']/g, (c) =>
-    c === "&"
-      ? "&amp;"
-      : c === "<"
-        ? "&lt;"
-        : c === ">"
-          ? "&gt;"
-          : c === '"'
-            ? "&quot;"
-            : "&#39;",
-  );
 }
 
 const isRange = (d: unknown): d is [number, number] =>

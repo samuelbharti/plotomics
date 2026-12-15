@@ -6,10 +6,8 @@ import { createUpset } from "../../src/components/upset.js";
 import { createViolin } from "../../src/components/violin.js";
 import type { PlotomicsInstance } from "../../src/core/index.js";
 
-// Hovering a mark whose name or size is missing: R sends NA as null and
-// Python sends None as null, or a missing number as NaN. Before the fix the
-// violin, the UpSet plot and the lollipop domains threw on such a value, on
-// every mouse move, and left the last tooltip on screen.
+// Hovering a mark whose name or size is missing: R sends NA as null and Python
+// sends None as null, or a missing number as NaN.
 
 let instances: PlotomicsInstance<unknown>[] = [];
 let errors: string[] = [];
@@ -226,7 +224,6 @@ describe("a lollipop domain with a missing name", () => {
           },
         },
       });
-    // Before the fix the first draw threw, after the y axis.
     let plot: PlotomicsInstance<unknown> | undefined;
     expect(() => {
       plot = make();

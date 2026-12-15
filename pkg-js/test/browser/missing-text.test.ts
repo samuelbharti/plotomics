@@ -4,7 +4,7 @@ import { createHeatmap } from "../../src/components/heatmap.js";
 import { createProfile } from "../../src/components/profile.js";
 import type { PlotomicsInstance } from "../../src/core/index.js";
 
-// R sends an NA name or group as null, and Python now does too.
+// R sends an NA name or group as null, and Python sends None as null.
 
 function container(width = 600, height = 400) {
   const el = document.createElement("div");

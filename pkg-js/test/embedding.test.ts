@@ -63,7 +63,7 @@ describe("embedding helpers", () => {
 
   it("keeps ordered categories that no point carries", () => {
     // The whole point of pinning an order: a category can vanish from the data
-    // (filtered out, or a facet with none of it) without the colors shuffling.
+    // (filtered out, or a facet with none of it) without the colours shuffling.
     const { indices, categories } = categoryToIndex(
       ["c", "a"],
       ["a", "b", "c"],

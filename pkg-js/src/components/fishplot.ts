@@ -74,7 +74,7 @@ import {
   textSizes,
   textWidth as measureText,
 } from "../core/index.js";
-import { guardDestroy } from "../core/dom.js";
+import { escapeHTML, guardDestroy } from "../core/dom.js";
 import { hideUnreadableColours, setCanvasColour } from "../core/paint.js";
 import { type TitleOptions, withTitles } from "../core/titles.js";
 
@@ -1301,18 +1301,18 @@ const createUntitled: PlotomicsFactory<FishplotOptions> = (el, initial) => {
     const labels = timeLabels();
     const p = c.parent[i] as number;
     const rows = [
-      `<span style="color:${esc(colours[i] ?? "")}">&#9632;</span> ` +
-        `<b>${esc(c.ids[i] as string)}</b>`,
-      p < 0 ? "founding clone" : `parent: ${esc(c.ids[p] as string)}`,
+      `<span style="color:${escapeHTML(colours[i] ?? "")}">&#9632;</span> ` +
+        `<b>${escapeHTML(c.ids[i] as string)}</b>`,
+      p < 0 ? "founding clone" : `parent: ${escapeHTML(c.ids[p] as string)}`,
     ];
     const note = notes[i];
-    if (note) rows.push(esc(note));
+    if (note) rows.push(escapeHTML(note));
     for (let t = 0; t < c.times; t += 1) {
       const v = c.fraction[i * c.times + t] as number;
       const shown = Number.isFinite(v)
         ? `${formatValue(Math.round(v * 100) / 100)}%`
         : "NA";
-      rows.push(`${esc(labels[t] ?? String(t + 1))}: ${shown}`);
+      rows.push(`${escapeHTML(labels[t] ?? String(t + 1))}: ${shown}`);
     }
     return rows.join("<br/>");
   }
@@ -1478,18 +1478,6 @@ const createUntitled: PlotomicsFactory<FishplotOptions> = (el, initial) => {
 
 /** The fish plot, with the title, the subtitle and the caption of TitleOptions. */
 export const createFishplot = withTitles(createUntitled);
-
-const ESCAPES: Record<string, string> = {
-  "&": "&amp;",
-  "<": "&lt;",
-  ">": "&gt;",
-  '"': "&quot;",
-  "'": "&#39;",
-};
-
-function esc(s: string): string {
-  return s.replace(/[&<>"']/g, (ch) => ESCAPES[ch] ?? ch);
-}
 
 function mergeOptions(
   base: FishplotOptions,

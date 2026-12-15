@@ -119,10 +119,10 @@ export function makeAnywidget<O>(factory: PlotomicsFactory<O>) {
       model.on("change:schema", onData);
       model.on("change:options", onOptions);
 
-      // Python -> JS: `widget.export("svg"|"png")` posts a custom message; we
-      // render the current view and trigger a browser download (reusing the
-      // PlotomicsInstance export methods). Nothing returns to Python: the
-      // figure is produced client-side.
+      // Python to JS: `widget.export("svg"|"png")` posts a custom message; the
+      // widget renders the current view and starts a browser download, with the
+      // export methods of the PlotomicsInstance. Nothing returns to Python: the
+      // figure is made in the browser.
       const onMsg = (msg: unknown) => {
         const m = msg as { plotomics?: string; format?: string } | null;
         if (!m || m.plotomics !== "export") return;

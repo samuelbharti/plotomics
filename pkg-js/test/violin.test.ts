@@ -15,8 +15,6 @@ import { defaultTheme, textSizes } from "../src/core/index.js";
 
 describe("violin median tick colour", () => {
   it("picks white on a dark violin and dark grey on a light one", () => {
-    // Before the fix the tick took the background colour, white on a white
-    // page, whatever the violin.
     const white = [255, 255, 255, 255];
     expect(medianTickColour([0, 0x72, 0xb2, 255], 0.85, white)).toBe("#ffffff");
     expect(medianTickColour([0xf0, 0xe4, 0x42, 255], 0.85, white)).toBe(
@@ -88,7 +86,7 @@ describe("violin helpers", () => {
     expect(densityRow(d, 1, 3)).toEqual([4, 5, 6]);
   });
 
-  it("returns zeros rather than throwing on a malformed matrix", () => {
+  it("returns zeros and does not throw on a malformed matrix", () => {
     expect(densityRow(undefined, 0, 3)).toEqual([0, 0, 0]);
     expect(densityRow([1, 2], 5, 2)).toEqual([0, 0]);
     expect(densityRow([1, 2], -1, 2)).toEqual([0, 0]);
@@ -283,7 +281,7 @@ describe("violin per-row grids", () => {
     expect(gridForRow(grid, undefined, 7)).toEqual([0, 5, 10]);
   });
 
-  it("falls back to the shared grid rather than blanking a row", () => {
+  it("falls back to the shared grid instead of blanking a row", () => {
     const grid = [0, 1, 2];
     // grids too short for row 1: better a shared-scale row than an empty one.
     expect(gridForRow(grid, [0, 1, 2], 1)).toEqual([0, 1, 2]);
