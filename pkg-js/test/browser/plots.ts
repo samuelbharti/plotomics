@@ -1,6 +1,7 @@
 import { createClustermap } from "../../src/components/clustermap.js";
 import { createDotplot } from "../../src/components/dotplot.js";
 import { createEmbedding } from "../../src/components/embedding.js";
+import { createFishplot } from "../../src/components/fishplot.js";
 import { createHeatmap } from "../../src/components/heatmap.js";
 import { createHic } from "../../src/components/hic.js";
 import { createKm } from "../../src/components/km.js";
@@ -19,7 +20,7 @@ import type {
   PlotomicsTheme,
 } from "../../src/core/index.js";
 
-// Each of the 15 components with data that draws all of its parts: axes,
+// Each of the 16 components with data that draws all of its parts: axes,
 // titles, legends, colour bars, a risk table, banners and dendrograms, and
 // the spatial colour bar and network legend besides. The heights are the
 // default widget heights of the R and Python packages.
@@ -283,6 +284,18 @@ function profileData(): PlotomicsData {
   };
 }
 
+/** The five clones of AML1 (clonevol) in the primary tumour and the relapse. */
+function fishplotData(): PlotomicsData {
+  return {
+    columns: {
+      clone: ["1", "2", "3", "4", "5"],
+      parent: ["", "1", "1", "3", "4"],
+      fraction: [100, 100, 51.917, 0, 37.319, 96.725, 7.357, 95.758, 0, 93.004],
+    },
+    meta: { times: ["primary", "relapse"] },
+  };
+}
+
 function volcanoData(): PlotomicsData {
   const x = spread(2000, -4, 4, 1);
   const y = spread(2000, 0, 20, 2);
@@ -443,6 +456,15 @@ export const PLOTS: Plot[] = [
     name: "profile",
     height: 380,
     make: (el, t) => createProfile(el, { data: profileData(), options: o(t) }),
+  },
+  {
+    name: "fishplot",
+    height: 480,
+    make: (el, t) =>
+      createFishplot(el, {
+        data: fishplotData(),
+        options: { ...o(t), timeLabel: "sample" },
+      }),
   },
   {
     name: "dotplot",
