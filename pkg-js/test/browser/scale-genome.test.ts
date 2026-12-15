@@ -114,4 +114,55 @@ describe("the genome plot at scale", () => {
     expect(hoverMs).toBeLessThan(3000);
     expect(zoomMs).toBeLessThan(2000);
   });
+
+  it("moves the pointer over 150,000 segments of thousands of patients quickly", () => {
+    const plot = segmentsScale(cn, 150_000);
+    const cols = plot.data.columns;
+    const el = box();
+    const p = createGenome(el, {
+      data: { columns: { ...cols, group: cols.label } },
+      options: plot.options,
+    });
+    plots.push(p);
+    // The first hover builds the map of what is under each pixel.
+    expect(firstTip(p, el)).toMatch(/TCGA-AB-\d{4}\.\d+/);
+    // Each move onto another patient fades the others. That redraw moves
+    // no mark, so the map is not built again: count the maps built, each
+    // an Int32Array with one entry per pixel of the plot box.
+    const a = p.plotArea();
+    const r = el.getBoundingClientRect();
+    const Base = globalThis.Int32Array;
+    const least = Math.floor(a.width * a.height);
+    let built = 0;
+    class Counted extends Base {
+      constructor(...args: unknown[]) {
+        super(...(args as [number]));
+        if (typeof args[0] === "number" && args[0] >= least) built += 1;
+      }
+    }
+    globalThis.Int32Array = Counted as Int32ArrayConstructor;
+    const seen = new Set<string>();
+    const t0 = performance.now();
+    try {
+      for (let j = 0; j < 8; j += 1) {
+        for (let i = 0; i < 40; i += 1) {
+          const tip = hover(
+            el,
+            r.left + a.left + ((i + 0.5) / 40) * a.width,
+            r.top + a.top + ((j + 0.5) / 8) * a.height,
+          );
+          const m = /TCGA-AB-\d{4}\.\d+/.exec(tip);
+          if (m) seen.add(m[0]);
+        }
+      }
+    } finally {
+      globalThis.Int32Array = Base;
+    }
+    const sweepMs = performance.now() - t0;
+    expect(seen.size).toBeGreaterThan(20);
+    expect(built).toBe(0);
+    // About 70 ms a patient on a fast desktop, most of it the redraw of
+    // the 150,000 segments; a loose bound for a shared CI machine.
+    expect(sweepMs / seen.size).toBeLessThan(400);
+  });
 });

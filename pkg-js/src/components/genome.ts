@@ -792,7 +792,8 @@ const createUntitled: PlotomicsFactory<GenomeOptions, GenomeInstance> = (
     () => resetView(),
     () => canvas,
   );
-  const emphasis = createEmphasis(() => draw());
+  // A change of emphasis moves no mark, so it keeps the map of hover hits.
+  const emphasis = createEmphasis(() => draw(true));
 
   const colorBy = (): GenomeColorBy =>
     opts.colorBy ?? (opts.kind === "bars" ? "sign" : "value");
@@ -1030,13 +1031,17 @@ const createUntitled: PlotomicsFactory<GenomeOptions, GenomeInstance> = (
   /** The mark drawn at each pixel of the plot box, -1 for none; built on hover. */
   let hits: Int32Array | null = null;
 
-  function draw() {
+  /**
+   * Draw the plot. `sameMarks` keeps the map of hover hits, for a redraw
+   * that changes only the emphasis: the view, size and data are as before.
+   */
+  function draw(sameMarks = false) {
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
     const k = canvas.width / Math.max(1, width);
     ctx.setTransform(k, 0, 0, k, 0, 0);
     ctx.clearRect(0, 0, width, height);
-    hits = null;
+    if (!sameMarks) hits = null;
     resetButton.place(
       { left: margin.left, top: margin.top, width: rectW(), height: rectH() },
       theme,
