@@ -31,6 +31,10 @@
       "types": "./dist/lib/components/embedding.d.ts",
       "import": "./dist/lib/components/embedding.js"
     },
+    "./genome": {
+      "types": "./dist/lib/components/genome.d.ts",
+      "import": "./dist/lib/components/genome.js"
+    },
     "./heatmap": {
       "types": "./dist/lib/components/heatmap.d.ts",
       "import": "./dist/lib/components/heatmap.js"

@@ -1,0 +1,1920 @@
+/**
+ * Genome: values along the whole genome, with the chromosomes laid end to
+ * end on one axis, such as the copy number segments of a tumour or the
+ * GISTIC scores of a cohort.
+ *
+ * Each row is a stretch of a chromosome, `chrom` from `start` to `end`, or
+ * one position when `end` is left out, with a value. `kind` says how the
+ * rows are drawn:
+ *
+ * - `"segments"`: a horizontal line over each stretch at its value, as the
+ *   segments of a copy number caller, coloured on a diverging scale around
+ *   0, from `lossColor` through `neutralColor` to `gainColor`.
+ * - `"bars"`: a bar over each stretch from 0 to its value, above the axis
+ *   for a positive value and below it for a negative one, in `gainColor`
+ *   and `lossColor`.
+ *
+ * The chromosomes are those of the assembly (`assembly`, hg19 or hg38) or
+ * of `chromSizes`, in bands of two shades, with their names under the
+ * axis. Names that do not fit are left out, left to right. The wheel zooms
+ * the genome and a drag pans it; zoomed in, the axis gives positions in Mb,
+ * the first of each chromosome after its name. A double-click on a
+ * chromosome zooms to it, and a second double-click, or the reset button,
+ * shows the whole genome again. Zooming in stops at 10 kb: base-level
+ * views are for a genome browser such as the IGV component.
+ *
+ * The marks are drawn on a canvas. Past one mark per pixel, the bars of
+ * each pixel column draw as one, from 0 to the largest value on each side,
+ * and segments that land on the same pixels in the same colour draw once,
+ * so the cost follows the pixels, not the rows. The axes, the names, the
+ * labels and the legend are an SVG overlay. The tooltip names the row
+ * under the pointer: its label, its locus and its value.
+ *
+ * ## Data
+ * - `columns.chrom`     `string[]`  the chromosome of each row, "7" or
+ *   "chr7" (required)
+ * - `columns.start`     `number[]`  its start, in base pairs (required)
+ * - `columns.end`       `number[]`  its end, in base pairs; left out, each
+ *   row is one position
+ * - `columns.value`     `number[]`  its value (required)
+ * - `columns.label`     `string[]`  a name for the tooltip, such as the
+ *   sample
+ * - `columns.group`     `string[]`  a group per row, such as the sample:
+ *   hovering a row fades the other groups, and `colorBy: "group"` colours
+ *   by it
+ * - `columns.highlight` `number[]`  1 to draw a row in full colour, 0 to
+ *   draw it faded, such as the regions of a GISTIC run under and over its
+ *   q-value cutoff
+ * - `meta.groups`       `string[]`  the group order
+ * - `meta.labelChrom`, `meta.labelPos`, `meta.labelText`,
+ *   `meta.labelValue`: labels to point at places of the genome, such as
+ *   the genes of GISTIC peaks: the chromosome and position of each, its
+ *   text, and the value its line points at. A label goes above the marks
+ *   for a value of 0 or more and below them for a negative one, and a
+ *   label with no room clear of the others and of the marks is left out.
+ *
+ * A row on a chromosome the genome does not have, or with a missing
+ * position or value, is left out.
+ */
+import {
+  type LegendBox,
+  type LegendItem,
+  type LegendPosition,
+  type PlotomicsData,
+  type PlotomicsFactory,
+  type PlotomicsInstance,
+  type PlotomicsTheme,
+  type RampLegendBox,
+  type Tooltip,
+  FADED_OPACITY,
+  MISSING_GREY,
+  axisStyle,
+  categoricalColors,
+  compositePNG,
+  createEmphasis,
+  createPlotBox,
+  createResetButton,
+  createTooltip,
+  domainTicks,
+  dpr,
+  drawLegend,
+  drawRampLegend,
+  fitDomainTicks,
+  fitText,
+  formatTicks,
+  formatValue,
+  fromLegend,
+  layoutLegend,
+  layoutRampLegend,
+  linearRampTicks,
+  measure,
+  padSVG,
+  releaseContainer,
+  resolveTheme,
+  serializeSVG,
+  textSizes,
+  textWidth,
+} from "../core/index.js";
+import { placeAxisTitle } from "../core/axis.js";
+import { guardDestroy, uniqueId } from "../core/dom.js";
+import type { PlotArea } from "../core/stack.js";
+
+export type { ChromSizes } from "../core/genome.js";
+
+import {
+  type ChromSizes,
+  type GenomeLayout,
+  chromAt,
+  chromIndex,
+  chromKey,
+  formatLocus,
+  genomeLayout,
+  genomePosition,
+  genomeSizes,
+  pickChromosomes,
+  positionStep,
+  positionTicks,
+  chromNamesThatFit,
+  shortChromLabel,
+} from "../core/genome.js";
+import {
+  colourBytes,
+  hideUnreadableColours,
+  setCanvasColour,
+} from "../core/paint.js";
+import { type TitleOptions, titleGaps, withTitles } from "../core/titles.js";
+
+/** How a genome plot draws its rows. */
+export type GenomeKind = "segments" | "bars";
+/** What colours the marks of a genome plot. */
+export type GenomeColorBy = "value" | "sign" | "group";
+
+/** A horizontal line across a genome plot at a value, with a label. */
+export interface GenomeRefLine {
+  /** The value the line marks. */
+  y: number;
+  /** A short text at the right end of the line; empty for none. */
+  label?: string;
+}
+
+export interface GenomeOptions extends TitleOptions {
+  /** "segments" (the default) or "bars"; see the module documentation. */
+  kind: GenomeKind;
+  /**
+   * The genome: "hg38" (the default) or "hg19". Positions past the end of
+   * a chromosome of the assembly are held at its end, so data on another
+   * assembly draws in the wrong places: pass the assembly of the data.
+   */
+  assembly: "hg19" | "hg38";
+  /**
+   * The chromosomes of another genome, such as the mouse, as their names
+   * and their lengths in base pairs. It takes the place of `assembly`;
+   * null for none.
+   */
+  chromSizes: ChromSizes | null;
+  /**
+   * The chromosomes drawn, in this order, such as the autosomes only.
+   * null (the default) draws every chromosome of the genome, except Y and
+   * the mitochondrial chromosome when no row is on them.
+   */
+  chromosomes: string[] | null;
+  /**
+   * A part of the genome to show first: a chromosome, "7" or "chr7", or a
+   * locus, "chr7:50000000-60000000". null (the default) shows the whole
+   * genome.
+   */
+  region: string | null;
+  /**
+   * What colours the marks: "value" (the default for segments), a
+   * diverging scale around 0 with a colour bar; "sign" (the default for
+   * bars), `gainColor` above 0 and `lossColor` below it; "group", a colour
+   * per group from `theme.categorical`, with a legend.
+   */
+  colorBy: GenomeColorBy | null;
+  /** The colour of gains: values above 0. */
+  gainColor: string;
+  /** The colour of losses: values below 0. */
+  lossColor: string;
+  /**
+   * The colour of 0 on the diverging scale. null takes a grey that shows
+   * on the theme background.
+   */
+  neutralColor: string | null;
+  /**
+   * The value that takes the full gain colour, and its negative the full
+   * loss colour. null fits it to the data: the 98th percentile of the
+   * absolute values, rounded up.
+   */
+  colorLimit: number | null;
+  /** The legend text of gains, for `colorBy: "sign"`. */
+  gainLabel: string;
+  /** The legend text of losses, for `colorBy: "sign"`. */
+  lossLabel: string;
+  /**
+   * The legend text of the rows drawn faded (`columns.highlight` of 0);
+   * empty for no legend entry.
+   */
+  fadedLabel: string;
+  /** The range of values shown, `[low, high]`; null fits it to the data. */
+  yDomain: [number, number] | null;
+  /** The x axis title; empty for none. */
+  xLabel: string;
+  /** The y axis title; empty for none. */
+  yLabel: string;
+  /** Horizontal lines across the plot at values, with their labels. */
+  refLines: GenomeRefLine[];
+  /** The thickness of a segment, in px. */
+  segmentWidth: number;
+  /** Zoom with the wheel and pan by drag. */
+  zoom: boolean;
+  /** Where the legend goes: "top" (the default), "right", "bottom" or "none". */
+  legendPosition: LegendPosition;
+  /** The legend title; empty takes `yLabel` for a colour bar. */
+  legendTitle: string;
+  theme: Partial<PlotomicsTheme>;
+}
+
+/** The handle {@link createGenome} returns. */
+export interface GenomeInstance extends PlotomicsInstance<GenomeOptions> {
+  /** Show the whole genome again, as a double-click or the reset button does. */
+  resetView(): void;
+  /** The range of genome coordinates in view, in base pairs from the start of the first chromosome. */
+  view(): [number, number];
+  /** The data rect in px of the element, for a stack to line plots up. */
+  plotArea(): PlotArea;
+}
+
+export const defaultGenomeOptions: GenomeOptions = {
+  kind: "segments",
+  assembly: "hg38",
+  chromSizes: null,
+  chromosomes: null,
+  region: null,
+  colorBy: null,
+  gainColor: "#B2182B",
+  lossColor: "#2166AC",
+  neutralColor: null,
+  colorLimit: null,
+  gainLabel: "gain",
+  lossLabel: "loss",
+  fadedLabel: "",
+  yDomain: null,
+  xLabel: "",
+  yLabel: "",
+  refLines: [],
+  segmentWidth: 3,
+  zoom: true,
+  legendPosition: "top",
+  legendTitle: "",
+  theme: {},
+};
+
+const SVG_NS = "http://www.w3.org/2000/svg";
+/** The narrowest view, in base pairs: zooming in stops at 10 kb. */
+export const MIN_SPAN = 10_000;
+/** Steps of the diverging scale a segment's colour is drawn from. */
+const BINS = 41;
+/** Opacity of the band behind every other chromosome. */
+const BAND_OPACITY = 0.55;
+/** Space in px between a peak label and the marks or other labels. */
+const LABEL_GAP = 4;
+/** The fewest marks for which hovering a group fades the others: none past this. */
+const EMPHASIS_MAX = 200_000;
+
+// ---------------------------------------------------------------------------
+// Pure helpers (unit-tested without a DOM; see test/genome.test.ts)
+// ---------------------------------------------------------------------------
+
+/** A column as numbers: null and undefined become NaN. */
+export function numbers(
+  col: ArrayLike<unknown> | undefined,
+): ArrayLike<number> {
+  if (!col) return new Float64Array(0);
+  if (ArrayBuffer.isView(col)) return col as unknown as ArrayLike<number>;
+  const out = new Float64Array(col.length);
+  for (let i = 0; i < col.length; i += 1) {
+    const v = col[i];
+    out[i] = typeof v === "number" ? v : Number.NaN;
+  }
+  return out;
+}
+
+/**
+ * The value that takes the full colour of a diverging scale fitted to
+ * `values`: the `q` quantile of their absolute values, rounded up to one
+ * or two significant digits of 1, 1.5, 2, 2.5, 3, 4, 5, 6, 8 or 10 times a
+ * power of ten. 1 with no value above 0.
+ */
+export function fittedLimit(values: ArrayLike<number>, q = 0.98): number {
+  const a: number[] = [];
+  for (let i = 0; i < values.length; i += 1) {
+    const v = Math.abs(values[i] as number);
+    if (Number.isFinite(v)) a.push(v);
+  }
+  if (!a.length) return 1;
+  a.sort((x, y) => x - y);
+  const at = a[Math.min(a.length - 1, Math.floor(q * (a.length - 1) + 0.5))];
+  if (!(at && at > 0)) {
+    const top = a[a.length - 1] as number;
+    return top > 0 ? niceCeil(top) : 1;
+  }
+  return niceCeil(at);
+}
+
+/** `v` rounded up to 1, 1.5, 2, 2.5, 3, 4, 5, 6, 8 or 10 times a power of ten. */
+export function niceCeil(v: number): number {
+  if (!(v > 0) || !Number.isFinite(v)) return 1;
+  const p = 10 ** Math.floor(Math.log10(v));
+  for (const m of [1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10]) {
+    if (m * p >= v * (1 - 1e-9)) return Number((m * p).toPrecision(3));
+  }
+  return 10 * p;
+}
+
+/**
+ * The range of values shown when none is given: from the lowest to the
+ * highest finite value with 0 in it, out to the round ticks just past
+ * them. [-1, 1] with no value.
+ */
+export function valueRange(values: ArrayLike<number>): [number, number] {
+  let lo = 0;
+  let hi = 0;
+  let any = false;
+  for (let i = 0; i < values.length; i += 1) {
+    const v = values[i] as number;
+    if (!Number.isFinite(v)) continue;
+    any = true;
+    if (v < lo) lo = v;
+    if (v > hi) hi = v;
+  }
+  if (!any || hi === lo) return [-1, 1];
+  const { step } = domainTicks(lo, hi, 4);
+  if (step > 0) {
+    lo = Math.floor(lo / step + 1e-9) * step + 0;
+    hi = Math.ceil(hi / step - 1e-9) * step + 0;
+  }
+  return [lo, hi];
+}
+
+/**
+ * `[lo, hi]` widened so `top` px over `hi` and `bottom` px under `lo` fit
+ * on an axis `length` px long, for labels over the highest mark and under
+ * the lowest.
+ */
+export function withRoom(
+  [lo, hi]: readonly [number, number],
+  length: number,
+  top: number,
+  bottom: number,
+): [number, number] {
+  const span = hi - lo;
+  const free = length - top - bottom;
+  if (!(span > 0) || !(free > 0.25 * length)) return [lo, hi];
+  const perPx = span / free;
+  return [lo - bottom * perPx, hi + top * perPx];
+}
+
+/**
+ * The part of the genome a region names: a chromosome, "7" or "chr7", or
+ * a locus, "chr7:50,000,000-60,000,000". null when it names none of
+ * `layout`'s chromosomes or its range is empty.
+ */
+export function regionRange(
+  layout: GenomeLayout,
+  region: string | null | undefined,
+): [number, number] | null {
+  if (!region) return null;
+  const m = /^\s*([^:\s]+)\s*(?::\s*([\d,._]+)\s*-\s*([\d,._]+))?\s*$/.exec(
+    region,
+  );
+  if (!m) return null;
+  const c = chromIndex(layout, m[1]);
+  if (c < 0) return null;
+  const start = layout.offsets[c] as number;
+  if (m[2] === undefined || m[3] === undefined) {
+    return [start, layout.offsets[c + 1] as number];
+  }
+  const num = (s: string) => Number(s.replace(/[,_]/g, ""));
+  const a = genomePosition(layout, c, num(m[2]));
+  const b = genomePosition(layout, c, num(m[3]));
+  if (!(b > a)) return null;
+  return [a, b];
+}
+
+/** A label to place: where it points and what it says. */
+export interface PeakLabel {
+  /** The px along the axis it points at. */
+  x: number;
+  /** The px across the axis of the end of the mark it points at. */
+  tip: number;
+  /** 1 to sit over the marks, -1 to sit under them. */
+  side: 1 | -1;
+  text: string;
+  /** Its width in px. */
+  width: number;
+}
+
+/**
+ * A label placed by {@link placePeakLabels}: its item, its box in px, and
+ * its leader line from the mark (`ax`, `ay`) to the label (`bx`, `by`).
+ */
+export interface PlacedPeakLabel {
+  index: number;
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+  ax: number;
+  ay: number;
+  bx: number;
+  by: number;
+}
+
+/** A box in px, from its top left to its bottom right corner. */
+export interface PxBox {
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+}
+
+function boxesMeet(a: PxBox, b: PxBox, gap: number): boolean {
+  return (
+    a.x0 < b.x1 + gap &&
+    b.x0 < a.x1 + gap &&
+    a.y0 < b.y1 + gap &&
+    b.y0 < a.y1 + gap
+  );
+}
+
+/** Whether the line from (ax, ay) to (bx, by) passes within `gap` of `box`. */
+function lineMeetsBox(
+  ax: number,
+  ay: number,
+  bx: number,
+  by: number,
+  box: PxBox,
+  gap: number,
+): boolean {
+  const n = Math.max(1, Math.ceil(Math.hypot(bx - ax, by - ay)));
+  for (let k = 0; k <= n; k += 1) {
+    const x = ax + ((bx - ax) * k) / n;
+    const y = ay + ((by - ay) * k) / n;
+    if (
+      x > box.x0 - gap &&
+      x < box.x1 + gap &&
+      y > box.y0 - gap &&
+      y < box.y1 + gap
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Place labels over (or under) the marks they point at, clear of each
+ * other, of `avoid` and of the marks. `reach(x0, x1, side)` gives the px
+ * across the axis of the outermost mark between `x0` and `x1` on a side:
+ * the top of the highest mark over the axis for side 1, the bottom of the
+ * lowest under it for side -1. Each label tries the spot over its point,
+ * then spots a little to each side, then the same spots a row further out,
+ * inside `area`. A line leads from the end of the mark to the label, and
+ * no line crosses another label. The labels go in the order given, so the
+ * first ones have first choice; one with no free spot is left out.
+ */
+export function placePeakLabels(
+  items: readonly PeakLabel[],
+  height: number,
+  area: PxBox,
+  reach: (x0: number, x1: number, side: 1 | -1) => number,
+  avoid: readonly PxBox[] = [],
+  rows = 3,
+): PlacedPeakLabel[] {
+  const placed: PlacedPeakLabel[] = [];
+  const taken: PxBox[] = [...avoid];
+  items.forEach((it, index) => {
+    const w = it.width;
+    if (!(w > 0) || w > area.x1 - area.x0) return;
+    // The leader starts at the end of the outermost mark at the point.
+    const end = reach(it.x, it.x, it.side);
+    const ay = it.side === 1 ? Math.min(it.tip, end) : Math.max(it.tip, end);
+    const shifts = [0, 0.6, -0.6, 1.2, -1.2, 1.8, -1.8].map((k) => k * w);
+    for (let row = 0; row < rows; row += 1) {
+      for (const dx of shifts) {
+        let x0 = it.x + dx - w / 2;
+        x0 = Math.min(Math.max(x0, area.x0), area.x1 - w);
+        const x1 = x0 + w;
+        const edge = reach(x0 - LABEL_GAP, x1 + LABEL_GAP, it.side);
+        const base =
+          it.side === 1
+            ? Math.min(edge, it.tip) - LABEL_GAP
+            : Math.max(edge, it.tip) + LABEL_GAP;
+        const off = row * (height + LABEL_GAP);
+        const y0 = it.side === 1 ? base - height - off : base + off;
+        const box = { x0, y0, x1, y1: y0 + height };
+        if (box.y0 < area.y0 || box.y1 > area.y1) continue;
+        if (taken.some((t) => boxesMeet(t, box, LABEL_GAP))) continue;
+        const bx = Math.min(Math.max(it.x, x0 + 2), x1 - 2);
+        const by = it.side === 1 ? box.y1 : box.y0;
+        if (
+          placed.some(
+            (p) =>
+              lineMeetsBox(p.ax, p.ay, p.bx, p.by, box, 2) ||
+              lineMeetsBox(it.x, ay, bx, by, p, 2),
+          )
+        ) {
+          continue;
+        }
+        placed.push({ index, ...box, ax: it.x, ay, bx, by });
+        taken.push(box);
+        return;
+      }
+    }
+  });
+  return placed;
+}
+
+/**
+ * Colours of a diverging scale through three RGB stops, `n` steps from the
+ * low end to the high end, as CSS colours.
+ */
+export function divergingSteps(
+  low: readonly number[],
+  mid: readonly number[],
+  high: readonly number[],
+  n: number,
+): string[] {
+  const out: string[] = [];
+  for (let i = 0; i < n; i += 1) {
+    const t = n > 1 ? i / (n - 1) : 0.5;
+    const [a, b, u] = t < 0.5 ? [low, mid, t * 2] : [mid, high, t * 2 - 1];
+    const c = [0, 1, 2].map((k) =>
+      Math.round((a[k] as number) + ((b[k] as number) - (a[k] as number)) * u),
+    );
+    out.push(`rgb(${c[0]}, ${c[1]}, ${c[2]})`);
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------------------
+// Model: the rows on the genome axis
+// ---------------------------------------------------------------------------
+
+interface GenomeModel {
+  /** The marks: one per row the genome has. */
+  n: number;
+  /** The row of each mark. */
+  row: Uint32Array;
+  /** The genome coordinates of the start and the end of each mark. */
+  g0: Float64Array;
+  g1: Float64Array;
+  /** The chromosome of each mark, an index of the layout. */
+  chrom: Uint16Array;
+  val: Float64Array;
+  /** The group of each mark, -1 for none; null without groups. */
+  group: Int32Array | null;
+  groups: string[];
+  /** 1 to draw the mark in full, 0 faded; null for all in full. */
+  strong: Uint8Array | null;
+  /** The labels to place. */
+  labels: { g: number; value: number; text: string }[];
+}
+
+function groupsOf(col: ArrayLike<unknown> | undefined, given: unknown) {
+  if (Array.isArray(given) && given.length) {
+    return given.filter((g) => g != null).map((g) => String(g));
+  }
+  if (!col) return [];
+  const seen = new Set<string>();
+  for (let i = 0; i < col.length; i += 1) {
+    const g = col[i];
+    if (g == null || g === "") continue;
+    seen.add(String(g));
+  }
+  return [...seen];
+}
+
+/**
+ * The genome drawn for `data`: `chromosomes` when given, else every
+ * chromosome of the genome, without Y and the mitochondrial chromosome
+ * when no row is on them.
+ */
+function layoutFor(data: PlotomicsData, opts: GenomeOptions): GenomeLayout {
+  const sizes = pickChromosomes(
+    genomeSizes(opts.assembly, opts.chromSizes),
+    opts.chromosomes,
+  );
+  const full = genomeLayout(sizes);
+  if (opts.chromosomes?.length) return full;
+  const optional = ["Y", "M"].filter((k) => full.index.has(k));
+  if (!optional.length) return full;
+  const col = data.columns.chrom as ArrayLike<unknown> | undefined;
+  const used = new Set<string>();
+  if (col) {
+    const seen = new Set<unknown>();
+    for (let i = 0; i < col.length; i += 1) {
+      const c = col[i];
+      if (seen.has(c)) continue;
+      seen.add(c);
+      const k = chromIndex(full, c);
+      if (k >= 0) used.add(chromKey(full.names[k]));
+    }
+  }
+  const drop = new Set(optional.filter((k) => !used.has(k)));
+  if (!drop.size) return full;
+  const keep = full.names.filter((n) => !drop.has(chromKey(n)));
+  return genomeLayout(pickChromosomes(sizes, keep));
+}
+
+function buildModel(data: PlotomicsData, layout: GenomeLayout): GenomeModel {
+  const chromCol = (data.columns.chrom ?? []) as ArrayLike<unknown>;
+  const total = chromCol.length;
+  const start = numbers(data.columns.start as ArrayLike<unknown>);
+  const endCol = data.columns.end as ArrayLike<unknown> | undefined;
+  const end = endCol && endCol.length === total ? numbers(endCol) : start;
+  const value = numbers(data.columns.value as ArrayLike<unknown>);
+  const hiCol = data.columns.highlight as ArrayLike<unknown> | undefined;
+  const hi = hiCol && hiCol.length === total ? numbers(hiCol) : null;
+  const groupCol = data.columns.group as ArrayLike<unknown> | undefined;
+  const groups = groupsOf(groupCol, data.meta?.groups);
+  const groupIndex = new Map(groups.map((g, k) => [g, k]));
+  const hasGroups = !!groupCol && groupCol.length === total && groups.length;
+
+  // A name seen once is looked up once: a column holds few distinct names.
+  const cache = new Map<unknown, number>();
+  const keep = new Uint32Array(total);
+  let n = 0;
+  for (let i = 0; i < total; i += 1) {
+    const s = start[i] as number;
+    const v = value[i] as number;
+    if (!Number.isFinite(s) || !Number.isFinite(v)) continue;
+    const name = chromCol[i];
+    let c = cache.get(name);
+    if (c === undefined) {
+      c = chromIndex(layout, name);
+      cache.set(name, c);
+    }
+    if (c < 0) continue;
+    keep[n] = i;
+    n += 1;
+  }
+  const row = keep.slice(0, n);
+  const g0 = new Float64Array(n);
+  const g1 = new Float64Array(n);
+  const chrom = new Uint16Array(n);
+  const val = new Float64Array(n);
+  const group = hasGroups ? new Int32Array(n) : null;
+  const strong = hi ? new Uint8Array(n) : null;
+  for (let s = 0; s < n; s += 1) {
+    const i = row[s] as number;
+    const c = cache.get(chromCol[i]) as number;
+    const a = start[i] as number;
+    const bRaw = end[i] as number;
+    const b = Number.isFinite(bRaw) ? Math.max(a, bRaw) : a;
+    chrom[s] = c;
+    g0[s] = genomePosition(layout, c, a);
+    g1[s] = genomePosition(layout, c, b);
+    val[s] = value[i] as number;
+    if (group && groupCol) {
+      const g = groupCol[i];
+      group[s] = g == null ? -1 : (groupIndex.get(String(g)) ?? -1);
+    }
+    if (strong && hi) strong[s] = (hi[i] as number) > 0 ? 1 : 0;
+  }
+
+  const meta = data.meta ?? {};
+  const lc = meta.labelChrom as ArrayLike<unknown> | undefined;
+  const lp = meta.labelPos as ArrayLike<unknown> | undefined;
+  const lt = meta.labelText as ArrayLike<unknown> | undefined;
+  const lv = meta.labelValue as ArrayLike<unknown> | undefined;
+  const labels: GenomeModel["labels"] = [];
+  if (lc && lp && lt) {
+    const m = Math.min(lc.length, lp.length, lt.length);
+    for (let k = 0; k < m; k += 1) {
+      const c = chromIndex(layout, lc[k]);
+      const p = Number(lp[k]);
+      const text = lt[k] == null ? "" : String(lt[k]);
+      const v = lv ? Number(lv[k]) : 0;
+      if (c < 0 || !Number.isFinite(p) || !text) continue;
+      labels.push({
+        g: genomePosition(layout, c, p),
+        value: Number.isFinite(v) ? v : 0,
+        text,
+      });
+    }
+  }
+  return { n, row, g0, g1, chrom, val, group, groups, strong, labels };
+}
+
+// ---------------------------------------------------------------------------
+// Factory
+// ---------------------------------------------------------------------------
+
+function mergeOptions(
+  base: GenomeOptions,
+  next?: Partial<GenomeOptions>,
+): GenomeOptions {
+  if (!next) return { ...base };
+  return { ...base, ...next, theme: { ...base.theme, ...(next.theme ?? {}) } };
+}
+
+function escapeHTML(s: string): string {
+  return s.replace(/[&<>"']/g, (c) =>
+    c === "&"
+      ? "&amp;"
+      : c === "<"
+        ? "&lt;"
+        : c === ">"
+          ? "&gt;"
+          : c === '"'
+            ? "&quot;"
+            : "&#39;",
+  );
+}
+
+const isRange = (d: unknown): d is [number, number] =>
+  Array.isArray(d) &&
+  d.length === 2 &&
+  Number.isFinite(d[0]) &&
+  Number.isFinite(d[1]) &&
+  (d[1] as number) > (d[0] as number);
+
+const createUntitled: PlotomicsFactory<GenomeOptions, GenomeInstance> = (
+  el,
+  initial,
+) => {
+  let opts = mergeOptions(defaultGenomeOptions, initial.options);
+  let theme = resolveTheme(opts.theme);
+  let sizes = textSizes(theme);
+  let data: PlotomicsData = initial.data ?? { columns: {} };
+  let layout = layoutFor(data, opts);
+  let model = buildModel(data, layout);
+  let home: [number, number] = [0, Math.max(1, layout.total)];
+  let view: [number, number] = regionRange(layout, opts.region) ?? [...home];
+  let limit = 1;
+  let values: [number, number] = [-1, 1];
+
+  let width = 0;
+  let height = 0;
+  const margin = { top: 6, right: 8, bottom: 6, left: 8 };
+  let legendBox: LegendBox | null = null;
+  let rampBox: RampLegendBox | null = null;
+  let hoverMark = -1;
+  const gradId = uniqueId("plotomics-genome-cb");
+
+  el.style.position = el.style.position || "relative";
+  const canvas = document.createElement("canvas");
+  canvas.style.cssText = "position:absolute;left:0;top:0;display:block;";
+  const svg = document.createElementNS(SVG_NS, "svg") as SVGSVGElement;
+  svg.style.cssText =
+    "position:absolute;inset:0;pointer-events:none;overflow:visible;";
+  const hoverLayer = document.createElementNS(SVG_NS, "svg") as SVGSVGElement;
+  hoverLayer.style.cssText =
+    "position:absolute;inset:0;pointer-events:none;overflow:visible;";
+  const plot = createPlotBox(el);
+  let outerW = 0;
+  let outerH = 0;
+  function fitBox(w = outerW, h = outerH) {
+    outerW = w;
+    outerH = h;
+    ({ width, height } = plot.fit(w, h, theme));
+  }
+  plot.box.append(canvas, svg, hoverLayer);
+  const tooltip: Tooltip = createTooltip(el, theme);
+  const resetButton = createResetButton(
+    plot.box,
+    el,
+    () => resetView(),
+    () => canvas,
+  );
+  const emphasis = createEmphasis(() => draw());
+
+  const colorBy = (): GenomeColorBy =>
+    opts.colorBy ?? (opts.kind === "bars" ? "sign" : "value");
+  const zoomed = () => view[0] > home[0] + 1 || view[1] < home[1] - 1;
+  const canZoom = () => opts.zoom && model.n > 0 && layout.total > 0;
+
+  function fitValues() {
+    limit =
+      opts.colorLimit != null && opts.colorLimit > 0
+        ? opts.colorLimit
+        : fittedLimit(model.val);
+    values = valueRange(model.val);
+  }
+  fitValues();
+
+  // ---- geometry: the data rect in the plot box ----
+  const rectW = () => Math.max(1, width - margin.left - margin.right);
+  const rectH = () => Math.max(1, height - margin.top - margin.bottom);
+  const xOf = (g: number) =>
+    margin.left + ((g - view[0]) / (view[1] - view[0])) * rectW();
+  const labelH = () => Math.ceil(1.25 * sizes.label);
+  /** The values shown: those given, else the data's with room for labels. */
+  function valueDomain(): [number, number] {
+    if (isRange(opts.yDomain)) return opts.yDomain;
+    if (!model.labels.length) return values;
+    const up = model.labels.some((l) => l.value >= 0);
+    const down = model.labels.some((l) => l.value < 0);
+    const room = 2 * (labelH() + LABEL_GAP) + LABEL_GAP;
+    return withRoom(values, rectH(), up ? room : 0, down ? room : 0);
+  }
+  const yOf = (v: number) => {
+    const [d0, d1] = valueDomain();
+    const c = v < d0 ? d0 : v > d1 ? d1 : v;
+    return margin.top + rectH() - ((c - d0) / (d1 - d0)) * rectH();
+  };
+
+  // ---- colours ----
+  const groupColors = () =>
+    categoricalColors(theme.categorical, model.groups.length);
+  /** The colours of the diverging scale, low to high. */
+  let steps: string[] = [];
+  function fitColours() {
+    const rgb = (c: string | null, fallback: number[]) => {
+      const b = c ? colourBytes(c, el) : null;
+      return b ? [b[0], b[1], b[2]] : fallback;
+    };
+    const mid = rgb(opts.neutralColor ?? MISSING_GREY, [187, 187, 187]);
+    steps = divergingSteps(
+      rgb(opts.lossColor, [33, 102, 172]),
+      mid,
+      rgb(opts.gainColor, [178, 24, 43]),
+      BINS,
+    );
+  }
+  const rampColour = (t: number) =>
+    steps[Math.max(0, Math.min(BINS - 1, Math.round(t * (BINS - 1))))] ??
+    MISSING_GREY;
+  /** The colour key of mark `s`: an index into `palette()`. */
+  function colourKey(s: number): number {
+    const v = model.val[s] as number;
+    switch (colorBy()) {
+      case "group": {
+        const g = model.group ? (model.group[s] as number) : -1;
+        return g >= 0 ? g : model.groups.length;
+      }
+      case "sign":
+        return v >= 0 ? 0 : 1;
+      default: {
+        const t = 0.5 + v / (2 * limit);
+        return Math.max(0, Math.min(BINS - 1, Math.round(t * (BINS - 1))));
+      }
+    }
+  }
+  function palette(): string[] {
+    switch (colorBy()) {
+      case "group":
+        return [...groupColors(), theme.muted];
+      case "sign":
+        return [opts.gainColor, opts.lossColor];
+      default:
+        return steps;
+    }
+  }
+  const active = () =>
+    model.group && model.n <= EMPHASIS_MAX ? emphasis.active : null;
+  function fadedOf(s: number): boolean {
+    if (model.strong && model.strong[s] === 0) return true;
+    const on = active();
+    if (on === null || !model.group) return false;
+    const g = model.group[s] as number;
+    return (g >= 0 ? model.groups[g] : null) !== on;
+  }
+
+  // ---- legend ----
+  function legendItems(): LegendItem[] {
+    const out: LegendItem[] = [];
+    if (colorBy() === "group") {
+      const colors = groupColors();
+      model.groups.forEach((g, k) => {
+        out.push({ key: g, label: g, color: colors[k] ?? theme.muted });
+      });
+    } else if (colorBy() === "sign") {
+      let up = false;
+      let down = false;
+      for (let s = 0; s < model.n; s += 1) {
+        if ((model.val[s] as number) >= 0) up = true;
+        else down = true;
+        if (up && down) break;
+      }
+      if (up && opts.gainLabel) {
+        out.push({ key: "gain", label: opts.gainLabel, color: opts.gainColor });
+      }
+      if (down && opts.lossLabel) {
+        out.push({ key: "loss", label: opts.lossLabel, color: opts.lossColor });
+      }
+    }
+    if (opts.fadedLabel && model.strong?.includes(0)) {
+      out.push({ key: "faded", label: opts.fadedLabel, color: theme.muted });
+    }
+    return out;
+  }
+
+  // ---- ticks and margins ----
+  const tw = (s: string, size = sizes.label) =>
+    textWidth(s, size, theme.fontFamily);
+  function valueTicks() {
+    const [d0, d1] = valueDomain();
+    // Ticks inside the data's range, not in the room kept for labels.
+    const lo = isRange(opts.yDomain) ? d0 : Math.max(d0, values[0]);
+    const hi = isRange(opts.yDomain) ? d1 : Math.min(d1, values[1]);
+    const len = (rectH() * (hi - lo)) / (d1 - d0);
+    const t = fitDomainTicks(lo, hi, len, {
+      maxCount: 5,
+      minGapPx: 1.8 * sizes.label,
+      endGapPx: sizes.label + 2,
+    });
+    return { ticks: t.ticks, labels: formatTicks(t.ticks, t.step) };
+  }
+  /** Whether the axis names the chromosomes, else gives positions. */
+  function namesMode(): boolean {
+    const c0 = chromAt(layout, view[0] + 1);
+    const c1 = chromAt(layout, view[1] - 1);
+    return c1 - c0 + 1 > 3;
+  }
+  function refLines(): GenomeRefLine[] {
+    return (opts.refLines ?? []).filter(
+      (r) => r && Number.isFinite(Number(r.y)),
+    );
+  }
+
+  /** The baseline of the y title, turned a quarter turn. */
+  const yTitleX = () => Math.round(3 + sizes.axisTitle);
+
+  /** Size the margins for the axes, the titles and the legend. */
+  function fitMargins() {
+    const ax = axisStyle(theme);
+    const tick = ax.tickLength + ax.tickPadding;
+    const titleRoom = (s: string) => (s ? 1.4 * sizes.axisTitle + 2 : 0);
+    const where = opts.legendPosition;
+    legendBox = null;
+    rampBox = null;
+    if (where !== "none" && model.n > 0) {
+      const maxWidth = where === "right" ? 0.35 * width : width - 16;
+      const maxHeight = where === "right" ? height - 8 : 0.35 * height;
+      if (colorBy() === "value") {
+        const box = layoutRampLegend({
+          position: where,
+          color: rampColour,
+          ticks: linearRampTicks(-limit, limit),
+          title: opts.legendTitle || opts.yLabel,
+          maxWidth,
+          maxHeight,
+          theme,
+        });
+        rampBox = box.width > 0 && box.height > 0 ? box : null;
+      } else {
+        const items = legendItems();
+        if (items.length) {
+          const box = layoutLegend({
+            items,
+            title: opts.legendTitle,
+            position: where,
+            shape: "square",
+            maxWidth,
+            maxHeight,
+            theme,
+          });
+          legendBox = box.width > 0 && box.height > 0 ? box : null;
+        }
+      }
+    }
+    const lb = legendBox ?? rampBox;
+    const lw = lb && where === "right" ? lb.width + 12 : 0;
+    const lt = lb && where === "top" ? lb.height + 8 : 0;
+    const lbot = lb && where === "bottom" ? lb.height + 8 : 0;
+    const half = Math.ceil(0.6 * sizes.label);
+    margin.top = 4 + half + lt;
+    margin.bottom =
+      tick + Math.ceil(1.3 * sizes.label) + titleRoom(opts.xLabel) + lbot;
+    let widest = 0;
+    for (const s of valueTicks().labels) widest = Math.max(widest, tw(s));
+    // The y title's letters reach 0.3 of its size right of its baseline.
+    const yTitle = opts.yLabel ? yTitleX() + 0.3 * sizes.axisTitle + 4 : 0;
+    margin.left = Math.ceil(tick + widest + yTitle + 2);
+    let refRoom = 0;
+    for (const r of refLines()) {
+      if (r.label) refRoom = Math.max(refRoom, tw(r.label, sizes.small) + 6);
+    }
+    // The last name or tick label may be centred on the right end.
+    margin.right = Math.max(8, half, Math.ceil(refRoom)) + lw;
+    margin.left = Math.min(margin.left, Math.floor(0.45 * width));
+    margin.bottom = Math.min(margin.bottom, Math.floor(0.6 * height));
+  }
+
+  function layoutCanvas() {
+    const k = dpr();
+    canvas.style.width = `${width}px`;
+    canvas.style.height = `${height}px`;
+    canvas.width = Math.max(1, Math.round(width * k));
+    canvas.height = Math.max(1, Math.round(height * k));
+    for (const layer of [svg, hoverLayer]) {
+      layer.setAttribute("width", String(width));
+      layer.setAttribute("height", String(height));
+    }
+  }
+
+  // ---- drawing ----
+  /**
+   * The px of the outermost mark in each pixel column of the data rect,
+   * over the axis (`up`, the top of the highest) and under it (`down`, the
+   * bottom of the lowest), as last drawn; for placing labels.
+   */
+  let up = new Float64Array(0);
+  let down = new Float64Array(0);
+  /** The mark drawn at each pixel of the plot box, -1 for none; built on hover. */
+  let hits: Int32Array | null = null;
+
+  function draw() {
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    const k = canvas.width / Math.max(1, width);
+    ctx.setTransform(k, 0, 0, k, 0, 0);
+    ctx.clearRect(0, 0, width, height);
+    hits = null;
+    resetButton.place(
+      { left: margin.left, top: margin.top, width: rectW(), height: rectH() },
+      theme,
+    );
+    resetButton.show(canZoom() && zoomed());
+    const W = Math.ceil(rectW());
+    up = new Float64Array(W).fill(Number.POSITIVE_INFINITY);
+    down = new Float64Array(W).fill(Number.NEGATIVE_INFINITY);
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(margin.left, margin.top, rectW(), rectH());
+    ctx.clip();
+    drawBands(ctx);
+    drawGrid(ctx);
+    if (model.n > 0) {
+      if (opts.kind === "bars") drawBars(ctx);
+      else drawSegments(ctx);
+    }
+    ctx.restore();
+    drawOverlay();
+    drawHover();
+  }
+
+  /** Every other chromosome in a light band, the whole height of the plot. */
+  function drawBands(ctx: CanvasRenderingContext2D) {
+    if (!setCanvasColour(ctx, "fillStyle", theme.grid, el)) return;
+    ctx.globalAlpha = BAND_OPACITY;
+    const c0 = Math.max(0, chromAt(layout, view[0]));
+    const c1 = chromAt(layout, view[1]);
+    for (let c = c0; c <= c1; c += 1) {
+      if (c % 2 === 0) continue;
+      const x0 = xOf(layout.offsets[c] as number);
+      const x1 = xOf(layout.offsets[c + 1] as number);
+      ctx.fillRect(x0, margin.top, x1 - x0, rectH());
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  function drawGrid(ctx: CanvasRenderingContext2D) {
+    const ax = axisStyle(theme);
+    if (!setCanvasColour(ctx, "strokeStyle", ax.gridColor, el)) return;
+    ctx.globalAlpha = ax.gridOpacity;
+    ctx.lineWidth = ax.gridWidth;
+    ctx.beginPath();
+    for (const t of valueTicks().ticks) {
+      if (t === 0) continue;
+      const y = Math.round(yOf(t)) + 0.5;
+      ctx.moveTo(margin.left, y);
+      ctx.lineTo(margin.left + rectW(), y);
+    }
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+  }
+
+  /**
+   * Fill the paths of each key in its colour: key `k` takes `colours[k]`,
+   * and key `k + colours.length` the same colour faded. Faded marks go
+   * first, so the marks in full colour show over them.
+   */
+  function fillPaths(
+    ctx: CanvasRenderingContext2D,
+    paths: (Path2D | null)[],
+    colours: string[],
+  ) {
+    const m = colours.length;
+    for (const faded of [true, false]) {
+      for (let key = 0; key < m; key += 1) {
+        const path = paths[key + (faded ? m : 0)];
+        if (!path) continue;
+        if (!setCanvasColour(ctx, "fillStyle", colours[key], el)) continue;
+        ctx.globalAlpha = faded ? FADED_OPACITY : 1;
+        ctx.fill(path);
+      }
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  function drawSegments(ctx: CanvasRenderingContext2D) {
+    const colours = palette();
+    const m = colours.length;
+    const paths: (Path2D | null)[] = new Array(2 * m).fill(null);
+    const W = Math.ceil(rectW());
+    const H = Math.ceil(rectH()) + 1;
+    // The key last drawn at each pixel of a narrow segment, plus one.
+    const stamp = new Uint16Array(W * H);
+    const half = Math.max(0.5, opts.segmentWidth / 2);
+    const L = margin.left;
+    const R = margin.left + rectW();
+    const T = margin.top;
+    const [v0, v1] = view;
+    const per = rectW() / (v1 - v0);
+    for (let s = 0; s < model.n; s += 1) {
+      const a = model.g0[s] as number;
+      const b = model.g1[s] as number;
+      if (b < v0 || a > v1) continue;
+      let x0 = L + (a - v0) * per;
+      let x1 = L + (b - v0) * per;
+      if (x0 < L) x0 = L;
+      if (x1 > R) x1 = R;
+      const y = yOf(model.val[s] as number);
+      const key = colourKey(s) + (fadedOf(s) ? m : 0);
+      const col = Math.min(W - 1, Math.max(0, Math.floor(x0 - L)));
+      const top = y - half;
+      if (top < (up[col] as number)) up[col] = top;
+      if (y + half > (down[col] as number)) down[col] = y + half;
+      if (x1 - x0 < 1.5) {
+        const px = col * H + Math.max(0, Math.min(H - 1, Math.round(y - T)));
+        if (stamp[px] === key + 1) continue;
+        stamp[px] = key + 1;
+        x1 = x0 + 1;
+      } else {
+        const c1 = Math.min(W - 1, Math.floor(x1 - L));
+        for (let c = col + 1; c <= c1; c += 1) {
+          if (top < (up[c] as number)) up[c] = top;
+          if (y + half > (down[c] as number)) down[c] = y + half;
+        }
+      }
+      let path = paths[key];
+      if (!path) {
+        path = new Path2D();
+        paths[key] = path;
+      }
+      path.rect(x0, top, x1 - x0, 2 * half);
+    }
+    fillPaths(ctx, paths, colours);
+  }
+
+  function drawBars(ctx: CanvasRenderingContext2D) {
+    const colours = palette();
+    const m = colours.length;
+    const W = Math.ceil(rectW());
+    const L = margin.left;
+    const R = margin.left + rectW();
+    const [v0, v1] = view;
+    const per = rectW() / (v1 - v0);
+    const base = yOf(0);
+    // Narrow bars: the farthest of each pixel column, per key and side.
+    const colKey = new Int32Array(2 * W).fill(-1);
+    const colEdge = new Float64Array(2 * W);
+    const paths: (Path2D | null)[] = new Array(2 * m).fill(null);
+    const add = (
+      key: number,
+      x0: number,
+      x1: number,
+      y0: number,
+      y1: number,
+    ) => {
+      let path = paths[key];
+      if (!path) {
+        path = new Path2D();
+        paths[key] = path;
+      }
+      path.rect(x0, Math.min(y0, y1), x1 - x0, Math.abs(y1 - y0));
+    };
+    for (let s = 0; s < model.n; s += 1) {
+      const a = model.g0[s] as number;
+      const b = model.g1[s] as number;
+      if (b < v0 || a > v1) continue;
+      let x0 = L + (a - v0) * per;
+      let x1 = L + (b - v0) * per;
+      if (x0 < L) x0 = L;
+      if (x1 > R) x1 = R;
+      const v = model.val[s] as number;
+      const y = yOf(v);
+      const key = colourKey(s) + (fadedOf(s) ? m : 0);
+      const c0 = Math.min(W - 1, Math.max(0, Math.floor(x0 - L)));
+      const c1 = Math.min(W - 1, Math.max(c0, Math.floor(x1 - L)));
+      for (let c = c0; c <= c1; c += 1) {
+        if (v >= 0 && y < (up[c] as number)) up[c] = y;
+        if (v < 0 && y > (down[c] as number)) down[c] = y;
+      }
+      if (x1 - x0 < 1.5) {
+        const slot = 2 * c0 + (v >= 0 ? 0 : 1);
+        const far =
+          v >= 0
+            ? y < (colEdge[slot] as number)
+            : y > (colEdge[slot] as number);
+        // A full-colour bar wins a column over a faded one as tall.
+        const old = colKey[slot] as number;
+        if (old < 0 || far || (old >= m && key < m && y === colEdge[slot])) {
+          colKey[slot] = key;
+          colEdge[slot] = y;
+        }
+        continue;
+      }
+      add(key, x0, x1, base, y);
+    }
+    for (let slot = 0; slot < 2 * W; slot += 1) {
+      const key = colKey[slot] as number;
+      if (key < 0) continue;
+      const x0 = L + (slot >> 1);
+      add(key, x0, x0 + 1, base, colEdge[slot] as number);
+    }
+    fillPaths(ctx, paths, colours);
+  }
+
+  // ---- overlay: axes, names, labels, titles, legend ----
+  function line(
+    x1: number,
+    y1: number,
+    x2: number,
+    y2: number,
+    stroke: string,
+  ) {
+    const l = document.createElementNS(SVG_NS, "line");
+    l.setAttribute("x1", String(x1));
+    l.setAttribute("y1", String(y1));
+    l.setAttribute("x2", String(x2));
+    l.setAttribute("y2", String(y2));
+    l.setAttribute("stroke", stroke);
+    l.setAttribute("stroke-width", "1");
+    return l;
+  }
+  function text(
+    x: number,
+    y: number,
+    content: string,
+    fill: string,
+    anchor: string,
+    size: number,
+  ) {
+    const t = document.createElementNS(SVG_NS, "text");
+    t.setAttribute("x", String(x));
+    t.setAttribute("y", String(y));
+    t.setAttribute("fill", fill);
+    t.setAttribute("text-anchor", anchor);
+    t.setAttribute("font-family", theme.fontFamily);
+    t.setAttribute("font-size", String(size));
+    t.textContent = content;
+    return t;
+  }
+
+  /** The px across the axis of the outermost mark between two px. */
+  function reach(x0: number, x1: number, side: 1 | -1): number {
+    const W = up.length;
+    const c0 = Math.max(0, Math.floor(x0 - margin.left));
+    const c1 = Math.min(W - 1, Math.ceil(x1 - margin.left));
+    let out = side === 1 ? Number.POSITIVE_INFINITY : Number.NEGATIVE_INFINITY;
+    for (let c = c0; c <= c1; c += 1) {
+      if (side === 1) out = Math.min(out, up[c] as number);
+      else out = Math.max(out, down[c] as number);
+    }
+    const zero = yOf(0);
+    return side === 1 ? Math.min(out, zero) : Math.max(out, zero);
+  }
+
+  function drawOverlay() {
+    svg.replaceChildren();
+    if (!width || !height) return;
+    const ax = axisStyle(theme);
+    const x0 = margin.left;
+    const y0 = margin.top;
+    const w = rectW();
+    const h = rectH();
+    const mid = 0.35 * sizes.label;
+    // Value axis: a domain line, outward ticks and muted labels.
+    const vt = valueTicks();
+    svg.appendChild(line(x0 - 0.5, y0, x0 - 0.5, y0 + h, ax.domainColor));
+    vt.ticks.forEach((t, k) => {
+      const y = yOf(t);
+      svg.appendChild(line(x0 - ax.tickLength, y, x0, y, ax.tickColor));
+      svg.appendChild(
+        text(
+          x0 - ax.tickLength - ax.tickPadding,
+          y + mid,
+          vt.labels[k] ?? "",
+          ax.labelColor,
+          "end",
+          sizes.label,
+        ),
+      );
+    });
+    // The zero line, when 0 is in view and not the bottom edge.
+    const [d0, d1] = valueDomain();
+    if (d0 < 0 && d1 > 0) {
+      const z = Math.round(yOf(0)) + 0.5;
+      svg.appendChild(line(x0, z, x0 + w, z, ax.domainColor));
+    }
+    // The genome axis under the plot.
+    const yAxis = y0 + h + 0.5;
+    svg.appendChild(line(x0, yAxis, x0 + w, yAxis, ax.domainColor));
+    const labelY = y0 + h + ax.tickLength + ax.tickPadding + sizes.label;
+    if (layout.total > 0) {
+      if (namesMode()) {
+        // A tick at each chromosome boundary, a name under each that fits.
+        const c0 = Math.max(0, chromAt(layout, view[0]));
+        const c1 = chromAt(layout, view[1]);
+        for (let c = c0; c <= c1 + 1; c += 1) {
+          const g = layout.offsets[c] as number;
+          if (g < view[0] || g > view[1]) continue;
+          const x = Math.round(xOf(g)) + 0.5;
+          svg.appendChild(
+            line(x, y0 + h, x, y0 + h + ax.tickLength, ax.tickColor),
+          );
+        }
+        const names = chromNamesThatFit(
+          layout,
+          view,
+          (g) => xOf(g) - x0,
+          w,
+          (s) => tw(s),
+        );
+        for (const { chrom, at } of names) {
+          svg.appendChild(
+            text(
+              x0 + at,
+              labelY,
+              shortChromLabel(layout.names[chrom] as string),
+              ax.labelColor,
+              "middle",
+              sizes.label,
+            ),
+          );
+        }
+      } else {
+        const step = positionStep(view[1] - view[0], w, 90);
+        const ticks = positionTicks(layout, view, step);
+        const boxes: [number, number][] = [];
+        const shown = new Set<number>();
+        // The first tick of each chromosome, with its name, goes first.
+        for (const pass of [true, false]) {
+          ticks.forEach((t, k) => {
+            if (t.first !== pass) return;
+            const x = xOf(t.at);
+            const half = tw(t.label) / 2;
+            const a = Math.max(x0, Math.min(x - half, x0 + w - 2 * half));
+            const b = a + 2 * half;
+            if (boxes.some(([p, q]) => a < q + 8 && p < b + 8)) return;
+            boxes.push([a, b]);
+            shown.add(k);
+          });
+        }
+        ticks.forEach((t, k) => {
+          const x = xOf(t.at);
+          svg.appendChild(
+            line(x, y0 + h, x, y0 + h + ax.tickLength, ax.tickColor),
+          );
+          if (!shown.has(k)) return;
+          const half = tw(t.label) / 2;
+          const a = Math.max(x0, Math.min(x - half, x0 + w - 2 * half));
+          svg.appendChild(
+            text(
+              a + half,
+              labelY,
+              t.label,
+              ax.labelColor,
+              "middle",
+              sizes.label,
+            ),
+          );
+        });
+      }
+    }
+    // Reference lines, their labels right of the plot.
+    const taken: [number, number][] = [];
+    const avoid: { x0: number; y0: number; x1: number; y1: number }[] = [];
+    for (const r of refLines()) {
+      const y = Number(r.y);
+      if (y < d0 || y > d1) continue;
+      const py = Math.round(yOf(y)) + 0.5;
+      avoid.push({ x0, y0: py - 0.5, x1: x0 + w, y1: py + 0.5 });
+      const l = line(x0, py, x0 + w, py, theme.muted);
+      l.setAttribute("stroke-dasharray", "4 3");
+      svg.appendChild(l);
+      if (!r.label) continue;
+      const half = 0.6 * sizes.small;
+      if (taken.some(([a, b]) => py - half < b && a < py + half)) continue;
+      taken.push([py - half, py + half]);
+      svg.appendChild(
+        text(
+          x0 + w + 4,
+          py + 0.35 * sizes.small,
+          fitText(r.label, margin.right - 6, sizes.small, theme.fontFamily),
+          theme.muted,
+          "start",
+          sizes.small,
+        ),
+      );
+    }
+    // Labels on places of the genome, such as peak genes.
+    if (model.labels.length) {
+      const items = model.labels
+        .map((l, k) => ({ l, k }))
+        .filter(({ l }) => l.g >= view[0] && l.g <= view[1])
+        .sort((p, q) => Math.abs(q.l.value) - Math.abs(p.l.value));
+      const size = sizes.label;
+      const peaks: PeakLabel[] = items.map(({ l }) => {
+        const side: 1 | -1 = l.value >= 0 ? 1 : -1;
+        const x = xOf(l.g);
+        return {
+          x,
+          tip: yOf(l.value),
+          side,
+          text: l.text,
+          width: tw(l.text, size),
+        };
+      });
+      const rb = resetButton.box;
+      if (rb) {
+        avoid.push({
+          x0: rb.left,
+          y0: rb.top,
+          x1: rb.left + rb.width,
+          y1: rb.top + rb.height,
+        });
+      }
+      const placed = placePeakLabels(
+        peaks,
+        labelH(),
+        { x0: x0 + LABEL_GAP, y0, x1: x0 + w - LABEL_GAP, y1: y0 + h },
+        reach,
+        avoid,
+      );
+      for (const p of placed) {
+        const it = peaks[p.index] as PeakLabel;
+        const leader = line(p.ax, p.ay, p.bx, p.by, theme.muted);
+        leader.setAttribute("stroke-width", "0.8");
+        svg.appendChild(leader);
+        const t = text(
+          (p.x0 + p.x1) / 2,
+          p.y0 + 0.5 * labelH() + 0.35 * size,
+          it.text,
+          theme.foreground,
+          "middle",
+          size,
+        );
+        t.setAttribute("data-genome-label", "");
+        svg.appendChild(t);
+      }
+    }
+    // Axis titles: x under the axis, y upright left of it.
+    if (opts.xLabel) {
+      svg.appendChild(
+        text(
+          x0 + w / 2,
+          labelY + 0.3 * sizes.label + 1.1 * sizes.axisTitle + 2,
+          fitText(opts.xLabel, w, sizes.axisTitle, theme.fontFamily),
+          theme.foreground,
+          "middle",
+          sizes.axisTitle,
+        ),
+      );
+    }
+    // The legend or the colour bar: its place first, so the y title
+    // keeps clear of it.
+    const where = opts.legendPosition;
+    const box = legendBox ?? rampBox;
+    const lx = !box
+      ? 0
+      : where === "right"
+        ? width - box.width
+        : Math.max(0, Math.min(x0, width - box.width));
+    const ly = !box
+      ? 0
+      : where === "bottom"
+        ? height - box.height
+        : where === "top"
+          ? 0
+          : y0;
+    if (opts.yLabel) {
+      const tx = yTitleX();
+      const gaps = titleGaps(el);
+      // A legend over the plot that reaches into the title's column
+      // pushes the title down under it.
+      const column = tx + 0.3 * sizes.axisTitle + 2;
+      const top =
+        box && where === "top" && lx < column ? box.height : -gaps.above;
+      const { text: label, at: ty } = placeAxisTitle(
+        opts.yLabel,
+        y0 + h / 2,
+        top,
+        y0 + h,
+        sizes.axisTitle,
+        theme.fontFamily,
+      );
+      const t = text(
+        tx,
+        ty,
+        label,
+        theme.foreground,
+        "middle",
+        sizes.axisTitle,
+      );
+      t.setAttribute("transform", `rotate(-90 ${tx} ${ty})`);
+      svg.appendChild(t);
+    }
+    if (box) {
+      const x = lx;
+      const y = ly;
+      if (legendBox) {
+        drawLegend(svg, legendBox, {
+          x,
+          y,
+          active: colorBy() === "group" ? active() : null,
+          onHover: (key) => {
+            if (colorBy() === "group") emphasis.hover(key);
+          },
+          onClick: (key) => {
+            if (colorBy() === "group") emphasis.click(key);
+          },
+        });
+      } else if (rampBox) {
+        drawRampLegend(svg, rampBox, { x, y, id: gradId });
+      }
+    }
+    hideUnreadableColours(el, theme, svg);
+  }
+
+  // ---- hover ----
+  /** The marks under each pixel of the plot box, built from the marks in view. */
+  function buildHits(): Int32Array {
+    const W = Math.max(1, Math.ceil(width));
+    const H = Math.max(1, Math.ceil(height));
+    const out = new Int32Array(W * H).fill(-1);
+    const L = margin.left;
+    const R = margin.left + rectW();
+    const [v0, v1] = view;
+    const per = rectW() / (v1 - v0);
+    const base = yOf(0);
+    const half = Math.max(2, opts.segmentWidth / 2 + 1);
+    for (let s = 0; s < model.n; s += 1) {
+      const a = model.g0[s] as number;
+      const b = model.g1[s] as number;
+      if (b < v0 || a > v1) continue;
+      const x0 = Math.max(L, L + (a - v0) * per);
+      const x1 = Math.min(R, L + (b - v0) * per);
+      const y = yOf(model.val[s] as number);
+      const c0 = Math.max(0, Math.floor(x0));
+      const c1 = Math.min(W - 1, Math.max(c0, Math.ceil(x1) - 1));
+      let r0: number;
+      let r1: number;
+      if (opts.kind === "bars") {
+        r0 = Math.floor(Math.min(y, base));
+        r1 = Math.ceil(Math.max(y, base));
+      } else {
+        r0 = Math.floor(y - half);
+        r1 = Math.ceil(y + half);
+      }
+      r0 = Math.max(0, r0);
+      r1 = Math.min(H - 1, r1);
+      const v = Math.abs(model.val[s] as number);
+      for (let r = r0; r <= r1; r += 1) {
+        const off = r * W;
+        for (let c = c0; c <= c1; c += 1) {
+          const at = off + c;
+          const old = out[at] as number;
+          // Of two bars over one pixel, the taller one shows.
+          if (
+            opts.kind === "bars" &&
+            old >= 0 &&
+            Math.abs(model.val[old] as number) > v
+          ) {
+            continue;
+          }
+          out[at] = s;
+        }
+      }
+    }
+    return out;
+  }
+
+  function markAt(x: number, y: number): number {
+    if (
+      x < margin.left ||
+      x > margin.left + rectW() ||
+      y < margin.top ||
+      y > margin.top + rectH()
+    ) {
+      return -1;
+    }
+    if (!hits) hits = buildHits();
+    const W = Math.max(1, Math.ceil(width));
+    const H = Math.max(1, Math.ceil(height));
+    const cx = Math.floor(x);
+    const cy = Math.floor(y);
+    // The pixel under the pointer, else the nearest marked one within 3 px.
+    let best = -1;
+    let bestD = Number.POSITIVE_INFINITY;
+    for (let dy = -3; dy <= 3; dy += 1) {
+      for (let dx = -3; dx <= 3; dx += 1) {
+        const px = cx + dx;
+        const py = cy + dy;
+        if (px < 0 || py < 0 || px >= W || py >= H) continue;
+        const s = hits[py * W + px] as number;
+        if (s < 0) continue;
+        const d = dx * dx + dy * dy;
+        if (d < bestD) {
+          bestD = d;
+          best = s;
+        }
+      }
+    }
+    return best;
+  }
+
+  function drawHover() {
+    hoverLayer.replaceChildren();
+    const s = hoverMark;
+    if (s < 0 || s >= model.n) return;
+    const x0 = Math.max(margin.left, xOf(model.g0[s] as number));
+    const x1 = Math.min(margin.left + rectW(), xOf(model.g1[s] as number));
+    const y = yOf(model.val[s] as number);
+    const r = document.createElementNS(SVG_NS, "rect");
+    if (opts.kind === "bars") {
+      const base = yOf(0);
+      r.setAttribute("x", String(x0 - 1));
+      r.setAttribute("y", String(Math.min(y, base)));
+      r.setAttribute("width", String(Math.max(2, x1 - x0 + 2)));
+      r.setAttribute("height", String(Math.max(1, Math.abs(base - y))));
+    } else {
+      const half = Math.max(1, opts.segmentWidth / 2) + 1.5;
+      r.setAttribute("x", String(x0 - 1.5));
+      r.setAttribute("y", String(y - half));
+      r.setAttribute("width", String(Math.max(3, x1 - x0 + 3)));
+      r.setAttribute("height", String(2 * half));
+    }
+    r.setAttribute("fill", "none");
+    r.setAttribute("stroke", theme.foreground);
+    r.setAttribute("stroke-width", "1.5");
+    hoverLayer.appendChild(r);
+    hideUnreadableColours(el, theme, hoverLayer);
+  }
+
+  function tipFor(s: number): string {
+    const i = model.row[s] as number;
+    const names = data.columns.label as ArrayLike<unknown> | undefined;
+    const name = names?.[i];
+    const c = model.chrom[s] as number;
+    const chrom = layout.names[c] as string;
+    const off = layout.offsets[c] as number;
+    const a = (model.g0[s] as number) - off;
+    const b = (model.g1[s] as number) - off;
+    const locus = formatLocus(chrom, a, b);
+    const lines: string[] = [];
+    if (name != null && name !== "") {
+      lines.push(`<b>${escapeHTML(String(name))}</b>`);
+    }
+    lines.push(escapeHTML(locus));
+    const vLabel = opts.yLabel || "value";
+    lines.push(`${escapeHTML(vLabel)}: ${formatValue(model.val[s] as number)}`);
+    if (model.group) {
+      const g = model.group[s] as number;
+      const gname = g >= 0 ? (model.groups[g] ?? "") : "NA";
+      if (gname !== String(name ?? "")) {
+        lines.push(`group: ${escapeHTML(gname)}`);
+      }
+    }
+    if (lines[0] && !lines[0].startsWith("<b>")) {
+      lines[0] = `<b>${lines[0]}</b>`;
+    }
+    return lines.join("<br/>");
+  }
+
+  // ---- interaction: hover, wheel zoom, drag pan, double-click, reset ----
+  let dragging = false;
+  let dragMoved = false;
+  let dragStart = { at: 0, view: [0, 1] as [number, number] };
+  function clampView(next: [number, number]): [number, number] {
+    const full = home[1] - home[0];
+    const least = Math.min(full, MIN_SPAN);
+    let span = Math.min(full, Math.max(least, next[1] - next[0]));
+    if (!(span > 0)) span = full;
+    let lo = Math.max(home[0], Math.min(home[1] - span, next[0]));
+    if (!Number.isFinite(lo)) lo = home[0];
+    return [lo, lo + span];
+  }
+  function genomeAt(x: number, y: number): number | null {
+    if (
+      x < margin.left ||
+      x > margin.left + rectW() ||
+      y < margin.top ||
+      y > margin.top + rectH()
+    ) {
+      return null;
+    }
+    return view[0] + ((x - margin.left) / rectW()) * (view[1] - view[0]);
+  }
+
+  const onWheel = (e: WheelEvent) => {
+    if (!canZoom()) return;
+    const at = plot.pointer(e.clientX, e.clientY);
+    const g = genomeAt(at.x, at.y);
+    if (g === null) return;
+    e.preventDefault();
+    const factor = Math.exp(e.deltaY * 0.001);
+    const share = (g - view[0]) / (view[1] - view[0]);
+    const span = (view[1] - view[0]) * factor;
+    view = clampView([g - share * span, g - share * span + span]);
+    hoverMark = -1;
+    tooltip.hide();
+    draw();
+  };
+  const onDown = (e: MouseEvent) => {
+    if (!canZoom()) return;
+    const at = plot.pointer(e.clientX, e.clientY);
+    if (genomeAt(at.x, at.y) === null) return;
+    dragging = true;
+    dragMoved = false;
+    dragStart = { at: e.clientX, view: [view[0], view[1]] };
+  };
+  const onUp = () => {
+    dragging = false;
+  };
+  const onMove = (e: MouseEvent) => {
+    if (dragging) {
+      const dx = e.clientX - dragStart.at;
+      if (Math.abs(dx) > 1) dragMoved = true;
+      const span = dragStart.view[1] - dragStart.view[0];
+      const shift = (dx / rectW()) * span;
+      view = clampView([dragStart.view[0] - shift, dragStart.view[1] - shift]);
+      tooltip.hide();
+      hoverMark = -1;
+      draw();
+      return;
+    }
+    if (resetButton.element.contains(e.target as Node | null)) {
+      tooltip.hide();
+      return;
+    }
+    const at = plot.pointer(e.clientX, e.clientY);
+    const s = markAt(at.x, at.y);
+    if (s !== hoverMark) {
+      hoverMark = s;
+      drawHover();
+      if (model.group && model.n <= EMPHASIS_MAX) {
+        const g = s >= 0 ? (model.group[s] as number) : -1;
+        emphasis.hover(g >= 0 ? (model.groups[g] ?? null) : null);
+      }
+    }
+    if (s < 0) tooltip.hide();
+    else tooltip.show(tipFor(s), e.clientX, e.clientY);
+  };
+  const onLeave = () => {
+    tooltip.hide();
+    hoverMark = -1;
+    drawHover();
+    if (model.group) emphasis.hover(null);
+  };
+  const onClick = (e: MouseEvent) => {
+    if (fromLegend(e) || !model.group || dragMoved) return;
+    if (colorBy() !== "group") return;
+    const g = hoverMark >= 0 ? (model.group[hoverMark] as number) : -1;
+    emphasis.click(g >= 0 ? (model.groups[g] ?? null) : null);
+  };
+  const onDblClick = (e: MouseEvent) => {
+    if (!canZoom()) return;
+    if (zoomed()) {
+      resetView();
+      return;
+    }
+    const at = plot.pointer(e.clientX, e.clientY);
+    const g = genomeAt(at.x, at.y);
+    if (g === null) return;
+    const c = chromAt(layout, g);
+    if (c < 0) return;
+    view = clampView([
+      layout.offsets[c] as number,
+      layout.offsets[c + 1] as number,
+    ]);
+    hoverMark = -1;
+    tooltip.hide();
+    draw();
+  };
+
+  function resetView() {
+    if (!zoomed()) return;
+    view = [home[0], home[1]];
+    hoverMark = -1;
+    draw();
+  }
+
+  canvas.style.pointerEvents = "auto";
+  canvas.addEventListener("wheel", onWheel, { passive: false });
+  canvas.addEventListener("mousedown", onDown);
+  canvas.addEventListener("dblclick", onDblClick);
+  window.addEventListener("mouseup", onUp);
+  el.addEventListener("mousemove", onMove);
+  el.addEventListener("mouseleave", onLeave);
+  el.addEventListener("click", onClick);
+
+  function relayout() {
+    fitBox();
+    fitColours();
+    fitMargins();
+    layoutCanvas();
+    draw();
+  }
+
+  function applyData() {
+    layout = layoutFor(data, opts);
+    model = buildModel(data, layout);
+    home = [0, Math.max(1, layout.total)];
+    view = clampView(regionRange(layout, opts.region) ?? [...home]);
+    fitValues();
+    hoverMark = -1;
+    emphasis.clear();
+  }
+
+  {
+    const m = measure(el);
+    outerW = m.width;
+    outerH = m.height;
+    relayout();
+  }
+
+  const instance: GenomeInstance = {
+    setData(next) {
+      data = next;
+      applyData();
+      relayout();
+    },
+    setOptions(next) {
+      const prev = opts;
+      opts = mergeOptions(opts, next);
+      theme = resolveTheme(opts.theme);
+      sizes = textSizes(theme);
+      tooltip.hide();
+      if (
+        opts.assembly !== prev.assembly ||
+        opts.chromSizes !== prev.chromSizes ||
+        opts.chromosomes !== prev.chromosomes ||
+        opts.region !== prev.region
+      ) {
+        applyData();
+      } else if (opts.colorLimit !== prev.colorLimit) {
+        fitValues();
+      }
+      relayout();
+    },
+    resize(w, h) {
+      outerW = w;
+      outerH = h;
+      relayout();
+    },
+    resetView() {
+      resetView();
+    },
+    view() {
+      return [view[0], view[1]];
+    },
+    plotArea() {
+      return {
+        left: plot.padding.left + margin.left,
+        top: plot.padding.top + margin.top,
+        width: rectW(),
+        height: rectH(),
+      };
+    },
+    exportSVG() {
+      draw();
+      const out = svg.cloneNode(true) as SVGSVGElement;
+      const img = document.createElementNS(SVG_NS, "image");
+      img.setAttribute("x", "0");
+      img.setAttribute("y", "0");
+      img.setAttribute("width", String(width));
+      img.setAttribute("height", String(height));
+      img.setAttribute("preserveAspectRatio", "none");
+      img.setAttribute("href", canvas.toDataURL("image/png"));
+      out.insertBefore(img, out.firstChild);
+      return serializeSVG(
+        padSVG(out, width, height, plot.padding, theme.background, el),
+      );
+    },
+    async exportPNG(scale = 2) {
+      draw();
+      return compositePNG({
+        width,
+        height,
+        scale,
+        padding: plot.padding,
+        background: theme.background,
+        element: el,
+        layers: [{ canvas, x: 0, y: 0, width, height }],
+        overlay: svg,
+      });
+    },
+    destroy() {
+      releaseContainer(el);
+      canvas.removeEventListener("wheel", onWheel);
+      canvas.removeEventListener("mousedown", onDown);
+      canvas.removeEventListener("dblclick", onDblClick);
+      window.removeEventListener("mouseup", onUp);
+      el.removeEventListener("mousemove", onMove);
+      el.removeEventListener("mouseleave", onLeave);
+      el.removeEventListener("click", onClick);
+      tooltip.destroy();
+      plot.remove();
+    },
+  };
+  return guardDestroy(instance);
+};
+
+/**
+ * Values along the whole genome: copy number segments, GISTIC scores and
+ * other values over stretches of chromosomes. See the module documentation
+ * for the data it reads.
+ *
+ * ```ts
+ * const plot = createGenome(el, {
+ *   data: { columns: { chrom, start, end, value } },
+ *   options: { assembly: "hg19", yLabel: "log2 copy number ratio" },
+ * });
+ * ```
+ */
+export const createGenome = withTitles(createUntitled);

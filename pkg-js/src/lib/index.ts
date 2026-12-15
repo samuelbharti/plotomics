@@ -41,6 +41,17 @@ export {
 } from "../components/embedding.js";
 
 export {
+  type ChromSizes,
+  createGenome,
+  defaultGenomeOptions,
+  type GenomeColorBy,
+  type GenomeInstance,
+  type GenomeKind,
+  type GenomeOptions,
+  type GenomeRefLine,
+} from "../components/genome.js";
+
+export {
   createHeatmap,
   defaultHeatmapOptions,
   type HeatmapOptions,
