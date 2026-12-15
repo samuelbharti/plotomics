@@ -1,0 +1,1489 @@
+{
+  "date": "2026-12-15",
+  "machine": {
+    "cpu": "AMD Ryzen 7 7700X 8-Core Processor",
+    "threads": 16,
+    "ramGB": 63,
+    "os": "Windows 11 Education 10.0.26200",
+    "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 4060 Ti (0x00002803) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    "browser": "HeadlessChrome 159.0.8154.6"
+  },
+  "cases": [
+    {
+      "key": "volcano-200k",
+      "order": 10,
+      "plot": "volcano",
+      "size": "200,000 genes",
+      "width": 1000,
+      "height": 700,
+      "runs": 5,
+      "firstDrawMs": 130.9,
+      "zoomMs": 3,
+      "zoomP95Ms": 3.8,
+      "panMs": 2.9,
+      "panP95Ms": 4,
+      "hoverMs": 1.6,
+      "hoverP95Ms": 2.8,
+      "frameIntervalMs": 16.7,
+      "perRun": [
+        {
+          "firstDrawMs": 196.7,
+          "zoom": {
+            "frames": 90,
+            "medianMs": 3.1,
+            "p95Ms": 4.2,
+            "intervalMs": 16.7,
+            "glCalls": 180
+          },
+          "pan": {
+            "frames": 91,
+            "medianMs": 3,
+            "p95Ms": 4.2,
+            "intervalMs": 16.7,
+            "glCalls": 180
+          },
+          "hover": {
+            "frames": 60,
+            "medianMs": 1.6,
+            "p95Ms": 2.8,
+            "intervalMs": 16.7,
+            "glCalls": 26,
+            "tooltipShown": 6
+          }
+        },
+        {
+          "firstDrawMs": 161.6,
+          "zoom": {
+            "frames": 90,
+            "medianMs": 2.95,
+            "p95Ms": 4.2,
+            "intervalMs": 16.7,
+            "glCalls": 180
+          },
+          "pan": {
+            "frames": 91,
+            "medianMs": 2.9,
+            "p95Ms": 4,
+            "intervalMs": 16.7,
+            "glCalls": 180
+          },
+          "hover": {
+            "frames": 60,
+            "medianMs": 1.6,
+            "p95Ms": 3.2,
+            "intervalMs": 16.7,
+            "glCalls": 26,
+            "tooltipShown": 6
+          }
+        },
+        {
+          "firstDrawMs": 116.6,
+          "zoom": {
+            "frames": 90,
+            "medianMs": 3.05,
+            "p95Ms": 3.8,
+            "intervalMs": 16.7,
+            "glCalls": 180
+          },
+          "pan": {
+            "frames": 91,
+            "medianMs": 2.9,
+            "p95Ms": 4.1,
+            "intervalMs": 16.7,
+            "glCalls": 180
+          },
+          "hover": {
+            "frames": 60,
+            "medianMs": 1.65,
+            "p95Ms": 2.3,
+            "intervalMs": 16.7,
+            "glCalls": 26,
+            "tooltipShown": 6
+          }
+        },
+        {
+          "firstDrawMs": 118,
+          "zoom": {
+            "frames": 90,
+            "medianMs": 2.95,
+            "p95Ms": 3.7,
+            "intervalMs": 16.7,
+            "glCalls": 180
+          },
+          "pan": {
+            "frames": 91,
+            "medianMs": 2.9,
+            "p95Ms": 4,
+            "intervalMs": 16.7,
+            "glCalls": 180
+          },
+          "hover": {
+            "frames": 60,
+            "medianMs": 1.6,
+            "p95Ms": 2.6,
+            "intervalMs": 16.7,
+            "glCalls": 26,
+            "tooltipShown": 6
+          }
+        },
+        {
+          "firstDrawMs": 130.9,
+          "zoom": {
+            "frames": 90,
+            "medianMs": 3,
+            "p95Ms": 3.8,
+            "intervalMs": 16.7,
+            "glCalls": 180
+          },
+          "pan": {
+            "frames": 91,
+            "medianMs": 3.1,
+            "p95Ms": 4,
+            "intervalMs": 16.7,
+            "glCalls": 180
+          },
+          "hover": {
+            "frames": 60,
+            "medianMs": 1.8,
+            "p95Ms": 2.8,
+            "intervalMs": 16.7,
+            "glCalls": 26,
+            "tooltipShown": 6
+          }
+        }
+      ],
+      "date": "2026-12-15",
+      "cpuUseAtStartPct": 8.4
+    },
+    {
+      "key": "embedding-500k",
+      "order": 20,
+      "plot": "embedding",
+      "size": "500,000 cells",
+      "width": 1000,
+      "height": 700,
+      "runs": 5,
+      "firstDrawMs": 208,
+      "zoomMs": 2.4,
+      "zoomP95Ms": 3.4,
+      "panMs": 2.5,
+      "panP95Ms": 3.4,
+      "hoverMs": 1.6,
+      "hoverP95Ms": 2.6,
+      "frameIntervalMs": 16.7,
+      "perRun": [
+        {
+          "firstDrawMs": 208,
+          "zoom": {
+            "frames": 90,
+            "medianMs": 2.3,
+            "p95Ms": 3.5,
+            "intervalMs": 16.7,
+            "glCalls": 180
+          },
+          "pan": {
+            "frames": 91,
+            "medianMs": 2.4,
+            "p95Ms": 2.9,
+            "intervalMs": 16.7,
+            "glCalls": 180
+          },
+          "hover": {
+            "frames": 60,
+            "medianMs": 1.55,
+            "p95Ms": 2.6,
+            "intervalMs": 16.7,
+            "glCalls": 29,
+            "tooltipShown": 7
+          }
+        },
+        {
+          "firstDrawMs": 200.8,
+          "zoom": {
+            "frames": 90,
+            "medianMs": 2.45,
+            "p95Ms": 3.5,
+            "intervalMs": 16.7,
+            "glCalls": 180
+          },
+          "pan": {
+            "frames": 91,
+            "medianMs": 2.7,
+            "p95Ms": 3.4,
+            "intervalMs": 16.7,
+            "glCalls": 180
+          },
+          "hover": {
+            "frames": 60,
+            "medianMs": 1.75,
+            "p95Ms": 2.4,
+            "intervalMs": 16.7,
+            "glCalls": 29,
+            "tooltipShown": 7
+          }
+        },
+        {
+          "firstDrawMs": 217.7,
+          "zoom": {
+            "frames": 90,
+            "medianMs": 2.7,
+            "p95Ms": 3.4,
+            "intervalMs": 16.7,
+            "glCalls": 180
+          },
+          "pan": {
+            "frames": 91,
+            "medianMs": 2.4,
+            "p95Ms": 3.6,
+            "intervalMs": 16.7,
+            "glCalls": 180
+          },
+          "hover": {
+            "frames": 60,
+            "medianMs": 1.5,
+            "p95Ms": 2.5,
+            "intervalMs": 16.7,
+            "glCalls": 29,
+            "tooltipShown": 7
+          }
+        },
+        {
+          "firstDrawMs": 193.5,
+          "zoom": {
+            "frames": 90,
+            "medianMs": 2.4,
+            "p95Ms": 3.4,
+            "intervalMs": 16.7,
+            "glCalls": 180
+          },
+          "pan": {
+            "frames": 91,
+            "medianMs": 2.5,
+            "p95Ms": 3.5,
+            "intervalMs": 16.7,
+            "glCalls": 180
+          },
+          "hover": {
+            "frames": 60,
+            "medianMs": 1.6,
+            "p95Ms": 3.1,
+            "intervalMs": 16.7,
+            "glCalls": 29,
+            "tooltipShown": 7
+          }
+        },
+        {
+          "firstDrawMs": 214.2,
+          "zoom": {
+            "frames": 90,
+            "medianMs": 2.3,
+            "p95Ms": 3.2,
+            "intervalMs": 16.7,
+            "glCalls": 180
+          },
+          "pan": {
+            "frames": 91,
+            "medianMs": 2.5,
+            "p95Ms": 3.4,
+            "intervalMs": 16.7,
+            "glCalls": 180
+          },
+          "hover": {
+            "frames": 60,
+            "medianMs": 1.8,
+            "p95Ms": 2.7,
+            "intervalMs": 16.7,
+            "glCalls": 29,
+            "tooltipShown": 7
+          }
+        }
+      ],
+      "date": "2026-12-15",
+      "cpuUseAtStartPct": 8.4
+    },
+    {
+      "key": "embedding-1m",
+      "order": 21,
+      "plot": "embedding",
+      "size": "1,000,000 cells",
+      "width": 1000,
+      "height": 700,
+      "runs": 5,
+      "firstDrawMs": 746.5,
+      "zoomMs": 2.4,
+      "zoomP95Ms": 3.2,
+      "panMs": 2.4,
+      "panP95Ms": 3.1,
+      "hoverMs": 1.65,
+      "hoverP95Ms": 2.8,
+      "frameIntervalMs": 16.7,
+      "perRun": [
+        {
+          "firstDrawMs": 721.2,
+          "zoom": {
+            "frames": 90,
+            "medianMs": 2.4,
+            "p95Ms": 3.1,
+            "intervalMs": 16.7,
+            "glCalls": 180
+          },
+          "pan": {
+            "frames": 91,
+            "medianMs": 2.4,
+            "p95Ms": 3.1,
+            "intervalMs": 16.7,
+            "glCalls": 180
+          },
+          "hover": {
+            "frames": 60,
+            "medianMs": 1.6,
+            "p95Ms": 2.7,
+            "intervalMs": 16.7,
+            "glCalls": 45,
+            "tooltipShown": 11
+          }
+        },
+        {
+          "firstDrawMs": 653,
+          "zoom": {
+            "frames": 90,
+            "medianMs": 2.5,
+            "p95Ms": 3.4,
+            "intervalMs": 16.7,
+            "glCalls": 180
+          },
+          "pan": {
+            "frames": 91,
+            "medianMs": 2.4,
+            "p95Ms": 3.2,
+            "intervalMs": 16.7,
+            "glCalls": 180
+          },
+          "hover": {
+            "frames": 60,
+            "medianMs": 1.65,
+            "p95Ms": 2.8,
+            "intervalMs": 16.7,
+            "glCalls": 45,
+            "tooltipShown": 11
+          }
+        },
+        {
+          "firstDrawMs": 789.6,
+          "zoom": {
+            "frames": 90,
+            "medianMs": 2.4,
+            "p95Ms": 3.2,
+            "intervalMs": 16.7,
+            "glCalls": 180
+          },
+          "pan": {
+            "frames": 91,
+            "medianMs": 2.3,
+            "p95Ms": 2.9,
+            "intervalMs": 16.7,
+            "glCalls": 180
+          },
+          "hover": {
+            "frames": 60,
+            "medianMs": 1.6,
+            "p95Ms": 2.8,
+            "intervalMs": 16.7,
+            "glCalls": 45,
+            "tooltipShown": 11
+          }
+        },
+        {
+          "firstDrawMs": 746.5,
+          "zoom": {
+            "frames": 90,
+            "medianMs": 2.4,
+            "p95Ms": 2.8,
+            "intervalMs": 16.7,
+            "glCalls": 180
+          },
+          "pan": {
+            "frames": 91,
+            "medianMs": 2.6,
+            "p95Ms": 3.1,
+            "intervalMs": 16.7,
+            "glCalls": 180
+          },
+          "hover": {
+            "frames": 60,
+            "medianMs": 1.8,
+            "p95Ms": 2.9,
+            "intervalMs": 16.7,
+            "glCalls": 45,
+            "tooltipShown": 11
+          }
+        },
+        {
+          "firstDrawMs": 773.9,
+          "zoom": {
+            "frames": 90,
+            "medianMs": 2.7,
+            "p95Ms": 3.4,
+            "intervalMs": 16.7,
+            "glCalls": 180
+          },
+          "pan": {
+            "frames": 91,
+            "medianMs": 2.6,
+            "p95Ms": 3.4,
+            "intervalMs": 16.7,
+            "glCalls": 180
+          },
+          "hover": {
+            "frames": 60,
+            "medianMs": 1.85,
+            "p95Ms": 2.9,
+            "intervalMs": 16.7,
+            "glCalls": 45,
+            "tooltipShown": 11
+          }
+        }
+      ],
+      "date": "2026-12-15",
+      "cpuUseAtStartPct": 8.4
+    },
+    {
+      "key": "heatmap-1000",
+      "order": 30,
+      "plot": "heatmap",
+      "size": "1,000 x 1,000 cells",
+      "width": 1000,
+      "height": 800,
+      "runs": 5,
+      "firstDrawMs": 48.3,
+      "zoomMs": 4.75,
+      "zoomP95Ms": 5.8,
+      "panMs": 3.7,
+      "panP95Ms": 5.6,
+      "hoverMs": 2.85,
+      "hoverP95Ms": 5.2,
+      "frameIntervalMs": 16.7,
+      "perRun": [
+        {
+          "firstDrawMs": 48.3,
+          "zoom": {
+            "frames": 90,
+            "medianMs": 4.6,
+            "p95Ms": 5.8,
+            "intervalMs": 16.7,
+            "glCalls": 91
+          },
+          "pan": {
+            "frames": 91,
+            "medianMs": 4.5,
+            "p95Ms": 6.9,
+            "intervalMs": 16.7,
+            "glCalls": 90
+          },
+          "hover": {
+            "frames": 60,
+            "medianMs": 2.9,
+            "p95Ms": 5.7,
+            "intervalMs": 16.7,
+            "glCalls": 0,
+            "tooltipShown": 60
+          }
+        },
+        {
+          "firstDrawMs": 50.3,
+          "zoom": {
+            "frames": 90,
+            "medianMs": 4.95,
+            "p95Ms": 6.7,
+            "intervalMs": 16.7,
+            "glCalls": 91
+          },
+          "pan": {
+            "frames": 91,
+            "medianMs": 4.6,
+            "p95Ms": 5.9,
+            "intervalMs": 16.7,
+            "glCalls": 90
+          },
+          "hover": {
+            "frames": 60,
+            "medianMs": 3.05,
+            "p95Ms": 5.3,
+            "intervalMs": 16.7,
+            "glCalls": 0,
+            "tooltipShown": 60
+          }
+        },
+        {
+          "firstDrawMs": 44.5,
+          "zoom": {
+            "frames": 90,
+            "medianMs": 3.5,
+            "p95Ms": 4.6,
+            "intervalMs": 16.7,
+            "glCalls": 91
+          },
+          "pan": {
+            "frames": 91,
+            "medianMs": 2.9,
+            "p95Ms": 3.8,
+            "intervalMs": 16.7,
+            "glCalls": 90
+          },
+          "hover": {
+            "frames": 60,
+            "medianMs": 2.8,
+            "p95Ms": 4.6,
+            "intervalMs": 16.7,
+            "glCalls": 0,
+            "tooltipShown": 60
+          }
+        },
+        {
+          "firstDrawMs": 53.7,
+          "zoom": {
+            "frames": 90,
+            "medianMs": 4.75,
+            "p95Ms": 5.8,
+            "intervalMs": 16.7,
+            "glCalls": 91
+          },
+          "pan": {
+            "frames": 91,
+            "medianMs": 3.7,
+            "p95Ms": 5.5,
+            "intervalMs": 16.7,
+            "glCalls": 90
+          },
+          "hover": {
+            "frames": 60,
+            "medianMs": 2.8,
+            "p95Ms": 3.7,
+            "intervalMs": 16.7,
+            "glCalls": 0,
+            "tooltipShown": 60
+          }
+        },
+        {
+          "firstDrawMs": 42.2,
+          "zoom": {
+            "frames": 90,
+            "medianMs": 5.6,
+            "p95Ms": 7.8,
+            "intervalMs": 16.7,
+            "glCalls": 91
+          },
+          "pan": {
+            "frames": 91,
+            "medianMs": 3.3,
+            "p95Ms": 5.6,
+            "intervalMs": 16.7,
+            "glCalls": 90
+          },
+          "hover": {
+            "frames": 60,
+            "medianMs": 2.85,
+            "p95Ms": 5.2,
+            "intervalMs": 16.7,
+            "glCalls": 0,
+            "tooltipShown": 60
+          }
+        }
+      ],
+      "date": "2026-12-15",
+      "cpuUseAtStartPct": 8.4
+    },
+    {
+      "key": "hic-1024",
+      "order": 40,
+      "plot": "Hi-C map",
+      "size": "1,024 x 1,024 bins",
+      "width": 900,
+      "height": 800,
+      "runs": 5,
+      "firstDrawMs": 65.7,
+      "zoomMs": 4.1,
+      "zoomP95Ms": 6.9,
+      "panMs": 3.9,
+      "panP95Ms": 6.5,
+      "hoverMs": 3.1,
+      "hoverP95Ms": 5.5,
+      "frameIntervalMs": 16.7,
+      "perRun": [
+        {
+          "firstDrawMs": 65.7,
+          "zoom": {
+            "frames": 90,
+            "medianMs": 4.7,
+            "p95Ms": 7.4,
+            "intervalMs": 16.7,
+            "glCalls": 90
+          },
+          "pan": {
+            "frames": 91,
+            "medianMs": 4.2,
+            "p95Ms": 6.5,
+            "intervalMs": 16.7,
+            "glCalls": 90
+          },
+          "hover": {
+            "frames": 60,
+            "medianMs": 3.45,
+            "p95Ms": 5.7,
+            "intervalMs": 16.7,
+            "glCalls": 0,
+            "tooltipShown": 60
+          }
+        },
+        {
+          "firstDrawMs": 78,
+          "zoom": {
+            "frames": 90,
+            "medianMs": 4.7,
+            "p95Ms": 6.9,
+            "intervalMs": 16.7,
+            "glCalls": 90
+          },
+          "pan": {
+            "frames": 91,
+            "medianMs": 4.4,
+            "p95Ms": 6.7,
+            "intervalMs": 16.7,
+            "glCalls": 90
+          },
+          "hover": {
+            "frames": 60,
+            "medianMs": 3.4,
+            "p95Ms": 4.4,
+            "intervalMs": 16.7,
+            "glCalls": 0,
+            "tooltipShown": 60
+          }
+        },
+        {
+          "firstDrawMs": 77.8,
+          "zoom": {
+            "frames": 90,
+            "medianMs": 4.1,
+            "p95Ms": 7,
+            "intervalMs": 16.7,
+            "glCalls": 90
+          },
+          "pan": {
+            "frames": 91,
+            "medianMs": 3.9,
+            "p95Ms": 6.7,
+            "intervalMs": 16.7,
+            "glCalls": 90
+          },
+          "hover": {
+            "frames": 60,
+            "medianMs": 2.85,
+            "p95Ms": 5.5,
+            "intervalMs": 16.7,
+            "glCalls": 0,
+            "tooltipShown": 60
+          }
+        },
+        {
+          "firstDrawMs": 56.9,
+          "zoom": {
+            "frames": 90,
+            "medianMs": 3.9,
+            "p95Ms": 5.8,
+            "intervalMs": 16.7,
+            "glCalls": 90
+          },
+          "pan": {
+            "frames": 91,
+            "medianMs": 3.4,
+            "p95Ms": 4.5,
+            "intervalMs": 16.7,
+            "glCalls": 90
+          },
+          "hover": {
+            "frames": 60,
+            "medianMs": 2.6,
+            "p95Ms": 3.5,
+            "intervalMs": 16.7,
+            "glCalls": 0,
+            "tooltipShown": 60
+          }
+        },
+        {
+          "firstDrawMs": 58.5,
+          "zoom": {
+            "frames": 90,
+            "medianMs": 3.5,
+            "p95Ms": 4.5,
+            "intervalMs": 16.7,
+            "glCalls": 90
+          },
+          "pan": {
+            "frames": 91,
+            "medianMs": 3.8,
+            "p95Ms": 6.5,
+            "intervalMs": 16.7,
+            "glCalls": 90
+          },
+          "hover": {
+            "frames": 60,
+            "medianMs": 3.1,
+            "p95Ms": 5.7,
+            "intervalMs": 16.7,
+            "glCalls": 0,
+            "tooltipShown": 60
+          }
+        }
+      ],
+      "date": "2026-12-15",
+      "cpuUseAtStartPct": 8.4
+    },
+    {
+      "key": "network-5k",
+      "order": 50,
+      "plot": "network",
+      "size": "5,276 nodes, 42,406 edges",
+      "width": 1000,
+      "height": 700,
+      "runs": 5,
+      "firstDrawMs": 2669.3,
+      "zoomMs": 7.6,
+      "zoomP95Ms": 11.5,
+      "panMs": 8.7,
+      "panP95Ms": 12.2,
+      "hoverMs": 3.3,
+      "hoverP95Ms": 6.6,
+      "frameIntervalMs": 16.7,
+      "extra": {
+        "layout, 150 iterations": 2639.4
+      },
+      "perRun": [
+        {
+          "firstDrawMs": 2590.5,
+          "zoom": {
+            "frames": 90,
+            "medianMs": 7.7,
+            "p95Ms": 11.7,
+            "intervalMs": 16.7,
+            "glCalls": 267
+          },
+          "pan": {
+            "frames": 91,
+            "medianMs": 7.7,
+            "p95Ms": 11.2,
+            "intervalMs": 16.7,
+            "glCalls": 312
+          },
+          "hover": {
+            "frames": 60,
+            "medianMs": 3.05,
+            "p95Ms": 6.6,
+            "intervalMs": 16.7,
+            "glCalls": 16,
+            "tooltipShown": 16
+          },
+          "extra": {
+            "layout, 150 iterations": 2547.899999976158
+          }
+        },
+        {
+          "firstDrawMs": 2612.1,
+          "zoom": {
+            "frames": 90,
+            "medianMs": 7.1,
+            "p95Ms": 11.9,
+            "intervalMs": 16.7,
+            "glCalls": 267
+          },
+          "pan": {
+            "frames": 91,
+            "medianMs": 8.3,
+            "p95Ms": 11.7,
+            "intervalMs": 16.7,
+            "glCalls": 312
+          },
+          "hover": {
+            "frames": 60,
+            "medianMs": 4.1,
+            "p95Ms": 7.8,
+            "intervalMs": 16.7,
+            "glCalls": 16,
+            "tooltipShown": 16
+          },
+          "extra": {
+            "layout, 150 iterations": 2639.399999976158
+          }
+        },
+        {
+          "firstDrawMs": 2695.5,
+          "zoom": {
+            "frames": 90,
+            "medianMs": 7.6,
+            "p95Ms": 11.5,
+            "intervalMs": 16.7,
+            "glCalls": 267
+          },
+          "pan": {
+            "frames": 91,
+            "medianMs": 9,
+            "p95Ms": 13.7,
+            "intervalMs": 16.7,
+            "glCalls": 312
+          },
+          "hover": {
+            "frames": 60,
+            "medianMs": 3.5,
+            "p95Ms": 6.1,
+            "intervalMs": 16.7,
+            "glCalls": 16,
+            "tooltipShown": 16
+          },
+          "extra": {
+            "layout, 150 iterations": 2648
+          }
+        },
+        {
+          "firstDrawMs": 2669.3,
+          "zoom": {
+            "frames": 90,
+            "medianMs": 7.7,
+            "p95Ms": 10.7,
+            "intervalMs": 16.7,
+            "glCalls": 267
+          },
+          "pan": {
+            "frames": 91,
+            "medianMs": 8.7,
+            "p95Ms": 12.3,
+            "intervalMs": 16.7,
+            "glCalls": 312
+          },
+          "hover": {
+            "frames": 60,
+            "medianMs": 3.2,
+            "p95Ms": 6.4,
+            "intervalMs": 16.7,
+            "glCalls": 16,
+            "tooltipShown": 16
+          },
+          "extra": {
+            "layout, 150 iterations": 2564.699999988079
+          }
+        },
+        {
+          "firstDrawMs": 2735.2,
+          "zoom": {
+            "frames": 90,
+            "medianMs": 7.25,
+            "p95Ms": 10.5,
+            "intervalMs": 16.7,
+            "glCalls": 267
+          },
+          "pan": {
+            "frames": 91,
+            "medianMs": 8.8,
+            "p95Ms": 12.2,
+            "intervalMs": 16.7,
+            "glCalls": 312
+          },
+          "hover": {
+            "frames": 60,
+            "medianMs": 3.3,
+            "p95Ms": 6.9,
+            "intervalMs": 16.7,
+            "glCalls": 16,
+            "tooltipShown": 16
+          },
+          "extra": {
+            "layout, 150 iterations": 2816.800000011921
+          }
+        }
+      ],
+      "date": "2026-12-15",
+      "cpuUseAtStartPct": 8.4
+    },
+    {
+      "key": "network-5k-positions",
+      "order": 51,
+      "plot": "network, positions given",
+      "size": "5,276 nodes, 42,406 edges",
+      "width": 1000,
+      "height": 700,
+      "runs": 5,
+      "firstDrawMs": 135.3,
+      "zoomMs": 4.85,
+      "zoomP95Ms": 8.1,
+      "panMs": 7.2,
+      "panP95Ms": 10.4,
+      "hoverMs": 3.4,
+      "hoverP95Ms": 6.3,
+      "frameIntervalMs": 16.7,
+      "perRun": [
+        {
+          "firstDrawMs": 261.5,
+          "zoom": {
+            "frames": 90,
+            "medianMs": 4.85,
+            "p95Ms": 6.3,
+            "intervalMs": 16.7,
+            "glCalls": 267
+          },
+          "pan": {
+            "frames": 91,
+            "medianMs": 7.2,
+            "p95Ms": 10.4,
+            "intervalMs": 16.7,
+            "glCalls": 312
+          },
+          "hover": {
+            "frames": 60,
+            "medianMs": 3.95,
+            "p95Ms": 6.5,
+            "intervalMs": 16.7,
+            "glCalls": 16,
+            "tooltipShown": 16
+          }
+        },
+        {
+          "firstDrawMs": 142.4,
+          "zoom": {
+            "frames": 90,
+            "medianMs": 3.5,
+            "p95Ms": 17.9,
+            "intervalMs": 16.7,
+            "glCalls": 264
+          },
+          "pan": {
+            "frames": 91,
+            "medianMs": 5.2,
+            "p95Ms": 6.8,
+            "intervalMs": 16.7,
+            "glCalls": 312
+          },
+          "hover": {
+            "frames": 60,
+            "medianMs": 2.9,
+            "p95Ms": 5.3,
+            "intervalMs": 16.7,
+            "glCalls": 16,
+            "tooltipShown": 16
+          }
+        },
+        {
+          "firstDrawMs": 135.3,
+          "zoom": {
+            "frames": 90,
+            "medianMs": 4.95,
+            "p95Ms": 8.1,
+            "intervalMs": 16.7,
+            "glCalls": 267
+          },
+          "pan": {
+            "frames": 91,
+            "medianMs": 8,
+            "p95Ms": 11.7,
+            "intervalMs": 16.7,
+            "glCalls": 312
+          },
+          "hover": {
+            "frames": 60,
+            "medianMs": 3.4,
+            "p95Ms": 7.3,
+            "intervalMs": 16.7,
+            "glCalls": 16,
+            "tooltipShown": 16
+          }
+        },
+        {
+          "firstDrawMs": 126.5,
+          "zoom": {
+            "frames": 90,
+            "medianMs": 3.7,
+            "p95Ms": 5,
+            "intervalMs": 16.7,
+            "glCalls": 267
+          },
+          "pan": {
+            "frames": 91,
+            "medianMs": 5.2,
+            "p95Ms": 6.5,
+            "intervalMs": 16.7,
+            "glCalls": 312
+          },
+          "hover": {
+            "frames": 60,
+            "medianMs": 3.3,
+            "p95Ms": 4.5,
+            "intervalMs": 16.7,
+            "glCalls": 16,
+            "tooltipShown": 16
+          }
+        },
+        {
+          "firstDrawMs": 123.6,
+          "zoom": {
+            "frames": 90,
+            "medianMs": 5.7,
+            "p95Ms": 9.6,
+            "intervalMs": 16.7,
+            "glCalls": 267
+          },
+          "pan": {
+            "frames": 91,
+            "medianMs": 8.3,
+            "p95Ms": 11.7,
+            "intervalMs": 16.7,
+            "glCalls": 312
+          },
+          "hover": {
+            "frames": 60,
+            "medianMs": 4.15,
+            "p95Ms": 6.3,
+            "intervalMs": 16.7,
+            "glCalls": 16,
+            "tooltipShown": 16
+          }
+        }
+      ],
+      "date": "2026-12-15",
+      "cpuUseAtStartPct": 8.4
+    },
+    {
+      "key": "manhattan-1m",
+      "order": 60,
+      "plot": "Manhattan plot",
+      "size": "1,000,000 variants, 7 labelled",
+      "width": 1200,
+      "height": 520,
+      "runs": 5,
+      "firstDrawMs": 144.3,
+      "zoomMs": 9.4,
+      "zoomP95Ms": 14.3,
+      "panMs": 10.8,
+      "panP95Ms": 13.4,
+      "hoverMs": 2.6,
+      "hoverP95Ms": 4.5,
+      "frameIntervalMs": 16.7,
+      "perRun": [
+        {
+          "firstDrawMs": 142.6,
+          "zoom": {
+            "frames": 90,
+            "medianMs": 10.3,
+            "p95Ms": 13.7,
+            "intervalMs": 16.7,
+            "glCalls": 90
+          },
+          "pan": {
+            "frames": 91,
+            "medianMs": 10.8,
+            "p95Ms": 13.4,
+            "intervalMs": 16.7,
+            "glCalls": 90
+          },
+          "hover": {
+            "frames": 60,
+            "medianMs": 2.62,
+            "p95Ms": 5.1,
+            "intervalMs": 16.7,
+            "glCalls": 0,
+            "tooltipShown": 26
+          }
+        },
+        {
+          "firstDrawMs": 158.5,
+          "zoom": {
+            "frames": 90,
+            "medianMs": 9.4,
+            "p95Ms": 16.4,
+            "intervalMs": 16.7,
+            "glCalls": 90
+          },
+          "pan": {
+            "frames": 91,
+            "medianMs": 11.2,
+            "p95Ms": 15.2,
+            "intervalMs": 16.7,
+            "glCalls": 90
+          },
+          "hover": {
+            "frames": 60,
+            "medianMs": 2.45,
+            "p95Ms": 4.3,
+            "intervalMs": 16.7,
+            "glCalls": 0,
+            "tooltipShown": 26
+          }
+        },
+        {
+          "firstDrawMs": 163.9,
+          "zoom": {
+            "frames": 90,
+            "medianMs": 8.9,
+            "p95Ms": 14.3,
+            "intervalMs": 16.7,
+            "glCalls": 90
+          },
+          "pan": {
+            "frames": 91,
+            "medianMs": 11.1,
+            "p95Ms": 13.8,
+            "intervalMs": 16.7,
+            "glCalls": 90
+          },
+          "hover": {
+            "frames": 60,
+            "medianMs": 2.6,
+            "p95Ms": 5.3,
+            "intervalMs": 16.7,
+            "glCalls": 0,
+            "tooltipShown": 26
+          }
+        },
+        {
+          "firstDrawMs": 144.3,
+          "zoom": {
+            "frames": 90,
+            "medianMs": 9.2,
+            "p95Ms": 15,
+            "intervalMs": 16.7,
+            "glCalls": 90
+          },
+          "pan": {
+            "frames": 91,
+            "medianMs": 10.7,
+            "p95Ms": 13.2,
+            "intervalMs": 16.7,
+            "glCalls": 90
+          },
+          "hover": {
+            "frames": 60,
+            "medianMs": 2.8,
+            "p95Ms": 4.5,
+            "intervalMs": 16.7,
+            "glCalls": 0,
+            "tooltipShown": 26
+          }
+        },
+        {
+          "firstDrawMs": 117.4,
+          "zoom": {
+            "frames": 90,
+            "medianMs": 9.5,
+            "p95Ms": 13.3,
+            "intervalMs": 16.7,
+            "glCalls": 90
+          },
+          "pan": {
+            "frames": 91,
+            "medianMs": 10.7,
+            "p95Ms": 13.4,
+            "intervalMs": 16.7,
+            "glCalls": 90
+          },
+          "hover": {
+            "frames": 60,
+            "medianMs": 2.6,
+            "p95Ms": 3.93,
+            "intervalMs": 16.7,
+            "glCalls": 0,
+            "tooltipShown": 26
+          }
+        }
+      ],
+      "date": "2026-12-15",
+      "cpuUseAtStartPct": 8.4
+    },
+    {
+      "key": "oncoplot-1200",
+      "order": 70,
+      "plot": "oncoplot (canvas)",
+      "size": "1,200 patients x 60 genes",
+      "width": 1200,
+      "height": 800,
+      "runs": 5,
+      "firstDrawMs": 14.8,
+      "hoverMs": 1.7,
+      "hoverP95Ms": 2.9,
+      "perRun": [
+        {
+          "firstDrawMs": 14.8,
+          "hover": {
+            "frames": 60,
+            "medianMs": 1.8,
+            "p95Ms": 2.9,
+            "intervalMs": 16.7,
+            "glCalls": 0,
+            "tooltipShown": 60
+          }
+        },
+        {
+          "firstDrawMs": 14.4,
+          "hover": {
+            "frames": 60,
+            "medianMs": 1.7,
+            "p95Ms": 3.2,
+            "intervalMs": 16.7,
+            "glCalls": 0,
+            "tooltipShown": 60
+          }
+        },
+        {
+          "firstDrawMs": 13.5,
+          "hover": {
+            "frames": 60,
+            "medianMs": 1.7,
+            "p95Ms": 2.7,
+            "intervalMs": 16.7,
+            "glCalls": 0,
+            "tooltipShown": 60
+          }
+        },
+        {
+          "firstDrawMs": 15.6,
+          "hover": {
+            "frames": 60,
+            "medianMs": 1.8,
+            "p95Ms": 2.8,
+            "intervalMs": 16.7,
+            "glCalls": 0,
+            "tooltipShown": 60
+          }
+        },
+        {
+          "firstDrawMs": 19.1,
+          "hover": {
+            "frames": 60,
+            "medianMs": 1.7,
+            "p95Ms": 3,
+            "intervalMs": 16.7,
+            "glCalls": 0,
+            "tooltipShown": 60
+          }
+        }
+      ],
+      "date": "2026-12-15",
+      "cpuUseAtStartPct": 8.4
+    },
+    {
+      "key": "clustermap-pbmc",
+      "order": 80,
+      "plot": "clustermap (canvas)",
+      "size": "49 genes x 2,638 cells, clustered",
+      "width": 1200,
+      "height": 700,
+      "runs": 5,
+      "firstDrawMs": 68,
+      "hoverMs": 1.9,
+      "hoverP95Ms": 3.1,
+      "perRun": [
+        {
+          "firstDrawMs": 85.1,
+          "hover": {
+            "frames": 60,
+            "medianMs": 2.1,
+            "p95Ms": 3.1,
+            "intervalMs": 16.7,
+            "glCalls": 0,
+            "tooltipShown": 60
+          }
+        },
+        {
+          "firstDrawMs": 77.6,
+          "hover": {
+            "frames": 60,
+            "medianMs": 1.9,
+            "p95Ms": 3.3,
+            "intervalMs": 16.7,
+            "glCalls": 0,
+            "tooltipShown": 60
+          }
+        },
+        {
+          "firstDrawMs": 66.5,
+          "hover": {
+            "frames": 60,
+            "medianMs": 1.9,
+            "p95Ms": 3,
+            "intervalMs": 16.7,
+            "glCalls": 0,
+            "tooltipShown": 60
+          }
+        },
+        {
+          "firstDrawMs": 68,
+          "hover": {
+            "frames": 60,
+            "medianMs": 1.8,
+            "p95Ms": 2.8,
+            "intervalMs": 16.7,
+            "glCalls": 0,
+            "tooltipShown": 60
+          }
+        },
+        {
+          "firstDrawMs": 57.4,
+          "hover": {
+            "frames": 60,
+            "medianMs": 2.05,
+            "p95Ms": 3.2,
+            "intervalMs": 16.7,
+            "glCalls": 0,
+            "tooltipShown": 60
+          }
+        }
+      ],
+      "date": "2026-12-15",
+      "cpuUseAtStartPct": 8.4
+    }
+  ],
+  "oneOff": [
+    {
+      "key": "manhattan-full",
+      "plot": "Manhattan plot",
+      "size": "12,781,522 variants, 6 labelled",
+      "width": 1200,
+      "height": 520,
+      "runs": 5,
+      "firstDrawMs": 1107,
+      "zoomMs": 13.4,
+      "zoomP95Ms": 48.7,
+      "panMs": 34.2,
+      "panP95Ms": 36.6,
+      "hoverMs": 2.3,
+      "hoverP95Ms": 3.7,
+      "frameIntervalMs": 33.3,
+      "perRun": [
+        {
+          "firstDrawMs": 1088.9,
+          "zoom": {
+            "frames": 90,
+            "medianMs": 13.4,
+            "p95Ms": 48.9,
+            "intervalMs": 16.7,
+            "glCalls": 90
+          },
+          "pan": {
+            "frames": 91,
+            "medianMs": 34,
+            "p95Ms": 36.5,
+            "intervalMs": 33.3,
+            "glCalls": 90
+          },
+          "hover": {
+            "frames": 60,
+            "medianMs": 2.3,
+            "p95Ms": 3,
+            "intervalMs": 16.7,
+            "glCalls": 0,
+            "tooltipShown": 27
+          }
+        },
+        {
+          "firstDrawMs": 1107,
+          "zoom": {
+            "frames": 90,
+            "medianMs": 13.35,
+            "p95Ms": 47.4,
+            "intervalMs": 16.7,
+            "glCalls": 90
+          },
+          "pan": {
+            "frames": 91,
+            "medianMs": 34.2,
+            "p95Ms": 36.6,
+            "intervalMs": 33.3,
+            "glCalls": 90
+          },
+          "hover": {
+            "frames": 60,
+            "medianMs": 2.1,
+            "p95Ms": 3,
+            "intervalMs": 16.7,
+            "glCalls": 0,
+            "tooltipShown": 27
+          }
+        },
+        {
+          "firstDrawMs": 1503.3,
+          "zoom": {
+            "frames": 90,
+            "medianMs": 13.3,
+            "p95Ms": 48,
+            "intervalMs": 16.7,
+            "glCalls": 90
+          },
+          "pan": {
+            "frames": 91,
+            "medianMs": 34.1,
+            "p95Ms": 36.4,
+            "intervalMs": 33.3,
+            "glCalls": 90
+          },
+          "hover": {
+            "frames": 60,
+            "medianMs": 2.5,
+            "p95Ms": 3.7,
+            "intervalMs": 16.7,
+            "glCalls": 0,
+            "tooltipShown": 27
+          }
+        },
+        {
+          "firstDrawMs": 1307,
+          "zoom": {
+            "frames": 90,
+            "medianMs": 15.4,
+            "p95Ms": 48.7,
+            "intervalMs": 16.7,
+            "glCalls": 90
+          },
+          "pan": {
+            "frames": 91,
+            "medianMs": 35.7,
+            "p95Ms": 38.1,
+            "intervalMs": 33.3,
+            "glCalls": 90
+          },
+          "hover": {
+            "frames": 60,
+            "medianMs": 2.05,
+            "p95Ms": 3.7,
+            "intervalMs": 16.7,
+            "glCalls": 0,
+            "tooltipShown": 27
+          }
+        },
+        {
+          "firstDrawMs": 978.9,
+          "zoom": {
+            "frames": 90,
+            "medianMs": 13.8,
+            "p95Ms": 49.8,
+            "intervalMs": 16.7,
+            "glCalls": 90
+          },
+          "pan": {
+            "frames": 91,
+            "medianMs": 34.8,
+            "p95Ms": 37.2,
+            "intervalMs": 33.3,
+            "glCalls": 90
+          },
+          "hover": {
+            "frames": 60,
+            "medianMs": 2.4,
+            "p95Ms": 3.7,
+            "intervalMs": 16.7,
+            "glCalls": 0,
+            "tooltipShown": 27
+          }
+        }
+      ],
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 4060 Ti (0x00002803) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "date": "2026-12-15",
+      "cpuUseAtStartPct": 11.5
+    }
+  ]
+}
