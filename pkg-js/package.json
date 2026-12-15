@@ -51,6 +51,10 @@
       "types": "./dist/lib/components/dotplot.d.ts",
       "import": "./dist/lib/components/dotplot.js"
     },
+    "./karyotype": {
+      "types": "./dist/lib/components/karyotype.d.ts",
+      "import": "./dist/lib/components/karyotype.js"
+    },
     "./km": {
       "types": "./dist/lib/components/km.d.ts",
       "import": "./dist/lib/components/km.js"

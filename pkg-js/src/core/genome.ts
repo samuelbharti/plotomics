@@ -365,3 +365,111 @@ export function chromNamesThatFit(
   }
   return out;
 }
+
+// ---------------------------------------------------------------------------
+// Colour scales of values along the genome
+// ---------------------------------------------------------------------------
+
+/** A column as numbers: null and undefined become NaN. */
+export function numbers(
+  col: ArrayLike<unknown> | undefined,
+): ArrayLike<number> {
+  if (!col) return new Float64Array(0);
+  if (ArrayBuffer.isView(col)) return col as unknown as ArrayLike<number>;
+  const out = new Float64Array(col.length);
+  for (let i = 0; i < col.length; i += 1) {
+    const v = col[i];
+    out[i] = typeof v === "number" ? v : Number.NaN;
+  }
+  return out;
+}
+
+/**
+ * The value that takes the full colour of a diverging scale fitted to
+ * `values`: the `q` quantile of their absolute values, rounded up to one
+ * or two significant digits of 1, 1.5, 2, 2.5, 3, 4, 5, 6, 8 or 10 times a
+ * power of ten. 1 with no value above 0.
+ */
+export function fittedLimit(values: ArrayLike<number>, q = 0.98): number {
+  const a = new Float64Array(values.length);
+  let m = 0;
+  let top = 0;
+  for (let i = 0; i < values.length; i += 1) {
+    const v = Math.abs(values[i] as number);
+    if (!Number.isFinite(v)) continue;
+    a[m] = v;
+    m += 1;
+    if (v > top) top = v;
+  }
+  if (!m) return 1;
+  const at = kthSmallest(a, m, Math.min(m - 1, Math.floor(q * (m - 1) + 0.5)));
+  if (!(at > 0)) return top > 0 ? niceCeil(top) : 1;
+  return niceCeil(at);
+}
+
+/**
+ * The `k`-th smallest of the first `m` values of `a`, counted from 0, by
+ * quickselect: in linear time, where a sort of millions of values takes
+ * seconds. The values of `a` change order.
+ */
+function kthSmallest(a: Float64Array, m: number, k: number): number {
+  let lo = 0;
+  let hi = m - 1;
+  while (hi > lo) {
+    // The median of the first, middle and last value as the pivot.
+    const x = a[lo] as number;
+    const y = a[(lo + hi) >> 1] as number;
+    const z = a[hi] as number;
+    const pivot =
+      x < y ? (y < z ? y : x < z ? z : x) : x < z ? x : y < z ? z : y;
+    let i = lo;
+    let j = hi;
+    while (i <= j) {
+      while ((a[i] as number) < pivot) i += 1;
+      while ((a[j] as number) > pivot) j -= 1;
+      if (i <= j) {
+        const s = a[i] as number;
+        a[i] = a[j] as number;
+        a[j] = s;
+        i += 1;
+        j -= 1;
+      }
+    }
+    if (k <= j) hi = j;
+    else if (k >= i) lo = i;
+    else return a[k] as number;
+  }
+  return a[k] as number;
+}
+
+/** `v` rounded up to 1, 1.5, 2, 2.5, 3, 4, 5, 6, 8 or 10 times a power of ten. */
+export function niceCeil(v: number): number {
+  if (!(v > 0) || !Number.isFinite(v)) return 1;
+  const p = 10 ** Math.floor(Math.log10(v));
+  for (const m of [1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10]) {
+    if (m * p >= v * (1 - 1e-9)) return Number((m * p).toPrecision(3));
+  }
+  return 10 * p;
+}
+
+/**
+ * Colours of a diverging scale through three RGB stops, `n` steps from the
+ * low end to the high end, as CSS colours.
+ */
+export function divergingSteps(
+  low: readonly number[],
+  mid: readonly number[],
+  high: readonly number[],
+  n: number,
+): string[] {
+  const out: string[] = [];
+  for (let i = 0; i < n; i += 1) {
+    const t = n > 1 ? i / (n - 1) : 0.5;
+    const [a, b, u] = t < 0.5 ? [low, mid, t * 2] : [mid, high, t * 2 - 1];
+    const c = [0, 1, 2].map((k) =>
+      Math.round((a[k] as number) + ((b[k] as number) - (a[k] as number)) * u),
+    );
+    out.push(`rgb(${c[0]}, ${c[1]}, ${c[2]})`);
+  }
+  return out;
+}

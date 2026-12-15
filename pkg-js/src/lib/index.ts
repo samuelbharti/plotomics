@@ -93,6 +93,14 @@ export {
 } from "../components/dotplot.js";
 
 export {
+  type BandStain,
+  createKaryotype,
+  type Cytobands,
+  defaultKaryotypeOptions,
+  type KaryotypeOptions,
+} from "../components/karyotype.js";
+
+export {
   createKm,
   defaultKmOptions,
   type KmOptions,

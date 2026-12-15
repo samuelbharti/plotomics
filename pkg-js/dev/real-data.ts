@@ -21,6 +21,7 @@ import type { HeatmapOptions } from "../src/components/heatmap.js";
 import type { GenomeOptions } from "../src/components/genome.js";
 import type { HicOptions } from "../src/components/hic.js";
 import type { IgvOptions } from "../src/components/igv-config.js";
+import type { KaryotypeOptions } from "../src/components/karyotype.js";
 import type { KmOptions } from "../src/components/km.js";
 import type { LollipopOptions } from "../src/components/lollipop.js";
 import type { NetworkOptions } from "../src/components/network.js";
@@ -316,6 +317,8 @@ export const loadLamlGistic = () =>
   load<LamlGistic>("laml-gistic.json", (r) => r.json());
 export const loadBrcaSnv = () =>
   load<BrcaSnv>("brca-snv.json", (r) => r.json());
+export const loadLamlVariants = () =>
+  load<LamlVariants>("laml-variants.json", (r) => r.json());
 /** The type 2 diabetes GWAS extract of gwas-t2d.json and gwas-t2d.bin. */
 export async function loadGwas(): Promise<Gwas> {
   const [meta, buf] = await Promise.all([
@@ -1702,6 +1705,245 @@ export function segmentsScale(c: LamlCn, n = 500_000): Plot<GenomeOptions> {
       yLabel: "segment mean",
       title: `Scale test: ${count(n)} copy number segments`,
       subtitle: `Patients drawn from the ${k.samples.length} of TCGA LAML, breakpoints and means moved a little`,
+    },
+  };
+}
+
+// ---------------------------------------------------------------------------
+// TCGA LAML variants on the karyotype, and the copy number of the cohort
+// ---------------------------------------------------------------------------
+
+/** docs/data/laml-variants.json, written by scripts/demo-data/make_laml_variants.py. */
+export interface LamlVariants {
+  genome: string;
+  genes: string[];
+  classes: string[];
+  samples: string[];
+  /** The index of each variant's gene, class and patient in the lists above. */
+  gene: number[];
+  class: number[];
+  sample: number[];
+  chrom: string[];
+  pos: number[];
+  /** The protein change, such as "p.W288fs"; empty for none. */
+  change: string[];
+}
+
+/** The variant classes of a MAF as the legends write them, in legend order. */
+export const VARIANT_CLASS_NAMES: Record<string, string> = {
+  Missense_Mutation: "missense",
+  Nonsense_Mutation: "nonsense",
+  Frame_Shift_Del: "frameshift deletion",
+  Frame_Shift_Ins: "frameshift insertion",
+  In_Frame_Del: "in-frame deletion",
+  In_Frame_Ins: "in-frame insertion",
+  Splice_Site: "splice site",
+  Silent: "silent",
+  Intron: "intron",
+  RNA: "RNA",
+  IGR: "intergenic",
+  "5'Flank": "5' flank",
+};
+
+/** The class of variant `i` as the legend writes it. */
+function variantClass(v: LamlVariants, i: number): string {
+  const c = v.classes[v.class[i] as number] as string;
+  return VARIANT_CLASS_NAMES[c] ?? c;
+}
+
+/** The classes of the variants `rows`, in legend order. */
+function variantClasses(v: LamlVariants, rows: readonly number[]): string[] {
+  const seen = new Set(rows.map((i) => variantClass(v, i)));
+  return Object.values(VARIANT_CLASS_NAMES).filter((c) => seen.has(c));
+}
+
+/** The gene and the protein change of variant `i`, such as "NPM1 p.W288fs". */
+function variantLabel(v: LamlVariants, i: number): string {
+  const gene = v.genes[v.gene[i] as number] as string;
+  const change = v.change[i] ?? "";
+  return change ? `${gene} ${change}` : gene;
+}
+
+/** The variants and the copy number segments of one patient. */
+export function lamlKaryotype(
+  v: LamlVariants,
+  c: LamlCn,
+): Plot<KaryotypeOptions> {
+  const s = c.sample;
+  const k = v.samples.indexOf(s.name);
+  const rows = v.sample.flatMap((x, i) => (x === k ? [i] : []));
+  return {
+    data: {
+      columns: {
+        chrom: rows.map((i) => v.chrom[i] as string),
+        start: rows.map((i) => v.pos[i] as number),
+        label: rows.map((i) => variantLabel(v, i)),
+        group: rows.map((i) => variantClass(v, i)),
+      },
+      meta: {
+        groups: variantClasses(v, rows),
+        segChrom: s.chrom,
+        segStart: s.start,
+        segEnd: s.end,
+        segValue: s.value,
+      },
+    },
+    options: {
+      assembly: "hg19",
+      valueLabel: "log2 copy number ratio",
+      colorLimit: 1,
+      legendTitle: "variant",
+      title: `Variants and copy number of ${s.name}`,
+      subtitle: `TCGA LAML on ${c.genome}: ${rows.length} somatic variants by class, ${count(s.chrom.length)} CBS segments`,
+    },
+  };
+}
+
+/** Every variant of the cohort, by class, with the number per Mb. */
+export function lamlCohortKaryotype(v: LamlVariants): Plot<KaryotypeOptions> {
+  const rows = v.chrom.map((_, i) => i);
+  return {
+    data: {
+      columns: {
+        chrom: v.chrom,
+        start: v.pos,
+        label: rows.map((i) => variantLabel(v, i)),
+        group: rows.map((i) => variantClass(v, i)),
+      },
+      meta: { groups: variantClasses(v, rows) },
+    },
+    options: {
+      assembly: "hg19",
+      layout: "stacked",
+      density: true,
+      legendTitle: "variant",
+      title: "Somatic variants of an AML cohort",
+      subtitle: `TCGA LAML on ${v.genome}: ${count(rows.length)} variants of ${v.samples.length} patients by class, and their number per Mb`,
+    },
+  };
+}
+
+/** The copy number of every patient of the cohort, one row each. */
+export function lamlCnHeatmap(c: LamlCn): Plot<GenomeOptions> {
+  const k = c.cohort;
+  const name = k.sample.map((i) => k.samples[i] as string);
+  return {
+    data: {
+      columns: {
+        chrom: k.chrom,
+        start: k.start,
+        end: k.end,
+        value: k.value,
+        label: name,
+        group: name,
+      },
+      meta: { groups: k.samples },
+    },
+    options: {
+      kind: "matrix",
+      assembly: "hg19",
+      legendTitle: "segment mean",
+      yLabel: `${k.samples.length} patients`,
+      title: "Copy number of an AML cohort",
+      subtitle: `TCGA LAML on ${c.genome}: ${count(k.chrom.length)} CBS segments, one row per patient`,
+    },
+  };
+}
+
+/**
+ * `n` variants drawn from the TCGA LAML cohort again and again, each moved
+ * by about 1 Mb, with their classes.
+ */
+export function karyotypeScale(
+  v: LamlVariants,
+  n = 100_000,
+): Plot<KaryotypeOptions> {
+  const r = seededRandom(91);
+  const z = normals(93);
+  const chrom: string[] = new Array(n);
+  const start = new Float64Array(n);
+  const group: string[] = new Array(n);
+  for (let i = 0; i < n; i += 1) {
+    const j = Math.floor(r() * v.chrom.length);
+    chrom[i] = v.chrom[j] as string;
+    start[i] = Math.max(1, Math.round((v.pos[j] as number) + 1e6 * z()));
+    group[i] = variantClass(v, j);
+  }
+  return {
+    data: {
+      columns: { chrom, start, group },
+      meta: {
+        groups: variantClasses(
+          v,
+          v.chrom.map((_, i) => i),
+        ),
+      },
+    },
+    options: {
+      assembly: "hg19",
+      density: true,
+      legendTitle: "variant",
+      title: `Scale test: ${count(n)} variants on a karyotype`,
+      subtitle: `Variants drawn from the ${count(v.chrom.length)} of TCGA LAML, each moved by about 1 Mb`,
+    },
+  };
+}
+
+/**
+ * `samples` patients drawn from the TCGA LAML cohort again and again, each
+ * whole, with its breakpoints moved by about 1 Mb and its segment means by
+ * about 0.05, one row each.
+ */
+export function cnHeatmapScale(c: LamlCn, samples = 2000): Plot<GenomeOptions> {
+  const k = c.cohort;
+  const r = seededRandom(95);
+  const z = normals(97);
+  const rows = k.samples.map(() => [] as number[]);
+  k.sample.forEach((s, i) => {
+    rows[s]?.push(i);
+  });
+  const chrom: string[] = [];
+  const start: number[] = [];
+  const end: number[] = [];
+  const value: number[] = [];
+  const group: string[] = [];
+  const names: string[] = [];
+  for (let p = 0; p < samples; p += 1) {
+    const s = Math.floor(r() * k.samples.length);
+    const name = `${k.samples[s]}.${p + 1}`;
+    names.push(name);
+    for (const j of rows[s] ?? []) {
+      const a = Math.max(1, Math.round((k.start[j] as number) + 1e6 * z()));
+      const b = Math.max(
+        a + 1000,
+        Math.round((k.end[j] as number) + 1e6 * z()),
+      );
+      chrom.push(k.chrom[j] as string);
+      start.push(a);
+      end.push(b);
+      value.push((k.value[j] as number) + 0.05 * z());
+      group.push(name);
+    }
+  }
+  return {
+    data: {
+      columns: {
+        chrom,
+        start: Float64Array.from(start),
+        end: Float64Array.from(end),
+        value: Float32Array.from(value),
+        label: group,
+        group,
+      },
+      meta: { groups: names },
+    },
+    options: {
+      kind: "matrix",
+      assembly: "hg19",
+      legendTitle: "segment mean",
+      yLabel: `${count(samples)} patients`,
+      title: `Scale test: copy number of ${count(samples)} patients`,
+      subtitle: `Patients drawn from the ${k.samples.length} of TCGA LAML, breakpoints and means moved a little, ${count(chrom.length)} segments`,
     },
   };
 }

@@ -18,6 +18,13 @@
  *   take the two `chromColors` by turns from one chromosome to the next,
  *   or a colour per group. With `yScale: "log"` the value axis is a log
  *   scale, for values such as the distance between two mutations.
+ * - `"matrix"`: one row per group, such as the samples of a cohort, with
+ *   each stretch filled in its row on the diverging scale of segments: a
+ *   heatmap of copy number with the genome across. The chromosomes are
+ *   named above the rows, in a strip of two shades, and the group names
+ *   are left of the rows when each row is tall enough for one. Where the
+ *   rows are thinner than a pixel, or the stretches narrower, a pixel takes
+ *   the value farthest from 0 of those on it.
  *
  * The chromosomes are those of the assembly (`assembly`, hg19 or hg38) or
  * of `chromSizes`, in bands of two shades, with their names under the
@@ -33,7 +40,8 @@
  * and segments that land on the same pixels in the same colour draw once,
  * so the cost follows the pixels, not the rows. Points are drawn with
  * WebGL, so millions of them pan and zoom at once; without WebGL they are
- * drawn on the canvas. The axes, the names, the
+ * drawn on the canvas. A matrix is drawn as an image of one pixel per
+ * group and pixel column. The axes, the names, the
  * labels and the legend are an SVG overlay. The tooltip names the row
  * under the pointer: its label, its locus and its value.
  *
@@ -112,11 +120,21 @@ import type { Buffer as GLBuffer, DrawCommand, Regl, Texture2D } from "regl";
 import type { PlotArea } from "../core/stack.js";
 
 export type { ChromSizes } from "../core/genome.js";
+export {
+  divergingSteps,
+  fittedLimit,
+  niceCeil,
+  numbers,
+} from "../core/genome.js";
 
 import {
   type ChromSizes,
   type GenomeLayout,
   chromAt,
+  divergingSteps,
+  fittedLimit,
+  niceCeil,
+  numbers,
   chromIndex,
   chromKey,
   formatLocus,
@@ -137,7 +155,7 @@ import {
 import { type TitleOptions, titleGaps, withTitles } from "../core/titles.js";
 
 /** How a genome plot draws its rows. */
-export type GenomeKind = "segments" | "bars" | "points";
+export type GenomeKind = "segments" | "bars" | "points" | "matrix";
 /** What colours the marks of a genome plot. */
 export type GenomeColorBy = "value" | "sign" | "group" | "chromosome";
 
@@ -151,7 +169,7 @@ export interface GenomeRefLine {
 
 export interface GenomeOptions extends TitleOptions {
   /**
-   * "segments" (the default), "bars" or "points"; see the module
+   * "segments" (the default), "bars", "points" or "matrix"; see the module
    * documentation.
    */
   kind: GenomeKind;
@@ -180,8 +198,8 @@ export interface GenomeOptions extends TitleOptions {
    */
   region: string | null;
   /**
-   * What colours the marks: "value" (the default for segments), a
-   * diverging scale around 0 with a colour bar; "sign" (the default for
+   * What colours the marks: "value" (the default for segments and the
+   * only one for a matrix), a diverging scale around 0 with a colour bar; "sign" (the default for
    * bars), `gainColor` above 0 and `lossColor` below it; "group", a colour
    * per group from `meta.groupColors` or `theme.categorical`, with a
    * legend (the default for points with groups); "chromosome", the two
@@ -195,7 +213,7 @@ export interface GenomeOptions extends TitleOptions {
   lossColor: string;
   /**
    * The colour of 0 on the diverging scale. null takes a grey that shows
-   * on the theme background.
+   * on the theme background, and a near white in a matrix.
    */
   neutralColor: string | null;
   /**
@@ -238,7 +256,10 @@ export interface GenomeOptions extends TitleOptions {
   zoom: boolean;
   /** Where the legend goes: "top" (the default), "right", "bottom" or "none". */
   legendPosition: LegendPosition;
-  /** The legend title; empty takes `yLabel` for a colour bar. */
+  /**
+   * The legend title; empty takes `yLabel` for a colour bar, except in a
+   * matrix, whose `yLabel` names the rows.
+   */
   legendTitle: string;
   theme: Partial<PlotomicsTheme>;
 }
@@ -286,6 +307,8 @@ const SVG_NS = "http://www.w3.org/2000/svg";
 export const MIN_SPAN = 10_000;
 /** Steps of the diverging scale a segment's colour is drawn from. */
 const BINS = 41;
+/** The colour of 0 in a matrix when `neutralColor` is null. */
+const MATRIX_NEUTRAL = "#F7F7F7";
 /** Opacity of the band behind every other chromosome. */
 const BAND_OPACITY = 0.55;
 /** Space in px between a peak label and the marks or other labels. */
@@ -347,88 +370,6 @@ void main() {
 // ---------------------------------------------------------------------------
 // Pure helpers (unit-tested without a DOM; see test/genome.test.ts)
 // ---------------------------------------------------------------------------
-
-/** A column as numbers: null and undefined become NaN. */
-export function numbers(
-  col: ArrayLike<unknown> | undefined,
-): ArrayLike<number> {
-  if (!col) return new Float64Array(0);
-  if (ArrayBuffer.isView(col)) return col as unknown as ArrayLike<number>;
-  const out = new Float64Array(col.length);
-  for (let i = 0; i < col.length; i += 1) {
-    const v = col[i];
-    out[i] = typeof v === "number" ? v : Number.NaN;
-  }
-  return out;
-}
-
-/**
- * The value that takes the full colour of a diverging scale fitted to
- * `values`: the `q` quantile of their absolute values, rounded up to one
- * or two significant digits of 1, 1.5, 2, 2.5, 3, 4, 5, 6, 8 or 10 times a
- * power of ten. 1 with no value above 0.
- */
-export function fittedLimit(values: ArrayLike<number>, q = 0.98): number {
-  const a = new Float64Array(values.length);
-  let m = 0;
-  let top = 0;
-  for (let i = 0; i < values.length; i += 1) {
-    const v = Math.abs(values[i] as number);
-    if (!Number.isFinite(v)) continue;
-    a[m] = v;
-    m += 1;
-    if (v > top) top = v;
-  }
-  if (!m) return 1;
-  const at = kthSmallest(a, m, Math.min(m - 1, Math.floor(q * (m - 1) + 0.5)));
-  if (!(at > 0)) return top > 0 ? niceCeil(top) : 1;
-  return niceCeil(at);
-}
-
-/**
- * The `k`-th smallest of the first `m` values of `a`, counted from 0, by
- * quickselect: in linear time, where a sort of millions of values takes
- * seconds. The values of `a` change order.
- */
-function kthSmallest(a: Float64Array, m: number, k: number): number {
-  let lo = 0;
-  let hi = m - 1;
-  while (hi > lo) {
-    // The median of the first, middle and last value as the pivot.
-    const x = a[lo] as number;
-    const y = a[(lo + hi) >> 1] as number;
-    const z = a[hi] as number;
-    const pivot =
-      x < y ? (y < z ? y : x < z ? z : x) : x < z ? x : y < z ? z : y;
-    let i = lo;
-    let j = hi;
-    while (i <= j) {
-      while ((a[i] as number) < pivot) i += 1;
-      while ((a[j] as number) > pivot) j -= 1;
-      if (i <= j) {
-        const s = a[i] as number;
-        a[i] = a[j] as number;
-        a[j] = s;
-        i += 1;
-        j -= 1;
-      }
-    }
-    if (k <= j) hi = j;
-    else if (k >= i) lo = i;
-    else return a[k] as number;
-  }
-  return a[k] as number;
-}
-
-/** `v` rounded up to 1, 1.5, 2, 2.5, 3, 4, 5, 6, 8 or 10 times a power of ten. */
-export function niceCeil(v: number): number {
-  if (!(v > 0) || !Number.isFinite(v)) return 1;
-  const p = 10 ** Math.floor(Math.log10(v));
-  for (const m of [1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10]) {
-    if (m * p >= v * (1 - 1e-9)) return Number((m * p).toPrecision(3));
-  }
-  return 10 * p;
-}
 
 /**
  * The range of values shown when none is given: from the lowest to the
@@ -699,28 +640,6 @@ export function placePeakLabels(
   return placed;
 }
 
-/**
- * Colours of a diverging scale through three RGB stops, `n` steps from the
- * low end to the high end, as CSS colours.
- */
-export function divergingSteps(
-  low: readonly number[],
-  mid: readonly number[],
-  high: readonly number[],
-  n: number,
-): string[] {
-  const out: string[] = [];
-  for (let i = 0; i < n; i += 1) {
-    const t = n > 1 ? i / (n - 1) : 0.5;
-    const [a, b, u] = t < 0.5 ? [low, mid, t * 2] : [mid, high, t * 2 - 1];
-    const c = [0, 1, 2].map((k) =>
-      Math.round((a[k] as number) + ((b[k] as number) - (a[k] as number)) * u),
-    );
-    out.push(`rgb(${c[0]}, ${c[1]}, ${c[2]})`);
-  }
-  return out;
-}
-
 // ---------------------------------------------------------------------------
 // Model: the rows on the genome axis
 // ---------------------------------------------------------------------------
@@ -980,7 +899,9 @@ const createUntitled: PlotomicsFactory<GenomeOptions, GenomeInstance> = (
   // A change of emphasis moves no mark, so it keeps the map of hover hits.
   const emphasis = createEmphasis(() => draw(true));
 
+  const isMatrix = () => opts.kind === "matrix";
   function colorBy(): GenomeColorBy {
+    if (isMatrix()) return "value";
     if (opts.colorBy) return opts.colorBy;
     if (opts.kind === "bars") return "sign";
     if (opts.kind === "points") return model.group ? "group" : "chromosome";
@@ -1048,7 +969,11 @@ const createUntitled: PlotomicsFactory<GenomeOptions, GenomeInstance> = (
       const b = c ? colourBytes(c, el) : null;
       return b ? [b[0], b[1], b[2]] : fallback;
     };
-    const mid = rgb(opts.neutralColor ?? MISSING_GREY, [187, 187, 187]);
+    // A matrix fills its cells, so 0 is near white there, as in a heatmap.
+    const neutral =
+      opts.neutralColor ??
+      (opts.kind === "matrix" ? MATRIX_NEUTRAL : MISSING_GREY);
+    const mid = rgb(neutral, [187, 187, 187]);
     steps = divergingSteps(
       rgb(opts.lossColor, [33, 102, 172]),
       mid,
@@ -1189,7 +1114,7 @@ const createUntitled: PlotomicsFactory<GenomeOptions, GenomeInstance> = (
           position: where,
           color: rampColour,
           ticks: linearRampTicks(-limit, limit),
-          title: opts.legendTitle || opts.yLabel,
+          title: opts.legendTitle || (isMatrix() ? "" : opts.yLabel),
           maxWidth,
           maxHeight,
           theme,
@@ -1216,6 +1141,10 @@ const createUntitled: PlotomicsFactory<GenomeOptions, GenomeInstance> = (
     const lt = lb && where === "top" ? lb.height + 8 : 0;
     const lbot = lb && where === "bottom" ? lb.height + 8 : 0;
     const half = Math.ceil(0.6 * sizes.label);
+    if (isMatrix()) {
+      fitMatrixMargins(tick, titleRoom, lw, lt, lbot, half);
+      return;
+    }
     margin.top = 4 + half + lt;
     margin.bottom =
       tick + Math.ceil(1.3 * sizes.label) + titleRoom(opts.xLabel) + lbot;
@@ -1232,6 +1161,192 @@ const createUntitled: PlotomicsFactory<GenomeOptions, GenomeInstance> = (
     margin.right = Math.max(8, half, Math.ceil(refRoom)) + lw;
     margin.left = Math.min(margin.left, Math.floor(0.45 * width));
     margin.bottom = Math.min(margin.bottom, Math.floor(0.6 * height));
+  }
+
+  // ---- matrix: one row per group ----
+  /** The px of the strip of chromosome shades over a matrix. */
+  const STRIP = 6;
+  const matrixRows = () => Math.max(1, model.groups.length);
+  const rowH = () => rectH() / matrixRows();
+  /** The row of mark `s` in a matrix, -1 for none. */
+  const rowOf = (s: number) => (model.group ? (model.group[s] as number) : 0);
+  /** Whether each row of a matrix is tall enough for its name. */
+  const rowNamesFit = () =>
+    model.groups.length > 0 && rowH() >= 1.15 * sizes.label;
+  function fitMatrixMargins(
+    tick: number,
+    titleRoom: (s: string) => number,
+    lw: number,
+    lt: number,
+    lbot: number,
+    half: number,
+  ) {
+    // The genome axis above the rows: names, ticks and the strip.
+    margin.top =
+      4 +
+      lt +
+      titleRoom(opts.xLabel) +
+      Math.ceil(1.3 * sizes.label) +
+      tick +
+      STRIP +
+      2;
+    margin.bottom = 6 + lbot;
+    const yTitle = opts.yLabel ? yTitleX() + 0.3 * sizes.axisTitle + 4 : 0;
+    let names = 0;
+    if (rowNamesFit()) {
+      let widest = 0;
+      for (const g of model.groups) widest = Math.max(widest, tw(g));
+      names = Math.min(Math.ceil(widest + 6), Math.floor(0.3 * width));
+    }
+    margin.left = Math.max(8, Math.ceil(names + yTitle + 2));
+    margin.right = Math.max(8, half) + lw;
+    margin.left = Math.min(margin.left, Math.floor(0.45 * width));
+    margin.top = Math.min(margin.top, Math.floor(0.6 * height));
+  }
+  /** The offscreen image of a matrix: one pixel per row of pixels and column. */
+  let matrixCanvas: HTMLCanvasElement | null = null;
+  function drawMatrix(ctx: CanvasRenderingContext2D) {
+    const k = dpr();
+    const W = Math.max(1, Math.round(rectW() * k));
+    const rows = matrixRows();
+    // Rows thinner than a pixel share one: as many image rows as pixels.
+    const H = Math.max(1, Math.min(rows, Math.round(rectH() * k)));
+    const best = new Float32Array(W * H).fill(Number.NaN);
+    const [v0, v1] = view;
+    const per = W / (v1 - v0);
+    for (let s = 0; s < model.n; s += 1) {
+      const r = rowOf(s);
+      if (r < 0) continue;
+      const a = model.g0[s] as number;
+      const b = model.g1[s] as number;
+      if (b < v0 || a > v1) continue;
+      const c0 = Math.max(0, Math.floor((a - v0) * per));
+      const c1 = Math.min(W - 1, Math.max(c0, Math.ceil((b - v0) * per) - 1));
+      const v = model.val[s] as number;
+      const av = Math.abs(v);
+      const off = Math.min(H - 1, Math.floor((r * H) / rows)) * W;
+      for (let c = c0; c <= c1; c += 1) {
+        const cur = best[off + c] as number;
+        if (!(Math.abs(cur) >= av)) best[off + c] = v;
+      }
+    }
+    const lut = new Uint8ClampedArray(4 * BINS);
+    steps.forEach((col, i) => {
+      const b = colourBytes(col, el) ?? [187, 187, 187, 255];
+      lut.set([b[0], b[1], b[2], 255], 4 * i);
+    });
+    const img = new ImageData(W, H);
+    const px = img.data;
+    for (let i = 0; i < W * H; i += 1) {
+      const v = best[i] as number;
+      if (v !== v) continue;
+      const t = 0.5 + v / (2 * limit);
+      const key = Math.max(0, Math.min(BINS - 1, Math.round(t * (BINS - 1))));
+      px[4 * i] = lut[4 * key] as number;
+      px[4 * i + 1] = lut[4 * key + 1] as number;
+      px[4 * i + 2] = lut[4 * key + 2] as number;
+      px[4 * i + 3] = 255;
+    }
+    matrixCanvas ??= document.createElement("canvas");
+    matrixCanvas.width = W;
+    matrixCanvas.height = H;
+    matrixCanvas.getContext("2d")?.putImageData(img, 0, 0);
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(matrixCanvas, margin.left, margin.top, rectW(), rectH());
+    ctx.imageSmoothingEnabled = true;
+    // A line of the background between two chromosomes.
+    if (setCanvasColour(ctx, "strokeStyle", theme.background, el)) {
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      const c0 = Math.max(0, chromAt(layout, view[0]));
+      const c1 = chromAt(layout, view[1]);
+      for (let c = c0 + 1; c <= c1; c += 1) {
+        const g = layout.offsets[c] as number;
+        if (g <= view[0] || g >= view[1]) continue;
+        const x = Math.round(xOf(g)) + 0.5;
+        ctx.moveTo(x, margin.top);
+        ctx.lineTo(x, margin.top + rectH());
+      }
+      ctx.stroke();
+    }
+  }
+  /** The strip of two shades over a matrix, one per chromosome. */
+  function drawStrip(ctx: CanvasRenderingContext2D) {
+    const y = margin.top - STRIP - 1;
+    const c0 = Math.max(0, chromAt(layout, view[0]));
+    const c1 = chromAt(layout, view[1]);
+    for (let c = c0; c <= c1; c += 1) {
+      const colour = c % 2 === 0 ? theme.muted : theme.grid;
+      if (!setCanvasColour(ctx, "fillStyle", colour, el)) continue;
+      const x0 = Math.max(margin.left, xOf(layout.offsets[c] as number));
+      const x1 = Math.min(
+        margin.left + rectW(),
+        xOf(layout.offsets[c + 1] as number),
+      );
+      if (x1 > x0) ctx.fillRect(x0, y, x1 - x0, STRIP);
+    }
+  }
+  /** The marks of each row of a matrix, by start; built on hover. */
+  let rowMarks: { start: Int32Array; idx: Int32Array } | null = null;
+  function buildRowMarks() {
+    const rows = matrixRows();
+    const start = new Int32Array(rows + 1);
+    for (let s = 0; s < model.n; s += 1) {
+      const r = rowOf(s);
+      if (r >= 0) start[r + 1] = (start[r + 1] as number) + 1;
+    }
+    for (let r = 0; r < rows; r += 1) {
+      start[r + 1] = (start[r + 1] as number) + (start[r] as number);
+    }
+    const fill = start.slice(0, rows);
+    const idx = new Int32Array(start[rows] as number);
+    for (let s = 0; s < model.n; s += 1) {
+      const r = rowOf(s);
+      if (r < 0) continue;
+      idx[fill[r] as number] = s;
+      fill[r] = (fill[r] as number) + 1;
+    }
+    for (let r = 0; r < rows; r += 1) {
+      const part = idx.subarray(start[r] as number, start[r + 1] as number);
+      part.sort((p, q) => (model.g0[p] as number) - (model.g0[q] as number));
+    }
+    return { start, idx };
+  }
+  /** The mark of a matrix under px (x, y): the one farthest from 0 on it. */
+  function matrixMarkAt(x: number, y: number): number {
+    const rows = matrixRows();
+    const r = Math.min(rows - 1, Math.floor((y - margin.top) / rowH()));
+    if (r < 0) return -1;
+    rowMarks ??= buildRowMarks();
+    const span = (view[1] - view[0]) / rectW();
+    const g = view[0] + (x - margin.left) * span;
+    const lo = g - span / 2;
+    const hi = g + span / 2;
+    const from = rowMarks.start[r] as number;
+    const to = rowMarks.start[r + 1] as number;
+    // The last mark that starts at or before `hi`.
+    let a = from;
+    let b = to - 1;
+    let k = from - 1;
+    while (a <= b) {
+      const m = (a + b) >>> 1;
+      if ((model.g0[rowMarks.idx[m] as number] as number) <= hi) {
+        k = m;
+        a = m + 1;
+      } else b = m - 1;
+    }
+    let best = -1;
+    for (let j = k; j >= from && j > k - 256; j -= 1) {
+      const s = rowMarks.idx[j] as number;
+      if ((model.g1[s] as number) < lo) continue;
+      if (
+        best < 0 ||
+        Math.abs(model.val[s] as number) > Math.abs(model.val[best] as number)
+      ) {
+        best = s;
+      }
+    }
+    return best;
   }
 
   function layoutCanvas() {
@@ -1271,6 +1386,7 @@ const createUntitled: PlotomicsFactory<GenomeOptions, GenomeInstance> = (
     if (!sameMarks) {
       hits = null;
       pointCols = null;
+      rowMarks = null;
     }
     resetButton.place(
       { left: margin.left, top: margin.top, width: rectW(), height: rectH() },
@@ -1284,16 +1400,20 @@ const createUntitled: PlotomicsFactory<GenomeOptions, GenomeInstance> = (
     ctx.beginPath();
     ctx.rect(margin.left, margin.top, rectW(), rectH());
     ctx.clip();
-    drawBands(ctx);
-    drawGrid(ctx);
+    if (!isMatrix()) {
+      drawBands(ctx);
+      drawGrid(ctx);
+    }
     const points = opts.kind === "points";
     if (model.n > 0) {
-      if (opts.kind === "bars") drawBars(ctx);
+      if (isMatrix()) drawMatrix(ctx);
+      else if (opts.kind === "bars") drawBars(ctx);
       else if (points) drawPoints(ctx);
       else drawSegments(ctx);
     }
     if (!points || model.n === 0) clearGL();
     ctx.restore();
+    if (isMatrix()) drawStrip(ctx);
     drawOverlay();
     drawHover();
   }
@@ -1868,9 +1988,31 @@ const createUntitled: PlotomicsFactory<GenomeOptions, GenomeInstance> = (
     const w = rectW();
     const h = rectH();
     const mid = 0.35 * sizes.label;
-    // Value axis: a domain line, outward ticks and muted labels.
-    const vt = valueTicks();
-    svg.appendChild(line(x0 - 0.5, y0, x0 - 0.5, y0 + h, ax.domainColor));
+    const matrix = isMatrix();
+    // Value axis: a domain line, outward ticks and muted labels; the names
+    // of the rows in a matrix.
+    const vt = matrix ? { ticks: [], labels: [] } : valueTicks();
+    if (!matrix) {
+      svg.appendChild(line(x0 - 0.5, y0, x0 - 0.5, y0 + h, ax.domainColor));
+    } else if (rowNamesFit()) {
+      const rh = rowH();
+      const room = Math.max(
+        0,
+        x0 - 6 - (opts.yLabel ? yTitleX() + 0.3 * sizes.axisTitle + 4 : 0),
+      );
+      model.groups.forEach((g, r) => {
+        const t = text(
+          x0 - 4,
+          y0 + (r + 0.5) * rh + mid,
+          fitText(g, room, sizes.label, theme.fontFamily),
+          ax.labelColor,
+          "end",
+          sizes.label,
+        );
+        t.setAttribute("data-genome-row", "");
+        svg.appendChild(t);
+      });
+    }
     vt.ticks.forEach((t, k) => {
       const y = yOf(t);
       svg.appendChild(line(x0 - ax.tickLength, y, x0, y, ax.tickColor));
@@ -1887,14 +2029,17 @@ const createUntitled: PlotomicsFactory<GenomeOptions, GenomeInstance> = (
     });
     // The zero line, when 0 is in view and not the bottom edge.
     const [d0, d1] = valueDomain();
-    if (d0 < 0 && d1 > 0) {
+    if (!matrix && d0 < 0 && d1 > 0) {
       const z = Math.round(yOf(0)) + 0.5;
       svg.appendChild(line(x0, z, x0 + w, z, ax.domainColor));
     }
-    // The genome axis under the plot.
-    const yAxis = y0 + h + 0.5;
+    // The genome axis under the plot, or over the strip of a matrix.
+    const yAxis = matrix ? y0 - STRIP - 1.5 : y0 + h + 0.5;
+    const tickTo = matrix ? yAxis - ax.tickLength : yAxis + ax.tickLength;
     svg.appendChild(line(x0, yAxis, x0 + w, yAxis, ax.domainColor));
-    const labelY = y0 + h + ax.tickLength + ax.tickPadding + sizes.label;
+    const labelY = matrix
+      ? yAxis - ax.tickLength - ax.tickPadding - 0.25 * sizes.label
+      : y0 + h + ax.tickLength + ax.tickPadding + sizes.label;
     if (layout.total > 0) {
       if (namesMode()) {
         // A tick at each chromosome boundary, a name under each that fits.
@@ -1904,9 +2049,7 @@ const createUntitled: PlotomicsFactory<GenomeOptions, GenomeInstance> = (
           const g = layout.offsets[c] as number;
           if (g < view[0] || g > view[1]) continue;
           const x = Math.round(xOf(g)) + 0.5;
-          svg.appendChild(
-            line(x, y0 + h, x, y0 + h + ax.tickLength, ax.tickColor),
-          );
+          svg.appendChild(line(x, yAxis, x, tickTo, ax.tickColor));
         }
         const names = chromNamesThatFit(
           layout,
@@ -1947,9 +2090,7 @@ const createUntitled: PlotomicsFactory<GenomeOptions, GenomeInstance> = (
         }
         ticks.forEach((t, k) => {
           const x = xOf(t.at);
-          svg.appendChild(
-            line(x, y0 + h, x, y0 + h + ax.tickLength, ax.tickColor),
-          );
+          svg.appendChild(line(x, yAxis, x, tickTo, ax.tickColor));
           if (!shown.has(k)) return;
           const half = tw(t.label) / 2;
           const a = Math.max(x0, Math.min(x - half, x0 + w - 2 * half));
@@ -1969,7 +2110,7 @@ const createUntitled: PlotomicsFactory<GenomeOptions, GenomeInstance> = (
     // Reference lines, their labels right of the plot.
     const taken: [number, number][] = [];
     const avoid: { x0: number; y0: number; x1: number; y1: number }[] = [];
-    for (const r of refLines()) {
+    for (const r of matrix ? [] : refLines()) {
       const y = Number(r.y);
       if (y < d0 || y > d1) continue;
       const py = Math.round(yOf(y)) + 0.5;
@@ -1993,7 +2134,7 @@ const createUntitled: PlotomicsFactory<GenomeOptions, GenomeInstance> = (
       );
     }
     // Labels on places of the genome, such as peak genes.
-    if (model.labels.length) {
+    if (model.labels.length && !matrix) {
       const items = model.labels
         .map((l, k) => ({ l, k }))
         .filter(({ l }) => l.g >= view[0] && l.g <= view[1])
@@ -2043,12 +2184,15 @@ const createUntitled: PlotomicsFactory<GenomeOptions, GenomeInstance> = (
         svg.appendChild(t);
       }
     }
-    // Axis titles: x under the axis, y upright left of it.
+    // Axis titles: x under the axis (over it in a matrix), y upright left
+    // of it.
     if (opts.xLabel) {
       svg.appendChild(
         text(
           x0 + w / 2,
-          labelY + 0.3 * sizes.label + 1.1 * sizes.axisTitle + 2,
+          matrix
+            ? labelY - sizes.label - 0.3 * sizes.axisTitle - 2
+            : labelY + 0.3 * sizes.label + 1.1 * sizes.axisTitle + 2,
           fitText(opts.xLabel, w, sizes.axisTitle, theme.fontFamily),
           theme.foreground,
           "middle",
@@ -2184,6 +2328,7 @@ const createUntitled: PlotomicsFactory<GenomeOptions, GenomeInstance> = (
       return -1;
     }
     if (opts.kind === "points") return pointAt(x, y);
+    if (isMatrix()) return matrixMarkAt(x, y);
     if (!hits) hits = buildHits();
     const W = Math.max(1, Math.ceil(width));
     const H = Math.max(1, Math.ceil(height));
@@ -2229,7 +2374,14 @@ const createUntitled: PlotomicsFactory<GenomeOptions, GenomeInstance> = (
       return;
     }
     const r = document.createElementNS(SVG_NS, "rect");
-    if (opts.kind === "bars") {
+    if (isMatrix()) {
+      const rh = rowH();
+      const top = margin.top + rowOf(s) * rh;
+      r.setAttribute("x", String(x0 - 1));
+      r.setAttribute("y", String(top - 1));
+      r.setAttribute("width", String(Math.max(2, x1 - x0 + 2)));
+      r.setAttribute("height", String(Math.max(2, rh + 2)));
+    } else if (opts.kind === "bars") {
       const base = yOf(0);
       r.setAttribute("x", String(x0 - 1));
       r.setAttribute("y", String(Math.min(y, base)));
@@ -2264,7 +2416,7 @@ const createUntitled: PlotomicsFactory<GenomeOptions, GenomeInstance> = (
       lines.push(`<b>${escapeHTML(String(name))}</b>`);
     }
     lines.push(escapeHTML(locus));
-    const vLabel = opts.yLabel || "value";
+    const vLabel = (isMatrix() ? opts.legendTitle : opts.yLabel) || "value";
     const v = model.raw ? model.raw[s] : model.val[s];
     lines.push(`${escapeHTML(vLabel)}: ${formatValue(v as number)}`);
     if (model.group) {
@@ -2351,7 +2503,7 @@ const createUntitled: PlotomicsFactory<GenomeOptions, GenomeInstance> = (
     if (s !== hoverMark) {
       hoverMark = s;
       drawHover();
-      if (model.group && model.n <= EMPHASIS_MAX) {
+      if (model.group && model.n <= EMPHASIS_MAX && !isMatrix()) {
         const g = s >= 0 ? (model.group[s] as number) : -1;
         emphasis.hover(g >= 0 ? (model.groups[g] ?? null) : null);
       }
