@@ -156,6 +156,8 @@ fishplot(fractions,
 # and straight lines between the time points.
 fishplot(fractions,
   parents = c(0, 1, 1, 3, 4), shape = "polygon", show_tree = FALSE,
-  time_label = "sample"
+  time_label = "sample",
+  title = "Clones of AML1 at diagnosis and relapse",
+  subtitle = "AML1, five clones from clonevol, straight lines between samples"
 )
 }

@@ -208,45 +208,53 @@ in a linked volcano stands out in the network, and a node clicked in the
 network is selected in the volcano.
 }
 \examples{
-# A generated gene network: genes in modules, with a few hubs. The genes
-# are not real. Each gene joins the network with links to 1 to 3 genes
-# already in it, mostly of its own module, and more often to genes that
-# have many links already, so a few genes collect most of them, as in real
-# networks. No gene links to itself, and no pair of genes links twice.
-generate_network <- function(n = 150) {
-  modules <- c("interferon", "cell cycle", "ribosome", "extracellular matrix",
-               "oxidative phosphorylation", "unfolded protein")
-  module <- sample(modules, n, replace = TRUE,
-                   prob = c(0.25, 0.2, 0.2, 0.15, 0.12, 0.08))
-  degree <- integer(n)
-  from <- to <- integer(0)
-  for (i in 2:n) {
-    pool <- seq_len(i - 1)
-    own <- pool[module[pool] == module[i]]
-    if (length(own) > 0 && runif(1) < 0.9) pool <- own
-    k <- min(length(pool), sample(1:3, 1, prob = c(0.5, 0.3, 0.2)))
-    pick <- pool[sample.int(length(pool), k, prob = degree[pool] + 1)]
-    from <- c(from, rep(i, k))
-    to <- c(to, pick)
-    degree[i] <- degree[i] + k
-    degree[pick] <- degree[pick] + 1L
-  }
-  ids <- sprintf("gene\%03d", seq_len(n))
-  list(
-    nodes = data.frame(
-      id = ids,
-      group = factor(module, levels = modules),
-      size = round(2 + 1.2 * sqrt(degree), 1)
-    ),
-    edges = data.frame(source = ids[from], target = ids[to])
+# The STRING 12.5 network (CC BY 4.0) of the airway genes that respond to
+# dexamethasone: adjusted p < 0.01 and |log2 FC| of 1 or more in DESeq2
+# (Himes et al. 2014), linked at a combined score of 0.7 or more. Here are
+# 19 of its 20 genes with the most partners, those linked to another of
+# the 20, and the 32 links between them. `partners` counts the links of
+# each gene among all 424 linked genes of the network.
+genes <- data.frame(
+  id = c(
+    "JUN", "GNG2", "PPARG", "COL1A1", "ESR1", "COL4A1", "BRCA1", "ACTA2",
+    "ITGA2", "PIK3R1", "ACTG2", "ITGA8", "FOXO1", "FOXO3", "ATF3",
+    "PLCG2", "TUBA4A", "TUBA1A", "ITGA11"
+  ),
+  value = c(
+    -1.21, -1.11, 1.04, -1.31, -1.17, 1.31, -1.21, 1.14, -1.02, 1.54,
+    1.63, 1.18, 2.23, 1.26, 1.92, 1.63, -1.56, -1.22, -1.72
+  ),
+  partners = c(
+    19, 19, 18, 16, 14, 13, 12, 12, 12, 12, 11, 11, 11, 11, 10, 10, 10,
+    10, 10
   )
-}
-
-set.seed(1)
-net <- generate_network(150)
-# The size of each node grows with its number of links.
-network(net$nodes, net$edges,
-  title = "Gene modules and their hubs",
-  subtitle = "generated data, 150 genes in 6 modules"
+)
+links <- data.frame(
+  source = c(
+    "ACTA2", "ACTA2", "ACTA2", "ACTA2", "COL1A1", "ITGA8", "COL1A1",
+    "COL1A1", "TUBA4A", "TUBA4A", "FOXO3", "PPARG", "PPARG", "ITGA2",
+    "ITGA11", "PIK3R1", "ITGA8", "ITGA11", "ITGA8", "PIK3R1", "FOXO3",
+    "ESR1", "ATF3", "BRCA1", "ESR1", "ITGA8", "ESR1", "ACTG2", "ESR1",
+    "BRCA1", "BRCA1", "PIK3R1"
+  ),
+  target = c(
+    "COL1A1", "TUBA4A", "TUBA1A", "ACTG2", "COL4A1", "COL1A1", "ITGA11",
+    "ITGA2", "ACTG2", "TUBA1A", "PPARG", "FOXO1", "JUN", "COL4A1",
+    "ITGA2", "ITGA2", "ITGA2", "COL4A1", "ITGA11", "GNG2", "FOXO1",
+    "FOXO3", "JUN", "JUN", "JUN", "COL4A1", "FOXO1", "TUBA1A", "PIK3R1",
+    "ESR1", "PIK3R1", "PLCG2"
+  ),
+  weight = c(
+    0.888, 0.894, 0.922, 0.999, 0.74, 0.777, 0.94, 0.992, 0.894, 0.999,
+    0.702, 0.871, 0.932, 0.898, 0.912, 0.915, 0.918, 0.796, 0.924, 0.847,
+    0.938, 0.961, 0.999, 0.907, 0.997, 0.754, 0.96, 0.932, 0.987, 0.999,
+    0.745, 0.99
+  )
+)
+network(genes, links,
+  colormap = "rdbu", legend_title = "log2 fold change",
+  size_by = "partners", size_title = "STRING partners",
+  title = "STRING hubs of the dexamethasone response",
+  subtitle = "airway, 19 hub genes coloured by log2 fold change, sized by partners"
 )
 }
