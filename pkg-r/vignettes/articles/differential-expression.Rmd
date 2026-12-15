@@ -162,4 +162,8 @@ In a Shiny app, `input$<output_id>_selected` holds the rows of the selected
 genes, so `de[input$vol_selected + 1, ]` is their part of the results
 table. The [Shiny article](shiny.html) shows the whole app.
 
+The article [Gene networks](network-analysis.html) puts the genes of
+this test on their STRING protein network, coloured by the same fold
+change and linked to the volcano.
+
 Data: airway (Himes et al. 2014), via Bioconductor, tested with DESeq2.

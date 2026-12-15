@@ -219,8 +219,8 @@ the network.
 ## Co-expression of marker genes
 
 A co-expression network links genes whose expression rises and falls
-together. Here the genes are the 49 marker genes of the PBMC 3k cell types
-from the [single-cell article](single-cell.qmd), and two genes are linked
+together. Here the genes are 49 marker genes of the PBMC 3k cell types,
+the cells of the [single-cell article](single-cell.qmd), and two genes are linked
 when the Pearson correlation of their log-normalised expression across the
 2,638 cells is 0.4 or more. Correlations over single cells run lower than
 over bulk samples, as many values are zero, so the cutoff is lower than a

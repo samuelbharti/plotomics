@@ -224,5 +224,9 @@ by_nkg7 <- embedding(
 link_plots(by_type, by_nkg7, channels = c("select", "hover", "view"))
 ```
 
+The article [Gene networks](network-analysis.html) draws 49 marker
+genes of these cells as a co-expression network, two genes linked when
+their expression rises and falls together across the cells.
+
 Data: PBMC 3k from 10x Genomics (CC BY 4.0), as processed in the scanpy
 tutorial.

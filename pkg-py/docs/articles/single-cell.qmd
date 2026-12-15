@@ -160,7 +160,7 @@ Violin(d["data"], grid=d["grid"], grids=d["grids"], density=d["density"],
        subtitle="PBMC 3k, 2,638 cells, log-normalised expression", height=620)
 ```
 
-## Heatmap of cell type means
+## Cell type means as a heatmap
 
 `sc.tl.rank_genes_groups` ranks the genes that separate each cell type from
 the rest. The five best of each cell type, averaged within each cell type,
@@ -187,7 +187,7 @@ Heatmap(
 )
 ```
 
-## Two linked views of the same cells
+## Two views linked
 
 [`link_plots()`](../reference/link_plots.qmd) links plots that share their
 marks. Here the UMAP and the t-SNE of the same cells are linked by barcode:
@@ -214,6 +214,10 @@ link_plots(embedding("X_umap", "UMAP"), embedding("X_tsne", "t-SNE"))
 
 In a notebook, `selected` of either plot holds the rows of the selected
 cells, so `adata[plot.selected]` is the AnnData of the cells you picked.
+
+The article [Gene networks](network-analysis.qmd) draws 49 marker
+genes of these cells as a co-expression network, two genes linked when
+their expression rises and falls together across the cells.
 
 Data: PBMC 3k from 10x Genomics (CC BY 4.0), as processed in the scanpy
 tutorial.

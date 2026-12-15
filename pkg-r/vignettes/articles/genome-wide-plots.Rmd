@@ -227,7 +227,10 @@ full <- data.table::fread(
   "GCST90468151.h.tsv.gz",
   select = c("chromosome", "base_pair_location", "p_value", "rsid")
 )
-manhattan(manhattan_thin(full), title = "Type 2 diabetes GWAS")
+manhattan(manhattan_thin(full),
+  title = "Type 2 diabetes GWAS",
+  subtitle = "GWAS Catalog GCST90468151, 91,696 of 12,781,522 variants on hg38"
+)
 ```
 
 ## Rainfall plot of a tumour
@@ -335,6 +338,12 @@ variants fall on chromosome 2 from 25 to 26 Mb, 54 of them in DNMT3A; 54 on
 chromosome 13 from 28 to 29 Mb, 52 of them in FLT3; and 34 on chromosome 5
 from 170 to 171 Mb, all in NPM1. The ticks of one pixel in one colour draw
 once, so 100,000 variants draw in about 0.1 s on a desktop.
+
+The article [Mutations from a MAF file](cancer-genomics.html) draws
+the mutations of the same cohort as an oncoplot, a lollipop plot and
+survival curves, and the article
+[Clonal evolution](clonal-evolution.html) follows the clones of
+another acute myeloid leukaemia from diagnosis to relapse.
 
 Data: TCGA LAML, with its CBS segments, its GISTIC 2.0 run and the segments
 of TCGA-AB-3009, and the SNVs of TCGA-A8-A08B of TCGA BRCA, as shipped in

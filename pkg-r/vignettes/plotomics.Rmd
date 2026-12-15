@@ -167,11 +167,15 @@ ui <- fluidPage(
 
 server <- function(input, output) {
   output$vol <- renderVolcano({
-    volcano(data.frame(
-      x = de$log2FoldChange,
-      y = -log10(de$padj),
-      label = de$gene
-    ))
+    volcano(
+      data.frame(
+        x = de$log2FoldChange,
+        y = -log10(de$padj),
+        label = de$gene
+      ),
+      title = "Treated against untreated",
+      subtitle = "generated data, 12,000 genes, four samples against four"
+    )
   })
   output$picked <- renderTable({
     rows <- input$vol_selected
@@ -188,9 +192,10 @@ All 24 plots work the same way: pass a data frame or a matrix (for `igv()`,
 a genome and the URLs of its tracks), set the options, and get back an
 htmlwidget. The function reference lists each plot and its arguments. The
 articles on the website, <https://www.samuelbharti.com/plotomics/r/>, use
-real data sets: single-cell data, the DESeq2 results of the airway study,
-the mutations of a cancer cohort, its copy number along the genome, and
-the p-values of a GWAS.
+real data sets: single-cell data, the DESeq2 results of the airway study
+and the STRING network of its genes, the mutations of a cancer cohort, its
+copy number along the genome, the p-values of a GWAS, and the clones of a
+relapsed leukaemia.
 
 Data: `lung` from the survival package (Loprinzi et al. 1994, J Clin Oncol
 12(3): 601-607).

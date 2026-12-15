@@ -44,7 +44,7 @@ points = pd.DataFrame({
 Volcano(
     points,
     fc_threshold=1,
-    p_threshold=0.05,
+    p_threshold=0.01,
     label_top_n=10,
     y_label="-log10 adjusted p-value",
     title="Dexamethasone against untreated",
@@ -52,14 +52,21 @@ Volcano(
 )
 ```
 
-Up to ten of the most significant genes on each side get a label, where
-there is room. To label genes you care about whatever their rank, name them
-in `select_labels`. CRISPLD2 is the gene Himes et al. followed up, and the
-others are known targets of the glucocorticoid receptor:
+Genes past both thresholds are coloured as up or down. Up to ten of the
+most significant genes on each side get a label, where there is room.
+Hover a point for its gene, fold change and p-value.
+
+## Label the genes you follow
+
+`select_labels` labels named genes whatever their rank. CRISPLD2 is the
+gene Himes et al. followed up, and the others are known targets of the
+glucocorticoid receptor.
 
 ```{python}
 Volcano(
     points,
+    fc_threshold=1,
+    p_threshold=0.01,
     label_top_n=0,
     select_labels=["CRISPLD2", "DUSP1", "KLF15", "PER1", "TSC22D3", "FKBP5"],
     y_label="-log10 adjusted p-value",
@@ -123,5 +130,9 @@ link_plots(volcano, heatmap)
 
 In a notebook, `volcano.selected` holds the rows of the selected genes, so
 `de.iloc[volcano.selected]` is their part of the results table.
+
+The article [Gene networks](network-analysis.qmd) puts the genes of
+this test on their STRING protein network, coloured by the same fold
+change and linked to the volcano.
 
 Data: airway (Himes et al. 2014), via Bioconductor, tested with DESeq2.

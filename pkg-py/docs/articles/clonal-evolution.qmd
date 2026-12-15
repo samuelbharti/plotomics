@@ -186,5 +186,11 @@ except ValueError as error:
     print(error)
 ```
 
+The article [Mutations from a MAF file](cancer-genomics.qmd) draws
+the mutations of 193 more patients with acute myeloid leukaemia, those
+of TCGA LAML, and the article
+[Plots along the whole genome](genome-wide-plots.qmd) their copy
+number along the genome.
+
 Data: AML1 (Ding et al. 2012), as shipped in clonevol (Dang et al. 2017),
 GPL-3.

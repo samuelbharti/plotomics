@@ -182,5 +182,11 @@ Hover the plot to read the estimate, its band and the number at risk of
 each subtype at that time. A click on a subtype in the legend fades the
 others until a second click.
 
+The article [Plots along the whole genome](genome-wide-plots.html)
+draws the copy number, the GISTIC peaks and the variants of the same
+cohort along the genome and on a karyotype. The article
+[Clonal evolution](clonal-evolution.html) follows the clones of
+another acute myeloid leukaemia from diagnosis to relapse.
+
 Data: TCGA LAML, with its clinical table and the protein domains, as
 shipped in maftools.

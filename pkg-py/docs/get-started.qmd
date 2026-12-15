@@ -87,7 +87,8 @@ numbers of the selected points, so it indexes your table:
 
 ```{python}
 #| eval: false
-plot = Volcano(points)
+plot = Volcano(points, title="Dexamethasone in airway smooth muscle cells",
+               subtitle="airway, DESeq2, 16,596 genes")
 plot  # select some genes in the plot, then run the next cell
 
 de.iloc[plot.selected]
