@@ -124,7 +124,20 @@ link_plots <- function(..., group = NULL,
   if (length(plots) == 1L) {
     return(plots[[1L]])
   }
-  htmltools::browsable(do.call(htmltools::tagList, plots))
+  linked <- htmltools::browsable(do.call(htmltools::tagList, plots))
+  class(linked) <- c("plotomics_linked", class(linked))
+  linked
+}
+
+# Linked plots open in the viewer only in an interactive session, as a single
+# htmlwidget does. The print method of a browsable tag list opens a browser
+# from Rscript and R CMD check as well.
+#' @export
+print.plotomics_linked <- function(x, ..., view = interactive()) {
+  if (isTRUE(view)) {
+    htmltools::html_print(x)
+  }
+  invisible(x)
 }
 
 #' Whether a widget is a plot that links
