@@ -15,6 +15,10 @@ another folder.
 - Visium adult mouse brain: 10x Genomics, CC BY 4.0, as processed for the
   squidpy tutorials.
 - HFF Micro-C: Krietenstein et al. 2020, from the cooltools test data.
+- Type 2 diabetes GWAS: GWAS Catalog GCST90468151 (Loya et al. 2025), CC0
+  1.0, thinned for a Manhattan plot.
+- TCGA BRCA TCGA-A8-A08B: the SNVs of one breast cancer, from brca.maf.gz
+  in maftools, read from the maftools repository.
 """
 
 from __future__ import annotations
@@ -37,6 +41,8 @@ FILES = {
     "visium_image": "visium-hne.jpg",
     "hic": "hic.json",
     "hic_counts": "hic-counts.u16",
+    "gwas": "gwas-t2d.json",
+    "gwas_bin": "gwas-t2d.bin",
 }
 MAFTOOLS = "https://raw.githubusercontent.com/PoisonAlien/maftools/master/inst/extdata/"
 # Where scanpy keeps the files it downloads for the single-cell page.
@@ -117,6 +123,39 @@ def laml_gistic() -> dict[str, str]:
         "amp_genes": MAFTOOLS + "amp_genes.conf_99.txt",
         "del_genes": MAFTOOLS + "del_genes.conf_99.txt",
     }
+
+
+def gwas_t2d() -> pd.DataFrame:
+    """The type 2 diabetes GWAS of GCST90468151, thinned, on hg38.
+
+    One row per kept variant, by chromosome and position, with the columns
+    ``chromosome``, ``base_pair_location``, ``p_value`` and ``rsid`` (kept
+    for the variants with p < 1e-5, empty for the others). The extract
+    holds every variant with p < 1e-3 and one variant per 3 Mb by 0.1 of
+    -log10 p of the others; its p-values come from -log10 p rounded to
+    0.001.
+    """
+    meta = _json("gwas")
+    raw = (DATA / FILES["gwas_bin"]).read_bytes()
+    n = sum(meta["counts"])
+    pos = np.frombuffer(raw, dtype="<u4", count=n)
+    nlp = np.frombuffer(raw, dtype="<u2", count=n, offset=4 * n) / 1000
+    rsid = np.full(n, None, dtype=object)
+    rsid[meta["rsidAt"]] = meta["rsid"]
+    return pd.DataFrame(
+        {
+            "chromosome": np.repeat(meta["chromosomes"], meta["counts"]),
+            "base_pair_location": pos.astype(np.int64),
+            "p_value": np.power(10.0, -nlp),
+            "rsid": rsid,
+        }
+    )
+
+
+def brca_maf() -> pd.DataFrame:
+    """The SNVs of the breast cancer TCGA-A8-A08B, from brca.maf.gz in
+    maftools, on hg19, one row per SNV, with the columns of a MAF."""
+    return pd.read_csv(MAFTOOLS + "brca.maf.gz", sep="\t")
 
 
 def laml_protein(gene: str) -> tuple[int, pd.DataFrame]:

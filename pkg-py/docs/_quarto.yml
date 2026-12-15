@@ -98,11 +98,14 @@ quartodoc:
         - Network
     - title: Whole genome
       desc: >
-        Copy number and GISTIC scores along every chromosome, on one genome
-        axis that zooms in to 10 kb.
+        Copy number, GISTIC scores, GWAS p-values and the distances between
+        mutations along every chromosome, on one genome axis that zooms in to
+        10 kb.
       contents:
         - CopyNumber
         - Gistic
+        - Manhattan
+        - Rainfall
     - title: Genome and chromatin
       desc: Contact matrices and a genome browser.
       contents:
@@ -128,6 +131,7 @@ quartodoc:
         them.
       contents:
         - gistic_peaks
+        - manhattan_thin
         - oncoplot.memo_sort
         - upset_intersections
         - violin_density

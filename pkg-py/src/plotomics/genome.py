@@ -340,7 +340,7 @@ class CopyNumber(_GenomeWidget):
     chromosomes:
         The chromosomes to draw, in order, such as ``range(1, 23)`` for the
         autosomes. ``None`` (the default) draws every chromosome of the
-        genome, and Y only when a segment is on it.
+        genome, and X and Y only when a segment is on them.
     region:
         The part of the genome to show first: a chromosome, such as
         ``"chr7"``, or a locus, such as ``"chr7:50,000,000-60,000,000"``.

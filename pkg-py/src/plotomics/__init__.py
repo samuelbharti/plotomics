@@ -19,6 +19,7 @@ from .hic import HiC
 from .igv import IGV
 from .km import Km
 from .lollipop import Lollipop
+from .manhattan import Manhattan, Rainfall, manhattan_thin
 from .oncoplot import Oncoplot
 from .profile import Profile
 from .spatial import Spatial
@@ -45,8 +46,11 @@ __all__ = [
     "IGV",
     "Km",
     "Lollipop",
+    "Manhattan",
+    "manhattan_thin",
     "Oncoplot",
     "Profile",
+    "Rainfall",
     "Spatial",
     "Treemap",
     "Upset",
