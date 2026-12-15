@@ -80,7 +80,7 @@ scanpy, and says when to use one of those instead.
 
 ## Components
 
-plotomics has eighteen components, and each one ships in all three
+plotomics has twenty components, and each one ships in all three
 languages. Each language names them its own way: the R constructor is
 snake_case (`oncoplot()`), the Python class is PascalCase (`Oncoplot`) and the
 JS factory is `createOncoplot`.
