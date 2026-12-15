@@ -19,7 +19,7 @@ from .hic import HiC
 from .igv import IGV
 from .km import Km
 from .lollipop import Lollipop
-from .manhattan import Manhattan, Rainfall, manhattan_thin
+from .manhattan import Manhattan, Rainfall, kataegis, manhattan_thin
 from .oncoplot import Oncoplot
 from .profile import Profile
 from .spatial import Spatial
@@ -44,6 +44,7 @@ __all__ = [
     "gistic_peaks",
     "HiC",
     "IGV",
+    "kataegis",
     "Km",
     "Lollipop",
     "Manhattan",

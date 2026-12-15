@@ -18,6 +18,7 @@ from typing import Any, Literal
 import numpy as np
 
 from ._base import _check_choice, _column, _text_or_none, _titles, pack_columns
+from ._kataegis import kataegis_foci, kataegis_regions
 from .genome import (
     _ASSEMBLY_NAMES,
     _LEGEND_POSITIONS,
@@ -597,6 +598,203 @@ def _snv_class(ref: str | None, alt: str | None) -> str | None:
     return f"{r}>{a}"
 
 
+def _rainfall_snvs(
+    variants: Any,
+    sample: str | None,
+    chrom: str | None,
+    pos: str | None,
+    ref: str | None,
+    alt: str | None,
+    sample_column: str | None,
+    gene: str | None,
+) -> dict[str, Any]:
+    """The single base substitutions of one sample of ``variants``, for
+    `Rainfall` and `kataegis`: their chromosome, position, bases and gene."""
+
+    def find(given, candidates, arg, what, required=True):
+        return _find(
+            variants, given, candidates, arg, what, "variants", required=required
+        )
+
+    cols = {
+        "chrom": find(chrom, _GWAS_COLUMNS["chrom"], "chrom", "chromosomes"),
+        "pos": find(
+            pos,
+            ("startposition", "pos", "position", "start", "startbp", "chromstart"),
+            "pos",
+            "positions",
+        ),
+        "ref": find(
+            ref,
+            ("referenceallele", "ref", "refallele", "reference"),
+            "ref",
+            "reference bases",
+        ),
+        "alt": find(
+            alt,
+            (
+                "tumorseqallele2",
+                "alt",
+                "altallele",
+                "alternate",
+                "tumorseqallele",
+            ),
+            "alt",
+            "alternative bases",
+        ),
+        "sample": find(
+            sample_column,
+            ("tumorsamplebarcode", "sample", "sampleid", "samplename", "barcode"),
+            "sample_column",
+            "samples",
+            required=False,
+        ),
+        "gene": find(
+            gene,
+            ("hugosymbol", "gene", "symbol", "genesymbol", "genename"),
+            "gene",
+            "genes",
+            required=False,
+        ),
+    }
+    codes, names = _factor(_column(variants, cols["chrom"]))
+    chroms_all = np.asarray(names, dtype=object)[codes].tolist()
+    n = len(chroms_all)
+    if n == 0:
+        raise ValueError("`variants` has to hold at least one row.")
+    rows = np.arange(n)
+    if cols["sample"] is not None:
+        samples = _text_or_none(_column(variants, cols["sample"]))
+        distinct = list(dict.fromkeys(s for s in samples if s is not None))
+        if sample is None:
+            if len(distinct) > 1:
+                raise ValueError(
+                    f"`variants` holds {len(distinct)} samples; pick one with "
+                    f'`sample`, such as "{distinct[0]}".'
+                )
+        else:
+            sample = _text(sample, "sample")
+            if sample not in distinct:
+                raise ValueError(
+                    f'`variants` has no sample "{sample}" in its column '
+                    f"{cols['sample']}."
+                )
+            rows = np.flatnonzero(np.asarray([s == sample for s in samples]))
+    elif sample is not None:
+        raise ValueError("`sample` needs a sample column in `variants`.")
+
+    refs = _text_or_none(_column(variants, cols["ref"]))
+    alts = _text_or_none(_column(variants, cols["alt"]))
+    starts_all = _numbers(_column(variants, cols["pos"]), cols["pos"])
+    genes = (
+        _text_or_none(_column(variants, cols["gene"]))
+        if cols["gene"] is not None
+        else None
+    )
+    snv = [
+        i
+        for i in rows.tolist()
+        if chroms_all[i] is not None
+        and math.isfinite(starts_all[i])
+        and _snv_class(refs[i], alts[i]) is not None
+    ]
+    if not snv:
+        raise ValueError("`variants` has no single base substitution.")
+    return {
+        "chrom": [chroms_all[i] for i in snv],
+        "start": np.asarray(starts_all[snv], dtype=np.float64),
+        "ref": [refs[i] for i in snv],
+        "alt": [alts[i] for i in snv],
+        "gene": [genes[i] for i in snv] if genes is not None else None,
+    }
+
+
+def kataegis(
+    variants: Any,
+    *,
+    sample: str | None = None,
+    chrom: str | None = None,
+    pos: str | None = None,
+    ref: str | None = None,
+    alt: str | None = None,
+    sample_column: str | None = None,
+    min_snvs: int = 6,
+    max_distance: float = 1000,
+) -> dict[str, list]:
+    """Kataegis foci of a tumour.
+
+    Finds the kataegis foci among the single base substitutions of one
+    sample: runs of six or more substitutions on one chromosome whose mean
+    distance to the next is 1,000 bp or less. It follows the rule that
+    ``rainfallPlot()`` of the R package maftools documents (Mayakonda et
+    al. 2018, Genome Research, doi:10.1101/gr.239244.118): a window of six
+    consecutive substitutions moves along each chromosome until their mean
+    distance is 1,000 bp or less; it then takes in the next substitution
+    while the mean stays there, and the substitutions in it make one focus.
+    The window starts again with the six substitutions after the focus. The
+    code of maftools 2.28 starts it again with seven, so it leaves out a
+    focus of exactly six that follows another on the same chromosome, such
+    as the one at 136.1 Mb on chromosome 8 of the breast cancer
+    TCGA-A8-A08B. `Rainfall` marks the foci on the plot.
+
+    Parameters
+    ----------
+    variants, sample, chrom, pos, ref, alt, sample_column:
+        The substitutions of one sample, as for `Rainfall`.
+    min_snvs:
+        The fewest substitutions in a focus.
+    max_distance:
+        The largest mean distance between the substitutions of a focus, in
+        base pairs.
+
+    Returns
+    -------
+    dict
+        A column per field, a row per focus, in the order of the
+        chromosomes and the positions: ``chrom``, the ``start`` and ``end``
+        of the focus (the positions of its first and last substitution),
+        its ``size`` in base pairs, the number of substitutions in it
+        (``snvs``) and their mean distance (``mean_distance``).
+
+    Examples
+    --------
+    >>> from plotomics import kataegis
+    >>> # 22 SNVs of the breast cancer TCGA-A8-A08B on chromosome 8, from
+    >>> # brca.maf.gz in maftools (TCGA BRCA, hg19).
+    >>> snv = {
+    ...     "Chromosome": ["8"] * 22,
+    ...     "Start_Position": [
+    ...         124090377, 124090506, 124091009, 124091018, 124091656,
+    ...         124091805, 124091827, 124091831, 124092011, 124092129,
+    ...         124092228, 124093190, 124094558, 124094929, 124095002,
+    ...         124095118, 124095583, 124096160, 124096205, 124096282,
+    ...         124096356, 124096810],
+    ...     "Reference_Allele": ["G"] * 22,
+    ...     "Tumor_Seq_Allele2": ["A", "C"] + ["A"] * 20,
+    ... }
+    >>> foci = kataegis(snv)
+    >>> foci["start"], foci["end"], foci["snvs"]
+    ([124090377], [124096810], [22])
+    """
+    if (
+        isinstance(min_snvs, (bool, np.bool_))
+        or not isinstance(min_snvs, (int, float, np.integer, np.floating))
+        or not math.isfinite(float(min_snvs))
+        or float(min_snvs) < 2
+        or not float(min_snvs).is_integer()
+    ):
+        raise ValueError("`min_snvs` has to be a whole number of 2 or more.")
+    if (
+        isinstance(max_distance, (bool, np.bool_))
+        or not isinstance(max_distance, (int, float, np.integer, np.floating))
+        or not math.isfinite(float(max_distance))
+        or float(max_distance) <= 0
+    ):
+        raise ValueError("`max_distance` has to be a single number above 0.")
+    s = _rainfall_snvs(variants, sample, chrom, pos, ref, alt, sample_column, None)
+    return kataegis_foci(s["chrom"], s["start"], int(min_snvs), float(max_distance))
+
+
 class Rainfall(_GenomeWidget):
     """Rainfall plot of the mutations of a tumour.
 
@@ -613,6 +811,11 @@ class Rainfall(_GenomeWidget):
     genome axis zooms and pans as in `CopyNumber`, and the tooltip gives the
     gene and the change, the locus, the distance and the class of the
     substitution under the pointer.
+
+    With ``kataegis=True`` (the default), a bracket over the plot marks each
+    kataegis focus that `kataegis` finds, with its chromosome and its size
+    over it. A label with no room clear of the others is left out; zoom in
+    to read it.
 
     Parameters
     ----------
@@ -648,6 +851,9 @@ class Rainfall(_GenomeWidget):
         distance in the tooltip.
     legend_title:
         The title of the legend of the classes.
+    kataegis:
+        Whether to mark the kataegis foci, as `kataegis` finds them with its
+        defaults.
     zoom, legend_position, theme, height:
         As for `CopyNumber`.
     title, subtitle, caption:
@@ -697,6 +903,7 @@ class Rainfall(_GenomeWidget):
         zoom: bool = True,
         legend_position: Literal["top", "right", "bottom", "none"] = "top",
         legend_title: str | None = "substitution",
+        kataegis: bool = True,
         theme: dict | None = None,
         height: int = 420,
         title: str | None = None,
@@ -707,95 +914,15 @@ class Rainfall(_GenomeWidget):
         _check_choice(assembly, "assembly", _ASSEMBLY_NAMES)
         _check_choice(legend_position, "legend_position", _LEGEND_POSITIONS)
 
-        def find(given, candidates, arg, what, required=True):
-            return _find(
-                variants, given, candidates, arg, what, "variants", required=required
-            )
-
-        cols = {
-            "chrom": find(chrom, _GWAS_COLUMNS["chrom"], "chrom", "chromosomes"),
-            "pos": find(
-                pos,
-                ("startposition", "pos", "position", "start", "startbp", "chromstart"),
-                "pos",
-                "positions",
-            ),
-            "ref": find(
-                ref,
-                ("referenceallele", "ref", "refallele", "reference"),
-                "ref",
-                "reference bases",
-            ),
-            "alt": find(
-                alt,
-                (
-                    "tumorseqallele2",
-                    "alt",
-                    "altallele",
-                    "alternate",
-                    "tumorseqallele",
-                ),
-                "alt",
-                "alternative bases",
-            ),
-            "sample": find(
-                sample_column,
-                ("tumorsamplebarcode", "sample", "sampleid", "samplename", "barcode"),
-                "sample_column",
-                "samples",
-                required=False,
-            ),
-            "gene": find(
-                gene,
-                ("hugosymbol", "gene", "symbol", "genesymbol", "genename"),
-                "gene",
-                "genes",
-                required=False,
-            ),
-        }
-        codes, names = _factor(_column(variants, cols["chrom"]))
-        chroms_all = np.asarray(names, dtype=object)[codes].tolist()
-        n = len(chroms_all)
-        if n == 0:
-            raise ValueError("`variants` has to hold at least one row.")
-        rows = np.arange(n)
-        if cols["sample"] is not None:
-            samples = _text_or_none(_column(variants, cols["sample"]))
-            distinct = list(dict.fromkeys(s for s in samples if s is not None))
-            if sample is None:
-                if len(distinct) > 1:
-                    raise ValueError(
-                        f"`variants` holds {len(distinct)} samples; pick one with "
-                        f'`sample`, such as "{distinct[0]}".'
-                    )
-            else:
-                sample = _text(sample, "sample")
-                if sample not in distinct:
-                    raise ValueError(
-                        f'`variants` has no sample "{sample}" in its column '
-                        f"{cols['sample']}."
-                    )
-                rows = np.flatnonzero(np.asarray([s == sample for s in samples]))
-        elif sample is not None:
-            raise ValueError("`sample` needs a sample column in `variants`.")
-
-        refs = _text_or_none(_column(variants, cols["ref"]))
-        alts = _text_or_none(_column(variants, cols["alt"]))
-        starts_all = _numbers(_column(variants, cols["pos"]), cols["pos"])
-        genes = (
-            _text_or_none(_column(variants, cols["gene"]))
-            if cols["gene"] is not None
-            else None
-        )
-        snv = [
-            i
-            for i in rows.tolist()
-            if chroms_all[i] is not None
-            and math.isfinite(starts_all[i])
-            and _snv_class(refs[i], alts[i]) is not None
-        ]
-        if not snv:
-            raise ValueError("`variants` has no single base substitution.")
+        if not isinstance(kataegis, (bool, np.bool_)):
+            raise ValueError("`kataegis` has to be True or False.")
+        s = _rainfall_snvs(variants, sample, chrom, pos, ref, alt, sample_column, gene)
+        snv = list(range(len(s["chrom"])))
+        chroms_all = s["chrom"]
+        starts_all = s["start"]
+        refs = s["ref"]
+        alts = s["alt"]
+        genes = s["gene"]
         _check_rows(
             [chroms_all[i] for i in snv],
             starts_all[snv],
@@ -838,6 +965,10 @@ class Rainfall(_GenomeWidget):
             if len(colors) != 6 or not all(isinstance(c, str) for c in colors):
                 raise ValueError("`class_colors` has to be six colours.")
             meta["groupColors"] = colors
+        if kataegis:
+            foci = kataegis_foci(chroms_all, starts_all)
+            if foci["snvs"]:
+                meta.update(kataegis_regions(foci))
         options: dict[str, Any] = {
             "kind": "points",
             "yScale": "log",

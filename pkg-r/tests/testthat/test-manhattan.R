@@ -300,3 +300,100 @@ test_that("rainfall() gives clear errors and takes class colours", {
   expect_match(json, '"value":\\[24\\]')
   expect_match(json, '"groups":\\["C>A","C>G","C>T","T>A","T>C","T>G"\\]')
 })
+
+test_that("rainfall() names the change of bases with spaces around them", {
+  spaced <- transform(brca,
+    Reference_Allele = paste0(" ", tolower(Reference_Allele)),
+    Tumor_Seq_Allele2 = paste0(Tumor_Seq_Allele2, " ")
+  )
+  expect_identical(
+    rainfall(spaced, assembly = "hg19")$x$data$columns$label,
+    rainfall(brca, assembly = "hg19")$x$data$columns$label
+  )
+  expect_identical(
+    rainfall(spaced, assembly = "hg19")$x$data$columns$label[[5]],
+    "TBC1D31 G>C"
+  )
+})
+
+# The 22 SNVs of TCGA-A8-A08B on chromosome 8 at 124.1 Mb, from
+# brca.maf.gz in maftools (hg19): one kataegis focus, as maftools finds it.
+kat8 <- data.frame(
+  Chromosome = "8",
+  Start_Position = c(
+    124090377, 124090506, 124091009, 124091018, 124091656, 124091805,
+    124091827, 124091831, 124092011, 124092129, 124092228, 124093190,
+    124094558, 124094929, 124095002, 124095118, 124095583, 124096160,
+    124096205, 124096282, 124096356, 124096810
+  ),
+  Reference_Allele = "G",
+  Tumor_Seq_Allele2 = c("A", "C", rep("A", 20)),
+  Tumor_Sample_Barcode = "TCGA-A8-A08B"
+)
+
+test_that("kataegis() finds runs of six or more SNVs with a mean distance of 1 kb or less", {
+  k <- kataegis(kat8)
+  expect_identical(names(k), c("chrom", "start", "end", "size", "snvs", "mean_distance"))
+  expect_identical(k$chrom, "8")
+  expect_identical(k$start, 124090377)
+  expect_identical(k$end, 124096810)
+  expect_identical(k$size, 6433)
+  expect_identical(k$snvs, 22L)
+  expect_equal(k$mean_distance, 6433 / 21)
+  # Made up for the test: six SNVs 500 bp from the next, then one 5 kb on.
+  six <- data.frame(
+    CHROM = "3", POS = 1e6 + c(0, 500, 1000, 1500, 2000, 2500, 7500),
+    REF = "C", ALT = "T"
+  )
+  k <- kataegis(six)
+  expect_identical(k$snvs, 6L)
+  expect_identical(k$end, 1002500)
+  # Five are too few, and a mean of 1,001 bp is too far.
+  expect_identical(nrow(kataegis(six[1:5, ])), 0L)
+  far <- transform(six, POS = 1e6 + (0:6) * 1001)
+  expect_identical(nrow(kataegis(far)), 0L)
+  expect_identical(nrow(kataegis(far, max_distance = 1001)), 1L)
+  expect_identical(kataegis(six, min_snvs = 7)$snvs, integer(0))
+  # A focus of exactly six right after another on the same chromosome.
+  two <- rbind(
+    transform(six[1:6, ], POS = POS),
+    transform(six[1:6, ], POS = POS + 1e6)
+  )
+  k <- kataegis(two)
+  expect_identical(k$start, c(1e6, 2e6))
+  expect_identical(k$snvs, c(6L, 6L))
+  # Foci in the order of the chromosomes, 1 to 22, then X.
+  many <- rbind(
+    transform(six[1:6, ], CHROM = "X"), transform(six[1:6, ], CHROM = "17"),
+    transform(six[1:6, ], CHROM = "chr8")
+  )
+  expect_identical(kataegis(many)$chrom, c("chr8", "17", "X"))
+  expect_error(kataegis(six, min_snvs = 1), "`min_snvs` has to be a whole number")
+  expect_error(kataegis(six, min_snvs = 6.5), "`min_snvs` has to be a whole number")
+  expect_error(kataegis(six, max_distance = 0), "`max_distance` has to be")
+  expect_error(kataegis(list()), "`variants` has to be a data frame")
+})
+
+test_that("rainfall() marks each kataegis focus with its chromosome and size", {
+  w <- rainfall(rbind(brca, transform(kat8, Hugo_Symbol = "TBC1D31")),
+    assembly = "hg19"
+  )
+  m <- w$x$data$meta
+  expect_identical(m$regionChrom, "8")
+  expect_identical(m$regionStart, 124090377)
+  expect_identical(m$regionEnd, 124096810)
+  expect_identical(m$regionText, "chr8, 6.4 kb")
+  # One focus still goes as arrays.
+  expect_match(genome_json(w), '"regionText":\\["chr8, 6.4 kb"\\]')
+  # The focus with the most SNVs comes first, for its label.
+  six <- data.frame(
+    Chromosome = "3", Start_Position = 1e6 + c(0, 50, 100, 150, 200, 250),
+    Reference_Allele = "C", Tumor_Seq_Allele2 = "T",
+    Tumor_Sample_Barcode = "TCGA-A8-A08B"
+  )
+  m <- rainfall(rbind(six, kat8), assembly = "hg19")$x$data$meta
+  expect_identical(m$regionText, c("chr8, 6.4 kb", "chr3, 250 bp"))
+  expect_null(rainfall(kat8, kataegis = FALSE)$x$data$meta$regionChrom)
+  expect_null(rainfall(brca)$x$data$meta$regionChrom)
+  expect_error(rainfall(kat8, kataegis = NA), "`kataegis` has to be TRUE or FALSE")
+})
