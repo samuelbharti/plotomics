@@ -48,9 +48,9 @@ notebook, and I cannot say which one is correct without reading both.
 
 So I wrote each component once, in TypeScript, and wrapped it thinly for both
 languages. Every component renders on the GPU or a canvas, and R and Python
-send large data as binary. It exports real SVG and PNG, not a screenshot. And
-the same widget works in the RStudio Viewer, R Markdown, Quarto, Shiny or a
-plain web page.
+send large data as binary. Each plot exports to SVG and PNG. And the same
+widget works in the RStudio Viewer, R Markdown, Quarto, Shiny or a plain web
+page.
 
 plotomics is deliberately not a general plotting library, and for a small,
 static figure, better tools already exist. The
@@ -166,8 +166,8 @@ server <- function(input, output) {
 
 ## Built for large data
 
-The plots draw on WebGL or a canvas, never one page element per point. That
-keeps several hundred thousand points interactive, not merely drawable.
+The plots draw on WebGL or a canvas and make no page element per point, so
+several hundred thousand points stay interactive.
 
 ## Documentation
 
