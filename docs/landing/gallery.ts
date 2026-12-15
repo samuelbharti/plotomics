@@ -23,12 +23,13 @@ import {
   loadLaml,
   loadPbmc,
   loadSbs,
+  loadString,
   loadVisium,
   markerCorrelation,
   markerDots,
   markerViolins,
-  neighbourGraph,
   pbmcCells,
+  stringNetwork,
   typeMeans,
 } from "../../pkg-js/dev/real-data.js";
 import { createClustermap } from "../../pkg-js/src/components/clustermap.js";
@@ -101,7 +102,10 @@ const MAKERS: Record<string, (el: HTMLElement) => Promise<Plot>> = {
   upset: async (el) => createUpset(el, detectedGenes(await loadPbmc())),
   treemap: async (el) =>
     createTreemap(el, airwayTreemap(await loadAirway(), true)),
-  network: async (el) => createNetwork(el, neighbourGraph(await loadPbmc())),
+  network: async (el) => {
+    const [s, a] = await Promise.all([loadString(), loadAirway()]);
+    return createNetwork(el, stringNetwork(s, a));
+  },
   hic: async (el) => createHic(el, contactMap(await loadHic())),
   igv: async (el) => createIgv(el, { options: igvMyc }),
   track: async (el) => {
