@@ -339,6 +339,11 @@ be behind the tag.
   AML1. Its gallery has a card for each plot along the genome: copy
   number, copy number heatmap, GISTIC, Manhattan, rainfall and karyotype.
   Each workflow article links to the articles a reader would go to next.
+- A drawing benchmark in `pkg-js/bench` times the first draw and the pan,
+  zoom and hover frames of each GPU plot at scale in headless Chromium:
+  `pnpm --filter plotomics bench`. The README gives the numbers measured
+  on an NVIDIA GeForce RTX 4060 Ti, such as 747 ms for the first draw of
+  an embedding of 1,000,000 cells and 2.4 ms a frame to pan it.
 
 ### Changed
 
@@ -684,6 +689,9 @@ be behind the tag.
   last, by name. It returned them unchanged. (#272)
 - The docs workflow builds the R and Python sites on pull requests, and deploys
   only from a push to main or a manual run. (#272)
+- A check on the input gives the same error in R and Python: one sentence
+  that names the argument in backticks and ends with a full stop. Code that
+  matches the old wording of a message needs the new one.
 
 ### Removed
 

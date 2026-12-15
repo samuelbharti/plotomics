@@ -339,6 +339,9 @@
   `set_colors` sets colours by set name and `highlight` colours chosen
   intersections. `bar_color` fills only the marks the mode leaves uncoloured.
 * `upset()` set sizes print in full, never in "k" or "M".
+* A check on the input gives the same error in R and Python: one sentence
+  that names the argument in backticks and ends with a full stop. Code that
+  matches the old wording of a message needs the new one.
 
 ## Bug fixes
 
