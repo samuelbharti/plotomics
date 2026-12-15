@@ -159,7 +159,7 @@ const DEFAULT_SIZES = textSizes(defaultTheme);
 const SVG_NS = "http://www.w3.org/2000/svg";
 
 // ---------------------------------------------------------------------------
-// Pure helpers (unit-tested without a GPU; see test/violin.test.ts)
+// Pure helpers (unit-tested without a browser; see test/violin.test.ts)
 // ---------------------------------------------------------------------------
 
 export interface ViolinLayout {
@@ -290,9 +290,9 @@ export function violinMaxWidth(
 }
 
 /**
- * Read one violin's density row out of the flattened matrix.
- * Returns zeros for a missing or out-of-range row, so a malformed feed draws
- * a flat line rather than throwing.
+ * Read one violin's density row out of the flattened matrix. Returns zeros for
+ * a missing or out-of-range row, so a malformed feed draws a flat line and does
+ * not throw.
  */
 export function densityRow(
   density: ArrayLike<number> | undefined,
@@ -603,8 +603,8 @@ const createUntitled: PlotomicsFactory<ViolinOptions> = (el, initial) => {
         : Number.isFinite(m)
           ? `<br/>median ${formatValue(m)}`
           : "<br/>no data";
-    // R sends a missing name as null, and Python now does too; it reads
-    // "NA", as in the dot plot and the legend keys.
+    // R and Python send a missing name as null; it reads "NA", as in the dot
+    // plot and the legend keys.
     tooltip.show(
       `<b>${escapeHTML(f[row] ?? "NA")}</b> in ${escapeHTML(g[col] ?? "NA")}${medTxt}`,
       lastPointer.x,

@@ -13,24 +13,23 @@
  * artefact.
  *
  * Bars, dots and the gridlines under them are drawn on a canvas. Labels and
- * axes are an SVG overlay. By default each set takes a colour of the
- * theme's categorical palette, in the order of the sets: its set-size bar,
- * its filled dots and the bar of the intersection of that set alone. The
- * bars of intersections of two or more sets and the lines between filled
- * dots take the bar colour, the theme's axis colour, a dark grey, so their
- * heights compare on one colour. `colorBy` can instead colour the bars by
- * the number of sets they join, with a legend, or leave every mark in the
- * bar colour. Every other set row lies on a light band. The bar axis has a
- * thin line, short ticks pointing out of the plot and light gridlines (see
- * axisStyle).
+ * axes are an SVG overlay. By default each set takes a colour of the theme's
+ * categorical palette, in the order of the sets: its set-size bar, its filled
+ * dots and the bar of the intersection of that set alone. The bars of
+ * intersections of two or more sets and the lines between filled dots take the
+ * bar colour, the theme's axis colour, a dark grey, and their heights compare
+ * on one colour. `colorBy` can instead colour the bars by the number of sets
+ * they join, with a legend, or leave every mark in the bar colour. Every other
+ * set row lies on a light band. The bar axis has a thin line, short ticks
+ * pointing out of the plot and light gridlines (see axisStyle).
  *
  * `highlight` points out intersections by the names of their sets: the
  * bar, the filled dots and the line between them of each one take its own
  * colour, over any `colorBy` colour.
  *
- * With many sets the matrix takes more of the height, so every row holds
- * its set name at the label size, and the bars give up height for it down
- * to a quarter of the plot. Past that the names shrink with the rows.
+ * With many sets the matrix takes more of the height, to keep every row tall
+ * enough for its set name at the label size, and the bars give up height for it
+ * down to a quarter of the plot. Past that the names shrink with the rows.
  *
  * Hovering a column keeps its bar, its dots, and the names and set sizes
  * of its sets at full strength and fades the rest, and the tooltip gives
@@ -168,16 +167,15 @@ export interface UpsetOptions extends TitleOptions {
    *   background and dark to light on a dark one, so the bars that join the
    *   most sets stand out most. The set rows keep `barColor`. A legend
    *   titled "Number of sets" goes where `legendPosition` puts it.
-   * - "none": every bar and filled dot takes `barColor`, the look of
-   *   earlier releases.
+   * - "none": every bar and filled dot takes `barColor`.
    *
    * Any other value counts as "set".
    */
   colorBy: UpsetColorBy;
   /**
    * Colours by set name for "set" mode, over those of the palette. A set
-   * left out keeps its palette colour. A name that is no set is named in a
-   * console warning.
+   * left out keeps its palette colour. A name that matches no set is
+   * reported in a console warning.
    */
   setColors: Readonly<Record<string, string>> | null;
   /**
@@ -187,8 +185,8 @@ export interface UpsetOptions extends TitleOptions {
    * An entry with no colour takes the first colour of the theme's palette
    * that differs clearly from every colour the plot already draws with,
    * the bar colour included. A later entry for the same intersection wins
-   * over an earlier one. A name that is no set is named in a console
-   * warning.
+   * over an earlier one. A name that matches no set is reported in a
+   * console warning.
    *
    * ```ts
    * highlight: [["TP53", "PIK3CA"], { sets: ["CDH1"], color: "#d62728" }]
@@ -304,7 +302,7 @@ function titleX(s: TextSizes): number {
 }
 
 // ---------------------------------------------------------------------------
-// Pure helpers (unit-tested without a GPU; see test/upset.test.ts)
+// Pure helpers (unit-tested without a browser; see test/upset.test.ts)
 // ---------------------------------------------------------------------------
 
 export interface UpsetLayout {
@@ -701,7 +699,7 @@ export function cornerText(
 }
 
 // ---------------------------------------------------------------------------
-// Colours (unit-tested without a GPU; see test/upset.test.ts)
+// Colours (unit-tested without a browser; see test/upset.test.ts)
 // ---------------------------------------------------------------------------
 
 /**

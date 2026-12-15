@@ -179,8 +179,8 @@ const createUntitled: PlotomicsFactory<IgvOptions> = (el, initial) => {
   let note: HTMLDivElement | null = null;
 
   let browser: Browser | null = null;
-  // True once destroy() has run: prevents a late-resolving createBrowser from
-  // attaching a browser we then leak.
+  // True once destroy() has run: a createBrowser that resolves late then
+  // attaches no browser, which would leak.
   let destroyed = false;
   // Each new browser gets a number; a browser that resolves after a newer one
   // was asked for is removed at once.

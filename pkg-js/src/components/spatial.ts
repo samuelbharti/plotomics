@@ -15,7 +15,7 @@
  * canvas) would need that fit computed again in two places.
  *
  * `color` is either categorical (strings, with a discrete legend) or continuous
- * (numbers, with a sequential ramp and a colourbar), so one page can switch
+ * (numbers, with a sequential ramp and a colour bar), so one page can switch
  * between colouring spots by cluster and by a gene's expression. The legend
  * sits in a gutter right of the image, or in a band above or below it, so
  * it never covers the tissue; `legendPosition: "data"` names each level on
@@ -129,17 +129,17 @@ export interface SpatialOptions extends TitleOptions {
   colormap: RampName;
   /**
    * Low end of the continuous colour range. `null` (the default) takes the
-   * smallest value, and with a diverging colormap the range is symmetric
+   * smallest value, and with a diverging colour map the range is symmetric
    * about `vcenter`. A value below it takes the colour of the low end.
    */
   vmin: number | null;
   /** High end of the continuous colour range, read as `vmin` is. */
   vmax: number | null;
   /**
-   * The value a diverging colormap ("rdbu", "ltcdiv") puts at its neutral
+   * The value a diverging colour map ("rdbu", "ltcdiv") puts at its neutral
    * middle: the automatic range is symmetric about it, and a `vmin` or
    * `vmax` given alone is mirrored about it. `null` (the default) is 0. It
-   * changes nothing with a sequential colormap, or when both `vmin` and
+   * changes nothing with a sequential colour map, or when both `vmin` and
    * `vmax` are given.
    */
   vcenter: number | null;
@@ -157,7 +157,7 @@ export interface SpatialOptions extends TitleOptions {
   showImage: boolean;
   /** Tissue image opacity in [0, 1]. */
   imageOpacity: number;
-  /** Draw the discrete legend or the continuous colourbar. */
+  /** Draw the discrete legend or the continuous colour bar. */
   showLegend: boolean;
   /**
    * Where the legend of the levels goes: in a gutter `"right"` of the
@@ -286,7 +286,7 @@ const MAX_RINGS = 64;
 const LASSO_MIN = 4;
 
 // ---------------------------------------------------------------------------
-// Pure helpers (unit-tested without a GPU; see test/spatial.test.ts)
+// Pure helpers (unit-tested without a browser; see test/spatial.test.ts)
 // ---------------------------------------------------------------------------
 
 export interface FitTransform {
@@ -612,7 +612,7 @@ export function isMissing(v: unknown): boolean {
 }
 
 /**
- * Whether a color column should be read as categorical. The first value that
+ * Whether a `color` column should be read as categorical. The first value that
  * is not missing decides, since R sends a leading NA as null.
  */
 export function isCategorical(
@@ -674,10 +674,10 @@ export function spatialLevels(
 
 /**
  * The range of values a continuous colour ramp spans. With no `vmin` or
- * `vmax` and a sequential colormap it is the range of the values, and when
+ * `vmax` and a sequential colour map it is the range of the values, and when
  * they all have one value, both ends are that value, which the colour bar
  * labels once. Otherwise it is the one {@link colorDomain} gives, centred
- * on `vcenter` for a diverging colormap.
+ * on `vcenter` for a diverging colour map.
  */
 export function spatialDomain(
   values: ArrayLike<number>,
@@ -1378,7 +1378,7 @@ const createUntitled: PlotomicsFactory<SpatialOptions, SpatialInstance> = (
       const nums = col as unknown as ArrayLike<number>;
       // The colour bar states values the spots have: when they all have
       // one value, lo equals hi, and the bar labels that value once. A
-      // diverging colormap centres on vcenter (see spatialDomain).
+      // diverging colour map centres on vcenter (see spatialDomain).
       const [lo, hi] = spatialDomain(nums, opts);
       let missing = false;
       for (let i = 0; i < x.length; i += 1) {

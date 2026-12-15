@@ -235,8 +235,8 @@ const LEGEND_STACK_GAP = 8;
 /** Largest share of the height a legend above or below the plot takes. */
 const LEGEND_ROW_SHARE = 0.2;
 /**
- * Default colors for annotation strips: Tableau 10, then the pale half of
- * PALETTE_20, 19 colors in all. The first ten are strong enough to read on a
+ * Default colours for annotation strips: Tableau 10, then the pale half of
+ * PALETTE_20, 19 colours in all. The first ten are strong enough to read on a
  * thin strip.
  */
 const ANNOTATION_PALETTE = [
@@ -290,7 +290,7 @@ function oncoText(s: TextSizes) {
 }
 
 // ---------------------------------------------------------------------------
-// Pure helpers (unit-tested without a GPU; see test/oncoplot.test.ts)
+// Pure helpers (unit-tested without a browser; see test/oncoplot.test.ts)
 // ---------------------------------------------------------------------------
 
 export interface OncoplotLayout {
@@ -731,9 +731,9 @@ const createUntitled: PlotomicsFactory<OncoplotOptions> = (el, initial) => {
     );
   }
   /**
-   * Colors for each annotation strip. Without given colors, the strips use a
+   * Colours for each annotation strip. Without given colours, the strips use a
    * palette of their own, and each strip continues it after the strips
-   * before. Strips with 19 levels or fewer in total therefore share no color;
+   * before. Strips with 19 levels or fewer in total therefore share no colour;
    * past 19, the palette starts again.
    */
   function annPalettes(): string[][] {
@@ -1371,8 +1371,8 @@ const createUntitled: PlotomicsFactory<OncoplotOptions> = (el, initial) => {
   }
 
   /**
-   * Draw the altered cells again for the emphasis of now: put back the
-   * copy of the grid under them, then draw them over it.
+   * Draw the altered cells again for the current emphasis: put back the copy of
+   * the grid under them, then draw them over it.
    */
   function paintCells() {
     const ctx = canvas.getContext("2d");

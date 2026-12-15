@@ -153,7 +153,7 @@ function profileText(s: TextSizes) {
 }
 
 // ---------------------------------------------------------------------------
-// Pure helpers (unit-tested without a GPU; see test/profile.test.ts)
+// Pure helpers (unit-tested without a browser; see test/profile.test.ts)
 // ---------------------------------------------------------------------------
 
 export interface GroupRun {
@@ -166,9 +166,8 @@ export interface GroupRun {
 
 /**
  * Collapse a per-bar group column into contiguous runs. A group that appears in
- * two separate stretches yields two runs rather than one spanning block, which
- * is the honest rendering: a banner spanning a gap would claim bars it does not
- * cover.
+ * two separate stretches yields two runs, not one spanning block: a banner
+ * spanning a gap would claim bars it does not cover.
  */
 export function groupRuns(groups: string[]): GroupRun[] {
   const out: GroupRun[] = [];

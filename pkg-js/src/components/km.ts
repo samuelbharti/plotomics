@@ -250,7 +250,7 @@ function kmText(s: TextSizes) {
 }
 
 // ---------------------------------------------------------------------------
-// Pure helpers (unit-tested without a GPU; see test/km.test.ts)
+// Pure helpers (unit-tested without a browser; see test/km.test.ts)
 // ---------------------------------------------------------------------------
 
 /** How {@link layoutKm} fits the stratum legend. */

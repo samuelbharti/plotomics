@@ -1,13 +1,13 @@
 /**
- * Core contract shared by every plotomics component.
+ * The types every plotomics component shares.
  *
- * A component is a *headless, imperative factory*: it knows nothing about R,
- * Python, anywidget or htmlwidgets. It receives a DOM element plus initial
- * data/options and returns an instance with a small, stable lifecycle API.
+ * A component is a factory function: it knows nothing about R, Python,
+ * anywidget or htmlwidgets. It takes a DOM element and the first data and
+ * options, and returns an instance with a short list of methods.
  *
- * The wrapper adapters (anywidget / htmlwidgets) are thin shims that translate
- * their host's data model into this contract. Keeping the contract narrow is
- * what lets one component power both R and Python with zero duplicated logic.
+ * The anywidget and htmlwidgets wrappers turn the data model of their host into
+ * these types. The R and Python packages draw with the same components, and
+ * neither holds a copy of the drawing code.
  */
 
 /**

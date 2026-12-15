@@ -80,7 +80,7 @@ interface Member {
 
 interface Group {
   members: Set<Member>;
-  /** The selection now, which a plot that joins later is given. */
+  /** The current selection, which a plot that joins later is given. */
   selection: LinkMessage | null;
 }
 

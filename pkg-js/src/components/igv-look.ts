@@ -14,9 +14,9 @@
  * - a track name for the SVG igv.js builds, drawn the same way as on screen,
  *   so `exportSVG` and `exportPNG` show what the page shows.
  *
- * The module imports nothing from igv.js, so the unit tests can run it in
- * plain Node on stand-in tracks and contexts. Each wrapper checks that the
- * method it wraps exists, so an igv.js without one keeps its own look there.
+ * The module imports nothing from igv.js, and the unit tests run it in plain
+ * Node on stand-in tracks and contexts. Each wrapper checks that the method it
+ * wraps exists: an igv.js without one keeps its own look there.
  */
 import {
   type PlotomicsTheme,

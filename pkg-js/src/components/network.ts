@@ -5,8 +5,8 @@
  * so tens of thousands of nodes and edges stay interactive. When node
  * coordinates are not given, a bounded run of graphology-layout-forceatlas2
  * lays the graph out; otherwise the given x/y are used as they are. Categorical
- * node groups take colors from the shared `plotomics/core` palette. Hovering a
- * node fades the rest of the graph, draws the node, its neighbors and their
+ * node groups take colours from the shared `plotomics/core` palette. Hovering a
+ * node fades the rest of the graph, draws the node, its neighbours and their
  * edges at full colour and shows a tooltip, and zoom and pan are sigma's
  * built-in camera controls. Unless `boundedView` is false, zooming out stops
  * at the view of the whole graph, a pan stops at its edges and zooming in
@@ -47,7 +47,7 @@
  * - `columns.source`  `string[]`         edge source ids (index-aligned with target)
  * - `columns.target`  `string[]`         edge target ids
  * - `columns.weight`  `number[]`         optional per-edge weight
- * - `columns.color`   `string[]`         optional per-edge color (else defaultEdgeColor)
+ * - `columns.color`   `string[]`         optional per-edge colour (else defaultEdgeColor)
  * - `columns.value`   `number[]`         optional per-node value -> colour scale
  *                                        and colour bar
  * - `columns.key`     `string[]`         optional per-node link key, named
@@ -56,7 +56,7 @@
  * - `meta.nodeColor`  `string[]`         optional per-node CSS colour; a
  *                                        missing one takes the colour of the
  *                                        value or the group
- * - `meta.nodeGroup`  `string[]`         optional categorical group -> palette color
+ * - `meta.nodeGroup`  `string[]`         optional categorical group -> palette colour
  * - `meta.nodeGroupLevels` `string[]`    optional order of the groups (an R
  *                                        factor's levels, a pandas
  *                                        Categorical's categories): colours
@@ -198,7 +198,7 @@ export interface NetworkOptions extends TitleOptions {
    * predictable.
    */
   iterations: number;
-  /** Color of a node that has no group. */
+  /** Colour of a node that has no group. */
   defaultNodeColor: string;
   /** Colour of an edge with no colour of its own. `null` (the default)
    * takes the theme background with a fifth of the theme foreground mixed
@@ -257,7 +257,7 @@ export interface NetworkOptions extends TitleOptions {
   colormap: RampName;
   /**
    * Low end of the colour range of the node values. `null` (the default)
-   * takes the smallest value, and with a diverging colormap the range is
+   * takes the smallest value, and with a diverging colour map the range is
    * symmetric about `vcenter`. A value below it takes the colour of the
    * low end.
    */
@@ -265,10 +265,10 @@ export interface NetworkOptions extends TitleOptions {
   /** High end of the colour range of the node values, read as `vmin` is. */
   vmax: number | null;
   /**
-   * The value a diverging colormap ("rdbu", "ltcdiv") puts at its neutral
+   * The value a diverging colour map ("rdbu", "ltcdiv") puts at its neutral
    * middle: the automatic range is symmetric about it, and a `vmin` or
    * `vmax` given alone is mirrored about it. `null` (the default) is 0. It
-   * changes nothing with a sequential colormap, or when both `vmin` and
+   * changes nothing with a sequential colour map, or when both `vmin` and
    * `vmax` are given.
    */
   vcenter: number | null;
@@ -1053,7 +1053,7 @@ const createUntitled: PlotomicsFactory<NetworkOptions, NetworkInstance> = (
   /** The graph's part of the plot box: all of it less the legend's room. */
   let area = { top: 0, width: 0, height: 0 };
   let legend: GroupLegendEntry[] = [];
-  /** The legend laid out for the plot box of now; null for none. */
+  /** The legend laid out for the current plot box; null for none. */
   let legendBox: LegendBox | null = null;
   /** The legend drawn last; null for none. */
   let legendShown: LegendHandle | null = null;
@@ -1065,7 +1065,10 @@ const createUntitled: PlotomicsFactory<NetworkOptions, NetworkInstance> = (
     legendShown?.setActive(active);
     drawFocus();
   });
-  /** The colour bar of the node values, laid out for now; null for none. */
+  /**
+   * The colour bar of the node values, laid out for the current plot box; null
+   * for none.
+   */
   let rampBox: RampLegendBox | null = null;
   /** The size key, laid out, and its top left corner; null for none. */
   let sizeBox: SizeKeyBox | null = null;
@@ -1425,9 +1428,9 @@ const createUntitled: PlotomicsFactory<NetworkOptions, NetworkInstance> = (
   }
 
   /**
-   * The colours of the `color` column of the edges, or of the `nodeColor`
-   * column of the nodes, that depend on the page, var() and currentColor,
-   * as read now.
+   * The current values of the colours of the `color` column of the edges, or of
+   * the `nodeColor` column of the nodes, that depend on the page, var() and
+   * currentColor.
    */
   function pageEdgeColours(
     given: unknown = data.columns.color as unknown,
@@ -1460,13 +1463,13 @@ const createUntitled: PlotomicsFactory<NetworkOptions, NetworkInstance> = (
   let drawnColours = "";
 
   /**
-   * Give the nodes and the edges the colours read now, an edge with a
-   * colour of its own reading it again, and the renderer its new default
-   * and hover colours, in place. The
-   * graph, its layout, the camera and a hover stay as they are. A new
-   * renderer started at the first view, and never sent leaveNode for the
-   * node hovered in the old one, so its tooltip and dimming stayed. The
-   * groups keep the order of their levels, in the colours and the legend.
+   * Give the nodes and the edges their current colours, an edge with a colour
+   * of its own reading it again, and the renderer its new default and hover
+   * colours, in place. The graph, its layout, the camera and a hover stay as
+   * they are. A new renderer would start at the first view, and never send
+   * leaveNode for the node hovered in the old one, so its tooltip and dimming
+   * would stay. The groups keep the order of their levels, in the colours and
+   * the legend.
    */
   function recolour(colours: string) {
     const colorFor = groupColours();
@@ -1739,13 +1742,12 @@ const createUntitled: PlotomicsFactory<NetworkOptions, NetworkInstance> = (
   }
 
   /**
-   * Room sigma keeps between the node centres and the edges of the plot
-   * box. Sigma keeps 30 px of its own; the theme padding now gives part of
-   * it, so sigma keeps 30 px less the smallest side of the padding, and the
-   * total stays 30 px with the default. It never keeps less than the
-   * radius of the largest node and the 2 px of its hover box, nor less
-   * than the label size and 4 px, so the label and the hover box of a node
-   * at the edge are not cut.
+   * Room sigma keeps between the node centres and the edges of the plot box.
+   * Sigma keeps 30 px of its own; the theme padding gives part of it, so sigma
+   * keeps 30 px less the smallest side of the padding, and the total stays 30
+   * px with the default. It never keeps less than the radius of the largest
+   * node and the 2 px of its hover box, nor less than the label size and 4 px,
+   * so the label and the hover box of a node at the edge are not cut.
    */
   function stagePadding(): number {
     const p = plot.padding;
@@ -1763,7 +1765,7 @@ const createUntitled: PlotomicsFactory<NetworkOptions, NetworkInstance> = (
     );
   }
 
-  /** Where the legend goes now: "none" for none, or one it does not know. */
+  /** Where the legend goes: "none" for none, or one it does not know. */
   function legendPosition(): LegendPosition {
     const p = opts.legendPosition;
     if (!opts.showLegend) return "none";
@@ -1771,10 +1773,10 @@ const createUntitled: PlotomicsFactory<NetworkOptions, NetworkInstance> = (
   }
 
   /**
-   * The colour bar of the node values, laid out for the plot box of now,
-   * where the legend goes, or null for none: with no value column, or with
-   * no room for a bar. It takes the room a legend of the groups takes. At
-   * the right it leaves `reserve` px under it, for the size key.
+   * The colour bar of the node values, laid out for the current plot box, where
+   * the legend goes, or null for none: with no value column, or with no room
+   * for a bar. It takes the room a legend of the groups takes. At the right it
+   * leaves `reserve` px under it, for the size key.
    */
   function layoutValueLegend(reserve = 0): RampLegendBox | null {
     const position = legendPosition();
@@ -1803,12 +1805,12 @@ const createUntitled: PlotomicsFactory<NetworkOptions, NetworkInstance> = (
   }
 
   /**
-   * The legend of the node groups, laid out for the plot box of now, or
-   * null for none: with no groups, with no room for one entry, or when
-   * the width cannot show a few characters of every name (see
-   * layoutLegend). At the right it takes at most MAX_LEGEND_SHARE of the
-   * width, or WIDE_LEGEND_SHARE when a name would be cut at that, and above
-   * or below at most LEGEND_ROW_SHARE of the height.
+   * The legend of the node groups, laid out for the current plot box, or null
+   * for none: with no groups, with no room for one entry, or when the width
+   * cannot show a few characters of every name (see layoutLegend). At the right
+   * it takes at most MAX_LEGEND_SHARE of the width, or WIDE_LEGEND_SHARE when a
+   * name would be cut at that, and above or below at most LEGEND_ROW_SHARE of
+   * the height.
    */
   function layoutGroupLegend(): LegendBox | null {
     const position = legendPosition();
@@ -2256,18 +2258,18 @@ const createUntitled: PlotomicsFactory<NetworkOptions, NetworkInstance> = (
     makeRenderer();
   }
 
-  /** The nodes of the selection of the link group, in the graph of now. */
+  /** The nodes of the selection of the link group, in the current graph. */
   function keepSelection() {
     chosen = null;
     linkSelected = groupKeys ? nodesOfKeys(groupKeys) : null;
   }
 
   /**
-   * Build the graph again from the data and the options of now, with the
-   * nodes where they are drawn now, and hand it to the renderer: no layout
-   * runs, and the camera stays. For new colours, labels, groups, sizes or
-   * text, and for any option that leaves the nodes where they are. With
-   * `report`, the edges left out are counted again, for new data.
+   * Build the graph again from the current data and options, with the nodes
+   * where they are drawn, and hand it to the renderer: no layout runs, and the
+   * camera stays. For new colours, labels, groups, sizes or text, and for any
+   * option that leaves the nodes where they are. With `report`, the edges left
+   * out are counted again, for new data.
    */
   function restyle(report: boolean) {
     if (!renderer) {

@@ -211,13 +211,13 @@ export interface GenomeOptions extends TitleOptions {
    */
   region: string | null;
   /**
-   * What colours the marks: "value" (the default for segments and the
-   * only one for a matrix), a diverging scale around 0 with a colour bar; "sign" (the default for
-   * bars), `gainColor` above 0 and `lossColor` below it; "group", a colour
-   * per group from `meta.groupColors` or `theme.categorical`, with a
+   * What colours the marks: "value" (the default for segments and the only one
+   * for a matrix), a diverging scale around 0 with a colour bar; "sign" (the
+   * default for bars), `gainColor` above 0 and `lossColor` below it; "group", a
+   * colour per group from `meta.groupColors` or `theme.categorical`, with a
    * legend (the default for points with groups); "chromosome", the two
-   * `chromColors` by turns from one chromosome to the next (the default
-   * for points without groups).
+   * `chromColors` by turns from one chromosome to the next (the default for
+   * points without groups).
    */
   colorBy: GenomeColorBy | null;
   /** The colour of gains: values above 0. */

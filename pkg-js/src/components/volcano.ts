@@ -3,11 +3,10 @@
  * significance.
  *
  * Points render on the GPU through regl-scatterplot, which draws millions of
- * genes or features. Crisp vector axes, threshold guides and gene
- * labels sit on an SVG overlay that follows pan and zoom. This file is the
- * reference implementation for the whole component library, and a new component
- * follows its structure: pure helpers plus a factory that returns a
- * PlotomicsInstance.
+ * genes or features. Vector axes, threshold guides and gene labels sit on an
+ * SVG overlay that follows pan and zoom. This file is the reference for the
+ * component library: a new component follows its structure, pure helpers plus a
+ * factory that returns a PlotomicsInstance.
  *
  * The gridlines sit in a second SVG under the points, so no line crosses a
  * point.
@@ -28,8 +27,8 @@
  * faded class outside the selection shows at both fades.
  *
  * Up to OUTLINE_MAX points, each point has a thin outline in the theme
- * background, so overlapping points stay distinct. The scatterplot draws every
- * point twice for it, an outline and then its fill, so above that count the
+ * background, which keeps overlapping points distinct. The scatterplot draws
+ * every point twice for it, an outline and then its fill; above that count the
  * outline is left out to keep the first draw quick.
  */
 import {
@@ -324,7 +323,7 @@ export function paddedExtent(col: Column, pad = 0.04): [number, number] {
   return [min - d, max + d];
 }
 
-/** Symmetric x-extent so the volcano is centered on log2FC = 0. */
+/** Symmetric x-extent so the volcano is centred on log2FC = 0. */
 export function symmetricExtent(col: Column, pad = 0.04): [number, number] {
   const [lo, hi] = paddedExtent(col, pad);
   const m = Math.max(Math.abs(lo), Math.abs(hi));
@@ -612,8 +611,8 @@ const createUntitled: PlotomicsFactory<VolcanoOptions, VolcanoInstance> = (
   let theme = resolveTheme(opts.theme);
   // Text sizes and the margins that hold the axis text, from the theme.
   let sizes = textSizes(theme);
-  // The legend of the classes, laid out for the plot box of now; null for
-  // none (see layoutClassLegend).
+  // The legend of the classes, laid out for the current plot box; null for none
+  // (see layoutClassLegend).
   let legendBox: LegendBox | null = null;
   // The margins the text sizes and the legend give, and those in use, whose
   // left and right sides widen for long tick labels.
@@ -639,11 +638,11 @@ const createUntitled: PlotomicsFactory<VolcanoOptions, VolcanoInstance> = (
   let baseY: [number, number] = [0, 1];
   // The plot area at the last fit, in px.
   let fitSize: [number, number] = [0, 0];
-  // The home view: the camera view that shows all the data in the plot
-  // area and with the options of now. A fit makes it the start view. When
-  // the plot area or a fit option changes while the view is away from home,
-  // the base ranges and the camera stay, so the view keeps its place and
-  // its scale, and the home view frames the new fit over the old ranges.
+  // The home view: the camera view that shows all the data in the current plot
+  // area and with the current options. A fit makes it the start view. When the
+  // plot area or a fit option changes while the view is away from home, the
+  // base ranges and the camera stay, so the view keeps its place and its scale,
+  // and the home view frames the new fit over the old ranges.
   let homeView: Float32Array = Float32Array.from(START_VIEW);
   // Whether the camera is at the home view, as of the last change to either.
   let atHome = true;
@@ -1108,8 +1107,8 @@ const createUntitled: PlotomicsFactory<VolcanoOptions, VolcanoInstance> = (
   } | null = null;
 
   /**
-   * The data ranges a fit to a plot area `w` x `h` px shows, for the
-   * points and the options of now; null with no point to show.
+   * The data ranges a fit to a plot area `w` x `h` px shows, for the current
+   * points and options; null with no point to show.
    */
   function fitRanges(
     w: number,
@@ -1153,16 +1152,16 @@ const createUntitled: PlotomicsFactory<VolcanoOptions, VolcanoInstance> = (
     return [[-half, half], roomForPoints([...f.y], f.yLo, f.yHi, room, h)];
   }
 
-  /** The ranges of a fit now, leaving out the size of the plot area. */
+  /** The current ranges of a fit, leaving out the size of the plot area. */
   function fitKey(): string {
     const f = fitParts;
     return f ? [f.x, f.y, f.xLo, f.xHi, f.yLo, f.yHi].join(",") : "";
   }
 
   /**
-   * Frame the home view again, for the plot area and the options of now,
-   * over the base ranges of the last fit, and bound the camera to it. With
-   * `follow`, a camera at home moves to the new home view with it.
+   * Frame the home view again, for the current plot area and options, over the
+   * base ranges of the last fit, and bound the camera to it. With `follow`, a
+   * camera at home moves to the new home view with it.
    */
   function updateHome(follow: boolean) {
     const ranges = fitRanges(innerW(), innerH());
@@ -1492,12 +1491,12 @@ const createUntitled: PlotomicsFactory<VolcanoOptions, VolcanoInstance> = (
   }
 
   /**
-   * The colours, sizes and opacities of the categories of the points of
-   * now: the classes, and for outlined points their outlines after them.
-   * A point's opacity is its class's colour alpha times `opacity` times the
-   * fade of the emphasis. A selection fades the points outside it to
-   * LINK_FADE of that, and keeps the points in it at their colour alpha
-   * times the emphasis fade, so the two fades multiply.
+   * The colours, sizes and opacities of the categories of the current points:
+   * the classes, and for outlined points their outlines after them. A point's
+   * opacity is its class's colour alpha times `opacity` times the fade of the
+   * emphasis. A selection fades the points outside it to LINK_FADE of that, and
+   * keeps the points in it at their colour alpha times the emphasis fade: the
+   * two fades multiply.
    */
   function pointStyle() {
     const colours = pointColours();
@@ -1900,7 +1899,7 @@ const createUntitled: PlotomicsFactory<VolcanoOptions, VolcanoInstance> = (
     marks.appendChild(labels);
   }
 
-  /** Where the legend goes now: "none" for a position it does not know. */
+  /** Where the legend goes: "none" for a position it does not know. */
   function legendPosition(): LegendPosition {
     const p = opts.legendPosition;
     return p === "right" || p === "top" || p === "bottom" ? p : "none";
@@ -2056,7 +2055,7 @@ const createUntitled: PlotomicsFactory<VolcanoOptions, VolcanoInstance> = (
   }
 
   /**
-   * Lay the legend out for the plot box of now, and take the margins it
+   * Lay the legend out for the current plot box, and take the margins it
    * leaves; new margins start again from these, as new text sizes do.
    */
   function relayoutLegend() {

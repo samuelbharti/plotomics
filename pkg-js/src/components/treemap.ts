@@ -3,13 +3,13 @@
  * pathways.
  *
  * d3.stratify turns a flat edge list ({ id, parent, value }) into a hierarchy,
- * and d3.treemap lays it out. Tiles are rasterized onto a canvas, never one DOM
- * node per tile, so thousands of leaves stay smooth. An SVG overlay carries
+ * and d3.treemap lays it out. Tiles are rasterized onto one canvas, with no
+ * DOM node per tile, even for thousands of leaves. An SVG overlay carries
  * only the vector layer, which has few elements: labels for the tiles above a
  * minimum side, group names, and a breadcrumb. Every group is set off by a
  * gap, and named in a header strip when it has room, on two lines when its
  * name is too long for one. A tile label too long to lie flat in its tile
- * stands upright when the tile is tall enough for it. Colored by parent, a
+ * stands upright when the tile is tall enough for it. Coloured by parent, a
  * group right under the root has its header strip in its palette colour,
  * and the groups and tiles inside take lighter tints of it, a step lighter
  * each level down, with 1 px borders in the background colour. Every label
@@ -28,7 +28,7 @@
  * plot.
  *
  * The file follows the Volcano reference: exported pure helpers (unit-tested
- * without a GPU or DOM) plus a factory that returns a PlotomicsInstance.
+ * without a browser) plus a factory that returns a PlotomicsInstance.
  */
 import {
   type PlotomicsData,
@@ -90,7 +90,7 @@ export interface TreemapOptions extends TitleOptions {
    */
   paddingInner: number;
   /**
-   * Color the tiles by their top-level group ("parent") or by value through
+   * Colour the tiles by their top-level group ("parent") or by value through
    * a ramp ("value"). With "parent", the header strip of a group right under
    * the root takes the group's palette colour, and the groups and tiles
    * inside take tints of it, mixed toward the background a step further
@@ -137,7 +137,7 @@ const IMPLICIT_ROOT = "\u0000root";
 const DEFAULT_LABEL = textSizes(defaultTheme).label;
 
 // ---------------------------------------------------------------------------
-// Pure helpers (unit-tested without a GPU; see test/treemap.test.ts)
+// Pure helpers (unit-tested without a browser; see test/treemap.test.ts)
 // ---------------------------------------------------------------------------
 
 /** One row of the flat edge list backing the hierarchy. */
@@ -271,7 +271,7 @@ export function buildHierarchy(
 /**
  * The top-level group of every node: the id of its ancestor just below the
  * root (a top-level node maps to itself). Computed once on the full tree, so
- * colors and group names stay the same after drilling in.
+ * colours and group names stay the same after drilling in.
  */
 export function topLevelIds(root: HierarchyNode<TreeRow>): Map<string, string> {
   const out = new Map<string, string>();
@@ -283,7 +283,7 @@ export function topLevelIds(root: HierarchyNode<TreeRow>): Map<string, string> {
 }
 
 /**
- * The key used to color a leaf: the id of its top-level ancestor (the child of
+ * The key used to colour a leaf: the id of its top-level ancestor (the child of
  * the root), so every gene under the same pathway shares a hue. Falls back to
  * the node's own id when it *is* a top-level node.
  */
@@ -412,7 +412,7 @@ const createUntitled: PlotomicsFactory<TreemapOptions> = (el, initial) => {
   let width = 0;
   let height = 0;
 
-  // Full hierarchy (root) + the node we are currently zoomed into.
+  // Full hierarchy (root) and the node the view is zoomed into.
   let root: HierarchyNode<TreeRow> | null = null;
   let focus: HierarchyNode<TreeRow> | null = null;
   // Laid-out leaves of the current focus, in draw order.
@@ -424,7 +424,7 @@ const createUntitled: PlotomicsFactory<TreemapOptions> = (el, initial) => {
   let problem: string | null = null;
   // The data whose problem or leaves below 0 were named in the console.
   let warnedData: PlotomicsData | null = null;
-  // Top-level group of every node, from the full tree, so colors keep their
+  // Top-level group of every node, from the full tree, so colours keep their
   // meaning after drilling in.
   let topOf = new Map<string, string>();
   let paletteFor = categoricalScale(theme.categorical);
@@ -447,7 +447,7 @@ const createUntitled: PlotomicsFactory<TreemapOptions> = (el, initial) => {
   let toTiles: HTMLCanvasElement | null = null;
 
   /**
-   * Assign palette colors to the top-level groups in the order of their rows
+   * Assign palette colours to the top-level groups in the order of their rows
    * in the data, so a group keeps its colour whatever its size, and when
    * new data changes the sizes.
    */
@@ -468,9 +468,9 @@ const createUntitled: PlotomicsFactory<TreemapOptions> = (el, initial) => {
   /** Header strip for a group's name: 18 px at the default text size. */
   const headerH = () => Math.round(sizes.label + 5);
   /**
-   * The step to the second line of a header that takes two. The line box
-   * of a text is up to 1.35 times its size, so two lines this far apart do
-   * not overlap.
+   * The step to the second line of a header that takes two. The line box of a
+   * text is up to 1.35 times its size, so two lines at this step do not
+   * overlap.
    */
   const headerLineH = () => Math.ceil(1.35 * sizes.label);
 
@@ -714,9 +714,9 @@ const createUntitled: PlotomicsFactory<TreemapOptions> = (el, initial) => {
   }
 
   /**
-   * The fill of the header strip of group `g`. Colored by parent, the
+   * The fill of the header strip of group `g`. Coloured by parent, the
    * group colour, full right under the root and a tint further down;
-   * colored by value, the axis and the muted colours by turns, level by
+   * coloured by value, the axis and the muted colours by turns, level by
    * level.
    */
   function headerFill(g: HierarchyRectangularNode<TreeRow>): Fill | null {
@@ -731,7 +731,7 @@ const createUntitled: PlotomicsFactory<TreemapOptions> = (el, initial) => {
   }
 
   /**
-   * The fill of a tile colored by parent: a tint of its group colour, a
+   * The fill of a tile coloured by parent: a tint of its group colour, a
    * step lighter than the group around it.
    */
   function leafFill(leaf: HierarchyRectangularNode<TreeRow>): Fill | null {
@@ -963,12 +963,12 @@ const createUntitled: PlotomicsFactory<TreemapOptions> = (el, initial) => {
   }
 
   /**
-   * Value color key at the right of the breadcrumb strip: min, ramp, max.
+   * Value colour key at the right of the breadcrumb strip: min, ramp, max.
    * Left out when the breadcrumb reaches it.
    */
   function renderValueKey(crumbsEnd: number) {
     // The labels state values that tiles have: valueExtent widens an all-
-    // equal range for the color scale, which the key does not print.
+    // equal range for the colour scale, which the key does not print.
     let lo = Infinity;
     let hi = -Infinity;
     for (const l of layoutLeaves) {

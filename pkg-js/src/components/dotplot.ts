@@ -27,7 +27,7 @@
  * - `columns.value`    `number[]`  expression level (dot colour)
  * - `meta.genes`      `string[]`  row order; defaults to order of appearance
  * - `meta.clusters`   `string[]`  column order; defaults to order of appearance
- * - `meta.valueLabel` `string`    colourbar title; "mean expression" by default
+ * - `meta.valueLabel` `string`    colour bar title; "mean expression" by default
  * - `meta.sizeLabel`  `string`    size-legend title
  */
 import {
@@ -87,7 +87,7 @@ export interface DotplotOptions extends TitleOptions {
   sizeMax: number;
   /** Draw faint gridlines through the dot centres. */
   showGrid: boolean;
-  /** Draw the colourbar and the size legend. */
+  /** Draw the colour bar and the size legend. */
   showLegend: boolean;
   /**
    * Where the colour bar and the size legend go: "right" (the default), one
@@ -169,7 +169,7 @@ interface LegendPlan {
 }
 
 // ---------------------------------------------------------------------------
-// Pure helpers (unit-tested without a GPU; see test/dotplot.test.ts)
+// Pure helpers (unit-tested without a browser; see test/dotplot.test.ts)
 // ---------------------------------------------------------------------------
 
 export interface DotplotLayout {

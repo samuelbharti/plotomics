@@ -80,10 +80,10 @@ export function tipPosition(
 }
 
 /**
- * A lightweight absolutely-positioned tooltip anchored to a container. It
- * sits right of and below the pointer, and flips to the left or above it
- * near the right or bottom edge, so it stays inside the container and off
- * the pointer. Text wider than 320 px, or than the container, wraps.
+ * An absolutely positioned tooltip anchored to a container. It sits right of
+ * and below the pointer, and flips to the left or above it near the right or
+ * bottom edge, so it stays inside the container and off the pointer. Text wider
+ * than 320 px, or than the container, wraps.
  */
 export function createTooltip(
   container: HTMLElement,
