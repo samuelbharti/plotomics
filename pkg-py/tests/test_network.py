@@ -252,3 +252,70 @@ def test_network_sends_legend_position_and_rejects_a_bad_one():
     for bad in ("left", ["top"], None, 1):
         with pytest.raises(ValueError, match="`legend_position` has to be one of"):
             Network(nodes, edges, legend_position=bad)
+
+
+def test_network_sends_a_value_and_a_colour_per_node():
+    nodes = {
+        "id": ["a", "b", "c"],
+        "value": [1.5, None, -2.0],
+        "color": ["#ff0000", None, "steelblue"],
+    }
+    with pytest.warns(UserWarning, match="`value` has 1 value\\(s\\) that are missing"):
+        w = Network(
+            nodes,
+            {"source": ["a"], "target": ["b"]},
+            colormap="rdbu",
+            vmax=3,
+            legend_title="log2 fold change",
+        )
+    names = {c["name"] for c in w.schema["columns"]}
+    assert names == {"value"}
+    values = np.frombuffer(w.buffer, dtype="<f4")
+    assert values[0] == 1.5 and np.isnan(values[1]) and values[2] == -2.0
+    # A missing colour crosses as null; the node takes the colour of its value.
+    assert w.data["meta"]["nodeColor"] == ["#ff0000", None, "steelblue"]
+    assert w.options["colormap"] == "rdbu"
+    assert w.options["vmax"] == 3.0
+    assert w.options["vmin"] is None and w.options["vcenter"] is None
+    assert w.options["legendTitle"] == "log2 fold change"
+
+
+def test_network_checks_its_colour_options():
+    nodes = {"id": ["a", "b"]}
+    edges = {"source": ["a"], "target": ["b"]}
+    with pytest.raises(ValueError, match="`colormap` must be one of"):
+        Network(nodes, edges, colormap="magma")
+    with pytest.raises(ValueError, match="`vmin` has to be a single finite"):
+        Network(nodes, edges, vmin=float("nan"))
+    with pytest.raises(ValueError, match="`legend_title` has to be a single string"):
+        Network(nodes, edges, legend_title=3)
+    with pytest.raises(ValueError, match="`value` has 1 entries; expected 2"):
+        Network({"id": ["a", "b"], "value": [1.0]}, edges)
+
+
+def test_network_select_labels_names_node_ids():
+    nodes = {"id": ["JUN", "FOS", "MYC"]}
+    edges = {"source": ["JUN"], "target": ["FOS"]}
+    w = Network(nodes, edges, select_labels=["JUN", "MYC", "JUN", None])
+    assert w.options["selectLabels"] == ["JUN", "MYC"]
+    w = Network(nodes, edges, select_labels="FOS")
+    assert w.options["selectLabels"] == ["FOS"]
+    with pytest.warns(UserWarning, match="names 1 node\\(s\\) not in the `id`"):
+        w = Network(nodes, edges, select_labels=["JUN", "TP53"])
+    assert w.options["selectLabels"] == ["JUN"]
+    with pytest.raises(ValueError, match="list of node ids"):
+        Network(nodes, edges, select_labels=[1, 2])
+    assert "selectLabels" not in Network(nodes, edges).options
+
+
+def test_network_link_arguments():
+    nodes = {"id": ["n1", "n2"], "gene": ["JUN", "FOS"]}
+    edges = {"source": ["n1"], "target": ["n2"]}
+    w = Network(nodes, edges, link_group="genes", link_key="gene")
+    assert w.options["linkGroup"] == "genes"
+    assert w.options["linkKey"] == "key"
+    assert w.data["columns"]["key"] == ["JUN", "FOS"]
+    w = Network(nodes, edges)
+    assert "linkGroup" not in w.options and "linkKey" not in w.options
+    with pytest.raises(ValueError, match="which `data` does not have"):
+        Network(nodes, edges, link_key="symbol")

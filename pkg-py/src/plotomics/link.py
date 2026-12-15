@@ -204,10 +204,12 @@ def link_plots(
 
     Plots match their marks by key. A plot names each mark by its
     ``link_key`` column, else by its ``label`` column, else by its row
-    number. A heatmap names its rows by their labels. Give ``link_key`` to
-    each plot when the plots name their marks in different ways, such as
-    cell barcodes in an embedding and a spatial map whose rows are in
-    another order.
+    number. A heatmap names its rows by their labels, and a network its
+    nodes by their ``id``. A click on a node of a network selects it, and
+    the node of a key selected in another plot keeps its colour while the
+    rest of the graph fades. Give ``link_key`` to each plot when the plots
+    name their marks in different ways, such as cell barcodes in an
+    embedding and a spatial map whose rows are in another order.
 
     The plots link in the browser, and also through the kernel, so plots
     shown in separate cells or outputs link too.
@@ -216,7 +218,8 @@ def link_plots(
     ----------
     *widgets:
         :class:`~plotomics.Embedding`, :class:`~plotomics.Spatial`,
-        :class:`~plotomics.Volcano` and :class:`~plotomics.Heatmap` widgets.
+        :class:`~plotomics.Volcano`, :class:`~plotomics.Heatmap` and
+        :class:`~plotomics.Network` widgets.
     channels:
         What the plots share: ``"select"`` (the selection), ``"hover"`` (the
         mark under the pointer) and ``"view"`` (pan and zoom).
@@ -247,6 +250,7 @@ def link_plots(
     """
     from .embedding import Embedding
     from .heatmap import Heatmap
+    from .network import Network
     from .spatial import Spatial
     from .volcano import Volcano
 
@@ -255,10 +259,10 @@ def link_plots(
     if not widgets:
         raise ValueError("`link_plots()` has to be given one or more widgets.")
     for i, w in enumerate(widgets, start=1):
-        if not isinstance(w, (Embedding, Spatial, Volcano, Heatmap)):
+        if not isinstance(w, (Embedding, Spatial, Volcano, Heatmap, Network)):
             raise TypeError(
-                "`link_plots()` takes Embedding, Spatial, Volcano and Heatmap "
-                f"widgets; argument {i} is a {type(w).__name__}."
+                "`link_plots()` takes Embedding, Spatial, Volcano, Heatmap and "
+                f"Network widgets; argument {i} is a {type(w).__name__}."
             )
     chosen = _link_channels(channels)
     if group is None:

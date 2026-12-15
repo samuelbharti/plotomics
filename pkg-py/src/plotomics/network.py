@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
+import warnings
 from collections import Counter
-from typing import Any
+from typing import Any, Literal
 
 import numpy as np
 import traitlets
@@ -12,6 +13,7 @@ from ._base import (
     STATIC,
     PlotomicsWidget,
     _category_levels,
+    _check_choice,
     _column,
     _require_flag,
     _text_or_none,
@@ -19,6 +21,8 @@ from ._base import (
     _to_float32,
     pack_columns,
 )
+from .embedding import _optional_number
+from .link import _link_group, _link_key_column
 
 
 class Network(PlotomicsWidget):
@@ -32,8 +36,15 @@ class Network(PlotomicsWidget):
     to 7 groups, and a 20-colour palette past 7. Hovering over a node fades
     the rest of the graph and keeps the node, its neighbors and their edges
     in full colour. When the nodes have groups, a legend of the groups sits
-    where ``legend_position`` puts it. Node labels have a halo in the theme
-    background colour, so they stay readable over edges and other nodes.
+    where ``legend_position`` puts it. A numeric ``value`` column, such as a
+    log2 fold change, colours the nodes on a colour scale with a colour bar
+    in place of that legend, and a ``color`` column gives each node a colour
+    of its own. The labels of the nodes named in ``select_labels``, such as
+    the hubs of a gene network, show at any zoom. Node labels have a halo in
+    the theme background colour, so they stay readable over edges and other
+    nodes. With a ``link_group``, or through :func:`~plotomics.link_plots`,
+    a gene selected in a linked volcano stands out in the network, and a
+    node clicked in the network is selected in the volcano.
 
     Parameters
     ----------
@@ -41,11 +52,17 @@ class Network(PlotomicsWidget):
         A pandas ``DataFrame`` or mapping of arrays describing the nodes, with
         an ``id`` column. Optional columns are ``x`` and ``y`` (precomputed
         coordinates), ``size`` (node radius in px), ``group`` (categorical,
-        mapped to a palette color) and ``label`` (display name, the id by
-        default). A pandas ``Categorical`` group fixes the order of the legend
-        and the colours to its categories, and keeps unused ones in the legend.
-        Other groups go in the order the nodes have them. R does the same with
-        a factor.
+        mapped to a palette color), ``label`` (display name, the id by
+        default), ``value`` (numeric, mapped to a colour scale, see
+        ``colormap``) and ``color`` (a CSS colour per node). A pandas
+        ``Categorical`` group fixes the order of the legend and the colours to
+        its categories, and keeps unused ones in the legend. Other groups go
+        in the order the nodes have them. R does the same with a factor. A
+        node takes its colour from ``color``, else from ``value``, else from
+        ``group``; a node with a missing ``value`` is grey, with an "NA" entry
+        under the colour bar. With a ``value`` column the colour bar takes the
+        place of the legend of the groups, and with a ``color`` column and no
+        ``value`` column there is no legend.
     edges:
         A ``DataFrame`` or mapping with ``source`` and ``target`` columns of
         node ids, an optional numeric ``weight`` column and an optional
@@ -105,6 +122,41 @@ class Network(PlotomicsWidget):
         update them, resize the widget or display it again.
     height:
         Initial widget height in CSS pixels.
+    colormap:
+        Colour scale of the ``value`` column of ``nodes``: ``"viridis"`` (the
+        default) or ``"ltc"``, or the diverging ``"rdbu"`` and ``"ltcdiv"``,
+        whose neutral middle sits at ``vcenter``. Without a ``value`` column
+        it changes nothing.
+    vmin, vmax:
+        Low and high ends of the colour range of ``value``. ``None`` (the
+        default) takes the range of the values, and with a diverging colormap
+        a range symmetric about ``vcenter``. A value past an end takes the
+        colour of that end.
+    vcenter:
+        The value a diverging colormap puts at its neutral middle. The
+        automatic range is symmetric about it, and a ``vmin`` or ``vmax``
+        given alone is mirrored about it. ``None`` (the default) is 0.
+    legend_title:
+        Title of the legend: of the colour bar of ``value``, ``"value"`` when
+        ``None`` (the default), or of the legend of the groups, none when
+        ``None``. The tooltip names the value of a node by it too.
+    select_labels:
+        Optional list of node ids whose labels always show, such as the hubs
+        of a gene network: at any zoom and whatever ``label_threshold``,
+        while the node is on screen. Each label sits next to its node, or a
+        little away from it with a leader line, clear of the other labels.
+        Meant for a few dozen nodes.
+    link_group:
+        Name of a link group: a selection or hover in this plot then shows in
+        the other plots of the group, as :func:`~plotomics.link_plots`
+        describes. A click on a node selects it, and a click on the empty
+        canvas clears the selection. ``None`` (the default) links the plot to
+        none.
+    link_key:
+        Name of the column of ``nodes`` whose values match marks across
+        linked plots, such as gene symbols. ``None`` (the default) takes the
+        node ``id``.
+
     legend_position:
         Where the legend of the node groups goes: ``"right"``, the default, in
         a column right of the graph; ``"top"``, in a row above it;
@@ -119,13 +171,14 @@ class Network(PlotomicsWidget):
         smaller muted font, such as for the source of the data. The plot
         takes the height they leave, and the PNG and SVG exports keep them.
         ``None``, the default, draws none.
-
     Notes
     -----
     Clicking a node sets ``widget.selected`` to the clicked node id (a
     string); clicking the empty canvas sets it to ``None``, which is also its
     value before the first click. Observe it with
-    ``widget.observe(fn, names="selected")``.
+    ``widget.observe(fn, names="selected")``. A selection the plot takes
+    from its link group fades the other nodes and leaves ``selected`` as it
+    is.
 
     A group or a label that is a whole number given as a float, as pandas
     makes an integer column with a missing value, is sent without its
@@ -167,6 +220,14 @@ class Network(PlotomicsWidget):
         bounded_view: bool = True,
         theme: dict | None = None,
         height: int = 480,
+        colormap: Literal["viridis", "rdbu", "ltc", "ltcdiv"] = "viridis",
+        vmin: float | None = None,
+        vmax: float | None = None,
+        vcenter: float | None = None,
+        legend_title: str | None = None,
+        select_labels: Any = None,
+        link_group: str | None = None,
+        link_key: str | None = None,
         legend_position: str = "right",
         title: str | None = None,
         subtitle: str | None = None,
@@ -174,6 +235,15 @@ class Network(PlotomicsWidget):
         **kwargs: Any,
     ) -> None:
         bounded_view = _require_flag(bounded_view, "bounded_view")
+        _check_choice(colormap, "colormap", ("viridis", "rdbu", "ltc", "ltcdiv"))
+        limits = {
+            "vmin": _optional_number(vmin, "vmin"),
+            "vmax": _optional_number(vmax, "vmax"),
+            "vcenter": _optional_number(vcenter, "vcenter"),
+        }
+        if legend_title is not None and not isinstance(legend_title, str):
+            raise ValueError("`legend_title` has to be a single string, or None.")
+        group_name = _link_group(link_group)
         if not isinstance(legend_position, str) or legend_position not in (
             "top",
             "bottom",
@@ -234,6 +304,9 @@ class Network(PlotomicsWidget):
                     f"got color={len(color_list)}, edges={n_edges}"
                 )
             json_columns["color"] = color_list
+        keys = _link_key_column(nodes, link_key, n_nodes)
+        if keys is not None:
+            json_columns["key"] = keys
 
         # Numeric columns go through the packed binary buffer. Node columns
         # (x/y/size) and the per-edge weight can differ in length, so
@@ -256,6 +329,13 @@ class Network(PlotomicsWidget):
             numeric["weight"] = _validate_len(
                 _to_float32(weight, "weight"), n_edges, "weight"
             )
+        value = _column(nodes, "value")
+        if value is not None:
+            # A missing value crosses as NaN: the node is grey, with an "NA"
+            # entry under the colour bar.
+            numeric["value"] = _validate_len(
+                _to_float32(value, "value"), n_nodes, "value"
+            )
 
         if numeric:
             buffer, schema = pack_columns(numeric, equal_length=False)
@@ -267,6 +347,11 @@ class Network(PlotomicsWidget):
         # A missing label or group stays missing (JSON null), not "nan".
         if label is not None:
             meta["nodeLabels"] = _r_text(label)
+        node_color = _column(nodes, "color")
+        if node_color is not None:
+            # A missing colour stays missing (JSON null): the node takes the
+            # colour of its value or its group.
+            meta["nodeColor"] = _text_or_none(node_color)
         group = _column(nodes, "group")
         if group is not None:
             meta["nodeGroup"] = _r_text(group)
@@ -289,7 +374,17 @@ class Network(PlotomicsWidget):
             "showLegend": show_legend,
             "boundedView": bounded_view,
             "legendPosition": legend_position,
+            "colormap": colormap,
+            **limits,
+            "legendTitle": legend_title,
         }
+        chosen = _node_labels(select_labels, id_list)
+        if chosen is not None:
+            options["selectLabels"] = chosen
+        if group_name is not None:
+            options["linkGroup"] = group_name
+        if keys is not None:
+            options["linkKey"] = "key"
         if default_edge_color is not None:
             options["defaultEdgeColor"] = str(default_edge_color)
         if palette is not None:
@@ -305,6 +400,38 @@ class Network(PlotomicsWidget):
             _height=height,
             **kwargs,
         )
+
+
+def _node_labels(select_labels: Any, ids: list[str]) -> list[str] | None:
+    """The node ids ``select_labels`` gives, checked as R checks them.
+
+    One string counts as one id. A missing entry (None, NaN) is dropped, and
+    an id given twice is sent once. An id the nodes lack gives a warning, in
+    the words R uses, and is left out.
+    """
+    if select_labels is None:
+        return None
+    if isinstance(select_labels, str):
+        select_labels = [select_labels]
+    message = "`select_labels` has to be a list of node ids."
+    try:
+        values = list(select_labels)
+    except TypeError:
+        raise ValueError(message) from None
+    texts = _text_or_none(values)
+    for v, text in zip(values, texts):
+        if text is not None and not isinstance(v, str):
+            raise ValueError(message)
+    wanted = list(dict.fromkeys(t for t in texts if t is not None))
+    known = set(ids)
+    absent = [name for name in wanted if name not in known]
+    if absent:
+        warnings.warn(
+            f"`select_labels` names {len(absent)} node(s) not in the `id` "
+            f"column: {', '.join(absent[:10])}.",
+            stacklevel=3,
+        )
+    return [name for name in wanted if name in known]
 
 
 def _r_text(values: Any) -> list[str | None]:
