@@ -135,7 +135,9 @@ export function genomeSizes(
 
 /**
  * The sizes of `sizes` for the chromosomes named in `keep`, in that order.
- * A name `sizes` does not have is left out. `null` keeps them all.
+ * A name `sizes` does not have is left out, and so is a chromosome named
+ * twice after its first time. As in {@link chromIndex}, "23" is X and "24"
+ * is Y in sizes with an X and no 23. `null` keeps them all.
  */
 export function pickChromosomes(
   sizes: ChromSizes,
@@ -149,9 +151,14 @@ export function pickChromosomes(
   });
   const names: string[] = [];
   const lengths: number[] = [];
+  const taken = new Set<number>();
   for (const k of keep) {
-    const i = at.get(chromKey(k));
-    if (i === undefined) continue;
+    const key = chromKey(k);
+    let i = at.get(key);
+    if (i === undefined && key === "23") i = at.get("X");
+    if (i === undefined && key === "24") i = at.get("Y");
+    if (i === undefined || taken.has(i)) continue;
+    taken.add(i);
     names.push(sizes.names[i] as string);
     lengths.push(sizes.lengths[i] as number);
   }
@@ -269,8 +276,8 @@ export interface GenomeTick {
 
 /**
  * The step in base pairs between the position ticks of a view `span` base
- * pairs wide drawn over `lengthPx` px, for ticks about `gapPx` apart: a 1,
- * 2 or 5 times a power of ten, of at least 1 kb.
+ * pairs wide drawn over `lengthPx` px, with about `gapPx` px between
+ * ticks: a 1, 2 or 5 times a power of ten, of at least 1 kb.
  */
 export function positionStep(
   span: number,
@@ -300,6 +307,8 @@ export function positionTicks(
   const c1 = chromAt(layout, view[1]);
   for (let c = Math.max(0, c0); c <= c1; c += 1) {
     const start = layout.offsets[c] as number;
+    // A view that ends where this chromosome starts shows none of it.
+    if (c > c0 && start >= view[1]) break;
     const len = layout.lengths[c] as number;
     const lo = Math.max(0, view[0] - start);
     const hi = Math.min(len, view[1] - start);

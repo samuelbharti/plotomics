@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import cnFile from "../../../docs/data/laml-cn.json";
 import gisticFile from "../../../docs/data/laml-gistic.json";
 import {
@@ -214,6 +214,8 @@ describe("createGenome segments", () => {
     expect(p.view()).toEqual([hg19.offsets[4], hg19.offsets[5]]);
     const labels = axisTexts(p, el);
     expect(labels.some((t) => /^chr5 0 Mb$/.test(t))).toBe(true);
+    // The view ends where chr6 starts, and the axis gives chr6 no tick.
+    expect(labels.some((t) => t.startsWith("chr6"))).toBe(false);
     // The reset button shows while zoomed.
     const reset = el.querySelector("button") as HTMLButtonElement;
     expect(reset.style.display).not.toBe("none");
@@ -271,6 +273,42 @@ describe("createGenome segments", () => {
     expect(p.view()).toEqual([hg19.offsets[16], hg19.offsets[17]]);
     p.setOptions({ region: null });
     expect(p.view()).toEqual([0, hg19.total]);
+  });
+
+  it("holds a region shorter than the least span to it at first, as after new data", () => {
+    const el = box();
+    const p = make(el, cn.data, {
+      ...cn.options,
+      region: "chr7:55019017-55019100",
+    });
+    const o = hg19.offsets[6] as number;
+    const first = p.view();
+    expect(first[1] - first[0]).toBeCloseTo(MIN_SPAN, 0);
+    expect(first[0]).toBe(o + 55_019_017);
+    // The axis gives positions on chr7.
+    expect(axisTexts(p, el).some((t) => /^chr7 [\d.]+ Mb$/.test(t))).toBe(true);
+    p.setData(cn.data);
+    expect(p.view()).toEqual(first);
+  });
+
+  it("names a region it cannot read in a console warning, once, and shows the genome", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      const el = box();
+      const p = make(el, cn.data, { ...cn.options, region: "chr7:55.5-56" });
+      expect(p.view()).toEqual([0, hg19.total]);
+      p.setData(cn.data);
+      const about = (s: string) =>
+        warn.mock.calls.filter((c) => String(c[0]).includes(`"${s}"`));
+      expect(about("chr7:55.5-56")).toHaveLength(1);
+      // Dots between groups of three digits split the thousands.
+      p.setOptions({ region: "chr7:55.000.000-56.000.000" });
+      const o = hg19.offsets[6] as number;
+      expect(p.view()).toEqual([o + 55_000_000, o + 56_000_000]);
+      expect(warn).toHaveBeenCalledTimes(1);
+    } finally {
+      warn.mockRestore();
+    }
   });
 
   it("draws another genome from its chromosome sizes", () => {

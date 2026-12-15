@@ -530,8 +530,10 @@ export function logTicks(
 
 /**
  * The part of the genome a region names: a chromosome, "7" or "chr7", or
- * a locus, "chr7:50,000,000-60,000,000". null when it names none of
- * `layout`'s chromosomes or its range is empty.
+ * a locus, "chr7:50,000,000-60,000,000". Commas, underscores, or dots
+ * between groups of three digits ("55.000.000") split the thousands. null
+ * when it names none of `layout`'s chromosomes, a position does not read
+ * as whole base pairs, or its range is empty.
  */
 export function regionRange(
   layout: GenomeLayout,
@@ -548,9 +550,17 @@ export function regionRange(
   if (m[2] === undefined || m[3] === undefined) {
     return [start, layout.offsets[c + 1] as number];
   }
-  const num = (s: string) => Number(s.replace(/[,_]/g, ""));
-  const a = genomePosition(layout, c, num(m[2]));
-  const b = genomePosition(layout, c, num(m[3]));
+  const num = (s: string) =>
+    /^\d{1,3}(\.\d{3})+$/.test(s)
+      ? Number(s.replace(/\./g, ""))
+      : s.includes(".")
+        ? Number.NaN
+        : Number(s.replace(/[,_]/g, ""));
+  const p0 = num(m[2]);
+  const p1 = num(m[3]);
+  if (!Number.isFinite(p0) || !Number.isFinite(p1)) return null;
+  const a = genomePosition(layout, c, p0);
+  const b = genomePosition(layout, c, p1);
   if (!(b > a)) return null;
   return [a, b];
 }
@@ -916,7 +926,21 @@ const createUntitled: PlotomicsFactory<GenomeOptions, GenomeInstance> = (
   let layout = layoutFor(data, opts);
   let model = buildModel(data, layout, opts.yScale === "log");
   let home: [number, number] = [0, Math.max(1, layout.total)];
-  let view: [number, number] = regionRange(layout, opts.region) ?? [...home];
+  // The regions already named in a console warning, so each is named once.
+  const warnedRegions = new Set<string>();
+  /** The view `opts.region` names, held to the genome; the genome if none. */
+  function regionView(): [number, number] {
+    const r = regionRange(layout, opts.region);
+    const given = opts.region;
+    if (!r && given && layout.total > 0 && !warnedRegions.has(given)) {
+      warnedRegions.add(given);
+      console.warn(
+        `plotomics genome: region "${given}" names no part of the genome drawn; it shows the whole genome. Write a chromosome, as "chr7", or a locus, as "chr7:50,000,000-60,000,000".`,
+      );
+    }
+    return clampView(r ?? [...home]);
+  }
+  let view: [number, number] = regionView();
   let limit = 1;
   let values: [number, number] = [-1, 1];
 
@@ -953,7 +977,8 @@ const createUntitled: PlotomicsFactory<GenomeOptions, GenomeInstance> = (
     () => resetView(),
     () => canvas,
   );
-  const emphasis = createEmphasis(() => draw());
+  // A change of emphasis moves no mark, so it keeps the map of hover hits.
+  const emphasis = createEmphasis(() => draw(true));
 
   function colorBy(): GenomeColorBy {
     if (opts.colorBy) return opts.colorBy;
@@ -1233,14 +1258,20 @@ const createUntitled: PlotomicsFactory<GenomeOptions, GenomeInstance> = (
   /** The mark drawn at each pixel of the plot box, -1 for none; built on hover. */
   let hits: Int32Array | null = null;
 
-  function draw() {
+  /**
+   * Draw the plot. `sameMarks` keeps the map of hover hits, for a redraw
+   * that changes only the emphasis: the view, size and data are as before.
+   */
+  function draw(sameMarks = false) {
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
     const k = canvas.width / Math.max(1, width);
     ctx.setTransform(k, 0, 0, k, 0, 0);
     ctx.clearRect(0, 0, width, height);
-    hits = null;
-    pointCols = null;
+    if (!sameMarks) {
+      hits = null;
+      pointCols = null;
+    }
     resetButton.place(
       { left: margin.left, top: margin.top, width: rectW(), height: rectH() },
       theme,
@@ -2388,7 +2419,7 @@ const createUntitled: PlotomicsFactory<GenomeOptions, GenomeInstance> = (
     layout = layoutFor(data, opts);
     model = buildModel(data, layout, opts.yScale === "log");
     home = [0, Math.max(1, layout.total)];
-    view = clampView(regionRange(layout, opts.region) ?? [...home]);
+    view = regionView();
     fitValues();
     hoverMark = -1;
     emphasis.clear();
