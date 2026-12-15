@@ -220,6 +220,7 @@ if (ok) {
     subtitle = "TCGA LAML on hg19, 2,207 variants of 193 patients"
   )
 }
+unlink(path)
 }
 }
 \seealso{

@@ -523,6 +523,7 @@ copy_number <- function(segments,
 #'     subtitle = "TCGA LAML, 6,470 CBS segments of 191 patients on hg19"
 #'   )
 #' }
+#' unlink(path)
 #' }
 #' @export
 copy_number_heatmap <- function(segments,
@@ -965,6 +966,7 @@ gistic_labels <- function(peaks, chroms, starts, ends, values, is_del) {
 #'   "\t\tPSMG1\t\t"
 #' ), genes)
 #' gistic_peaks(lesions, amp_genes = genes)
+#' unlink(c(lesions, genes))
 #' @export
 gistic_peaks <- function(lesions, amp_genes = NULL, del_genes = NULL,
                          label_genes = 2) {

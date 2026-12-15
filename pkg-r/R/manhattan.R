@@ -762,6 +762,7 @@ kataegis <- function(variants,
 #'     subtitle = "TCGA BRCA TCGA-A8-A08B, SNVs on hg19"
 #'   )
 #' }
+#' unlink(maf_file)
 #' }
 #' @export
 rainfall <- function(variants,
