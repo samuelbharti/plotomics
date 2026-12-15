@@ -4,6 +4,7 @@ import gisticFile from "../../../docs/data/laml-gistic.json";
 import {
   type LamlCn,
   type LamlGistic,
+  lamlCnHeatmap,
   lamlCohortSegments,
   lamlCopyNumber,
   lamlGistic,
@@ -55,6 +56,7 @@ function make(
 const cn = lamlCopyNumber(cnFile as LamlCn);
 const cohort = lamlCohortSegments(cnFile as LamlCn);
 const gistic = lamlGistic(gisticFile as LamlGistic);
+const heat = lamlCnHeatmap(cnFile as LamlCn);
 const hg19 = genomeLayout(ASSEMBLIES.hg19);
 
 /** The plot area in page px. */
@@ -515,5 +517,102 @@ describe("createGenome bars", () => {
       (t) => t.textContent,
     );
     expect(labels).toEqual(["11q23.3 KMT2A"]);
+  });
+});
+
+/** The rows of the heatmap of the first `n` patients. */
+function firstPatients(n: number): PlotomicsData {
+  const groups = (heat.data.meta?.groups as string[]).slice(0, n);
+  const keep = new Set(groups);
+  const cols = heat.data.columns;
+  const rows = (cols.group as string[]).flatMap((g, i) =>
+    keep.has(g) ? [i] : [],
+  );
+  const pick = <T>(col: ArrayLike<T>) => rows.map((i) => col[i] as T);
+  return {
+    columns: {
+      chrom: pick(cols.chrom as string[]),
+      start: pick(cols.start as number[]),
+      end: pick(cols.end as number[]),
+      value: pick(cols.value as number[]),
+      label: pick(cols.label as string[]),
+      group: pick(cols.group as string[]),
+    },
+    meta: { groups },
+  };
+}
+
+describe("createGenome matrix", () => {
+  const patients = heat.data.meta?.groups as string[];
+
+  it("draws a row per TCGA LAML patient, the chromosomes named over them", async () => {
+    const el = box(900, 420);
+    const p = make(el, heat.data, heat.options);
+    expect(await drawnPixels((await canvasPNG(el)) as Blob)).toBeGreaterThan(
+      50_000,
+    );
+    const shown = texts(el);
+    expect(shown).toContain(`${patients.length} patients`);
+    expect(shown).toContain("segment mean:");
+    const a = pageArea(p, el);
+    const x = Array.from(el.querySelectorAll("svg text")).find(
+      (t) => t.textContent === "X",
+    ) as SVGTextElement;
+    expect(x.getBoundingClientRect().bottom).toBeLessThanOrEqual(a.top + 0.5);
+    // 191 rows in a few hundred px: too thin to name each.
+    expect(el.querySelectorAll("[data-genome-row]")).toHaveLength(0);
+    const r = checkTexts(el, defaultTheme.axis);
+    expect([r.overlaps, r.outside, r.onAxis]).toEqual([[], [], []]);
+  });
+
+  it("names the patient of the row, the locus and the value under the pointer", () => {
+    const el = box(900, 420);
+    const p = make(el, heat.data, heat.options);
+    const a = pageArea(p, el);
+    const rowH = a.height / patients.length;
+    for (const r of [0, patients.length - 1]) {
+      let tip = "";
+      const y = a.top + (r + 0.5) * rowH;
+      for (let i = 0; i < 200 && !tip; i += 1) {
+        tip = hover(el, a.left + ((i + 0.5) / 200) * a.width, y);
+      }
+      expect(tip).toContain(`<b>${patients[r]}</b>`);
+      expect(tip).toMatch(/chr[\dXY]+:[\d,]+-[\d,]+/);
+      expect(tip).toContain("segment mean: ");
+    }
+    // Over the chromosome names: no tooltip.
+    expect(hover(el, a.left + a.width / 2, a.top - 4)).toBe("");
+  });
+
+  it("names each row when there is room, and takes new data", () => {
+    const el = box(900, 420);
+    const p = make(el, firstPatients(3), {
+      ...heat.options,
+      yLabel: "3 patients",
+    });
+    const rows = Array.from(el.querySelectorAll("[data-genome-row]")).map(
+      (t) => t.textContent,
+    );
+    expect(rows).toEqual(patients.slice(0, 3));
+    const r = checkTexts(el, defaultTheme.axis);
+    expect([r.overlaps, r.outside, r.onAxis]).toEqual([[], [], []]);
+    p.setData(heat.data);
+    expect(el.querySelectorAll("[data-genome-row]")).toHaveLength(0);
+    p.setData(firstPatients(12));
+    expect(el.querySelectorAll("[data-genome-row]")).toHaveLength(12);
+  });
+
+  it("zooms to a chromosome on a double-click, and back on the next", () => {
+    const el = box(900, 420);
+    const p = make(el, heat.data, heat.options);
+    // No patient has a segment on Y, so the genome ends with X.
+    const home = p.view();
+    expect(home).toEqual([0, hg19.offsets[23]]);
+    const a = pageArea(p, el);
+    const g = (hg19.offsets[4] as number) + 90_000_000;
+    dblclick(el, pageX(p, el, g), a.top + a.height / 2);
+    expect(p.view()).toEqual([hg19.offsets[4], hg19.offsets[5]]);
+    dblclick(el, a.left + a.width / 2, a.top + a.height / 2);
+    expect(p.view()).toEqual(home);
   });
 });

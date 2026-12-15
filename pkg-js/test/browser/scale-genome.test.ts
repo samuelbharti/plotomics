@@ -1,9 +1,13 @@
 import { afterEach, describe, expect, it } from "vitest";
 import gwasMeta from "../../../docs/data/gwas-t2d.json";
 import cnFile from "../../../docs/data/laml-cn.json";
+import variantsFile from "../../../docs/data/laml-variants.json";
 import {
   type GwasMeta,
   type LamlCn,
+  type LamlVariants,
+  cnHeatmapScale,
+  karyotypeScale,
   lamlCohortSegments,
   manhattanScale,
   readGwas,
@@ -13,6 +17,7 @@ import {
   type GenomeInstance,
   createGenome,
 } from "../../src/components/genome.js";
+import { createKaryotype } from "../../src/components/karyotype.js";
 import { defaultTheme } from "../../src/core/index.js";
 import { canvasPNG, drawnPixels } from "./helpers.js";
 import { checkTexts } from "./overlap.js";
@@ -24,7 +29,7 @@ import { checkTexts } from "./overlap.js";
 // first draw, a hover and a zoom stay quick, and no two names on the axis
 // overlap.
 
-let plots: GenomeInstance[] = [];
+let plots: { destroy(): void }[] = [];
 afterEach(() => {
   for (const p of plots) p.destroy();
   plots = [];
@@ -216,5 +221,83 @@ describe("the genome plot at scale", () => {
     // About 70 ms a patient on a fast desktop, most of it the redraw of
     // the 150,000 segments; a loose bound for a shared CI machine.
     expect(sweepMs / seen.size).toBeLessThan(400);
+  });
+
+  it("draws the copy number of 2,000 patients as a heatmap, hovers and zooms it quickly", async () => {
+    const plot = cnHeatmapScale(cn, 2000);
+    expect(plot.data.meta?.groups).toHaveLength(2000);
+    const el = box(1000, 600);
+    const t0 = performance.now();
+    const p = createGenome(el, plot);
+    plots.push(p);
+    const firstMs = performance.now() - t0;
+    expect(await drawnPixels((await canvasPNG(el)) as Blob)).toBeGreaterThan(
+      100_000,
+    );
+    // The first hover sorts the segments of each row by their start.
+    const t1 = performance.now();
+    const tip = firstTip(p, el);
+    const hoverMs = performance.now() - t1;
+    expect(tip).toMatch(/^<b>TCGA-AB-\d{4}\.\d+<\/b>/);
+    expect(tip).toContain("segment mean: ");
+    const a = p.plotArea();
+    const r = el.getBoundingClientRect();
+    const t2 = performance.now();
+    el.querySelector("canvas")?.dispatchEvent(
+      new WheelEvent("wheel", {
+        deltaY: -500,
+        clientX: r.left + a.left + a.width / 2,
+        clientY: r.top + a.top + a.height / 2,
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+    const zoomMs = performance.now() - t2;
+    expect(p.view()[1] - p.view()[0]).toBeLessThan(2.5e9);
+    const c = checkTexts(el, defaultTheme.axis);
+    expect([c.overlaps, c.outside, c.onAxis]).toEqual([[], [], []]);
+    // Loose bounds for a shared CI machine; a fast desktop takes about a
+    // tenth of each.
+    expect(firstMs).toBeLessThan(3000);
+    expect(hoverMs).toBeLessThan(3000);
+    expect(zoomMs).toBeLessThan(2000);
+  });
+});
+
+describe("the karyotype at scale", () => {
+  it("draws 100,000 variants with their strip, hovers and lays them out again quickly", async () => {
+    const plot = karyotypeScale(variantsFile as LamlVariants, 100_000);
+    expect(plot.data.columns.chrom).toHaveLength(100_000);
+    const el = box(1000, 600);
+    const t0 = performance.now();
+    const p = createKaryotype(el, plot);
+    plots.push(p);
+    const firstMs = performance.now() - t0;
+    expect(await drawnPixels((await canvasPNG(el)) as Blob)).toBeGreaterThan(
+      20_000,
+    );
+    // The first tooltip over a grid of points across the plot.
+    const r = el.getBoundingClientRect();
+    const t1 = performance.now();
+    let tip = "";
+    for (let j = 0; j < 60 && !tip; j += 1) {
+      for (let i = 0; i < 60 && !tip; i += 1) {
+        tip = hover(
+          el,
+          r.left + ((i + 0.5) / 60) * r.width,
+          r.top + ((j + 0.5) / 60) * r.height,
+        );
+      }
+    }
+    const hoverMs = performance.now() - t1;
+    expect(tip).toMatch(/chr[\dXY]+:[\d,]+/);
+    const t2 = performance.now();
+    p.setOptions({ layout: "stacked" });
+    const layoutMs = performance.now() - t2;
+    const c = checkTexts(el, defaultTheme.axis);
+    expect([c.overlaps, c.outside, c.onAxis]).toEqual([[], [], []]);
+    expect(firstMs).toBeLessThan(3000);
+    expect(hoverMs).toBeLessThan(3000);
+    expect(layoutMs).toBeLessThan(3000);
   });
 });
