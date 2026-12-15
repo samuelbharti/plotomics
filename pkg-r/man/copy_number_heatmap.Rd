@@ -188,6 +188,7 @@ if (ok) {
     subtitle = "TCGA LAML, 6,470 CBS segments of 191 patients on hg19"
   )
 }
+unlink(path)
 }
 }
 \seealso{

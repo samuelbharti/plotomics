@@ -71,6 +71,7 @@ writeLines(c(
   "\t\tPSMG1\t\t"
 ), genes)
 gistic_peaks(lesions, amp_genes = genes)
+unlink(c(lesions, genes))
 }
 \seealso{
 \code{\link[=gistic]{gistic()}} to draw the scores with these labels.
