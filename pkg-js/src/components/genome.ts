@@ -1239,7 +1239,7 @@ const createUntitled: PlotomicsFactory<GenomeOptions, GenomeInstance> = (
     const px = img.data;
     for (let i = 0; i < W * H; i += 1) {
       const v = best[i] as number;
-      if (v !== v) continue;
+      if (Number.isNaN(v)) continue;
       const t = 0.5 + v / (2 * limit);
       const key = Math.max(0, Math.min(BINS - 1, Math.round(t * (BINS - 1))));
       px[4 * i] = lut[4 * key] as number;

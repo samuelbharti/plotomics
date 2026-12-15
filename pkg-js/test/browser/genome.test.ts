@@ -522,7 +522,7 @@ describe("createGenome bars", () => {
 
 /** The rows of the heatmap of the first `n` patients. */
 function firstPatients(n: number): PlotomicsData {
-  const groups = (heat.data.meta?.groups as string[]).slice(0, n);
+  const groups = (heat.data.meta as { groups: string[] }).groups.slice(0, n);
   const keep = new Set(groups);
   const cols = heat.data.columns;
   const rows = (cols.group as string[]).flatMap((g, i) =>
