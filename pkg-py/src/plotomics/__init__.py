@@ -14,6 +14,7 @@ from .heatmap import Heatmap
 from .network import Network
 from .clustermap import Clustermap
 from .dotplot import Dotplot
+from .fishplot import Fishplot
 from .hic import HiC
 from .igv import IGV
 from .km import Km
@@ -37,6 +38,7 @@ __all__ = [
     "Network",
     "Clustermap",
     "Dotplot",
+    "Fishplot",
     "HiC",
     "IGV",
     "Km",
