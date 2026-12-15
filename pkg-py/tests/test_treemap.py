@@ -44,7 +44,7 @@ def test_treemap_builds_traits_from_dict():
 
 
 def test_treemap_sends_large_values_exactly():
-    # Before the fix float32 turned 248,956,422 into 248,956,416.
+    # float32 would turn 248,956,422 into 248,956,416.
     w = Treemap({"id": ["r", "a", "b"], "parent": [None, "r", "r"],
                  "value": [0, 248_956_422, 0.1]})
     spec = w.schema["columns"][0]
@@ -68,12 +68,12 @@ def test_treemap_theme_in_options():
 
 
 def test_treemap_rejects_duplicate_ids():
-    with pytest.raises(ValueError, match="duplicate node id"):
+    with pytest.raises(ValueError, match="`data` has duplicate ids"):
         Treemap({"id": ["a", "a"], "parent": [None, "a"]})
 
 
 def test_treemap_puts_several_rows_with_no_parent_under_one_root():
-    # Before the fix two roots stopped with an error.
+    # Two roots are not an error.
     d = {"id": ["a", "b", "a1", "b1"], "parent": [None, None, "a", "b"],
          "value": [0, 0, 2, 3]}
     w = Treemap(d, root_label="Pathways")
@@ -124,7 +124,7 @@ def test_treemap_rejects_self_parent():
 
 
 def test_treemap_rejects_non_numeric_value():
-    with pytest.raises(ValueError, match="must be numeric"):
+    with pytest.raises(ValueError, match="has to be numeric"):
         Treemap(
             {"id": ["root", "a"], "parent": [None, "root"], "value": ["x", "y"]}
         )
@@ -140,7 +140,7 @@ def test_treemap_accepts_pandas_dataframe():
     df = pd.DataFrame(_sample())
     w = Treemap(df)
     assert w.data["columns"]["id"] == _sample()["id"]
-    # pandas turns None into NaN; both normalize to the empty-string root marker.
+    # pandas turns None into NaN; both normalise to the empty-string root marker.
     assert w.data["columns"]["parent"][0] == ""
     assert w.data["meta"]["labels"] == _sample()["label"]
 

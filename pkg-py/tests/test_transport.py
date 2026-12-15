@@ -60,8 +60,7 @@ def test_a_polars_lazyframe_asks_for_collect():
 
 
 def test_missing_or_infinite_values_are_counted_in_the_words_r_uses():
-    # Before the fix this read "column 'x' contains 30 non-finite value(s)
-    # (NaN/Inf)", and R said "`x` has 30 non-finite value(s) (NaN/Inf).".
+    # R gives the same warning, and it says what it counts.
     arr = np.array([np.nan] * 30 + [1.0, 2.0], dtype=np.float32)
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
@@ -81,9 +80,9 @@ def test_missing_or_infinite_values_are_counted_in_the_words_r_uses():
 
 
 def test_the_warning_names_the_argument_the_user_passed():
-    # Before the fix Heatmap, Clustermap and HiC named their `matrix` by the
-    # packed column, `values`, and Oncoplot named `burden` `tmb`. R names
-    # its own arguments: `mat` and `burden`.
+    # Heatmap, Clustermap and HiC name their `matrix` as given, not by the
+    # packed column `values`, and Oncoplot names `burden`, not `tmb`. R
+    # names its own arguments: `mat` and `burden`.
     def warned(build):
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter("always")

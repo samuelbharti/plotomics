@@ -59,8 +59,8 @@ test_that("track() leaves out the options it is not given", {
 })
 
 test_that("track() stops on input it cannot draw", {
-  expect_error(track(c("a", "b")), "`values` must be numeric")
-  expect_error(track(numeric()), "`values` has no rows")
+  expect_error(track(c("a", "b")), "`values` has to be numeric")
+  expect_error(track(numeric()), "`values` has to hold at least one value")
   expect_error(track(1:3, x = 1:2), "`x` has 2 entries; it has to have one per value")
   expect_error(track(1:2, x = c(1, NA)), "`x` has to hold finite numbers")
   expect_error(track(1:3, labels = "a"), "`labels` has 1 entries")
@@ -69,8 +69,8 @@ test_that("track() stops on input it cannot draw", {
   expect_error(track(1:3, y_domain = 1), "`y_domain` has to be two finite numbers")
   expect_error(track(1:3, color = c("red", "blue")), "`color` has to be a single string")
   expect_error(track(1:3, x_label = 1), "`x_label` has to be a single string")
-  expect_error(track(1:3, zoom = NA), "`zoom` must be a single true or false value")
-  expect_error(track(1:3, position_axis = "yes"), "`position_axis` must be")
+  expect_error(track(1:3, zoom = NA), "`zoom` has to be a single true or false value")
+  expect_error(track(1:3, position_axis = "yes"), "`position_axis` has to be")
   expect_error(track(1:3, type = "dots"), "should be one of")
 })
 

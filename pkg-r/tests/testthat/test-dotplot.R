@@ -39,7 +39,7 @@ test_that("dotplot() carries an explicit value domain", {
 })
 
 test_that("dotplot() validates its input", {
-  expect_error(dotplot(list(gene = "a")), "must be a data frame")
+  expect_error(dotplot(list(gene = "a")), "has to be a data frame")
   expect_error(dotplot(data.frame(gene = "a")), "missing column")
 
   bad <- make_df()
@@ -54,7 +54,7 @@ test_that("dotplot() validates its input", {
 
   expect_error(dotplot(make_df(), genes = "CD3D"), "not present in `genes`")
   expect_error(dotplot(make_df(), clusters = "T"), "not present in `clusters`")
-  expect_error(dotplot(make_df(), value_domain = 1), "length 2")
+  expect_error(dotplot(make_df(), value_domain = 1), "has to have two values")
 })
 
 test_that("dotplot() warns, but draws, when pct is NA", {
@@ -76,7 +76,8 @@ test_that("dotplot() rejects a value_domain with a missing end", {
 })
 
 test_that("dotplot() names a gene or cluster given twice in the order", {
-  # A repeated name left a row empty, and its dots went to the other row.
+  # A repeated name would leave a row empty and send its dots to the other
+  # row.
   expect_error(
     dotplot(make_df(), genes = c("CD3D", "MS4A1", "CD3D")),
     "`genes` has to name each gene once; repeated: CD3D.",

@@ -113,11 +113,11 @@ def test_track_leaves_out_the_options_it_is_not_given():
         ({"y_domain": 5}, "`y_domain` has to be two finite numbers"),
         ({"color": 1}, "`color` has to be a single string"),
         ({"y_label": ["a"]}, "`y_label` has to be a single string"),
-        ({"zoom": None}, "`zoom` must be a single true or false value"),
-        ({"position_axis": "yes"}, "`position_axis` must be"),
-        ({"type": "dots"}, "`type` must be one of"),
-        ({"orientation": "up"}, "`orientation` must be one of"),
-        ({"legend_position": "left"}, "`legend_position` must be one of"),
+        ({"zoom": None}, "`zoom` has to be a single true or false value"),
+        ({"position_axis": "yes"}, "`position_axis` has to be"),
+        ({"type": "dots"}, "`type` has to be one of"),
+        ({"orientation": "up"}, "`orientation` has to be one of"),
+        ({"legend_position": "left"}, "`legend_position` has to be one of"),
     ],
 )
 def test_track_stops_on_input_it_cannot_draw(kwargs, message):

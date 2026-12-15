@@ -84,7 +84,7 @@ def test_spatial_defaults():
 def test_spatial_validates_its_input():
     d = make_data()
 
-    with pytest.raises(ValueError, match="`x` and `y` columns"):
+    with pytest.raises(ValueError, match="the columns `x` and `y`"):
         Spatial({"x": [1, 2]}, **IMG)
     with pytest.raises(ValueError, match="at least one row"):
         Spatial({"x": [], "y": []}, **IMG)
@@ -143,7 +143,7 @@ def test_spatial_sends_numbers_read_as_categories_at_full_precision():
 
 
 def test_spatial_rejects_an_unknown_colormap():
-    with pytest.raises(ValueError, match="must be one of"):
+    with pytest.raises(ValueError, match="has to be one of"):
         Spatial(make_data(), colormap="magma", **IMG)
 
 
@@ -154,7 +154,7 @@ def test_spatial_leaves_the_spot_diameter_to_the_browser_unless_given():
     w = Spatial(make_data(), spot_diameter=np.float32(55), **IMG)
     assert w.data["meta"]["spotDiameter"] == 55.0
     for bad in (0, -1.0, float("nan"), float("inf"), "8", True, [4, 8]):
-        with pytest.raises(ValueError, match="`spot_diameter` must be a positive"):
+        with pytest.raises(ValueError, match="`spot_diameter` has to be a positive"):
             Spatial(make_data(), spot_diameter=bad, **IMG)
 
 
@@ -171,7 +171,7 @@ def test_spatial_takes_any_real_spot_diameter():
                 Decimal("-Infinity"), Fraction(-1, 2), np.bool_(True),
                 np.array(True), np.array("55"), np.array([55.0]), (55,),
                 complex(55, 0), np.complex64(55), b"55"):
-        with pytest.raises(ValueError, match="`spot_diameter` must be a positive"):
+        with pytest.raises(ValueError, match="`spot_diameter` has to be a positive"):
             Spatial(make_data(), spot_diameter=bad, **IMG)
 
 

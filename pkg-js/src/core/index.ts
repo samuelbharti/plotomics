@@ -1,5 +1,5 @@
 /**
- * The shared core: the component types, themes, color ramps, the binary
+ * The shared core: the component types, themes, colour ramps, the binary
  * column transport, and the export and DOM helpers.
  *
  * @module plotomics/core

@@ -169,9 +169,9 @@ async function tipAt(el: HTMLElement, x: number, y: number, later: boolean) {
 }
 
 /**
- * The tooltips over a 12 x 8 grid of points across the plot area of a
- * `name` plot, or 12 x 16 for the lollipop, whose domains lie in a band
- * 22 px tall that rows 55 px apart can miss.
+ * The tooltips over a 12 x 8 grid of points across the plot area of a `name`
+ * plot, or 12 x 16 for the lollipop, whose domains lie in a band 22 px tall
+ * that rows at a 55 px step can miss.
  */
 async function tips(
   name: string,
@@ -309,7 +309,6 @@ describe("IGV with the default padding", () => {
   });
 
   it("keeps the host padding in the IGV SVG export", async () => {
-    // Before the fix the export was igv.js's view alone, with no padding.
     const el = document.createElement("div");
     el.style.cssText = `width:${W}px;height:400px;`;
     document.body.appendChild(el);
@@ -385,9 +384,6 @@ describe("network room around the graph", () => {
   });
 
   it("keeps the labels of the outer nodes whole in a large padding", async () => {
-    // Before the fix sigma kept only the node radius, 4 px, at a padding
-    // of 40, and the labels of the top and bottom nodes ran into the edge
-    // of the plot box, where the canvas cut them.
     const labels = Object.fromEntries(ids.map((id, i) => [id, `gpyq ${i}`]));
     const el = document.createElement("div");
     el.style.cssText = "width:600px;height:400px;";
@@ -430,8 +426,6 @@ const frames = (n: number) =>
 
 describe.each(PLOTS)("$name with no room inside the padding", (plot) => {
   it("draws, resizes and exports without an error", async () => {
-    // Before the fix sigma threw "Container has no width/height" when the
-    // padding took the whole element.
     const errors: string[] = [];
     const onError = (e: ErrorEvent) => {
       errors.push(e.message);

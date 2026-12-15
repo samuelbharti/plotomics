@@ -37,7 +37,7 @@ class Volcano(PlotomicsWidget):
         ``y`` of ``inf`` (p = 0) is drawn just above the highest finite value
         and the p-value threshold, and counts as significant. Rows with NaN in
         ``x`` or ``y``, or a ``y`` of ``-inf``, are not drawn, and a warning
-        gives their count. R gives the same warning.
+        gives their count.
     fc_threshold:
         Absolute log2 fold-change cutoff for calling a hit.
     p_threshold:
@@ -48,15 +48,14 @@ class Volcano(PlotomicsWidget):
         Axis titles.
     label_top_n:
         Number of top up- and down-regulated genes to label. ``math.inf``
-        labels every up- and down-regulated gene, as in ``Lollipop`` and as
-        ``Inf`` does in R. ``0`` labels none, and so does NaN, as ``NA`` does
-        in R. The up and down genes take turns for room, most significant
-        first, so neither side loses all its labels. Each label goes next to
-        its point, or a little further out with a leader line, inside the
-        plot and clear of the other labels and the labelled points. When the
-        labels do not all fit, the most significant keep theirs: a label with
-        no free place near its point is left out. The labels are placed again
-        after each pan and zoom.
+        labels every up- and down-regulated gene, as in ``Lollipop``. ``0``
+        labels none, and so does NaN. The up and down genes take turns for
+        room, most significant first, so neither side loses all its labels.
+        Each label goes next to its point, or a little further out with a
+        leader line, inside the plot and clear of the other labels and the
+        labelled points. When the labels do not all fit, the most significant
+        keep theirs: a label with no free place near its point is left out. The
+        labels are placed again after each pan and zoom.
     select_labels:
         Optional gene names (one string or a list of them) to label whatever
         their p-value, fold change and ``label_top_n``, matched against the
@@ -64,7 +63,7 @@ class Volcano(PlotomicsWidget):
         place next to its point is drawn over the others. A name not in
         ``label`` gives a warning.
     colors:
-        Optional mapping that overrides the point colors for up, down and not
+        Optional mapping that overrides the point colours for up, down and not
         significant (keys ``"up"``, ``"down"``, ``"ns"``). ``None`` keeps the
         defaults.
     show_threshold_lines:
@@ -77,11 +76,12 @@ class Volcano(PlotomicsWidget):
         a double-click or the reset button in the top right corner of the plot
         goes back to the view of all the data.
     theme:
-        Optional theme overrides, forwarded to the JS renderer.
-        Its ``padding`` entry is the space in px between the edge of the widget
-        and the plot: one number for every side, or a dict with any of the keys
-        ``top``, ``right``, ``bottom`` and ``left``. A side left out keeps the
-        default of 10.
+        Optional dict of theme overrides, such as colours and fonts, merged
+        over the defaults of the plot in the browser. ``None`` uses the default
+        theme. Its ``padding`` entry is the space in px between the edge of the
+        widget and the plot: one number for every side, or a dict with any of
+        the keys ``top``, ``right``, ``bottom`` and ``left``. A side left out
+        keeps the default of 10.
         A colour given as a CSS custom property, such as
         ``"background": "var(--bg)"``, takes the value the page gives it when
         the plot draws. When the page later changes the property, the parts
@@ -162,7 +162,7 @@ class Volcano(PlotomicsWidget):
         x = _column(data, "x")
         y = _column(data, "y")
         if x is None or y is None:
-            raise ValueError("`data` must provide `x` and `y` columns.")
+            raise ValueError("`data` has to have the columns `x` and `y`.")
 
         bounded_view = _require_flag(bounded_view, "bounded_view")
         if not isinstance(legend_position, str) or legend_position not in (
@@ -177,7 +177,7 @@ class Volcano(PlotomicsWidget):
         x_arr = _to_float32(x, "x")
         y_arr = _to_float32(y, "y")
         if x_arr.size == 0:
-            raise ValueError("`data` must contain at least one row.")
+            raise ValueError("`data` has to hold at least one row.")
 
         # p = 0 gives a y of inf, which is drawn at the top. The warning
         # counts only the rows the browser leaves out, in the words R uses.
@@ -201,7 +201,7 @@ class Volcano(PlotomicsWidget):
         json_columns: dict[str, list] = {}
         label = _column(data, "label")
         if label is not None:
-            # A missing symbol crosses as null, as from R, never as "nan".
+            # A missing symbol goes as null, never as "nan".
             json_columns["label"] = _text_or_none(label)
         chosen = _select_labels(select_labels, json_columns.get("label"))
 

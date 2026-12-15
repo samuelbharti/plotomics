@@ -9,20 +9,23 @@
 #'
 #' Plots match their marks by key. A plot names each mark by its `link_key`
 #' column, else by its `label` column, else by its row number. A heatmap names
-#' its rows by their row names. Give `link_key` to each plot, or `by` here,
-#' when the plots name their marks in different ways, such as cell barcodes in
-#' an embedding and a spatial map whose rows are in another order.
+#' its rows by their row names, and a network its nodes by their `id`. A click
+#' on a node of a network selects it, and the node of a key selected in
+#' another plot keeps its colour while the rest of the graph fades. Give
+#' `link_key` to each plot, or `by` here, when the plots name their marks in
+#' different ways, such as cell barcodes in an embedding and a spatial map
+#' whose rows are in another order.
 #'
 #' @section Linked plots in Shiny, R Markdown and Quarto:
 #' The linked plots print one under the other, in the RStudio Viewer, R
 #' Markdown and Quarto. `[[i]]` gives back the i-th plot, to place it in a
-#' layout of your own. In a Shiny app each plot sits in its own output: give
+#' custom layout. In a Shiny app each plot sits in its own output: give
 #' each plot the same `link_group` (or pass each through `link_plots()` with
 #' the same `group`), and they link in the browser. A selection that a plot
 #' takes from the group goes to `input$<output_id>_selected` as its own does.
 #'
-#' @param ... Plots made by [embedding()], [spatial()], [volcano()] or
-#'   [bioheatmap()].
+#' @param ... Plots made by [embedding()], [spatial()], [volcano()],
+#'   [bioheatmap()] or [network()].
 #' @param group Name of the link group. `NULL` (the default) makes a new name.
 #'   Plots with the same group link, also when they come from separate calls.
 #' @param channels What the plots share: `"select"` (the selection),
@@ -30,8 +33,8 @@
 #' @param by Optional list with one entry per plot, giving the keys that match
 #'   marks across the plots. For an embedding, spatial map or volcano: a
 #'   vector with one key per row of its data, such as the cell barcodes. For a
-#'   heatmap: `"row"` or `"column"`. A `NULL` entry keeps the keys the plot
-#'   has.
+#'   network: one key per node. For a heatmap: `"row"` or `"column"`. A `NULL`
+#'   entry keeps the keys the plot has.
 #' @return The plots in a tag list that prints them together, or, given one
 #'   plot, that plot.
 #' @example man-roxygen/ex-cells.R
@@ -90,7 +93,7 @@ link_plots <- function(..., group = NULL,
       stop(sprintf(
         paste0(
           "`link_plots()` takes plots made by embedding(), spatial(), ",
-          "volcano() and bioheatmap(); argument %d is a <%s>."
+          "volcano(), bioheatmap() and network(); argument %d is a <%s>."
         ),
         i, class(plots[[i]])[1]
       ), call. = FALSE)
@@ -127,12 +130,13 @@ link_plots <- function(..., group = NULL,
 #' Whether a widget is a plot that links
 #'
 #' @param w Any value.
-#' @return `TRUE` for an embedding, spatial, volcano or heatmap widget.
+#' @return `TRUE` for an embedding, spatial, volcano, heatmap or network
+#'   widget.
 #' @keywords internal
 #' @noRd
 bv_linkable <- function(w) {
   inherits(w, "htmlwidget") &&
-    class(w)[1] %in% c("embedding", "spatial", "volcano", "heatmap")
+    class(w)[1] %in% c("embedding", "spatial", "volcano", "heatmap", "network")
 }
 
 link_state <- new.env(parent = emptyenv())
@@ -231,7 +235,7 @@ bv_heatmap_link_key <- function(link_key, name = "link_key") {
 
 #' Set the link keys of a widget
 #'
-#' @param w An embedding, spatial, volcano or heatmap widget.
+#' @param w An embedding, spatial, volcano, heatmap or network widget.
 #' @param keys For a heatmap `"row"` or `"column"`, else one key per row.
 #' @param name Name used in the error message.
 #' @return The widget.
@@ -242,7 +246,11 @@ bv_set_link_keys <- function(w, keys, name) {
     w$x$options$linkKey <- bv_heatmap_link_key(keys, name)
     return(w)
   }
-  n <- length(w$x$data$columns$x)
+  n <- if (class(w)[1] == "network") {
+    length(w$x$data$columns$id)
+  } else {
+    length(w$x$data$columns$x)
+  }
   if (!is.atomic(keys) || length(keys) != n) {
     stop(sprintf(
       "`%s` has to give one key per row of the plot's data: %d rows, %d keys.",

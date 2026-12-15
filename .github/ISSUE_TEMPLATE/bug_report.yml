@@ -35,11 +35,16 @@ body:
         - Lollipop
         - Kaplan-Meier (km)
         - Profile
+        - Fish plot
         - UpSet
         - Treemap
         - Network
+        - Genome axis (copy number, GISTIC, Manhattan, rainfall, copy number heatmap)
+        - Karyotype
         - Hi-C
         - IGV
+        - Track
+        - Stack
         - Not component-specific / core
     validations:
       required: true
@@ -93,14 +98,14 @@ body:
   - type: textarea
     id: expected
     attributes:
-      label: Expected behavior
+      label: Expected behaviour
       description: What did you expect to happen?
     validations:
       required: true
   - type: textarea
     id: actual
     attributes:
-      label: Actual behavior
+      label: Actual behaviour
       description: What happened instead? Paste any browser console, R, or Python errors verbatim.
     validations:
       required: true

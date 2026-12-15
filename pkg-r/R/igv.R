@@ -84,22 +84,22 @@ igv <- function(genome = "hg38",
                 subtitle = NULL,
                 caption = NULL) {
   if (!is.null(config) && !igv_is_config(config)) {
-    stop("`config` needs to be a named list (an igv.js browser config).",
+    stop("`config` has to be a named list (an igv.js browser config).",
       call. = FALSE
     )
   }
   if (!is.null(tracks) && !igv_is_track_list(tracks)) {
-    stop("`tracks` needs to be a list of igv.js track configurations.",
+    stop("`tracks` has to be a list of igv.js track configurations.",
       call. = FALSE
     )
   }
   if (!is.null(genome) && !igv_is_string(genome)) {
-    stop("`genome` needs to be one string, or NULL for no genome.",
+    stop("`genome` has to be one string, or NULL for no genome.",
       call. = FALSE
     )
   }
   if (!is.null(locus) && !igv_is_string(locus)) {
-    stop("`locus` needs to be one string.", call. = FALSE)
+    stop("`locus` has to be one string.", call. = FALSE)
   }
   # igv.js places tracks on a genome; with none it never finishes loading.
   if (is.null(config) && is.null(genome) && length(tracks) > 0L) {
@@ -117,7 +117,7 @@ igv <- function(genome = "hg38",
     }
     options <- list(config = config)
   } else {
-    # `genome = NULL` stays in the list and crosses as null, so the
+    # `genome = NULL` stays in the list and goes as null, so the
     # browser's "hg38" default does not take its place.
     options <- list(genome = unname(genome))
     if (!is.null(locus)) options$locus <- unname(locus)

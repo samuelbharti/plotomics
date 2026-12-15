@@ -76,7 +76,7 @@ is \code{NULL}. \code{NULL} (or \code{NA}) uses the component default.}
 log transform, or when \code{vmin} is 0 or more, values at or below it are
 drawn as background. With the linear transform and a negative \code{vmin} (for
 example observed/expected log2 ratios), values below it take the lowest
-color. \code{NULL} (or \code{NA}) picks it: 0 on the linear scale, the smallest
+colour. \code{NULL} (or \code{NA}) picks it: 0 on the linear scale, the smallest
 positive value on the log scale, and for a diverging colormap the mirror
 of \code{vmax} about the middle.}
 
@@ -88,13 +88,12 @@ of \code{vmax} about the middle.}
 \item{legend_title}{Title of the colour bar, a single string. \code{NULL} writes
 "contacts (log)" with the log transform and "contacts" otherwise.}
 
-\item{theme}{Optional named list of theme overrides (colors, fonts, ...),
-merged over the component defaults in the browser. \code{NULL} uses the default
-theme.
-Its \code{padding} entry is the space in px between the edge of the widget and
-the plot: one number for every side, or numbers named \code{top}, \code{right},
-\code{bottom} and \code{left} in a list or vector. A side left out keeps the default
-of 10.
+\item{theme}{Optional named list of theme overrides, such as colours and
+fonts, merged over the defaults of the plot in the browser. \code{NULL} uses the
+default theme. Its \code{padding} entry is the space in px between the edge of
+the widget and the plot: one number for every side, or numbers named
+\code{top}, \code{right}, \code{bottom} and \code{left} in a list or vector. A side left out
+keeps the default of 10.
 A colour given as a CSS custom property, such as
 \code{background = "var(--bg)"}, takes the value the page gives it when the plot
 draws. When the page later changes the property, the parts drawn on a
@@ -121,11 +120,11 @@ An \code{htmlwidget} object.
 }
 \description{
 \code{hic()} draws a Hi-C chromatin contact map on the GPU. The matrix is
-normalized to an 8-bit texture and drawn as one WebGL quad (via \code{regl}), and
-the fragment shader applies the colormap, so panning and zooming stay smooth
-on very large matrices. A precomputed level-of-detail pyramid keeps
-interaction fast when zoomed out. The axes (genomic coordinate ticks) and the
-colorbar are drawn as vector overlays. No tile server is needed.
+normalised to an 8-bit texture and drawn as one WebGL quad (via \code{regl}), and
+the fragment shader applies the colormap, so panning and zooming stay
+interactive on very large matrices. A precomputed level-of-detail pyramid
+keeps interaction fast when zoomed out. The axes (genomic coordinate ticks)
+and the colour bar are drawn as vector overlays. No tile server is needed.
 }
 \examples{
 # Generated Hi-C contacts of a region in 10 kb bins. The region is not real.

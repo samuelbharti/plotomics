@@ -1,0 +1,6 @@
+dependencies:
+  - name: plotomics-karyotype
+    version: 0.0.0
+    src: htmlwidgets/lib/plotomics
+    script: karyotype.js
+    all_files: false

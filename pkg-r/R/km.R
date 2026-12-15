@@ -2,32 +2,30 @@
 #'
 #' `km()` draws a right-continuous step curve per stratum, with censoring ticks,
 #' an optional pointwise confidence band and the number-at-risk table
-#' underneath. The table is on by default, because without it a survival curve
-#' hides how much of its tail rests on a handful of patients, and readers
-#' over-read that tail.
+#' underneath. The table is on by default: it shows how many patients each part
+#' of a curve rests on, and the tail of a curve often rests on a handful.
 #'
 #' The widget draws the estimates it is given and computes none itself. From a
 #' `survfit` object it reads the estimates off the fit, and a data frame is used
-#' as given. Either way the numbers on screen are the ones your model produced,
-#' so a figure rendered here and the same figure rendered by `plot()` cannot
-#' disagree about where a curve steps.
+#' as given. Either way each curve steps at the times and values of the
+#' estimates, where `plot()` of the same fit steps.
 #'
 #' @param data Either a `survival::survfit` object, or a data frame with numeric
 #'   `time` and `surv` columns and optional `lower`, `upper`, `group` and
 #'   `n_risk` columns. `n_risk` is the number at risk just before each row's
-#'   time; the tooltip shows it, and a `survfit` gives it. A stratum whose
-#'   first row comes after time 0 starts at 100% at time 0, as a Kaplan-Meier
-#'   curve does. Within a stratum, the rows need to be in ascending time order. A
-#'   row with a missing `time` or `surv` (`NA` or `NaN`) is left out with a
-#'   warning, so the step before it runs on to the next row. An infinite `time`
-#'   is not drawn, and a missing or infinite `lower` or `upper` leaves a gap in
-#'   the band. Both give a warning, as in Python, except for the bounds of a
-#'   `survfit`, which are `NA` where the fit has no interval. When the variable
-#'   names can be read from the formula of the fit, a `survfit` stratum is named
-#'   by its levels alone: `"sex=1, ph.ecog=0"` becomes `"1, 0"`. Otherwise the
-#'   name survfit gives is kept. A `survfit` of a Cox model with several
-#'   `newdata` rows draws one curve per row, named by the row names of `newdata`
-#'   (`"1"`, `"2"`, ... unless set).
+#'   time; the tooltip shows it, and a `survfit` gives it. A stratum whose first
+#'   row comes after time 0 starts at 100% at time 0, as a Kaplan-Meier curve
+#'   does. Within a stratum, the rows need to be in ascending time order. A row
+#'   with a missing `time` or `surv` (`NA` or `NaN`) is left out with a warning,
+#'   so the step before it runs on to the next row. An infinite `time` is not
+#'   drawn, and a missing or infinite `lower` or `upper` leaves a gap in the
+#'   band. Both give a warning, except for the bounds of a `survfit`, which are
+#'   `NA` where the fit has no interval. When the variable names can be read
+#'   from the formula of the fit, a `survfit` stratum is named by its levels
+#'   alone: `"sex=1, ph.ecog=0"` becomes `"1, 0"`. Otherwise the name survfit
+#'   gives is kept. A `survfit` of a Cox model with several `newdata` rows draws
+#'   one curve per row, named by the row names of `newdata` (`"1"`, `"2"`, ...
+#'   unless set).
 #' @param groups Character vector fixing the stratum order and colour
 #'   assignment. Defaults to the levels of a factor `group` column that have
 #'   rows, or else to order of appearance.
@@ -43,8 +41,8 @@
 #'   both `risk_counts` and `risk_times`. A missing count (`NA`) reads "NA" in
 #'   the table.
 #' @param p_label Optional annotation drawn inside the panel, e.g.
-#'   `"log-rank p = 0.02"`. The widget does not compute it: pass what your test
-#'   returned. `p_label_position` sets the corner it goes in.
+#'   `"log-rank p = 0.02"`. The widget does not compute it: pass the result of a
+#'   test as text. `p_label_position` sets the corner it goes in.
 #' @param show_ci,show_censors,show_risk_table,show_legend Toggle the confidence
 #'   band, censoring ticks, at-risk table and legend.
 #' @param y_from_zero Start the y axis at zero. This is on by default and is
@@ -52,31 +50,23 @@
 #'   separation between curves.
 #' @param line_width Curve stroke width in pixels.
 #' @param x_label,y_label Axis titles.
-#' @param theme Optional named list of theme overrides.
-#'   Its `padding` entry is the space in px between the edge of the widget and
-#'   the plot: one number for every side, or numbers named `top`, `right`,
-#'   `bottom` and `left` in a list or vector. A side left out keeps the default
-#'   of 10.
-#'   Its `categorical` entry is an ordered palette: the colours go to the strata
-#'   in order, and names on the colours are not matched to them. It can also
-#'   name a built-in palette: `"tol-bright"`, the default, `"tol-muted"`,
-#'   `"okabe-ito"`, `"tableau-10"`, `"palette-20"`, `"palette-28"` or
-#'   `"palette-100"`. The default gives up to six strata the six hues of Paul
-#'   Tol's bright scheme, and more strata the 20-, 28- or 100-colour palette.
-#'   A colour given as a CSS custom property, such as
-#'   `background = "var(--bg)"`, takes the value the page gives it when the plot
-#'   draws. When the page later changes the property, the parts drawn on a
-#'   canvas keep the old colour until the plot draws again. To update them,
-#'   resize the widget or render it again.
+#' @template param-theme
+#' @templateVar theme_palette Its `categorical` entry is an ordered palette: the
+#'   colours go to the strata in order, and names on the colours are not matched
+#'   to them. It can also name a built-in palette: `"tol-bright"`, the default,
+#'   `"tol-muted"`, `"okabe-ito"`, `"tableau-10"`, `"palette-20"`,
+#'   `"palette-28"` or `"palette-100"`. The default gives up to six strata the
+#'   six hues of Paul Tol's bright scheme, and more strata the 20-, 28- or
+#'   100-colour palette.
 #' @param width,height Widget dimensions (any valid CSS size).
 #' @param element_id Optional explicit DOM id.
 #' @param censor Optional data frame of censoring ticks, with numeric `time` and
-#'   `surv` columns and an optional `group` column naming each tick's stratum,
-#'   as Python's `Km(censor=)` takes. The column names need to match exactly.
-#'   With a `survfit` object, the ticks are read off the fit unless `censor` is
-#'   given. A tick with a missing or infinite `time` or `surv` has no place on
-#'   the plot and is left out with a warning, as in Python. `censor` comes
-#'   after the arguments of earlier releases, so those keep their positions.
+#'   `surv` columns and an optional `group` column naming each tick's stratum.
+#'   The column names need to match exactly. With a `survfit` object, the ticks
+#'   are read off the fit unless `censor` is given. A tick with a missing or
+#'   infinite `time` or `surv` has no place on the plot and is left out with a
+#'   warning. `censor` comes after `element_id` in the argument list, so
+#'   pass it by name.
 #' @param legend_title Optional title for the stratum legend, such as the
 #'   name of the variable the strata come from, in bold. In a legend in a row
 #'   it comes first, with a colon; in a legend at the right it sits above the
@@ -166,10 +156,10 @@ km <- function(data,
     data <- tidied$curves
   }
   if (!is.data.frame(data)) {
-    stop("`data` must be a data frame or a survfit object.", call. = FALSE)
+    stop("`data` has to be a data frame or a survfit object.", call. = FALSE)
   }
   if (is.null(data$time) || is.null(data$surv)) {
-    stop("`data` must contain `time` and `surv` columns.", call. = FALSE)
+    stop("`data` has to have the columns `time` and `surv`.", call. = FALSE)
   }
   bv_require_nonempty(nrow(data), "data")
 
@@ -198,7 +188,7 @@ km <- function(data,
     ), call. = FALSE)
   }
   if (any(surv < 0 | surv > 1)) {
-    stop("`surv` must be a probability in [0, 1].", call. = FALSE)
+    stop("`surv` has to be a probability in [0, 1].", call. = FALSE)
   }
   columns <- list(time = time, surv = surv)
   # A missing or infinite bound leaves a gap in the band, with the warning
@@ -250,7 +240,7 @@ km <- function(data,
     unknown <- setdiff(present, groups)
     if (length(unknown) > 0L) {
       stop(sprintf(
-        "stratum/strata not present in `groups`: %s",
+        "Some strata in the data are not present in `groups`: %s.",
         paste(unknown, collapse = ", ")
       ), call. = FALSE)
     }
@@ -271,7 +261,7 @@ km <- function(data,
       }
     }
     if (length(group_colors) != n_strata) {
-      stop("`group_colors` must have one entry per stratum.", call. = FALSE)
+      stop("`group_colors` has to have one entry per stratum.", call. = FALSE)
     }
     meta$groupColors <- I(bv_colour(as.character(group_colors)))
   }
@@ -281,7 +271,7 @@ km <- function(data,
     # `time`, where Python stops.
     if (!is.data.frame(censor) || is.null(censor[["time"]]) ||
         is.null(censor[["surv"]])) {
-      stop("`censor` must be a data frame with `time` and `surv` columns.",
+      stop("`censor` has to be a data frame with `time` and `surv` columns.",
            call. = FALSE)
     }
     if (nrow(censor) > 0L) {
@@ -290,7 +280,7 @@ km <- function(data,
       # A tick without a group belongs to the only curve, as in Python.
       cg <- if (!is.null(censor[["group"]])) as.character(censor[["group"]])
       # A tick with no time or no survival has no place on the plot; sent,
-      # it was drawn at 0. Python leaves it out with the same warning.
+      # it would be drawn at 0. Python leaves it out with the same warning.
       gone <- !is.finite(ct) | !is.finite(cs)
       if (any(gone)) {
         warning(sprintf(paste0(
@@ -326,11 +316,11 @@ km <- function(data,
         }
       }
       if (ncol(m) != length(risk_times)) {
-        stop("`risk_counts` must have one column per `risk_times` entry.",
+        stop("`risk_counts` has to have one column per `risk_times` entry.",
              call. = FALSE)
       }
       if (!is.null(groups) && nrow(m) != length(groups)) {
-        stop("`risk_counts` must have one row per stratum.", call. = FALSE)
+        stop("`risk_counts` has to have one row per stratum.", call. = FALSE)
       }
       # Counts read off a survfit carry their stratum as the row name, in the
       # fit's order. The browser reads row g as groups[g], so follow `groups`.
@@ -339,7 +329,7 @@ km <- function(data,
         m <- m[groups, , drop = FALSE]
       }
       # Row-major: the component indexes it as group * ntimes + j. A
-      # missing count crosses as null, which the table prints "NA".
+      # missing count goes as null, which the table prints "NA".
       v <- as.numeric(t(m))
       v[!is.finite(v)] <- NA
       meta$riskCounts <- I(as.integer(v))

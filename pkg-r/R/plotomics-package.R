@@ -1,9 +1,10 @@
-#' plotomics: High-performance bioinformatics visualizations
+#' plotomics: GPU-accelerated interactive bioinformatics plots
 #'
-#' plotomics has GPU-accelerated visualization widgets for large biological
-#' datasets, built on a shared JavaScript core. Each widget follows the same
-#' pattern: an exported constructor packs a data frame and options into a
-#' payload, and the bundled JS component reads that payload.
+#' plotomics draws interactive plots of large biological datasets from a
+#' shared JavaScript core. The plots that hold the most data draw on the GPU
+#' through WebGL. Each widget follows the same pattern: an exported
+#' constructor packs a data frame and options into a payload, and the bundled
+#' JS component reads that payload.
 #'
 #' @section Data transfer:
 #' A widget's data reaches the browser inside its JSON. A numeric vector of

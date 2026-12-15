@@ -1202,6 +1202,63 @@
       }
     }
   },
+  "fishplot": {
+    "widget": "fishplot",
+    "json": {
+      "data": {
+        "columns": {
+          "clone": ["1", "2", "3", "4"],
+          "parent": ["", "1", "1", "3"],
+          "fraction": [
+            100, 100, 100, 50, 25, 0, 30, 60.5, 90, 12.5, 20.25, 45.125
+          ]
+        },
+        "meta": {
+          "times": ["1", "2", "3"]
+        }
+      },
+      "options": {
+        "showTree": true,
+        "shape": "spline",
+        "padLeft": 0.25,
+        "legendPosition": "right",
+        "legendTitle": "clone",
+        "treeTitle": "clone tree"
+      }
+    },
+    "binary": {
+      "data": {
+        "columns": {
+          "clone": ["1", "2", "3", "4"],
+          "parent": ["", "1", "1", "3"]
+        },
+        "meta": {
+          "times": ["1", "2", "3"]
+        }
+      },
+      "options": {
+        "showTree": true,
+        "shape": "spline",
+        "padLeft": 0.25,
+        "legendPosition": "right",
+        "legendTitle": "clone",
+        "treeTitle": "clone tree"
+      },
+      "buffer": "AAAAAAAAWUAAAAAAAABZQAAAAAAAAFlAAAAAAAAASUAAAAAAAAA5QAAAAAAAAAAAAAAAAAAAPkAAAAAAAEBOQAAAAAAAgFZAAAAAAAAAKUAAAAAAAEA0QAAAAAAAkEZA",
+      "schema": {
+        "columns": [
+          {
+            "name": "fraction",
+            "dtype": "float64",
+            "length": 12,
+            "byteOffset": 0
+          }
+        ],
+        "meta": [],
+        "text": []
+      }
+    }
+  },
   "km": {
     "widget": "km",
     "json": {
@@ -1505,7 +1562,8 @@
         "directed": false,
         "showLegend": true,
         "boundedView": true,
-        "legendPosition": "right"
+        "legendPosition": "right",
+        "colormap": "viridis"
       }
     },
     "binary": {
@@ -1596,7 +1654,8 @@
         "directed": false,
         "showLegend": true,
         "boundedView": true,
-        "legendPosition": "right"
+        "legendPosition": "right",
+        "colormap": "viridis"
       },
       "buffer": "AADYPgAAwL0AALA+AACAvQAAxD8AALS/AADgPgAAkD8AAIi+AACUvwAAVD8AAKi+AAAwPgAAVL8AAAg/AADIvgAA4D4AADC/AABUvwAAeD8AABFAAABkPwAA4j8AAIg+AAAeQQBAHkEAgIRAAIDmQAAAHUEAAP9AAAAJQAAApEAAALxAAADcQACA8EAAAAZAAADyPwAAHUAAABdAAADYPgAAcD4AAKA/AABAPgAAMD8AAMw/AADgPwAAnj8AAAQ/AAAsPwAATD8AADRAAADmPwAA7j8AAPg/AAAMQAAADUA=",
       "schema": {

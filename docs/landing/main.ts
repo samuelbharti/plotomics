@@ -13,10 +13,12 @@ type Loader = () => Promise<{ mount: DemoMount }>;
 const LOADERS: Record<string, Loader> = {
   embedding: () => import("./demo-embedding.js"),
   volcano: () => import("./demo-volcano.js"),
+  network: () => import("./demo-network.js"),
   oncoplot: () => import("./demo-oncoplot.js"),
   lollipop: () => import("./demo-lollipop.js"),
   km: () => import("./demo-km.js"),
-  network: () => import("./demo-network.js"),
+  fishplot: () => import("./demo-fishplot.js"),
+  manhattan: () => import("./demo-manhattan.js"),
   hic: () => import("./demo-hic.js"),
 };
 

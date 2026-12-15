@@ -17,17 +17,13 @@ import {
 import rPayload from "./fixtures/r-km-grey50.json";
 import { PLOTS, settled } from "./plots.js";
 
-// Every theme colour may be a CSS custom property, var(--name), which takes
-// the value the page gives it. A canvas, regl-scatterplot and sigma cannot
-// read var(): given one as it is, a canvas keeps black or the colour it drew
-// before, regl-scatterplot paints white and sigma black. So each plot is
-// drawn twice, once with its colours given directly and once with the same
-// colours as var(), and the two have to look the same, on screen and in both
-// exports, with the custom properties set on the plot's element or on a
-// parent. Before the fix the UpSet bars, the profile bars and banner, the
-// lollipop PTM track and heads, the KM curves, the oncoplot cells, the
-// violins, the spatial spots, the treemap tiles, the embedding points and
-// the network nodes differed.
+// Every theme colour may be a CSS custom property, var(--name), which takes the
+// value the page gives it. A canvas, regl-scatterplot and sigma cannot read
+// var(): given one as it is, a canvas keeps black or the colour it drew before,
+// regl-scatterplot paints white and sigma black. So each plot is drawn twice,
+// once with its colours given directly and once with the same colours as var(),
+// and the two have to look the same, on screen and in both exports, with the
+// custom properties set on the plot's element or on a parent.
 
 const COLOURS = {
   background: "#fdf6e3",
@@ -274,8 +270,6 @@ describe.each(PLOTS)("$name with theme colours given as var()", (plot) => {
   });
 
   it("takes the new colours on resize() after the page changes them", async () => {
-    // Before the fix the network and the embedding kept the colours they
-    // read when they were built.
     const want = await drawnIn(
       plot,
       { ...COLOURS_2, categorical: PALETTE_2 },
@@ -291,10 +285,7 @@ describe.each(PLOTS)("$name with theme colours given as var()", (plot) => {
 
 describe.each(PLOTS)("$name with a colour the page cannot read", (plot) => {
   // An undefined custom property, or an R colour name CSS lacks such as
-  // "grey50", paints nothing on the canvas. Before the fix the legend keys
-  // and labels kept it, which the screen drew black and the SVG export left
-  // out: a KM legend key and risk table name in black for a curve that was
-  // not drawn.
+  // "grey50", paints nothing on the canvas.
   const palette = (second: string) =>
     PALETTE.map((c, i) => (i === 1 ? second : c));
 
@@ -377,9 +368,8 @@ describe.each(PLOTS)("$name with a colour the page cannot read", (plot) => {
   }
 
   it("writes text in an unreadable theme colour in the default one", async () => {
-    // Before the fix the axis text, titles and labels in such a colour were
-    // left out. Text never disappears: it takes the colour of the default
-    // theme for its role, the dark default on a dark background.
+    // Text never disappears: it takes the colour of the default theme for its
+    // role, the dark default on a dark background.
     const i = PLOTS.indexOf(plot);
     for (const [background, base] of [
       [literal.background as string, defaultTheme],
@@ -494,7 +484,6 @@ describe("network recolour on resize()", () => {
   }
 
   it("keeps the zoom", async () => {
-    // Before the fix a recolour built a new renderer, at the first view.
     const el = container(640, 480);
     el.style.setProperty("--a", "#e6194b");
     el.style.setProperty("--b", "#3cb44b");
@@ -536,8 +525,6 @@ describe("network recolour on resize()", () => {
   });
 
   it("clears a hover when the pointer leaves the node", async () => {
-    // Before the fix the new renderer never heard of the node hovered in
-    // the old one: moving off it left the tooltip and the dimming.
     const el = container(640, 480);
     el.style.setProperty("--a", "#e6194b");
     el.style.setProperty("--b", "#3cb44b");
@@ -586,8 +573,7 @@ describe("network recolour on resize()", () => {
 
 describe("network labels in an unreadable foreground", () => {
   it("take the default foreground for the background", () => {
-    // Sigma draws the labels on its canvas. Before the fix they were black
-    // in such a colour, on a dark background too.
+    // Sigma draws the labels on its canvas.
     const el = container(100, 100);
     expect(
       hoverColours(
@@ -606,9 +592,8 @@ describe("network labels in an unreadable foreground", () => {
 
 describe("profile banner names over a block that paints nothing", () => {
   it("take the foreground for the background, not white", async () => {
-    // A group colour that paints nothing, or cannot be read, leaves its
-    // banner block out, and its name sits on the plot. Before the fix it
-    // was white, which a light background hid.
+    // A group colour that paints nothing, or cannot be read, leaves its banner
+    // block out, and its name sits on the plot.
     const profile = PLOTS.find((p) => p.name === "profile");
     if (!profile) throw new Error("no profile plot");
     for (const first of ["none", "grey98"]) {
@@ -827,12 +812,10 @@ describe("colour options given as var()", () => {
 
 describe("volcano colours read again on resize() after a zoom or a pan", () => {
   // The up, down and other gene colours and the theme are var(), set on a
-  // parent. The page changes them, then calls resize(), at the same size or
-  // at a new one. The plot then looks the same as one drawn in the new
-  // colours, given directly, at the same view: the points, the threshold
-  // lines and the reset button, on screen and in both exports. Before the
-  // fix the points kept the colours they were first drawn in, except after
-  // a new size at the start view, which fits the plot again.
+  // parent. The page changes them, then calls resize(), at the same size or at
+  // a new one. The plot then looks the same as one drawn in the new colours,
+  // given directly, at the same view: the points, the threshold lines and the
+  // reset button, on screen and in both exports.
   const POINTS = { up: "#9b2226", down: "#005f73", ns: "#ca6702" };
   const POINTS_2 = { up: "#6b46c1", down: "#2f855a", ns: "#718096" };
   const byVar = {

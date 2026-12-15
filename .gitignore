@@ -7,6 +7,8 @@ npm-debug.log*
 pnpm-debug.log*
 # Failure screenshots from the browser tests
 .vitest/
+# Per-case files of a benchmark run, gathered in pkg-js/bench/results.json
+pkg-js/bench/.out/
 
 # Python
 __pycache__/

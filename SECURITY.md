@@ -1,4 +1,4 @@
-# Security Policy
+# Security policy
 
 ## Supported versions
 
@@ -8,15 +8,15 @@ release receives security fixes.
 
 | Version | Supported |
 | ------- | --------- |
-| 0.1.x   | ✅        |
+| 0.2.x   | Yes       |
 
 ## Reporting a vulnerability
 
-Please report security issues privately rather than in a public issue.
+Please report security issues privately, not in a public issue.
 
 Use GitHub's [private vulnerability
-reporting](https://github.com/samuelbharti/plotomics/security/advisories/new) —
-that keeps the report visible only to the maintainers until a fix is available.
+reporting](https://github.com/samuelbharti/plotomics/security/advisories/new).
+The report then stays visible only to the maintainer until a fix is available.
 
 Please include what the issue is, how to reproduce it, which package and version
 you were using (npm, PyPI or r-universe), and what an attacker could achieve.
@@ -33,5 +33,5 @@ content or an igv.js config, reaches the DOM in a way that allows script
 injection. Reports of that kind are in scope and welcome.
 
 Vulnerabilities in the bundled upstream engines (igv.js, sigma, regl) are best
-reported to those projects directly. If you tell us about one, we will track
-the upgrade here.
+reported to those projects directly. A report of one here is tracked until
+plotomics ships the upgraded engine.

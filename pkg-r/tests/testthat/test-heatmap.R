@@ -37,8 +37,8 @@ test_that("bioheatmap() passes vmin/vmax clamps through", {
 })
 
 test_that("bioheatmap() validates its input", {
-  expect_error(bioheatmap(list(1, 2, 3)), "must be a numeric matrix")
-  expect_error(bioheatmap(matrix("a", 1, 1)), "must be a numeric matrix")
+  expect_error(bioheatmap(list(1, 2, 3)), "has to be a numeric matrix")
+  expect_error(bioheatmap(matrix("a", 1, 1)), "has to be a numeric matrix")
   expect_error(bioheatmap(matrix(1, 1, 1), colormap = "plasma"))
 })
 
@@ -55,7 +55,7 @@ test_that("bioheatmap() omits labels when the matrix is unnamed", {
 test_that("bioheatmap() rejects an empty matrix", {
   expect_error(
     bioheatmap(matrix(numeric(0), nrow = 0, ncol = 0)),
-    "`mat` has no rows/cells"
+    "`mat` has to hold at least one row and one column"
   )
 })
 

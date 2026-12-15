@@ -22,7 +22,7 @@ async function syncDir(from, to) {
   try {
     files = (await readdir(from)).filter((f) => f.endsWith(".js"));
   } catch {
-    console.warn(`! ${from} missing — run \`pnpm build\` first.`);
+    console.warn(`! ${from} missing: run \`pnpm build\` first.`);
     return 0;
   }
   await rm(to, { recursive: true, force: true });

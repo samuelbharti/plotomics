@@ -1,6 +1,6 @@
 /**
  * Pure helpers for the network component, with no GPU: parsing of the input
- * data, graph construction, mapping of groups to colors and the ForceAtlas2
+ * data, graph construction, mapping of groups to colours and the ForceAtlas2
  * layout call.
  *
  * They live outside `network.ts` so the unit tests can run them in plain Node.
@@ -21,9 +21,12 @@ import forceAtlas2 from "graphology-layout-forceatlas2";
  * x/y in the data and never runs a layout. */
 export type NetworkLayout = "forceatlas2" | "precomputed";
 
-/** Normalized edge endpoints extracted from either the columnar form
+/**
+ * Normalized edge endpoints extracted from either the columnar form
  * (`source`/`target` string columns, optional numeric `weight`) or the
- * `meta.edges` pair form. Missing endpoints are dropped by {@link buildGraph}. */
+ * `meta.edges` pair form. Missing endpoints are dropped by
+ * {@link buildGraph}.
+ */
 export interface EdgeSpec {
   source: string;
   target: string;
@@ -31,8 +34,10 @@ export interface EdgeSpec {
   color?: string;
 }
 
-/** Counts of edges that {@link buildGraph} left out of the graph, so a caller
- * can report them rather than silently showing an incomplete picture. */
+/**
+ * Counts of the edges that {@link buildGraph} left out of the graph, for a
+ * caller to report, so an incomplete graph never looks complete.
+ */
 export interface EdgeDrops {
   /** An endpoint id that is not in the node table. */
   missingEndpoint: number;
@@ -110,7 +115,7 @@ export function extractEdges(data: PlotomicsData): EdgeSpec[] {
 }
 
 /** Whether a node group or an edge colour is missing: null, NaN or "". */
-function missingGroup(v: unknown): boolean {
+export function missingGroup(v: unknown): boolean {
   return v == null || v === "" || (typeof v === "number" && Number.isNaN(v));
 }
 
@@ -143,7 +148,7 @@ export function groupOrder(
 
 /**
  * Build a color-resolver for node groups from a palette. Nodes with no group
- * fall back to `defaultColor`. Colors are stable per group key. The groups
+ * fall back to `defaultColor`. Colours are stable per group key. The groups
  * in `order` take the palette colours by their place in it; any other group
  * takes the next colour when first asked for.
  */
@@ -219,18 +224,18 @@ export function needsLayout(
 }
 
 /**
- * Construct a graphology graph from a dataset. Numeric attributes (x, y, size,
- * weight) come from numeric columns; labels/groups/color from meta. Edges whose
- * endpoints are unknown nodes are skipped rather than throwing, since real
- * interaction tables often reference filtered-out nodes.
+ * Build a graphology graph from a dataset. Numeric attributes (x, y, size,
+ * weight) come from numeric columns; labels, groups and colours from meta.
+ * Edges whose endpoints are unknown nodes are skipped and do not throw, since
+ * real interaction tables often name nodes that were filtered out.
  *
- * `colorFor` maps a group key to a hex color. When `x`/`y` are present they are
- * assigned; otherwise nodes are seeded on a ring for a caller-run layout.
+ * `colorFor` maps a group key to a hex colour. When `x`/`y` are present they
+ * are assigned; otherwise nodes are seeded on a ring for a caller-run layout.
  *
- * Returns the graph plus an {@link EdgeDrops} tally of the edges that were left
- * out (unknown endpoint, self-loop, or a parallel edge in the simple graph).
- * When `directed` is true the graph is built directed, so `A -> B` and `B -> A`
- * are kept as distinct edges and drawn with arrowheads by the renderer.
+ * Returns the graph plus an {@link EdgeDrops} tally of the edges left out
+ * (unknown endpoint, self-loop, or a parallel edge in the simple graph). When
+ * `directed` is true the graph is built directed: `A -> B` and `B -> A` are
+ * kept as distinct edges and drawn with arrowheads by the renderer.
  */
 export function buildGraph(
   data: PlotomicsData,
@@ -239,6 +244,14 @@ export function buildGraph(
     defaultEdgeColor: string;
     defaultNodeSize: number;
     colorFor: (group: string | undefined) => string;
+    /**
+     * The colour of the node in row `row` of the data when its colour does
+     * not come from its group: from the `nodeColor` column or the `value`
+     * column. Undefined takes the colour of the group.
+     */
+    nodeColorAt?: (row: number) => string | undefined;
+    /** Ids of the nodes whose labels always show. */
+    forcedLabels?: ReadonlySet<string>;
     directed?: boolean;
     /**
      * Reads a colour of the `color` column for the renderer. The colour as
@@ -259,6 +272,7 @@ export function buildGraph(
   const x = cols.x as ArrayLike<number> | undefined;
   const y = cols.y as ArrayLike<number> | undefined;
   const size = cols.size as ArrayLike<number> | undefined;
+  const value = cols.value as ArrayLike<number> | undefined;
   const hasCoords = !!(x && y);
 
   // A missing value is null (R's JSON for NA) or NaN; it never becomes 0.
@@ -277,7 +291,7 @@ export function buildGraph(
   for (let i = 0; i < n; i += 1) {
     const id = String(ids[i]);
     if (graph.hasNode(id)) continue;
-    // A node with no group takes the default color, not a "null" category.
+    // A node with no group takes the default colour, not a "null" category.
     const rawGroup = groups?.[i];
     const group = missingText(rawGroup) ? undefined : String(rawGroup);
     const rawLabel = labels?.[i];
@@ -300,8 +314,14 @@ export function buildGraph(
       y: ny,
       size: Number.isFinite(nodeSize) ? nodeSize : opts.defaultNodeSize,
       label: missingText(rawLabel) ? id : String(rawLabel),
-      color: opts.colorFor(group),
+      color: opts.nodeColorAt?.(i) ?? opts.colorFor(group),
+      // The row of the node in the data, for its colour and its link key.
+      row: i,
       ...(group !== undefined ? { group } : {}),
+      // A missing value stays NaN, which the tooltip shows as NA.
+      ...(value ? { value: num(value, i) } : {}),
+      // Sigma draws the label of such a node at any zoom and size.
+      ...(opts.forcedLabels?.has(id) ? { forceLabel: true } : {}),
     });
   }
   // The renderer rejects a node without numeric coordinates, so put those
@@ -369,6 +389,48 @@ export function buildGraph(
   }
 
   return { graph, dropped };
+}
+
+/**
+ * The numbers of the `value` column of the nodes, a missing value (null,
+ * as R sends NA) as NaN; null when the data has no such column.
+ */
+export function nodeValues(data: PlotomicsData): Float64Array | null {
+  const v = data.columns.value as ArrayLike<unknown> | undefined;
+  if (!v) return null;
+  const out = new Float64Array(v.length);
+  for (let i = 0; i < v.length; i += 1) {
+    const x = v[i];
+    out[i] = x == null || x === "" ? Number.NaN : Number(x);
+  }
+  return out;
+}
+
+/**
+ * The colour of each value on a colour scale: `color` takes a share from
+ * 0 (the low end of `domain`) to 1 (the high end); a value outside the
+ * domain takes the colour of its end, and a missing value (NaN) takes
+ * `missing`.
+ */
+export function valueColours(
+  values: ArrayLike<number>,
+  domain: readonly [number, number],
+  color: (t: number) => string,
+  missing: string,
+): string[] {
+  const [lo, hi] = domain;
+  const span = hi - lo;
+  const out: string[] = new Array(values.length);
+  for (let i = 0; i < values.length; i += 1) {
+    const v = values[i] as number;
+    if (!Number.isFinite(v)) {
+      out[i] = missing;
+      continue;
+    }
+    const t = span > 0 ? (v - lo) / span : 0.5;
+    out[i] = color(Math.min(1, Math.max(0, t)));
+  }
+  return out;
 }
 
 /** Whether two columns hold the same values, NaN matching NaN. */
@@ -499,10 +561,15 @@ const LABEL_CELL = 64;
  * drops the label that took its room. Then larger nodes go first, as
  * sigma ranks the labels of one grid cell, and labels of nodes of one size
  * go in the order given.
+ *
+ * The boxes in `taken`, such as the labels that always show, are there
+ * before any label: a label whose letters come within `gap` px of one is
+ * left out.
  */
 export function clearLabels(
   labels: readonly LabelCandidate[],
   gap = LABEL_GAP,
+  taken: readonly LabelBox[] = [],
 ): number[] {
   const at = (i: number) => labels[i] as LabelCandidate;
   const rank = (i: number) =>
@@ -519,10 +586,7 @@ export function clearLabels(
   // The boxes taken so far, filed by cell, so a box is checked only
   // against the boxes near it.
   const cells = new Map<string, { box: LabelBox; shown: boolean }[]>();
-  const kept: number[] = [];
-  for (const i of order) {
-    const { box } = at(i);
-    const shown = !!at(i).shown;
+  const cellKeys = (box: LabelBox) => {
     const x0 = Math.floor((box.left - gap) / LABEL_CELL);
     const x1 = Math.floor((box.right + gap) / LABEL_CELL);
     const y0 = Math.floor((box.top - gap) / LABEL_CELL);
@@ -531,6 +595,20 @@ export function clearLabels(
     for (let cx = x0; cx <= x1; cx += 1) {
       for (let cy = y0; cy <= y1; cy += 1) keys.push(`${cx},${cy}`);
     }
+    return keys;
+  };
+  for (const box of taken) {
+    for (const key of cellKeys(box)) {
+      const cell = cells.get(key);
+      if (cell) cell.push({ box, shown: false });
+      else cells.set(key, [{ box, shown: false }]);
+    }
+  }
+  const kept: number[] = [];
+  for (const i of order) {
+    const { box } = at(i);
+    const shown = !!at(i).shown;
+    const keys = cellKeys(box);
     const near = keys.some((key) =>
       (cells.get(key) ?? []).some((o) => {
         const g = shown && o.shown ? -SHOWN_OVERLAP : gap;
@@ -551,4 +629,241 @@ export function clearLabels(
     kept.push(i);
   }
   return kept;
+}
+
+// ---------------------------------------------------------------------------
+// The size of the nodes, and its key
+// ---------------------------------------------------------------------------
+
+/**
+ * The key of the node sizes: the values it names, the radius of each in px
+ * at the view of the whole graph, and its title. The R and Python wrappers
+ * make it with the radii of the nodes (see {@link nodeSizeScale}).
+ */
+export interface NetworkSizeKey {
+  title: string | null;
+  values: number[];
+  radii: number[];
+}
+
+/**
+ * Round values for a key: `count` or so values of a step of 1, 2 or 5
+ * times a power of ten, from `lo` to `hi`, as R and Python find them. One
+ * value, `lo`, when `hi` is not above it.
+ */
+export function sizeBreaks(lo: number, hi: number, count = 4): number[] {
+  if (!(hi > lo)) return [lo];
+  const raw = (hi - lo) / count;
+  const power = 10 ** Math.floor(Math.log10(raw));
+  const e = raw / power;
+  const step =
+    power *
+    (e >= Math.sqrt(50)
+      ? 10
+      : e >= Math.sqrt(10)
+        ? 5
+        : e >= Math.sqrt(2)
+          ? 2
+          : 1);
+  const first = Math.ceil(lo / step - 1e-9);
+  const last = Math.floor(hi / step + 1e-9);
+  const out: number[] = [];
+  for (let k = first; k <= last; k += 1) {
+    out.push(Number((k * step).toPrecision(12)));
+  }
+  return out;
+}
+
+/**
+ * A radius for each value, on an area scale: the area of a node grows
+ * linearly with its value, from a radius of `range[0]` px at the lowest
+ * value to `range[1]` at the highest. All values alike take the radius of
+ * the middle area, and a missing or infinite value takes NaN, which the
+ * network draws at `defaultNodeSize`. With the radii comes the key: about
+ * four round values between the lowest and the highest, at a step of 1, 2
+ * or 5 times a power of ten, and their radii. R and Python map a `size_by`
+ * column the same way.
+ */
+export function nodeSizeScale(
+  values: ArrayLike<number>,
+  range: readonly [number, number],
+  title: string | null = null,
+): { radii: Float64Array; key: NetworkSizeKey } {
+  const [r0, r1] = range;
+  let lo = Number.POSITIVE_INFINITY;
+  let hi = Number.NEGATIVE_INFINITY;
+  for (let i = 0; i < values.length; i += 1) {
+    const v = values[i] as number;
+    if (!Number.isFinite(v)) continue;
+    if (v < lo) lo = v;
+    if (v > hi) hi = v;
+  }
+  const radii = new Float64Array(values.length).fill(Number.NaN);
+  if (!(lo <= hi)) return { radii, key: { title, values: [], radii: [] } };
+  const radius = (v: number) =>
+    hi > lo
+      ? Math.sqrt(r0 * r0 + ((r1 * r1 - r0 * r0) * (v - lo)) / (hi - lo))
+      : Math.sqrt((r0 * r0 + r1 * r1) / 2);
+  for (let i = 0; i < values.length; i += 1) {
+    const v = values[i] as number;
+    if (Number.isFinite(v)) radii[i] = radius(v);
+  }
+  const breaks = sizeBreaks(lo, hi);
+  return { radii, key: { title, values: breaks, radii: breaks.map(radius) } };
+}
+
+/**
+ * The entries of a size key that can be drawn, each a finite value with a
+ * radius above 0, and its title; null for none.
+ */
+export function sizeKeyEntries(
+  key: unknown,
+): { title: string | null; entries: { value: number; r: number }[] } | null {
+  if (!key || typeof key !== "object") return null;
+  const k = key as Partial<NetworkSizeKey>;
+  const values = Array.isArray(k.values) ? k.values : [];
+  const radii = Array.isArray(k.radii) ? k.radii : [];
+  const entries: { value: number; r: number }[] = [];
+  for (let i = 0; i < Math.min(values.length, radii.length); i += 1) {
+    const value = values[i];
+    const r = radii[i];
+    if (
+      typeof value === "number" &&
+      Number.isFinite(value) &&
+      typeof r === "number" &&
+      Number.isFinite(r) &&
+      r > 0
+    ) {
+      entries.push({ value, r });
+    }
+  }
+  if (!entries.length) return null;
+  const title = typeof k.title === "string" && k.title ? k.title : null;
+  return { title, entries };
+}
+
+/** A text of the size key, at its baseline, in px from the key's corner. */
+export interface SizeKeyText {
+  text: string;
+  x: number;
+  y: number;
+  /** The width of the text, in px. */
+  width: number;
+}
+
+/** The size key laid out: its title and a circle with a label per value. */
+export interface SizeKeyBox {
+  width: number;
+  height: number;
+  title: SizeKeyText | null;
+  dots: { cx: number; cy: number; r: number; label: SizeKeyText }[];
+}
+
+/** How the size key measures and fits its text. */
+export interface SizeKeyMeasure {
+  /** Text size, in px. */
+  size: number;
+  /** The width of `text`, in px, at `weight` ("" or "600"). */
+  width(text: string, weight: string): number;
+  /** `text` cut with an ellipsis to fit `maxWidth` px, or "" for no room. */
+  fit(text: string, maxWidth: number, weight: string): string;
+  /** A value as the key writes it. */
+  format(value: number): string;
+}
+
+/** Height of a line of text, for a text size, in px. */
+const lineHeight = (size: number) =>
+  Math.ceil(1.08 * size) + Math.ceil(0.26 * size);
+/** Gap between a circle and its label, in px. */
+const KEY_LABEL_GAP = 6;
+/** Gap between two rows of the key, or two entries on a line, in px. */
+const KEY_ROW_GAP = 4;
+const KEY_ENTRY_GAP = 12;
+
+/**
+ * Lay the size key out in `maxWidth` x `maxHeight` px. Upright, the title
+ * goes on its own line and each value under it on a row as tall as its
+ * circle, the circles centred on one line; flat, for a legend above or
+ * under the graph, the title and a colon go first on one line and the
+ * values after it. A value with no room is left out, and a key with no
+ * room for one value is empty: 0 x 0.
+ */
+export function layoutSizeKey(
+  key: { title: string | null; entries: { value: number; r: number }[] },
+  flat: boolean,
+  maxWidth: number,
+  maxHeight: number,
+  text: SizeKeyMeasure,
+): SizeKeyBox {
+  const empty: SizeKeyBox = { width: 0, height: 0, title: null, dots: [] };
+  const size = text.size;
+  const line = lineHeight(size);
+  const maxR = Math.max(...key.entries.map((e) => e.r));
+  // The baseline of a line of text centred on y.
+  const baseline = (y: number) => y + 0.35 * size;
+  const out: SizeKeyBox = { width: 0, height: 0, title: null, dots: [] };
+  if (flat) {
+    const rowH = Math.max(2 * maxR, line);
+    if (rowH > maxHeight) return empty;
+    const cy = rowH / 2;
+    let x = 0;
+    if (key.title) {
+      const t = text.fit(`${key.title}:`, maxWidth, "600");
+      if (t) {
+        const w = text.width(t, "600");
+        out.title = { text: t, x: 0, y: baseline(cy), width: w };
+        x = w + KEY_LABEL_GAP + 4;
+      }
+    }
+    for (const e of key.entries) {
+      const label = text.format(e.value);
+      const lw = text.width(label, "");
+      const w = 2 * e.r + KEY_LABEL_GAP + lw;
+      if (x + w > maxWidth) break;
+      out.dots.push({
+        cx: x + e.r,
+        cy,
+        r: e.r,
+        label: {
+          text: label,
+          x: x + 2 * e.r + KEY_LABEL_GAP,
+          y: baseline(cy),
+          width: lw,
+        },
+      });
+      out.width = x + w;
+      x += w + KEY_ENTRY_GAP;
+    }
+    out.height = rowH;
+    return out.dots.length ? out : empty;
+  }
+  let y = 0;
+  if (key.title) {
+    const t = text.fit(key.title, maxWidth, "600");
+    if (t && line <= maxHeight) {
+      const w = text.width(t, "600");
+      out.title = { text: t, x: 0, y: Math.ceil(1.08 * size), width: w };
+      out.width = w;
+      y = line + KEY_ROW_GAP;
+    }
+  }
+  const labelX = 2 * maxR + KEY_LABEL_GAP;
+  for (const e of key.entries) {
+    const rowH = Math.max(2 * e.r, line);
+    if (y + rowH > maxHeight) break;
+    const label = text.fit(text.format(e.value), maxWidth - labelX, "");
+    if (!label) break;
+    const cy = y + rowH / 2;
+    const lw = text.width(label, "");
+    out.dots.push({
+      cx: maxR,
+      cy,
+      r: e.r,
+      label: { text: label, x: labelX, y: baseline(cy), width: lw },
+    });
+    out.width = Math.max(out.width, labelX + lw);
+    out.height = y + rowH;
+    y += rowH + KEY_ROW_GAP;
+  }
+  return out.dots.length ? out : empty;
 }

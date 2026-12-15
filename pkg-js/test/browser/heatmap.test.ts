@@ -918,7 +918,6 @@ describe("heatmap colour bar", () => {
     svgTexts(el).filter((t) => t.hasAttribute("data-ramp-tick"));
 
   it("labels round values inside the colour range, each at its value", () => {
-    // Before the fix the bar read the raw ends and middle: 4.6, 1.43, -1.75.
     const el = container();
     instances.push(createHeatmap(el, { data }));
     expect(ticks(el).map((t) => t.textContent)).toEqual(["0", "2", "4"]);
@@ -950,8 +949,7 @@ describe("heatmap colour bar", () => {
   });
 
   it("colours cells at clamps that differ only in their last digits with the middle of the ramp", () => {
-    // Before the fix the clamps 0.3 and 0.1 + 0.2 kept the colour domain
-    // that narrow, and a cell of 0.3 took an end of the ramp. The values
+    // The clamps 0.3 and 0.1 + 0.2 differ only in their last digits. The values
     // reach the GPU as float32, so values alone cannot be this close.
     const el = container();
     instances.push(
@@ -987,7 +985,6 @@ describe("heatmap colour bar", () => {
     ["only vmax -1, below the data", { vmax: -1 }, -1, 0],
   ] as const) {
     it(`places each label at its value on a reversed domain: ${what}`, () => {
-      // Before the fix every label sat at the middle of the bar.
       const el = container();
       instances.push(createHeatmap(el, { data: zeroToSix, options }));
       const placed = ticks(el)
@@ -1015,7 +1012,6 @@ describe("heatmap colour bar", () => {
     expect(titles()).toEqual(["value"]);
     plot.setOptions({ zScore: true });
     expect(titles()).toEqual(["z-score"]);
-    // Before the fix there was no option for it.
     plot.setOptions({ legendTitle: "log2 expression" });
     expect(titles()).toEqual(["log2 expression"]);
     // A title wider than the bar stays off the matrix and inside the widget.
@@ -1085,8 +1081,6 @@ describe("heatmap colour bar", () => {
 
 describe("heatmap labels and tooltip values", () => {
   it("states each value in full in the tooltip", () => {
-    // Before the fix 1057 read 1.1e+3, 2000.07 and 2010.07 both read
-    // 2.0e+3, and 0.004 read 4.0e-3.
     const el = container();
     instances.push(
       createHeatmap(el, {
@@ -1103,7 +1097,6 @@ describe("heatmap labels and tooltip values", () => {
   });
 
   it("numbers unlabelled rows and columns from 1", () => {
-    // Before the fix the labels and the tooltip counted from 0.
     const el = container();
     instances.push(
       createHeatmap(el, {
@@ -1130,7 +1123,6 @@ describe("heatmap labels and tooltip values", () => {
   });
 
   it("centres each column label on its column", () => {
-    // Before the fix the letters sat about 4 px left of the centre.
     const el = container();
     instances.push(
       createHeatmap(el, {
@@ -1173,8 +1165,7 @@ describe("heatmap labels and tooltip values", () => {
       el.querySelector("canvas") as HTMLCanvasElement
     ).getBoundingClientRect();
     const box = el.getBoundingClientRect();
-    // Before the fix 84 px stayed empty right of the matrix, in the 10 px
-    // of padding. Now the right margin is as narrow as the top one.
+    // The right margin is as narrow as the top one.
     expect(box.right - canvas.right).toBeLessThanOrEqual(26.5);
     expect(canvas.top - box.top).toBeCloseTo(26, 0);
   });

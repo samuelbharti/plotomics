@@ -120,15 +120,15 @@ export function textFallback(
 }
 
 /**
- * Give every colour in the SVG `layers` that the page cannot read inside
- * `el` another value, and warn once, naming it. A mark, a key or a fill
- * takes "none", as the canvas leaves out the marks in such a colour, so a
- * key never stands for marks that were not drawn. Text never disappears:
- * its fill takes the colour of the default theme for its role (see
- * {@link textFallback}), the muted or the axis colour when the colour is
- * the theme's, else the foreground. An SVG drew such a colour black on
- * screen, and the exports wrote "none"; now the screen and the exports
- * agree. Colours that read, var() among them, stay as given.
+ * Give every colour in the SVG `layers` that the page cannot read inside `el`
+ * another value, and warn once, naming it. A mark, a key or a fill takes
+ * "none", as the canvas leaves out the marks in such a colour, so a key never
+ * stands for marks that were not drawn. Text never disappears: its fill takes
+ * the colour of the default theme for its role (see {@link textFallback}), the
+ * muted or the axis colour when the colour is the theme's, else the foreground.
+ * Left as it is, such a colour draws black on screen and "none" in the exports;
+ * with this, the screen and the exports agree. Colours that read, var() among
+ * them, stay as given.
  */
 export function hideUnreadableColours(
   el: Element,

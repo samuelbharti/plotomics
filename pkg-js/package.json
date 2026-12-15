@@ -1,7 +1,7 @@
 {
   "name": "plotomics",
   "version": "0.2.0",
-  "description": "High-performance bioinformatics visualization components: headless factories for volcano plots, heatmaps, embeddings, oncoprints, a genome browser and more, backed by a shared TypeScript core.",
+  "description": "GPU-accelerated, interactive bioinformatics plots: headless factories for volcano plots, heatmaps, embeddings, oncoprints, genome-wide plots, a genome browser and more, from one TypeScript core.",
   "license": "MIT",
   "type": "module",
   "repository": {
@@ -31,6 +31,14 @@
       "types": "./dist/lib/components/embedding.d.ts",
       "import": "./dist/lib/components/embedding.js"
     },
+    "./fishplot": {
+      "types": "./dist/lib/components/fishplot.d.ts",
+      "import": "./dist/lib/components/fishplot.js"
+    },
+    "./genome": {
+      "types": "./dist/lib/components/genome.d.ts",
+      "import": "./dist/lib/components/genome.js"
+    },
     "./heatmap": {
       "types": "./dist/lib/components/heatmap.d.ts",
       "import": "./dist/lib/components/heatmap.js"
@@ -46,6 +54,10 @@
     "./dotplot": {
       "types": "./dist/lib/components/dotplot.d.ts",
       "import": "./dist/lib/components/dotplot.js"
+    },
+    "./karyotype": {
+      "types": "./dist/lib/components/karyotype.d.ts",
+      "import": "./dist/lib/components/karyotype.js"
     },
     "./km": {
       "types": "./dist/lib/components/km.d.ts",
@@ -105,7 +117,8 @@
     "lint": "tsc --noEmit",
     "docs:build": "typedoc",
     "test": "vitest run",
-    "test:browser": "vitest run --config vitest.browser.config.ts"
+    "test:browser": "vitest run --config vitest.browser.config.ts",
+    "bench": "vitest run --config vitest.bench.config.ts"
   },
   "dependencies": {
     "@types/d3-hierarchy": "^3.1.7",

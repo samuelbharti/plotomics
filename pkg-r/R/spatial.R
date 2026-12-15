@@ -2,16 +2,15 @@
 #'
 #' `spatial()` plots measurements at their real coordinates on a slide, on top
 #' of the histology image they came from. This is the layout of a spatial
-#' transcriptomics experiment. For a spatial assay the tissue is the axis, and a
-#' cluster that traces the edge of an invasive front shows something an
-#' embedding cannot.
+#' transcriptomics experiment: a cluster that follows a structure of the tissue,
+#' such as the edge of an invasive front, shows on the image.
 #'
 #' The image and the spots share one "contain" fit, computed once, so the spots
 #' stay in place over the histology on resize, in full screen and on a high-DPI
 #' display.
 #'
 #' `color` can be a character vector (categorical, discrete legend) or numeric
-#' (continuous, sequential ramp with a colourbar), so one view can switch
+#' (continuous, sequential ramp with a colour bar), so one view can switch
 #' between colouring by cluster and by a gene's expression. The legend sits in a
 #' gutter to the right of the image, so it never covers the tissue.
 #'
@@ -74,21 +73,13 @@
 #' @param spot_opacity,image_opacity Opacities in `[0, 1]`. Lower the spot
 #'   opacity to read the histology underneath.
 #' @param show_image,show_legend Toggle the underlay and the legend.
-#' @param theme Optional named list of theme overrides.
-#'   Its `padding` entry is the space in px between the edge of the widget and
-#'   the plot: one number for every side, or numbers named `top`, `right`,
-#'   `bottom` and `left` in a list or vector. A side left out keeps the default
-#'   of 10.
-#'   Its `categorical` entry is an ordered palette: the colours go to the
-#'   categories in order, and names on the colours are not matched to them.
-#'   It can also name a built-in palette, as for [km()]. The default gives up
-#'   to six categories the six hues of Paul Tol's bright scheme, and more
-#'   categories the 20-, 28- or 100-colour palette; a missing value is grey.
-#'   A colour given as a CSS custom property, such as
-#'   `background = "var(--bg)"`, takes the value the page gives it when the plot
-#'   draws. When the page later changes the property, the parts drawn on a
-#'   canvas keep the old colour until the plot draws again. To update them,
-#'   resize the widget or render it again.
+#' @template param-theme
+#' @templateVar theme_palette Its `categorical` entry is an ordered palette: the
+#'   colours go to the categories in order, and names on the colours are not
+#'   matched to them. It can also name a built-in palette, as for [km()]. The
+#'   default gives up to six categories the six hues of Paul Tol's bright
+#'   scheme, and more categories the 20-, 28- or 100-colour palette; a missing
+#'   value is grey.
 #' @param width,height Widget dimensions (any valid CSS size).
 #' @param element_id Optional explicit DOM id.
 #' @param link_group Name of a link group: a selection or hover in this plot
@@ -176,10 +167,10 @@ spatial <- function(data,
                     subtitle = NULL,
                     caption = NULL) {
   if (!is.data.frame(data)) {
-    stop("`data` must be a data frame.", call. = FALSE)
+    stop("`data` has to be a data frame.", call. = FALSE)
   }
   if (!all(c("x", "y") %in% names(data))) {
-    stop("`data` must contain columns `x` and `y`.", call. = FALSE)
+    stop("`data` has to have the columns `x` and `y`.", call. = FALSE)
   }
   bv_require_nonempty(nrow(data), "data")
   legend_positions <- c("right", "top", "bottom", "data", "none")
@@ -219,7 +210,7 @@ spatial <- function(data,
         (!is.numeric(spot_diameter) || length(spot_diameter) != 1L ||
            !is.finite(spot_diameter) || spot_diameter <= 0)) {
     stop(
-      "`spot_diameter` must be a positive number, or NULL to take it from ",
+      "`spot_diameter` has to be a positive number, or NULL to take it from ",
       "the spot spacing.",
       call. = FALSE
     )
@@ -274,7 +265,7 @@ spatial <- function(data,
       }
       if (length(colors) < n_levels) {
         stop(sprintf(
-          "`colors` must have one entry per level: %d levels, %d colours.",
+          "`colors` has to have one entry per level: %d levels, %d colours.",
           n_levels, length(colors)
         ), call. = FALSE)
       }
@@ -299,7 +290,7 @@ spatial <- function(data,
   if (!is.null(colors)) meta$colors <- I(bv_colour(as.character(colors)))
   if (levels_given && !is.null(colors) &&
         length(levels) != length(colors)) {
-    stop("`colors` must have one entry per level.", call. = FALSE)
+    stop("`colors` has to have one entry per level.", call. = FALSE)
   }
 
   options <- list(

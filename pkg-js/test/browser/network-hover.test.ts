@@ -8,11 +8,8 @@ import {
 } from "../../src/core/index.js";
 
 // Hovering a network node fades the other nodes and draws a box behind the
-// node's label. Sigma reads only hex and rgb() colours and draws any other
-// in black. Before the fix the fade took theme.grid as it was, so a grid of
-// "none", "grey90" or "transparent", values that hide the gridlines of the
-// other plots, turned every other node black; and the box was white in
-// every theme, under a light label in the dark theme.
+// node's label. Sigma reads only hex and rgb() colours and draws any other in
+// black.
 
 let instances: PlotomicsInstance<unknown>[] = [];
 afterEach(() => {
@@ -179,7 +176,6 @@ describe("a network hover", () => {
     };
     const base = await share();
     for (const grid of ["none", "grey90", "transparent"]) {
-      // Before the fix most of the 96 nodes were black.
       expect(await share(grid), grid).toBeLessThan(base + 0.01);
     }
   });

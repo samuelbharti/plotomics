@@ -16,13 +16,12 @@ export interface EmbeddingProps {
 }
 
 /**
- * Thin React wrapper around the headless `plotomics` embedding factory.
+ * React wrapper around the headless `plotomics` embedding factory.
  *
- * The factory owns the GPU canvas (regl-scatterplot) + the SVG legend overlay;
- * React only manages the container lifecycle and forwards prop changes through
- * the imperative `setData` / `setOptions` API — no re-mount, no GPU realloc.
- * This is the entire plotomics integration surface; nothing here is Shiny-aware,
- * which is why the same wrapper works in any React app.
+ * The factory owns the GPU canvas (regl-scatterplot) and the SVG legend
+ * overlay. React manages the container and passes prop changes to the
+ * factory's `setData` and `setOptions`, so the canvas is created once and
+ * kept. The wrapper does not use Shiny, so it works in any React app.
  */
 export default function Embedding({
   data,
@@ -38,10 +37,10 @@ export default function Embedding({
   const onSelectRef = useRef(onSelect);
   onSelectRef.current = onSelect;
 
-  // Create the GPU instance once on mount. data and options are deliberately
-  // omitted from the dependency array; the effects below push those changes
-  // imperatively so the instance survives instead of being torn down.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: mount-only by design
+  // Create the GPU instance once, on mount. data and options are left out of
+  // the dependency array: the effects below pass their changes to the
+  // instance, which stays alive.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs on mount only
   useEffect(() => {
     if (!elRef.current) return;
     instRef.current = createEmbedding(elRef.current, {

@@ -19,8 +19,10 @@ template:
 home:
   title: plotomics for R
   description: >
-    GPU-accelerated bioinformatics visualization widgets for R, built on
-    htmlwidgets and a shared JavaScript core.
+    plotomics draws interactive plots of omics data in the RStudio Viewer,
+    R Markdown, Quarto and Shiny. The browser draws the large plots on the
+    GPU, so a UMAP of a few hundred thousand cells still pans, zooms and
+    takes a lasso selection.
 
 # The home page sidebar lists the advisors and the funders next to the author.
 # The footer keeps the pkgdown default.
@@ -53,7 +55,10 @@ articles:
   contents:
   - articles/single-cell
   - articles/differential-expression
+  - articles/network-analysis
   - articles/cancer-genomics
+  - articles/genome-wide-plots
+  - articles/clonal-evolution
   - articles/shiny
 
 reference:
@@ -73,18 +78,34 @@ reference:
   - embedding
   - spatial
 - title: Cohort and variant genomics
-  desc: Alteration landscapes, variant positions, survival and signature profiles.
+  desc: >
+    Alteration landscapes, variant positions, survival, signature profiles
+    and clonal evolution.
   contents:
   - oncoplot
   - lollipop
   - km
   - bioprofile
+  - fishplot
 - title: Sets, hierarchies and networks
   desc: Set intersections, hierarchical composition and large graphs.
   contents:
   - upset
   - treemap
   - network
+- title: Whole genome
+  desc: >
+    Copy number, GISTIC scores, GWAS p-values and the distances between
+    mutations along every chromosome, on one genome axis that zooms in to
+    10 kb; and the chromosomes as ideograms, with variants and copy number
+    on them.
+  contents:
+  - copy_number
+  - copy_number_heatmap
+  - gistic
+  - manhattan
+  - rainfall
+  - karyotype
 - title: Genome and chromatin
   desc: Contact matrices and a genome browser.
   contents:
@@ -104,9 +125,12 @@ reference:
   - track
 - title: Data helpers
   desc: >
-    Precompute the inputs the widgets consume. The widgets draw, they do not
-    estimate, so these run the statistics in R where you can see them.
+    Precompute the inputs the widgets take. The widgets only draw; these
+    helpers run the statistics in R, where you can see them.
   contents:
+  - gistic_peaks
+  - kataegis
+  - manhattan_thin
   - oncoplot_memo_sort
   - upset_intersections
   - violin_density

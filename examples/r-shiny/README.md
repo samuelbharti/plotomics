@@ -1,16 +1,16 @@
 # plotomics in classic R Shiny
 
-This gallery app shows the plotomics htmlwidgets on the classic Shiny path,
-with the `<name>Output()` / `render<Name>()` bindings. It has one tab per
-component, and reactive controls on the server drive each one.
+This gallery app shows the plotomics htmlwidgets in a classic Shiny app,
+with the `<name>Output()` and `render<Name>()` bindings. It has a tab for
+each of five plots, and reactive controls on the server drive each one.
 
 | Tab | Bindings | Reactive controls |
 |---|---|---|
-| Volcano | `volcanoOutput` / `renderVolcano` | fold-change & p thresholds, top-N labels |
-| Embedding | `embeddingOutput` / `renderEmbedding` | categorical vs continuous color, point size, legend |
+| Volcano | `volcanoOutput` / `renderVolcano` | fold-change and adjusted p-value thresholds, top-N labels |
+| Embedding | `embeddingOutput` / `renderEmbedding` | categorical or continuous colour, drag mode, point size, legend |
 | Heatmap | `bioheatmapOutput` / `renderBioheatmap` | colormap, row z-score |
 | Network | `networkOutput` / `renderNetwork` | layout iterations, label threshold |
-| Treemap | `treemapOutput` / `renderTreemap` | tiling, color-by |
+| Treemap | `treemapOutput` / `renderTreemap` | tiling, colour by |
 
 ## Run
 
@@ -34,15 +34,19 @@ needs no install step.
 
 ## Data and controls
 
-The app generates each dataset once at startup, with the generators that the
-examples of the help pages use, from `pkg-r/man-roxygen/`. The data are
-shaped like real omics data: a DESeq2-like test of 20,000 genes, 8,000 cells
-in 12 cell types, gene modules over a time course, and a gene network with
-hubs. No gene, cell or sample in them is real. The controls change only the
-widget options, so every `render*` rebuilds its widget from fixed data (server
-to client reactivity). The components this app does not show (`clustermap`,
-`dotplot`, `violin`, `spatial`, `oncoplot`, `lollipop`, `km`, `bioprofile`,
-`upset`, `hic`, `igv`) follow the same pattern: add a tab and call the
-matching `*Output` / `render*` pair. Outside Shiny, every widget also renders
-in the RStudio Viewer, R Markdown or Quarto when you call the constructor
-directly, for example `volcano(df)`.
+The app generates each data set once at startup: the differential
+expression, the cells and the bulk expression with the generators of the
+examples on the help pages, in `pkg-r/man-roxygen/`, and the network with
+`generate_network()` in `app.R`. The data are shaped like real omics data: a
+DESeq2-like test of 20,000 genes, 8,000 cells in 12 cell types, gene modules
+over a time course, and a gene network with hubs. No gene, cell or sample in
+them is real. The controls change only the widget options, so every
+`render*()` builds its widget again from the same data. The plots this app
+does not show (`clustermap`, `dotplot`, `violin`, `spatial`, `oncoplot`,
+`lollipop`, `km`, `bioprofile`, `fishplot`, `upset`, `copy_number`,
+`copy_number_heatmap`, `gistic`, `manhattan`, `rainfall`, `karyotype`, `hic`
+and `igv`) follow the same pattern: add a tab and call the matching
+`*Output()` and `render*()` pair. The plots along the genome share
+`genomeOutput()` and `renderGenome()`. Outside Shiny, every widget also
+renders in the RStudio Viewer, R Markdown or Quarto when you call the
+constructor directly, for example `volcano(df)`.

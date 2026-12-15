@@ -14,10 +14,10 @@ form \code{"feature|group"} are split into the two key columns.}
 
 \item{adjust}{Bandwidth multiplier, passed to \code{\link[stats:density]{stats::density()}}.}
 
-\item{per_feature_grid}{Give each feature its own grid, from the smallest
-to the largest of its own values, and evaluate its violins there. The
-violins of one feature stay comparable, and a feature with large values
-no longer flattens the rest. Pass the \code{grids} it returns to \code{\link[=violin]{violin()}}.}
+\item{per_feature_grid}{Give each feature its own grid, from the smallest to
+the largest of its own values, and evaluate its violins there. The violins
+of one feature stay comparable, and a feature with large values does not
+flatten the rest. Pass the \code{grids} it returns to \code{\link[=violin]{violin()}}.}
 }
 \value{
 A list with \code{data} (the key columns), \code{grid} (\code{n} points from the

@@ -16,9 +16,8 @@ import { createViolin } from "../../src/components/violin.js";
 import { createVolcano } from "../../src/components/volcano.js";
 import { type PlotomicsInstance, compositePNG } from "../../src/core/index.js";
 
-// exportPNG should give the view the screen shows: the marks on the canvas
-// and the axes, labels and legends in the SVG over it. Before the fix 13
-// components exported the canvas alone.
+// exportPNG should give the view the screen shows: the marks on the canvas and
+// the axes, labels and legends in the SVG over it.
 
 const W = 600;
 const H = 420;
@@ -349,8 +348,6 @@ describe("PNG export", () => {
 
   it("draws an overlay whose text holds half of a surrogate pair", async () => {
     // A label cut inside an emoji with slice can end in half of the pair.
-    // Before the fix encodeURIComponent threw "URI malformed" and the
-    // export rejected.
     const NS = "http://www.w3.org/2000/svg";
     const svg = document.createElementNS(NS, "svg");
     const rect = document.createElementNS(NS, "rect");

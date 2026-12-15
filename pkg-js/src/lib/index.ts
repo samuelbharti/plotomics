@@ -5,9 +5,9 @@
  * @module plotomics
  */
 
-// Programmatic entry for direct npm/bundler consumers (e.g. custom dashboards).
-// Re-export each component factory + its options type here. Keep entries sorted
-// so parallel PRs append cleanly.
+// The entry for npm and bundler users, such as a custom dashboard. Each
+// component factory and its options type is exported here, in alphabetical
+// order.
 
 export { makeAnywidget, type AnyModel } from "./anywidget.js";
 export { registerComponent, type AnyFactory } from "./umd.js";
@@ -39,6 +39,24 @@ export {
   type EmbeddingColorMode,
   type EmbeddingInstance,
 } from "../components/embedding.js";
+
+export {
+  createFishplot,
+  defaultFishplotOptions,
+  type FishplotOptions,
+  type FishShape,
+} from "../components/fishplot.js";
+
+export {
+  type ChromSizes,
+  createGenome,
+  defaultGenomeOptions,
+  type GenomeColorBy,
+  type GenomeInstance,
+  type GenomeKind,
+  type GenomeOptions,
+  type GenomeRefLine,
+} from "../components/genome.js";
 
 export {
   createHeatmap,
@@ -82,6 +100,14 @@ export {
 } from "../components/dotplot.js";
 
 export {
+  type BandStain,
+  createKaryotype,
+  type Cytobands,
+  defaultKaryotypeOptions,
+  type KaryotypeOptions,
+} from "../components/karyotype.js";
+
+export {
   createKm,
   defaultKmOptions,
   type KmOptions,
@@ -93,9 +119,11 @@ export {
 export {
   createNetwork,
   defaultNetworkOptions,
+  nodeSizeScale,
   type NetworkOptions,
   type NetworkLayout,
   type NetworkInstance,
+  type NetworkSizeKey,
 } from "../components/network.js";
 
 export {

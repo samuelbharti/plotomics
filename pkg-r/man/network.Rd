@@ -21,6 +21,17 @@ network(
   width = NULL,
   height = NULL,
   element_id = NULL,
+  colormap = c("viridis", "rdbu", "ltc", "ltcdiv"),
+  vmin = NULL,
+  vmax = NULL,
+  vcenter = NULL,
+  legend_title = NULL,
+  select_labels = NULL,
+  size_by = NULL,
+  size_range = c(3, 12),
+  size_title = NULL,
+  link_group = NULL,
+  link_key = NULL,
   legend_position = "right",
   title = NULL,
   subtitle = NULL,
@@ -31,14 +42,21 @@ network(
 \item{nodes}{A data frame of nodes, with an \code{id} column (coerced to
 character). Optional columns are \code{x} and \code{y} (precomputed coordinates),
 \code{size} (node radius in px), \code{group} (categorical, mapped to a palette
-color) and \code{label} (display name, \code{id} by default). A factor \code{group} fixes
-the order of the legend and the colours to its levels, and keeps unused
-levels in the legend, the way \code{drop = FALSE} does in ggplot2. Other groups
-go in the order the nodes have them.}
+colour), \code{label} (display name, \code{id} by default), \code{value} (numeric, mapped
+to a colour scale, see \code{colormap}) and \code{color} (a colour per node, any
+CSS or R colour). A factor \code{group} fixes the order of the legend and the
+colours to its levels, and keeps unused levels in the legend, the way
+\code{drop = FALSE} does in ggplot2. Other groups go in the order the nodes
+have them. A node takes its colour from \code{color}, else from \code{value}, else
+from \code{group}; a node with \code{NA} in \code{value} is grey, with an "NA" entry
+under the colour bar. An infinite \code{value} is drawn the same way, with a
+warning. With a \code{value} column the colour bar takes the
+place of the legend of the groups, and with a \code{color} column and no
+\code{value} column there is no legend.}
 
 \item{edges}{A data frame of edges with columns \code{source} and \code{target} holding
 node ids, an optional numeric \code{weight} column, and an optional \code{color}
-column giving a per-edge color (edges without one take
+column giving a per-edge colour (edges without one take
 \code{default_edge_color}). Edge width follows the absolute weight, scaled over
 the weights in the graph to 1.7-6 px, and the layout pulls nodes together
 by the absolute weight, so a negative weight (as in a correlation network)
@@ -49,7 +67,7 @@ missing) or \code{"precomputed"} (require and use \code{x}/\code{y} from \code{n
 
 \item{iterations}{Number of ForceAtlas2 iterations (bounded internally).}
 
-\item{default_node_color}{Fallback node color for nodes without a \code{group}.}
+\item{default_node_color}{Fallback node colour for nodes without a \code{group}.}
 
 \item{default_edge_color}{Colour of an edge with no colour of its own.
 \code{NULL} (the default) takes the theme background with a fifth of the
@@ -68,7 +86,7 @@ the label of the smaller node is left out.}
 \code{A -> B} and \code{B -> A} are kept as distinct edges; when \code{FALSE} (the default)
 the graph is undirected and a reciprocal pair collapses to one line.}
 
-\item{palette}{Optional character vector of hex colors that replaces the
+\item{palette}{Optional character vector of hex colours that replaces the
 default categorical palette of the node groups.}
 
 \item{show_legend}{Draw a legend of the node groups, where
@@ -80,15 +98,15 @@ stops at 1/10,000 of its range. \code{FALSE} lets the view move freely. Either
 way, a double-click or the reset button in the top right corner of the plot
 goes back to the view of the whole graph.}
 
-\item{theme}{Optional named list of theme overrides (colors, fonts, ...),
-merged over the component defaults in the browser. \code{NULL} uses the default
-theme.
-Its \code{padding} entry is the space in px between the edge of the widget and
-the plot: one number for every side, or numbers named \code{top}, \code{right},
-\code{bottom} and \code{left} in a list or vector. A side left out keeps the default
-of 10.
-Its \code{categorical} entry is an ordered palette: the colours go to the node
-groups in order, and names on the colours are not matched to them.
+\item{theme}{Optional named list of theme overrides, such as colours and
+fonts, merged over the defaults of the plot in the browser. \code{NULL} uses the
+default theme. Its \code{padding} entry is the space in px between the edge of
+the widget and the plot: one number for every side, or numbers named
+\code{top}, \code{right}, \code{bottom} and \code{left} in a list or vector. A side left out
+keeps the default of 10.
+Its \code{categorical} entry is an ordered palette: the
+colours go to the node groups in order, and names on the colours are not
+matched to them.
 A colour given as a CSS custom property, such as
 \code{background = "var(--bg)"}, takes the value the page gives it when the plot
 draws. When the page later changes the property, the parts drawn on a
@@ -98,6 +116,57 @@ resize the widget or render it again.}
 \item{width, height}{Widget dimensions (any valid CSS size).}
 
 \item{element_id}{Optional explicit DOM id.}
+
+\item{colormap}{Colour scale of the \code{value} column of \code{nodes}:
+\code{"viridis"} (the default) or \code{"ltc"}, or the diverging \code{"rdbu"} and
+\code{"ltcdiv"}, whose neutral middle sits at \code{vcenter}. Without a \code{value}
+column it changes nothing.}
+
+\item{vmin, vmax}{Low and high ends of the colour range of \code{value}. \code{NULL}
+(the default) takes the range of the values, and with a diverging
+colormap a range symmetric about \code{vcenter}. A value past an end takes
+the colour of that end.}
+
+\item{vcenter}{The value a diverging colormap puts at its neutral middle.
+The automatic range is symmetric about it, and a \code{vmin} or \code{vmax} given
+alone is mirrored about it. \code{NULL} (the default) is 0.}
+
+\item{legend_title}{Title of the legend: of the colour bar of \code{value},
+\code{"value"} when \code{NULL} (the default), or of the legend of the groups,
+none when \code{NULL}. The tooltip names the value of a node by it too.}
+
+\item{select_labels}{Optional character vector of node ids whose labels
+always show, such as the hubs of a gene network: at any zoom and
+whatever \code{label_threshold}, while the node is on screen. Each label sits
+next to its node, or a little away from it with a leader line, clear of
+the other labels. Meant for a few dozen nodes.}
+
+\item{size_by}{Optional name of a numeric column of \code{nodes} that sets the
+size of each node, such as its number of partners, with a key of the
+sizes where \code{legend_position} puts the legend: under the colour bar or
+the legend at the right, or beside it above or under the graph. The
+area of a node grows linearly with the value: the lowest value gets the
+smaller radius of \code{size_range} and the highest the larger. The key names
+round values between them. A missing value takes \code{default_node_size},
+and an infinite one too, with a warning. Give \code{size_by} or a \code{size}
+column, not both.}
+
+\item{size_range}{The radius in px of the node with the lowest and of the
+node with the highest \code{size_by} value, at the view of the whole graph:
+two numbers above 0, 3 and 12 by default. Nodes grow as the view zooms
+in.}
+
+\item{size_title}{Title of the size key: a single string. \code{NULL} (the
+default) takes the name of the \code{size_by} column.}
+
+\item{link_group}{Name of a link group: a selection or hover in this plot
+then shows in the other plots of the group, as \code{\link[=link_plots]{link_plots()}} describes.
+A click on a node selects it, and a click on the empty canvas clears the
+selection. \code{NULL} (the default) links the plot to none.}
+
+\item{link_key}{Name of the column of \code{nodes} whose values match marks
+across linked plots, such as gene symbols. \code{NULL} (the default) takes
+the node \code{id}.}
 
 \item{legend_position}{Where the legend of the node groups goes:
 \code{"right"}, the default, in a column right of the graph; \code{"top"}, in a row
@@ -124,54 +193,68 @@ nodes have no coordinates, a bounded ForceAtlas2 layout places them in the
 browser; otherwise the given \code{x} and \code{y} are used. Categorical node groups
 take the theme's palette: Paul Tol's bright palette (colour-blind safe) for
 up to 7 groups, and a 20-colour palette past 7. Hovering over a node
-fades the rest of the graph and keeps the node, its neighbors and their
+fades the rest of the graph and keeps the node, its neighbours and their
 edges in full colour, and zoom and pan use sigma's camera. When the nodes
 have groups, a legend of the groups sits where \code{legend_position} puts it.
+A numeric \code{value} column, such as a log2 fold change, colours the nodes on
+a colour scale with a colour bar in place of that legend, and a \code{color}
+column gives each node a colour of its own. The labels of the nodes named
+in \code{select_labels}, such as the hubs of a gene network, show at any zoom.
 Node labels have a halo in the theme background colour, so they stay
 readable over edges and other nodes. In a Shiny app, clicking a node sets
 \verb{input$<id>_selected} to the clicked node id, and clicking the empty canvas
-clears it.
+clears it. With a \code{link_group}, or through \code{\link[=link_plots]{link_plots()}}, a gene selected
+in a linked volcano stands out in the network, and a node clicked in the
+network is selected in the volcano.
 }
 \examples{
-# A generated gene network: genes in modules, with a few hubs. The genes
-# are not real. Each gene joins the network with links to 1 to 3 genes
-# already in it, mostly of its own module, and more often to genes that
-# have many links already, so a few genes collect most of them, as in real
-# networks. No gene links to itself, and no pair of genes links twice.
-generate_network <- function(n = 150) {
-  modules <- c("interferon", "cell cycle", "ribosome", "extracellular matrix",
-               "oxidative phosphorylation", "unfolded protein")
-  module <- sample(modules, n, replace = TRUE,
-                   prob = c(0.25, 0.2, 0.2, 0.15, 0.12, 0.08))
-  degree <- integer(n)
-  from <- to <- integer(0)
-  for (i in 2:n) {
-    pool <- seq_len(i - 1)
-    own <- pool[module[pool] == module[i]]
-    if (length(own) > 0 && runif(1) < 0.9) pool <- own
-    k <- min(length(pool), sample(1:3, 1, prob = c(0.5, 0.3, 0.2)))
-    pick <- pool[sample.int(length(pool), k, prob = degree[pool] + 1)]
-    from <- c(from, rep(i, k))
-    to <- c(to, pick)
-    degree[i] <- degree[i] + k
-    degree[pick] <- degree[pick] + 1L
-  }
-  ids <- sprintf("gene\%03d", seq_len(n))
-  list(
-    nodes = data.frame(
-      id = ids,
-      group = factor(module, levels = modules),
-      size = round(2 + 1.2 * sqrt(degree), 1)
-    ),
-    edges = data.frame(source = ids[from], target = ids[to])
+# The STRING 12.5 network (CC BY 4.0) of the airway genes that respond to
+# dexamethasone: adjusted p < 0.01 and |log2 FC| of 1 or more in DESeq2
+# (Himes et al. 2014), linked at a combined score of 0.7 or more. Here are
+# 19 of its 20 genes with the most partners, those linked to another of
+# the 20, and the 32 links between them. `partners` counts the links of
+# each gene among all 424 linked genes of the network.
+genes <- data.frame(
+  id = c(
+    "JUN", "GNG2", "PPARG", "COL1A1", "ESR1", "COL4A1", "BRCA1", "ACTA2",
+    "ITGA2", "PIK3R1", "ACTG2", "ITGA8", "FOXO1", "FOXO3", "ATF3",
+    "PLCG2", "TUBA4A", "TUBA1A", "ITGA11"
+  ),
+  value = c(
+    -1.21, -1.11, 1.04, -1.31, -1.17, 1.31, -1.21, 1.14, -1.02, 1.54,
+    1.63, 1.18, 2.23, 1.26, 1.92, 1.63, -1.56, -1.22, -1.72
+  ),
+  partners = c(
+    19, 19, 18, 16, 14, 13, 12, 12, 12, 12, 11, 11, 11, 11, 10, 10, 10,
+    10, 10
   )
-}
-
-set.seed(1)
-net <- generate_network(150)
-# The size of each node grows with its number of links.
-network(net$nodes, net$edges,
-  title = "Gene modules and their hubs",
-  subtitle = "generated data, 150 genes in 6 modules"
+)
+links <- data.frame(
+  source = c(
+    "ACTA2", "ACTA2", "ACTA2", "ACTA2", "COL1A1", "ITGA8", "COL1A1",
+    "COL1A1", "TUBA4A", "TUBA4A", "FOXO3", "PPARG", "PPARG", "ITGA2",
+    "ITGA11", "PIK3R1", "ITGA8", "ITGA11", "ITGA8", "PIK3R1", "FOXO3",
+    "ESR1", "ATF3", "BRCA1", "ESR1", "ITGA8", "ESR1", "ACTG2", "ESR1",
+    "BRCA1", "BRCA1", "PIK3R1"
+  ),
+  target = c(
+    "COL1A1", "TUBA4A", "TUBA1A", "ACTG2", "COL4A1", "COL1A1", "ITGA11",
+    "ITGA2", "ACTG2", "TUBA1A", "PPARG", "FOXO1", "JUN", "COL4A1",
+    "ITGA2", "ITGA2", "ITGA2", "COL4A1", "ITGA11", "GNG2", "FOXO1",
+    "FOXO3", "JUN", "JUN", "JUN", "COL4A1", "FOXO1", "TUBA1A", "PIK3R1",
+    "ESR1", "PIK3R1", "PLCG2"
+  ),
+  weight = c(
+    0.888, 0.894, 0.922, 0.999, 0.74, 0.777, 0.94, 0.992, 0.894, 0.999,
+    0.702, 0.871, 0.932, 0.898, 0.912, 0.915, 0.918, 0.796, 0.924, 0.847,
+    0.938, 0.961, 0.999, 0.907, 0.997, 0.754, 0.96, 0.932, 0.987, 0.999,
+    0.745, 0.99
+  )
+)
+network(genes, links,
+  colormap = "rdbu", legend_title = "log2 fold change",
+  size_by = "partners", size_title = "STRING partners",
+  title = "STRING hubs of the dexamethasone response",
+  subtitle = "airway, 19 hub genes coloured by log2 fold change, sized by partners"
 )
 }

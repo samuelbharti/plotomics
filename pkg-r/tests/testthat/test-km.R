@@ -41,11 +41,11 @@ test_that("km() flattens risk counts row-major", {
 })
 
 test_that("km() validates its input", {
-  expect_error(km(list(time = 1, surv = 1)), "must be a data frame")
-  expect_error(km(data.frame(a = 1, b = 2)), "must contain `time` and `surv`")
+  expect_error(km(list(time = 1, surv = 1)), "has to be a data frame")
+  expect_error(km(data.frame(a = 1, b = 2)), "has to have the columns `time` and `surv`")
   expect_error(
     km(data.frame(time = 1, surv = 1.4)),
-    "must be a probability"
+    "has to be a probability"
   )
   df <- data.frame(time = c(0, 1), surv = c(1, 0.5), group = c("a", "a"))
   expect_error(km(df, groups = "b"), "not present in `groups`")
@@ -178,7 +178,7 @@ test_that("km() takes censoring ticks as a data frame, as Python's Km does", {
   expect_match(json, '"censorTime":[3]', fixed = TRUE)
 
   expect_error(km(df, censor = data.frame(time = 3)),
-               "`censor` must be a data frame with `time` and `surv`")
+               "`censor` has to be a data frame with `time` and `surv`")
 })
 
 test_that("km() leaves out a censor mark with a missing time or surv, as Python does", {
@@ -188,8 +188,7 @@ test_that("km() leaves out a censor mark with a missing time or surv, as Python 
     surv = c(0.9, 0.8, NaN, 0.6, 0.5),
     group = c("a", "b", "c", "d", "e")
   )
-  # Before the fix the marks were sent with no warning, as null, and the
-  # browser drew them at 0.
+  # Sent as null with no warning, the marks would be drawn at 0.
   warned <- testthat::capture_warnings(w <- km(df, censor = censor))
   expect_equal(
     warned,
@@ -241,7 +240,7 @@ test_that("km() matches censor columns by their exact names", {
   # $ would take `times` for `time`; Python stops on this table.
   expect_error(
     km(df, censor = data.frame(times = 3, survival = 0.9)),
-    "`censor` must be a data frame with `time` and `surv`"
+    "`censor` has to be a data frame with `time` and `surv`"
   )
 })
 
@@ -253,7 +252,7 @@ test_that("km() draws one curve per newdata row of a Cox model", {
   w <- km(fit)
   cols <- w$x$data$columns
   meta <- w$x$data$meta
-  # Before the fix the two columns of estimates were read as one curve.
+  # The two columns of estimates make two curves, not one.
   expect_equal(as.character(meta$groups), c("1", "2"))
   for (j in 1:2) {
     rows <- cols$group == as.character(j)
@@ -316,8 +315,8 @@ test_that("km() cuts stratum names at the variable names of the fit", {
   skip_if_not_installed("survival")
   lung <- survival::lung
   groups <- function(fit) as.character(km(fit)$x$data$meta$groups)
-  # Before the fix the first "=" that was not part of an operator ended a
-  # name, so this read "1,  c(0, (0,60]".
+  # Cut at the first "=" that is not part of an operator, this name would
+  # read "1,  c(0, (0,60]".
   fit <- survival::survfit(
     survival::Surv(time, status) ~ sex + cut(age, breaks = c(0, 60, 100)),
     data = lung
@@ -371,8 +370,8 @@ test_that("km() keeps stratum names when the formula found is not the fit's", {
   lung <- survival::lung
   groups <- function(fit) as.character(km(fit)$x$data$meta$groups)
   as_fitted <- c("sex=1, ph.ecog=0", "sex=1, ph.ecog=1", "sex=1, ph.ecog=2")
-  # The formula held in `fo` changes after the fit. Before the fix this
-  # gave "1, ph.ecog=0".
+  # The formula held in `fo` changes after the fit, so it does not name the
+  # strata: the names survfit gives are kept, not cut to "1, ph.ecog=0".
   fo <- survival::Surv(time, status) ~ sex + ph.ecog
   fit <- survival::survfit(fo, data = lung)
   fo <- survival::Surv(time, status) ~ sex
@@ -393,7 +392,8 @@ test_that("km() names a cluster() term as survfit does", {
   )
   groups <- as.character(km(fit)$x$data$meta$groups)
   if (startsWith(names(fit$strata)[[1L]], "sex=1, cluster(inst)=")) {
-    # survival 3.8 names it; before the fix this gave "1, cluster(inst)=1".
+    # survival 3.8 names the term, and its name is cut like the others,
+    # not left as "1, cluster(inst)=1".
     expect_equal(utils::head(groups, 2), c("1, 1", "1, 2"))
   } else {
     expect_equal(utils::head(groups, 2), c("1", "2"))
@@ -416,7 +416,7 @@ test_that("km() keeps a stratum name that can be cut in two ways", {
   )
   fit <- survival::survfit(survival::Surv(t, e) ~ tricky + sex, data = d)
   # "tricky=x, sex=1, sex=1" is the level "x" and "1, sex=1", or "x, sex=1"
-  # and "1". Before the fix it read "x, 1, sex=1".
+  # and "1". The name is kept whole, not cut to "x, 1, sex=1".
   expect_equal(
     as.character(km(fit)$x$data$meta$groups),
     c("tricky=x, sex=1, sex=1", "tricky=x, sex=1, sex=2", "tricky=y, sex=1",
@@ -424,7 +424,7 @@ test_that("km() keeps a stratum name that can be cut in two ways", {
   )
 })
 
-test_that("km() stops on a multi-state fit with a clear message", {
+test_that("km() stops on a multi-state fit with an error", {
   skip_if_not_installed("survival")
   lung <- survival::lung
   fit <- survival::survfit(
@@ -438,8 +438,7 @@ test_that("km() warns about an infinite time and a missing bound, as Python does
     time = c(0, 5, Inf, 12), surv = c(1, 0.9, 0.8, 0.7),
     lower = c(1, NA, 0.7, 0.6), upper = c(1, 1, NaN, Inf)
   )
-  # Before the fix time warned in other words than Python's, and a missing
-  # bound did not warn at all.
+  # `time` warns in the words Python uses, and a missing bound warns too.
   warned <- testthat::capture_warnings(km(df))
   expect_equal(warned, c(
     "`time` has 1 infinite value(s); those rows are not drawn.",
@@ -470,7 +469,8 @@ test_that("km() leaves out a row with a missing time or surv, as Python does", {
     group = c("t", "t", "t", "t", "c", "c", "c")
   )
   df$time[6] <- NA
-  # Before the fix this stopped with "missing value where TRUE/FALSE needed".
+  # The rows are left out with a warning, with no "missing value where
+  # TRUE/FALSE needed" error.
   warned <- testthat::capture_warnings(w <- km(df))
   expect_equal(warned, "Left out 2 row(s) with a missing `time` or `surv`.")
   cols <- w$x$data$columns
@@ -488,7 +488,7 @@ test_that("km() leaves out a row with a missing time or surv, as Python does", {
   # Nothing left to draw is an error.
   expect_error(
     suppressWarnings(km(data.frame(time = c(0, NA), surv = c(NaN, 1)))),
-    "`data` has no rows/cells"
+    "`data` has to hold at least one row"
   )
 })
 

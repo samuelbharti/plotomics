@@ -55,9 +55,9 @@ test_that("options are forwarded", {
 test_that("spatial() validates its input", {
   df <- spots_fixture()
   expect_error(spatial(list(x = 1), image = "t.png", img_width = 1, img_height = 1),
-               "must be a data frame")
+               "has to be a data frame")
   expect_error(spatial(data.frame(a = 1), image = "t.png", img_width = 1, img_height = 1),
-               "must contain columns")
+               "has to have the columns")
   expect_error(spatial(df, image = "", img_width = 1, img_height = 1),
                "`image` has to be a URL")
   expect_error(spatial(df, image = "t.png", img_width = 0, img_height = 1),
@@ -107,7 +107,7 @@ test_that("spatial() leaves the spot diameter to the browser unless given", {
     expect_error(
       spatial(spots_fixture(), image = "t.png", img_width = 600,
               img_height = 600, spot_diameter = bad),
-      "`spot_diameter` must be a positive number"
+      "`spot_diameter` has to be a positive number"
     )
   }
 })

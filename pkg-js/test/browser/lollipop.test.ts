@@ -327,7 +327,6 @@ describe("lollipop in a browser", () => {
   });
 
   it("moves a stacked head clear of the one under it and names it wherever it shows", () => {
-    // Before the fix the head of R248* lay over the head of R248Q.
     const el = container(900, 440);
     const plot = createLollipop(el, {
       data: {
@@ -498,7 +497,6 @@ describe("lollipop in a browser", () => {
   });
 
   it("labels the count axis with round whole numbers that fit", () => {
-    // Before the fix the axis had two labels: 0 and the tallest stem.
     const small = {
       columns: {
         position: [100, 100, 200],
@@ -552,7 +550,6 @@ describe("lollipop in a browser", () => {
   });
 
   it("draws gridlines under the stems on screen and in both exports", async () => {
-    // Before the fix there were no gridlines.
     const el = container(800, 440);
     const plot = createLollipop(el, {
       data: {
@@ -619,8 +616,6 @@ describe("lollipop in a browser", () => {
   });
 
   it("writes each domain name in a colour that reads on its fill", () => {
-    // Before the fix every name was near-white, which is unreadable on the
-    // yellow, orange and sky blue of the default palette.
     const names = ["TAD", "PRD", "DBD", "L2", "L3", "OD", "CTD", "NLS"];
     const el = container(900, 440);
     instances.push(
@@ -655,9 +650,6 @@ describe("lollipop in a browser", () => {
   });
 
   it("fills the domains from a palette of their own, not the class colours", () => {
-    // Before the fix the domains took the class palette in order, so in a
-    // TP53 plot the first domain was Missense blue and the DNA-binding
-    // domain Frameshift green.
     const names = ["D1", "D2", "D3", "D4", "D5", "D6", "D7", "D8"];
     const hex = (c: number[]) =>
       `#${c.map((v) => v.toString(16).padStart(2, "0")).join("")}`;
@@ -715,7 +707,6 @@ describe("lollipop in a browser", () => {
   });
 
   it("writes a name too long for its domain whole under the band", () => {
-    // Before the fix such a name was cut to fit its domain, or left out.
     const small = textSizes(defaultTheme).small;
     const w = (s: string) => textWidth(s, small, defaultTheme.fontFamily);
     const narrow = Math.ceil(6 + w("Tra\u2026")) + 1;
@@ -844,9 +835,6 @@ describe("lollipop in a browser", () => {
   });
 
   it("draws no gridline for a grid colour that paints nothing, and reads var()", () => {
-    // Before the fix the canvas kept its last stroke colour for a grid
-    // colour it could not read: black on the first draw, the stem colour
-    // after setOptions.
     const data = {
       columns: { position: [100, 300], count: [10, 20] },
       meta: { length: 393 },
@@ -889,8 +877,6 @@ describe("lollipop in a browser", () => {
   });
 
   it("uses the given domain colours, with names that read on each", () => {
-    // Before the fix a fill that was not a 3- or 6-digit hex colour, such
-    // as "gold", kept the light name: 1.3 to 1 on gold.
     const fills = [
       "#1B2A41",
       "#F5E6A8",
@@ -950,8 +936,6 @@ describe("lollipop in a browser", () => {
   });
 
   it("keeps two count labels clear of each other when the stems have little room", () => {
-    // Before the fix a top count of 3 on a short stem area read 0, 2 and 4,
-    // with each label over the next.
     for (const [h, fontSize, top] of [
       [180, 16, 3],
       [220, 22, 23],
@@ -984,8 +968,6 @@ describe("lollipop in a browser", () => {
   });
 
   it("scales counts below 1 to the stem height, with decimal ticks", () => {
-    // Before the fix whole-number steps put a top of 0.3 on an axis from 0
-    // to 1, with the tallest stem at 30 percent of the height.
     const el = container(800, 440);
     instances.push(
       createLollipop(el, {
@@ -1037,8 +1019,6 @@ describe("lollipop counts from Python and large counts", () => {
   }
 
   it("fits the axis to float32 counts, with no extra step", () => {
-    // Before the fix Python's 0.3 gave an axis to 0.35, 0.1 one to 0.12,
-    // and a 0.3 + 0.1 stack one to 0.5; R gives 0.3, 0.1 and 0.4.
     for (const [position, count, top] of [
       [[100], [0.3], 0.3],
       [[100], [0.1], 0.1],
@@ -1057,7 +1037,6 @@ describe("lollipop counts from Python and large counts", () => {
   });
 
   it("prints a float32 count to seven digits, with the y label as its unit", () => {
-    // Before the fix the tooltip read "0.30000001192092896 samples".
     const { el, labels } = axisOf(
       {
         columns: {
@@ -1091,7 +1070,6 @@ describe("lollipop counts from Python and large counts", () => {
   });
 
   it("prints every count label in one unit", () => {
-    // Before the fix the axis read 200k to 800k, then 1.0M.
     const { labels } = axisOf({
       columns: { position: [100, 200], count: [1000000, 800000] },
       meta: { length: 393 },
@@ -1169,8 +1147,6 @@ describe("lollipop count labels and legend rows on a short widget", () => {
   }
 
   it("keeps 0 and the top where they are clear but closer than the full gap", () => {
-    // Before the fix a 200 px widget at a 16 px font showed "50" alone,
-    // where "0" and "50" were 19 px from each other with 14.7 px text.
     const plot = PLOTS.find((p) => p.name === "lollipop");
     for (const width of [640, 400, 900]) {
       const el = container(width, 200);
@@ -1183,8 +1159,6 @@ describe("lollipop count labels and legend rows on a short widget", () => {
   });
 
   it("keeps the legend rows while 0 and the top count fit", () => {
-    // Before the fix the legend gave up a row for three count labels: at
-    // 640 x 200 it showed four classes and "+4 more".
     const el = container(640, 200);
     instances.push(
       createLollipop(el, {
@@ -1201,7 +1175,7 @@ describe("lollipop count labels and legend rows on a short widget", () => {
   });
 
   it("keeps the count labels clear at 800 x 180 with a 16 px font", () => {
-    // Eight classes, and the two stems of one class that #207 checked.
+    // Eight classes, and two stems of one class.
     const two = {
       columns: {
         position: [100, 200],
@@ -1240,8 +1214,6 @@ describe("lollipop count labels and legend rows on a short widget", () => {
 
 describe("lollipop labels at small sizes", () => {
   // TP53 hotspots with four domains and six PTMs, as R's example draws them.
-  // Before the fix, at 300 x 200 px with fontSize 16, "R158H" was placed
-  // beside a head near the baseline, over the DNA-binding domain.
   const labels = [
     "R175H",
     "R248Q",
@@ -1689,7 +1661,6 @@ describe("lollipop labels above the plot", () => {
   };
 
   it("sets every label above the heads, rotated, clear of the others and in view", () => {
-    // Before the fix the labels sat beside their heads, upright.
     const el = container(900, 440);
     instances.push(createLollipop(el, { data }));
     const labels = svgTexts(el).filter((t) =>
@@ -1867,7 +1838,6 @@ describe("lollipop labels above the plot", () => {
 
 describe("lollipop counts in the heads", () => {
   it("writes the count in a head that holds it, in a colour that reads", () => {
-    // Before the fix no head showed its count.
     const el = container(900, 440);
     instances.push(
       createLollipop(el, {
@@ -1928,9 +1898,8 @@ describe("lollipop counts in the heads", () => {
   });
 
   it("writes the count of each head with a quarter of the top count, in any font", () => {
-    // Before the fix a head of the default radius 11 was too small for
-    // "100" in fonts with wide digits, so the hotspots showed no count.
-    // Verdana has digits about as wide as the default font of Linux.
+    // A head of the default radius 11 is too small for "100" in fonts with wide
+    // digits. Verdana has digits about as wide as the default font of Linux.
     const data = {
       columns: {
         position: [60, 120, 180, 240, 300, 330, 360],
@@ -2006,8 +1975,6 @@ describe("lollipop rare variants", () => {
   });
 
   it("draws a rare head lighter than a hotspot's, in the same hue", () => {
-    // Before the fix every head had one weight, so a dense run of one-off
-    // variants read as a dark band.
     const el = container(900, 440);
     instances.push(createLollipop(el, { data: pair([60, 1]) }));
     const ticks = yTicks(el);
@@ -2064,7 +2031,6 @@ describe("lollipop count axis scales", () => {
     ["log", 1, (v: number, top: number) => Math.log10(v) / Math.log10(top)],
   ] as const) {
     it(`spaces the ticks and the heads on a ${scale} axis`, () => {
-      // Before the fix the axis was linear only.
       const el = container(900, 440);
       instances.push(createLollipop(el, { data, options: { yScale: scale } }));
       const ticks = yTicks(el);
@@ -2427,8 +2393,6 @@ describe("lollipop classes taken from the data", () => {
   }
 
   it("colours the heads and draws the legend with no classes given", () => {
-    // Before the fix a lollipop with a class column and no meta.classes
-    // drew grey heads and no legend.
     const el = container(900, 440);
     instances.push(createLollipop(el, { data: MAF }));
     expect(legend(el)).toEqual([

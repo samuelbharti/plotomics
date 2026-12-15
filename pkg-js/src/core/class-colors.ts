@@ -11,9 +11,9 @@ import { OKABE_ITO, PALETTE_20 } from "./theme.js";
 /** The colour of Multi-hit, a gene and sample altered in two or more ways. */
 const MULTI_HIT_COLOR = "#3A3A3A";
 /**
- * Fixed colors for the alteration classes that MAF files, variant
+ * Fixed colours for the alteration classes that MAF files, variant
  * annotations and copy-number calls name, keyed by {@link classKey}. Such a
- * class keeps its color from plot to plot, whatever the other classes are.
+ * class keeps its colour from plot to plot, whatever the other classes are.
  */
 const CLASS_COLOR_NAMES: [string, string[]][] = [
   ["#009E73", ["missense mutation", "missense", "missense variant"]],
@@ -123,7 +123,7 @@ export function classKey(name: string): string {
 }
 
 /**
- * The fixed color of a common alteration class, such as "Missense_Mutation",
+ * The fixed colour of a common alteration class, such as "Missense_Mutation",
  * "Frame_Shift_Del", "Amplification" or "Multi-hit", and undefined for any
  * other class.
  */
@@ -202,16 +202,16 @@ export function spareClassColors(): string[] {
 }
 
 /**
- * Colors for the alteration classes, when the data gives none.
+ * Colours for the alteration classes, when the data gives none.
  *
  * With no `palette`, each common class (see {@link fixedClassColor}) takes its
- * fixed color, so it keeps it from plot to plot. Every other class, and a
- * second class with the same fixed color, takes the next spare color (see
- * {@link spareClassColors}), which no fixed color is close to.
+ * fixed colour, so it keeps it from plot to plot. Every other class, and a
+ * second class with the same fixed colour, takes the next spare colour (see
+ * {@link spareClassColors}), which no fixed colour is close to.
  *
  * A `palette`, the theme's `categorical`, goes to the classes in order.
  * "Multi-hit", in any spelling, such as "Multi_Hit", is then dark
- * grey and takes no color of it.
+ * grey and takes no colour of it.
  */
 export function defaultClassColors(
   classes: readonly (string | null)[],

@@ -199,7 +199,6 @@ describe("boundView", () => {
     for (const s of [0.5, 0.99999994, 1.0000001]) {
       const v = view(s, 0.3, -0.2);
       expect(boundView(v, 1.5)).toBe(true);
-      // Before the fix nothing kept the camera from zooming out.
       expect(
         isStartView({ get: () => v, set: async () => {}, reset() {} }),
       ).toBe(true);

@@ -8,7 +8,11 @@
 #
 # - airway: Himes et al. 2014, via Bioconductor, tested with DESeq2.
 # - TCGA LAML: the protein domains, as shipped in maftools.
+# - AML1: clonevol data(aml1), GPL-3, Ding et al. 2012.
 # - PBMC 3k: 10x Genomics, CC BY 4.0, as processed in the scanpy tutorial.
+# - STRING: version 12.5, CC BY 4.0, Szklarczyk et al. 2025.
+# - Type 2 diabetes GWAS: GWAS Catalog GCST90468151 (Loya et al. 2025), CC0
+#   1.0, thinned for a Manhattan plot.
 
 docs_data <- function(file) {
   dir <- Sys.getenv("PLOTOMICS_DOCS_DATA")
@@ -74,6 +78,36 @@ laml_protein <- function(gene) {
   list(length = lollipops$length[k], domains = domains)
 }
 
+# AML1, a relapsed acute myeloid leukaemia (Ding et al. 2012), as clonevol
+# ships it in data(aml1). A list of `clones`, the five clones with their
+# parent (NA for the founding clone) and the colour clonevol gave them;
+# `fractions`, the cell fraction of each clone in the primary tumour and
+# at relapse in percent, as a clones x samples matrix from clonevol's
+# generateFishplotInputs(); and `variants`, the 378 variants with their
+# cluster, gene ("-" for none), driver flag and VAF in each sample in
+# percent.
+aml1_clones <- function() {
+  a <- read_docs_json("aml1-clones.json")
+  # jsonlite reads the fractions as a matrix, one row per clone.
+  fractions <- a$clones$fraction
+  dimnames(fractions) <- list(a$clones$id, a$sampleNames)
+  list(
+    clones = data.frame(
+      clone = a$clones$id,
+      parent = a$clones$parent,
+      color = a$clones$color
+    ),
+    fractions = fractions,
+    variants = data.frame(
+      cluster = a$variants$cluster,
+      gene = a$variants$gene,
+      driver = a$variants$driver,
+      vaf_primary = a$variants$vafP,
+      vaf_relapse = a$variants$vafR
+    )
+  )
+}
+
 # The 2,638 cells of PBMC 3k, one row per cell: the barcode, the UMAP
 # coordinates, the louvain cell type of the scanpy tutorial, the lineage,
 # the UMI count and the log-normalised expression of seven marker genes.
@@ -101,4 +135,45 @@ pbmc_panel <- function() {
                     endian = "little")
   matrix(values, ncol = length(p$panel), byrow = TRUE,
          dimnames = list(p$barcodes, p$panel))
+}
+
+# The STRING network (version 12.5, human, functional network, combined
+# score of 0.7 or more) of the airway genes at adjusted p < 0.01 with an
+# absolute log2 fold change of 1 or more, as the STRING API returned it.
+# A list of `genes`, the genes STRING mapped with their STRING ids, and
+# `edges`, each pair of genes once with the combined score from 0 to 1.
+string_network <- function() {
+  s <- read_docs_json("string.json")
+  list(
+    genes = data.frame(gene = s$genes, string_id = s$stringId),
+    edges = data.frame(
+      source = s$genes[s$edges$a + 1],
+      target = s$genes[s$edges$b + 1],
+      score = s$edges$score
+    )
+  )
+}
+
+# The type 2 diabetes GWAS of GCST90468151, thinned, on hg38: one row per
+# kept variant, by chromosome and position, with the columns chromosome,
+# base_pair_location, p_value and rsid (kept for the variants with
+# p < 1e-5, NA for the others). The extract holds every variant with
+# p < 1e-3 and one variant per 3 Mb by 0.1 of -log10 p of the others; its
+# p-values come from -log10 p rounded to 0.001.
+gwas_t2d <- function() {
+  meta <- read_docs_json("gwas-t2d.json")
+  n <- sum(meta$counts)
+  con <- file(docs_data("gwas-t2d.bin"), "rb")
+  on.exit(close(con))
+  pos <- readBin(con, "integer", n = n, size = 4, endian = "little")
+  nlp <- readBin(con, "integer", n = n, size = 2, signed = FALSE,
+                 endian = "little") / 1000
+  rsid <- rep(NA_character_, n)
+  rsid[meta$rsidAt + 1L] <- meta$rsid
+  data.frame(
+    chromosome = rep(meta$chromosomes, meta$counts),
+    base_pair_location = pos,
+    p_value = 10^-nlp,
+    rsid = rsid
+  )
 }

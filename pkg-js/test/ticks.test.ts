@@ -83,9 +83,6 @@ describe("round axis ticks", () => {
   });
 
   it("never prints a unit with three decimals", () => {
-    // Before the fix ticks in steps of a thousand near a million read
-    // "1.000M, 1.001M, 1.002M", where the decimals read as a thousands
-    // separator in many languages.
     expect(formatTicks([1e6, 1.001e6, 1.002e6], 1000)).toEqual([
       "1000k",
       "1001k",
@@ -150,9 +147,6 @@ describe("ticks for tiny values, whole counts and short axes", () => {
   });
 
   it("keeps 0 and the top when they keep the end gap, closer than the full gap", () => {
-    // Before the fix the last pair needed the full gap: at a 16 px font the
-    // count labels 0 and 50, 19 px from each other, lost the 0 to a gap of
-    // 19.7, though the 14.7 px labels were clear.
     const opts = { integer: true, minGapPx: 14.7 + 5, endGapPx: 14.7 + 2 };
     expect(fitZeroTicks(39, 19, opts)).toEqual({
       ticks: [0, 50],
@@ -167,8 +161,6 @@ describe("ticks for tiny values, whole counts and short axes", () => {
   });
 
   it("keeps the top alone when 0 and the top do not fit either", () => {
-    // Before the fix an axis 19 px long kept 0 and 4, 19 px from each
-    // other where the labels need 20.
     expect(fitZeroTicks(3, 19, { integer: true, minGapPx: 20 })).toEqual({
       ticks: [4],
       top: 4,
@@ -286,8 +278,6 @@ describe("ranges too narrow or too small for round steps", () => {
     t.ticks.map((v) => formatTick(v, t.step));
 
   it("gives one tick to a range too narrow for a round step, and returns", () => {
-    // Before the fix these never returned: the tick index passed 2 ** 53,
-    // where adding 1 no longer changes it, and the loop filled memory.
     const cases: [number, number, string][] = [
       [0.3, 0.1 + 0.2, "0.3"],
       [8, 8.000000000000002, "8"],
@@ -304,7 +294,6 @@ describe("ranges too narrow or too small for round steps", () => {
   });
 
   it("never repeats a label on a range a few units of the last digit wide", () => {
-    // Before the fix such a range read "1.0000000000000009" twice.
     for (const k of [4, 8, 16, 64, 1024]) {
       expect(labels(domainTicks(1, 1 + k * Number.EPSILON))).toEqual(["1"]);
     }
@@ -314,7 +303,6 @@ describe("ranges too narrow or too small for round steps", () => {
   });
 
   it("prints the value of a small flat range, not zero", () => {
-    // Before the fix these read "0.000000" and "-0.000000".
     expect(labels(domainTicks(1e-7, 1e-7))).toEqual(["1e-7"]);
     expect(labels(domainTicks(-3e-8, -3e-8))).toEqual(["-3e-8"]);
     expect(labels(domainTicks(123.456, 123.456))).toEqual(["123.456"]);
@@ -323,7 +311,6 @@ describe("ranges too narrow or too small for round steps", () => {
   });
 
   it("prints every whole digit of a large flat value", () => {
-    // Before the fix 1234567 read "1234570" and 2 ** 53 "9007200000000000".
     const flat = (v: number) => labels(domainTicks(v, v));
     expect(flat(1234567)).toEqual(["1234567"]);
     expect(flat(-1234567)).toEqual(["-1234567"]);
@@ -346,8 +333,7 @@ describe("ranges too narrow or too small for round steps", () => {
 
 describe("ticks for float32 values and one unit per axis", () => {
   it("adds no step for the noise of a float32 value", () => {
-    // Python sends 0.3 as 0.30000001192092896. Before the fix that gave an
-    // axis to 0.35, 0.1 one to 0.12, and a 0.3 + 0.1 stack one to 0.5.
+    // Python sends 0.3 as 0.30000001192092896.
     expect(zeroTicks(Math.fround(0.3), 5).top).toBe(0.3);
     expect(zeroTicks(Math.fround(0.1), 5).top).toBe(0.1);
     expect(zeroTicks(Math.fround(0.3) + Math.fround(0.1), 5).top).toBe(0.4);
@@ -359,7 +345,6 @@ describe("ticks for float32 values and one unit per axis", () => {
   });
 
   it("prints every tick of an axis in the unit the largest needs", () => {
-    // Before the fix an axis read "800k, 1.0M" or "980k, 1.00M, 1.02M".
     expect(formatTicks([0, 2e5, 4e5, 6e5, 8e5, 1e6], 2e5)).toEqual([
       "0",
       "0.2M",
@@ -396,9 +381,7 @@ describe("ticks for float32 values and one unit per axis", () => {
 });
 
 describe("colour bar ticks far from 0", () => {
-  // Narrow ranges far from 0. Before the fix the snap tolerance grew with
-  // the value, so 150000123 to 150001123 got a tick at 150001200 or
-  // 150000000, and 1000000 to 1000000.5 one at 1000000.6.
+  // Narrow ranges far from 0.
   const ranges = [
     [150000123, 150001123],
     [1000000, 1000000.5],
@@ -436,9 +419,7 @@ describe("axis ticks fitted to their labels", () => {
   const wide = (s: string) => 6 * s.length;
 
   it("labels a narrow range once per tick, at every zoom", () => {
-    // A volcano y axis over 0 to 0.03, and an x axis zoomed to -0.015 to
-    // 0.015. Before the fix the labels were rounded to 2 decimals and
-    // repeated: "0.01, 0.01" and "0.03, 0.03".
+    // A volcano y axis over 0 to 0.03, and an x axis zoomed to -0.015 to 0.015.
     expect(fitAxisTicks(0, 0.03, 400, () => 11).labels).toEqual([
       "0.000",
       "0.005",
@@ -490,8 +471,6 @@ describe("axis ticks fitted to their labels", () => {
 
 describe("long tick labels in one exponent form", () => {
   it("labels tiny and huge values in one power of ten", () => {
-    // Before the fix a colour bar over 1.2e-9 to 5.1e-9 read
-    // "0.000000002", too long for its gutter, and lost its labels.
     expect(formatTicks([2e-9, 3e-9, 4e-9, 5e-9], 1e-9)).toEqual([
       "2e-9",
       "3e-9",
@@ -544,8 +523,7 @@ describe("long tick labels in one exponent form", () => {
 
 describe("a pair of ticks on a short colour bar", () => {
   it("keeps two labels whenever two fit", () => {
-    // A clustermap colour bar 45 px tall at fontSize 16, over 850 to
-    // 1.2e6. Before the fix thinning kept one tick, "500k".
+    // A clustermap colour bar 45 px tall at fontSize 16, over 850 to 1.2e6.
     const bar = fitDomainTicks(850, 1.2e6, 45, {
       maxCount: 4,
       minGapPx: 23.5,

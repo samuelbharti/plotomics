@@ -17,12 +17,19 @@
 import type { ClustermapOptions } from "../src/components/clustermap.js";
 import type { DotplotOptions } from "../src/components/dotplot.js";
 import type { EmbeddingOptions } from "../src/components/embedding.js";
+import type { FishplotOptions } from "../src/components/fishplot.js";
 import type { HeatmapOptions } from "../src/components/heatmap.js";
+import type { GenomeOptions } from "../src/components/genome.js";
 import type { HicOptions } from "../src/components/hic.js";
 import type { IgvOptions } from "../src/components/igv-config.js";
+import type { KaryotypeOptions } from "../src/components/karyotype.js";
 import type { KmOptions } from "../src/components/km.js";
 import type { LollipopOptions } from "../src/components/lollipop.js";
 import type { NetworkOptions } from "../src/components/network.js";
+import {
+  type NetworkSizeKey,
+  nodeSizeScale,
+} from "../src/components/network-core.js";
 import type { OncoplotOptions } from "../src/components/oncoplot.js";
 import type { ProfileOptions } from "../src/components/profile.js";
 import type { SpatialOptions } from "../src/components/spatial.js";
@@ -146,6 +153,30 @@ export interface Laml {
   };
 }
 
+/** docs/data/aml1-clones.json, written by scripts/demo-data/make_clonevol.R. */
+export interface Aml1Clones {
+  /** The samples, "P" and "R", and their names. */
+  samples: string[];
+  sampleNames: string[];
+  clones: {
+    id: string[];
+    /** The parent of each clone; null for the founding clone. */
+    parent: (string | null)[];
+    /** The colour clonevol gives each clone. */
+    color: string[];
+    /** The cell fraction of each clone in each sample, in percent. */
+    fraction: number[][];
+  };
+  /** The variants, with their cluster and their VAF in percent. */
+  variants: {
+    cluster: string[];
+    gene: string[];
+    driver: boolean[];
+    vafP: number[];
+    vafR: number[];
+  };
+}
+
 /** One group of TCGA LAML patients in docs/data/sbs.json. */
 export interface SbsSet {
   name: string;
@@ -194,6 +225,148 @@ export interface Visium {
   image: { width: number; height: number };
 }
 
+/** STRING edges as indices into the genes, with their combined score. */
+export interface StringEdges {
+  a: number[];
+  b: number[];
+  score: number[];
+}
+
+/**
+ * docs/data/string.json, written by scripts/demo-data/make_string.py: the
+ * STRING network of the airway genes that pass the cutoffs, from the API.
+ */
+export interface StringNet {
+  version: string;
+  species: number;
+  /** The least combined score of an edge, from 0 to 1000. */
+  requiredScore: number;
+  networkType: string;
+  /** The cutoffs of the genes: adjusted p below, |log2 FC| at least. */
+  padj: number;
+  lfc: number;
+  /** The genes STRING maps, with their STRING ids. */
+  genes: string[];
+  stringId: string[];
+  /** Combined scores from 0 to 1. */
+  edges: StringEdges;
+}
+
+/**
+ * docs/data/string-scale.json, written by scripts/demo-data/make_string.py:
+ * the airway genes at adjusted p < `padj` with a STRING partner, from the
+ * bulk links file.
+ */
+export interface StringScale {
+  version: string;
+  species: number;
+  requiredScore: number;
+  padj: number;
+  genes: string[];
+  lfc: number[];
+  /** Combined scores from 0 to 1000. */
+  edges: StringEdges;
+}
+
+/** docs/data/laml-cn.json, written by scripts/demo-data/make_laml_cn.py. */
+export interface LamlCn {
+  genome: string;
+  /** The CBS segments of one patient. */
+  sample: {
+    name: string;
+    chrom: string[];
+    start: number[];
+    end: number[];
+    probes: number[];
+    /** The mean log2 ratio of each segment. */
+    value: number[];
+  };
+  /** The CBS segments of the cohort. */
+  cohort: {
+    samples: string[];
+    /** The index of each segment's patient in `samples`. */
+    sample: number[];
+    chrom: string[];
+    start: number[];
+    end: number[];
+    markers: number[];
+    value: number[];
+  };
+}
+
+/** docs/data/laml-gistic.json, written by scripts/demo-data/make_laml_cn.py. */
+export interface LamlGistic {
+  genome: string;
+  /** The regions of scores.gistic, amplifications ("Amp") and deletions ("Del"). */
+  scores: {
+    type: string[];
+    chrom: string[];
+    start: number[];
+    end: number[];
+    gscore: number[];
+    /** -log10 q-value. */
+    nlq: number[];
+  };
+  /** The peaks of all_lesions.conf_99.txt, with their wide peak limits. */
+  peaks: {
+    type: string[];
+    cytoband: string[];
+    chrom: string[];
+    start: number[];
+    end: number[];
+    peakStart: number[];
+    peakEnd: number[];
+    q: number[];
+    /** The genes in each wide peak. */
+    genes: string[][];
+  };
+}
+
+/** brca-snv.json: the SNVs of one breast cancer, in the order of the MAF. */
+export interface BrcaSnv {
+  sample: string;
+  genome: string;
+  chrom: string[];
+  pos: number[];
+  ref: string[];
+  alt: string[];
+  /** The kataegis foci of the SNVs, as kataegis() of the Python package finds them. */
+  kataegis?: {
+    chrom: string[];
+    start: number[];
+    end: number[];
+    size: number[];
+    snvs: number[];
+  };
+}
+
+/** gwas-t2d.json: the study and the layout of gwas-t2d.bin. */
+export interface GwasMeta {
+  study: string;
+  trait: string;
+  samples: number;
+  genome: string;
+  /** The variants of the whole file. */
+  variants: number;
+  chromosomes: string[];
+  /** The variants of each chromosome in the extract. */
+  counts: number[];
+  /** The rsID of each variant with p < 1e-5, by its index. */
+  rsidAt: number[];
+  rsid: string[];
+}
+
+/** The GWAS extract: one entry per variant, by chromosome and position. */
+export interface Gwas {
+  meta: GwasMeta;
+  chrom: string[];
+  pos: Uint32Array;
+  /** -log10 p. */
+  nlp: Float32Array;
+  /** The rsID, empty for a variant with p of 1e-5 or more. */
+  rsid: string[];
+}
+
 const cache = new Map<string, Promise<unknown>>();
 
 /** Fetch a file of data/ next to the page once, and read it with `read`. */
@@ -214,11 +387,47 @@ function load<T>(name: string, read: (r: Response) => Promise<T>) {
 export const loadPbmc = () => load<Pbmc>("pbmc.json", (r) => r.json());
 export const loadAirway = () => load<Airway>("airway.json", (r) => r.json());
 export const loadLaml = () => load<Laml>("laml.json", (r) => r.json());
+export const loadClones = () =>
+  load<Aml1Clones>("aml1-clones.json", (r) => r.json());
 export const loadSbs = () => load<Sbs>("sbs.json", (r) => r.json());
 /** The panel genes of every cell, cells x genes, as in pbmc.json `panel`. */
 export const loadPanel = () =>
   load("pbmc-panel.f32", async (r) => new Float32Array(await r.arrayBuffer()));
 export const loadVisium = () => load<Visium>("visium.json", (r) => r.json());
+export const loadLamlCn = () => load<LamlCn>("laml-cn.json", (r) => r.json());
+export const loadLamlGistic = () =>
+  load<LamlGistic>("laml-gistic.json", (r) => r.json());
+export const loadBrcaSnv = () =>
+  load<BrcaSnv>("brca-snv.json", (r) => r.json());
+export const loadLamlVariants = () =>
+  load<LamlVariants>("laml-variants.json", (r) => r.json());
+/** The type 2 diabetes GWAS extract of gwas-t2d.json and gwas-t2d.bin. */
+export async function loadGwas(): Promise<Gwas> {
+  const [meta, buf] = await Promise.all([
+    load<GwasMeta>("gwas-t2d.json", (r) => r.json()),
+    load("gwas-t2d.bin", (r) => r.arrayBuffer()),
+  ]);
+  return readGwas(meta, buf);
+}
+
+/** The GWAS extract from gwas-t2d.json and the bytes of gwas-t2d.bin. */
+export function readGwas(meta: GwasMeta, buf: ArrayBuffer): Gwas {
+  const n = meta.counts.reduce((a, b) => a + b, 0);
+  const pos = new Uint32Array(buf, 0, n);
+  const milli = new Uint16Array(buf, 4 * n, n);
+  const nlp = new Float32Array(n);
+  for (let i = 0; i < n; i += 1) nlp[i] = (milli[i] as number) / 1000;
+  const chrom: string[] = new Array(n);
+  let i = 0;
+  meta.counts.forEach((c, k) => {
+    for (let j = 0; j < c; j += 1) chrom[i++] = meta.chromosomes[k] as string;
+  });
+  const rsid: string[] = new Array(n).fill("");
+  meta.rsidAt.forEach((at, k) => {
+    rsid[at] = meta.rsid[k] as string;
+  });
+  return { meta, chrom, pos, nlp, rsid };
+}
 export async function loadHic(): Promise<Hic> {
   const [region, counts] = await Promise.all([
     load<HicRegion>("hic.json", (r) => r.json()),
@@ -226,6 +435,9 @@ export async function loadHic(): Promise<Hic> {
   ]);
   return { region, counts };
 }
+export const loadString = () => load<StringNet>("string.json", (r) => r.json());
+export const loadStringScale = () =>
+  load<StringScale>("string-scale.json", (r) => r.json());
 
 const count = (n: number) => n.toLocaleString("en-US");
 const PBMC = (p: Pbmc) => `PBMC 3k, ${count(p.barcodes.length)} cells`;
@@ -614,6 +826,88 @@ export function airwayClustermap(a: Airway): Plot<ClustermapOptions> {
   };
 }
 
+/**
+ * A STRING network of `genes` for the network component: the genes with
+ * at least one partner, coloured by `lfc`, with a node area that grows
+ * with the number of partners, from a radius of 3 px to 12, a key of
+ * those sizes, and edges as wide as their score. The `hubs` genes with the
+ * most partners keep their labels at every zoom.
+ */
+function stringGraph(
+  genes: readonly string[],
+  lfc: (i: number) => number,
+  edges: StringEdges,
+  scoreScale: number,
+  hubs: number,
+): {
+  data: PlotomicsData;
+  hubs: string[];
+  nodes: number;
+  sizeKey: NetworkSizeKey;
+} {
+  const degree = new Int32Array(genes.length);
+  for (const i of edges.a) degree[i] = (degree[i] as number) + 1;
+  for (const i of edges.b) degree[i] = (degree[i] as number) + 1;
+  const keep = genes.map((_, i) => i).filter((i) => (degree[i] as number) > 0);
+  const name = (i: number) => genes[i] as string;
+  const top = [...keep]
+    .sort(
+      (x, y) =>
+        (degree[y] as number) - (degree[x] as number) ||
+        name(x).localeCompare(name(y)),
+    )
+    .slice(0, hubs)
+    .map(name);
+  const sizes = nodeSizeScale(
+    keep.map((i) => degree[i] as number),
+    [3, 12],
+    "STRING partners",
+  );
+  return {
+    data: {
+      columns: {
+        id: keep.map(name),
+        value: keep.map(lfc),
+        size: sizes.radii,
+        source: edges.a.map(name),
+        target: edges.b.map(name),
+        weight: edges.score.map((s) => s / scoreScale),
+      },
+    },
+    hubs: top,
+    nodes: keep.length,
+    sizeKey: sizes.key,
+  };
+}
+
+/**
+ * The STRING network of the genes that respond to dexamethasone, coloured
+ * by their log2 fold change, with the 11 genes of the most partners named.
+ */
+export function stringNetwork(s: StringNet, a: Airway): Plot<NetworkOptions> {
+  const lfc = new Map(a.volcano.gene.map((g, i) => [g, a.volcano.lfc[i]]));
+  const g = stringGraph(
+    s.genes,
+    (i) => lfc.get(s.genes[i] as string) ?? Number.NaN,
+    s.edges,
+    1,
+    11,
+  );
+  return {
+    data: g.data,
+    options: {
+      colormap: "rdbu",
+      vmax: 4,
+      legendTitle: "log2 fold change",
+      selectLabels: g.hubs,
+      sizeKey: g.sizeKey,
+      labelThreshold: 6,
+      title: "STRING network of the dexamethasone genes",
+      subtitle: `airway, ${count(g.nodes)} genes at adjusted p < ${s.padj} and |log2 FC| \u2265 ${s.lfc} with a STRING ${s.version} partner at score \u2265 ${s.requiredScore / 1000}`,
+    },
+  };
+}
+
 // ---------------------------------------------------------------------------
 // TCGA LAML
 // ---------------------------------------------------------------------------
@@ -716,6 +1010,346 @@ export function lamlSurvival(l: Laml): Plot<KmOptions> {
       legendTitle: "FAB subtype",
       title: "Overall survival by FAB subtype",
       subtitle: `TCGA LAML, ${k.patients} patients, ${k.pLabel}`,
+    },
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Type 2 diabetes GWAS
+// ---------------------------------------------------------------------------
+
+/** -log10 of the genome-wide significance threshold, 5e-8. */
+const GWS = -Math.log10(5e-8);
+
+/**
+ * The lead variant of each locus: of the variants over `cut`, the one with
+ * the smallest p-value, then the next one more than `window` bp from every
+ * lead before it on its chromosome, and so on.
+ */
+export function leadVariants(
+  chrom: readonly string[],
+  pos: ArrayLike<number>,
+  nlp: ArrayLike<number>,
+  cut = GWS,
+  window = 500_000,
+): number[] {
+  const hits: number[] = [];
+  for (let i = 0; i < nlp.length; i += 1) {
+    if ((nlp[i] as number) > cut) hits.push(i);
+  }
+  hits.sort((a, b) => (nlp[b] as number) - (nlp[a] as number));
+  const leads: number[] = [];
+  for (const i of hits) {
+    const near = leads.some(
+      (j) =>
+        chrom[j] === chrom[i] &&
+        Math.abs((pos[j] as number) - (pos[i] as number)) <= window,
+    );
+    if (!near) leads.push(i);
+  }
+  return leads;
+}
+
+/** The Manhattan plot of the GWAS, its lead variants labelled by rsID. */
+export function gwasManhattan(g: Gwas): Plot<GenomeOptions> {
+  const leads = leadVariants(g.chrom, g.pos, g.nlp).filter((i) => g.rsid[i]);
+  return {
+    data: {
+      columns: {
+        chrom: g.chrom,
+        start: g.pos,
+        value: g.nlp,
+        label: g.rsid,
+      },
+      meta: {
+        labelChrom: leads.map((i) => g.chrom[i]),
+        labelPos: leads.map((i) => g.pos[i]),
+        labelText: leads.map((i) => g.rsid[i]),
+        labelValue: leads.map((i) => g.nlp[i]),
+      },
+    },
+    options: {
+      kind: "points",
+      assembly: "hg38",
+      pointSize: 3,
+      refLines: [
+        { y: GWS, label: "p = 5e-8" },
+        { y: 5, label: "p = 1e-5" },
+      ],
+      xLabel: "chromosome",
+      yLabel: "-log10 p",
+      title: "Type 2 diabetes GWAS",
+      subtitle: `GWAS Catalog ${g.meta.study}, ${count(g.meta.samples)} UK Biobank participants, ${count(g.pos.length)} of ${count(g.meta.variants)} variants on hg38`,
+    },
+  };
+}
+
+/**
+ * The variants of the GWAS drawn again to `n`: each a variant of the
+ * extract, with its position moved by about 50 kb and its -log10 p by
+ * about 5%.
+ */
+export function manhattanScale(g: Gwas, n = 1_000_000): Plot<GenomeOptions> {
+  const r = seededRandom(91);
+  const z = normals(93);
+  const m = g.pos.length;
+  const chrom: string[] = new Array(n);
+  const start = new Float64Array(n);
+  const value = new Float32Array(n);
+  for (let i = 0; i < n; i += 1) {
+    const k = Math.floor(r() * m);
+    chrom[i] = g.chrom[k] as string;
+    start[i] = Math.max(1, Math.round((g.pos[k] as number) + 5e4 * z()));
+    value[i] = Math.max(0, (g.nlp[k] as number) * (1 + 0.05 * z()));
+  }
+  return {
+    data: { columns: { chrom, start, value } },
+    options: {
+      kind: "points",
+      assembly: "hg38",
+      pointSize: 3,
+      refLines: [{ y: GWS, label: "p = 5e-8" }],
+      xLabel: "chromosome",
+      yLabel: "-log10 p",
+      title: "Manhattan scale test",
+      subtitle: `${count(n)} variants drawn from the type 2 diabetes GWAS (${g.meta.study}), moved by about 50 kb`,
+    },
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Rainfall plot of a breast cancer
+// ---------------------------------------------------------------------------
+
+/** The six classes of single base substitutions, on the pyrimidine strand. */
+export const SNV_CLASSES = ["C>A", "C>G", "C>T", "T>A", "T>C", "T>G"];
+const COMPLEMENT: Record<string, string> = { A: "T", C: "G", G: "C", T: "A" };
+
+/**
+ * The class of a substitution read on the pyrimidine strand, so that G>T
+ * reads C>A; null for anything but one base to another.
+ */
+export function snvClass(ref: string, alt: string): string | null {
+  const r = ref.toUpperCase();
+  const a = alt.toUpperCase();
+  if (!COMPLEMENT[r] || !COMPLEMENT[a] || r === a) return null;
+  return r === "C" || r === "T"
+    ? `${r}>${a}`
+    : `${COMPLEMENT[r]}>${COMPLEMENT[a]}`;
+}
+
+/**
+ * The rainfall plot of a tumour: each SNV at its distance to the SNV
+ * before it on its chromosome, on a log scale, coloured by class. The
+ * first SNV of each chromosome has none before it and is left out.
+ */
+export function brcaRainfall(b: BrcaSnv): Plot<GenomeOptions> {
+  const order = b.pos
+    .map((_, i) => i)
+    .sort(
+      (i, j) =>
+        (b.chrom[i] as string).localeCompare(b.chrom[j] as string) ||
+        (b.pos[i] as number) - (b.pos[j] as number),
+    );
+  const chrom: string[] = [];
+  const start: number[] = [];
+  const value: number[] = [];
+  const group: string[] = [];
+  const label: string[] = [];
+  order.forEach((i, k) => {
+    const prev = order[k - 1];
+    if (prev === undefined || b.chrom[prev] !== b.chrom[i]) return;
+    const d = (b.pos[i] as number) - (b.pos[prev] as number);
+    const cls = snvClass(b.ref[i] as string, b.alt[i] as string);
+    if (!(d > 0) || !cls) return;
+    chrom.push(b.chrom[i] as string);
+    start.push(b.pos[i] as number);
+    value.push(d);
+    group.push(cls);
+    label.push(`${b.ref[i]}>${b.alt[i]}`);
+  });
+  // The kataegis foci found by kataegis() of the Python package, the one
+  // with the most SNVs first, so its label goes first.
+  const k = b.kataegis;
+  const foci = k
+    ? k.snvs
+        .map((_, i) => i)
+        .sort((i, j) => (k.snvs[j] as number) - (k.snvs[i] as number))
+    : [];
+  const sizeText = (bp: number) =>
+    bp < 1000
+      ? `${bp.toFixed(0)} bp`
+      : bp < 1e6
+        ? `${(bp / 1e3).toFixed(1)} kb`
+        : `${(bp / 1e6).toFixed(1)} Mb`;
+  const regions = k
+    ? {
+        regionChrom: foci.map((i) => k.chrom[i] as string),
+        regionStart: foci.map((i) => k.start[i] as number),
+        regionEnd: foci.map((i) => k.end[i] as number),
+        regionText: foci.map(
+          (i) => `chr${k.chrom[i]}, ${sizeText(k.size[i] as number)}`,
+        ),
+      }
+    : {};
+  return {
+    data: {
+      columns: { chrom, start, value, group, label },
+      meta: { groups: SNV_CLASSES, ...regions },
+    },
+    options: {
+      kind: "points",
+      yScale: "log",
+      assembly: "hg19",
+      pointSize: 5,
+      xLabel: "chromosome",
+      yLabel: "intermutation distance (bp)",
+      legendTitle: "substitution",
+      title: "Rainfall plot of a breast cancer",
+      subtitle: `TCGA BRCA ${b.sample}, ${count(value.length)} SNVs on hg19, coloured by substitution class`,
+    },
+  };
+}
+
+// ---------------------------------------------------------------------------
+// TCGA LAML copy number
+// ---------------------------------------------------------------------------
+
+/** The CBS segments of one patient along the genome. */
+export function lamlCopyNumber(c: LamlCn): Plot<GenomeOptions> {
+  const s = c.sample;
+  return {
+    data: {
+      columns: {
+        chrom: s.chrom,
+        start: s.start,
+        end: s.end,
+        value: s.value,
+        label: s.chrom.map(() => s.name),
+      },
+    },
+    options: {
+      assembly: "hg19",
+      xLabel: "chromosome",
+      yLabel: "log2 copy number ratio",
+      title: `Copy number of ${s.name}`,
+      subtitle: `TCGA LAML, ${count(s.chrom.length)} CBS segments of one patient on ${c.genome}`,
+    },
+  };
+}
+
+/** The CBS segments of every patient of the cohort, overlaid. */
+export function lamlCohortSegments(c: LamlCn): Plot<GenomeOptions> {
+  const k = c.cohort;
+  const name = k.sample.map((i) => k.samples[i] as string);
+  return {
+    data: {
+      columns: {
+        chrom: k.chrom,
+        start: k.start,
+        end: k.end,
+        value: k.value,
+        label: name,
+        group: name,
+      },
+    },
+    options: {
+      assembly: "hg19",
+      segmentWidth: 2,
+      xLabel: "chromosome",
+      yLabel: "segment mean",
+      title: "Copy number of an AML cohort",
+      subtitle: `TCGA LAML, ${count(k.chrom.length)} CBS segments of ${k.samples.length} patients on ${c.genome}`,
+    },
+  };
+}
+
+/** The q-value under which a GISTIC region counts as significant. */
+const GISTIC_Q = 0.25;
+
+/**
+ * The GISTIC G-scores of the cohort: amplifications above the axis and
+ * deletions below it, the regions with q < 0.25 in full colour, a line at
+ * the lowest G-score that reaches it on each side, and a label on each
+ * peak: its cytoband, and its genes when it holds one or two named genes.
+ */
+/** A q-value to three significant digits, as R's formatC() writes it. */
+function qText(q: number): string {
+  return String(Number(q.toPrecision(3))).replace(/e([+-])(\d)$/, "e$10$2");
+}
+
+export function lamlGistic(g: LamlGistic): Plot<GenomeOptions> {
+  const s = g.scores;
+  const cut = -Math.log10(GISTIC_Q);
+  const value = s.gscore.map((v, i) => (s.type[i] === "Del" ? -v : v));
+  const highlight = s.nlq.map((v) => (v > cut ? 1 : 0));
+  let amp = Number.POSITIVE_INFINITY;
+  let del = Number.POSITIVE_INFINITY;
+  s.nlq.forEach((v, i) => {
+    if (!(v > cut)) return;
+    if (s.type[i] === "Del") del = Math.min(del, s.gscore[i] as number);
+    else amp = Math.min(amp, s.gscore[i] as number);
+  });
+  const refLines = [];
+  if (Number.isFinite(amp)) refLines.push({ y: amp, label: `q = ${GISTIC_Q}` });
+  if (Number.isFinite(del))
+    refLines.push({ y: -del, label: `q = ${GISTIC_Q}` });
+  // The tooltip names the direction and gives the G-score as the file
+  // has it, positive for both, with the q-value of the region.
+  const label = s.type.map((t) => (t === "Del" ? "deletion" : "amplification"));
+  const detail = s.nlq.map((v) =>
+    Number.isFinite(v) ? `q-value: ${qText(10 ** -v)}` : "",
+  );
+  const p = g.peaks;
+  const labelChrom: string[] = [];
+  const labelPos: number[] = [];
+  const labelText: string[] = [];
+  const labelValue: number[] = [];
+  p.type.forEach((type, k) => {
+    // The highest region of the peak's type inside its wide peak.
+    let best = -1;
+    s.type.forEach((t, i) => {
+      if (t !== type || s.chrom[i] !== p.chrom[k]) return;
+      if ((s.end[i] as number) < (p.start[k] as number)) return;
+      if ((s.start[i] as number) > (p.end[k] as number)) return;
+      if (best < 0 || (s.gscore[i] as number) > (s.gscore[best] as number)) {
+        best = i;
+      }
+    });
+    if (best < 0) return;
+    const named = (p.genes[k] ?? []).filter((x) => !x.includes("|"));
+    const genes = named.length <= 2 ? ` ${named.join(", ")}` : "";
+    labelChrom.push(p.chrom[k] as string);
+    labelPos.push(((s.start[best] as number) + (s.end[best] as number)) / 2);
+    labelText.push(`${p.cytoband[k]}${genes}`.trim());
+    labelValue.push(value[best] as number);
+  });
+  const amps = p.type.filter((x) => x === "Amp").length;
+  return {
+    data: {
+      columns: {
+        chrom: s.chrom,
+        start: s.start,
+        end: s.end,
+        value,
+        highlight,
+        label,
+        tipValue: s.gscore,
+        detail,
+      },
+      meta: { labelChrom, labelPos, labelText, labelValue },
+    },
+    options: {
+      kind: "bars",
+      assembly: "hg19",
+      gainLabel: "amplification",
+      lossLabel: "deletion",
+      fadedLabel: `q \u2265 ${GISTIC_Q}`,
+      refLines,
+      xLabel: "chromosome",
+      yLabel: "G-score",
+      title: "GISTIC peaks of copy number change in AML",
+      subtitle: `TCGA LAML, G-scores of ${count(s.type.length)} regions on ${g.genome}, ${amps} amplification and ${p.type.length - amps} deletion peaks`,
     },
   };
 }
@@ -904,6 +1538,47 @@ export function lamlSpectra(
     ),
     title: "Mutation spectra of acute myeloid leukaemia",
     subtitle: `TCGA LAML by FAB subtype, 96 contexts on ${s.genome}`,
+  };
+}
+
+/**
+ * The genes of the driver mutations of each AML1 clone, in the order of
+ * the variants, from the cluster and the driver columns of the variants;
+ * null for a clone with none.
+ */
+export function aml1Drivers(a: Aml1Clones): (string | null)[] {
+  const genes = new Map<string, string[]>();
+  a.variants.cluster.forEach((cluster, k) => {
+    if (!a.variants.driver[k]) return;
+    const list = genes.get(cluster) ?? [];
+    list.push(a.variants.gene[k] as string);
+    genes.set(cluster, list);
+  });
+  return a.clones.id.map((id) => genes.get(id)?.join(", ") ?? null);
+}
+
+/**
+ * The clones of AML1 in its primary tumour and its relapse, as clonevol
+ * infers them, each with the genes of its driver mutations.
+ */
+export function aml1Fishplot(a: Aml1Clones): Plot<FishplotOptions> {
+  return {
+    data: {
+      columns: {
+        clone: a.clones.id,
+        parent: a.clones.parent.map((p) => p ?? ""),
+        fraction: a.clones.fraction.flat(),
+        color: a.clones.color,
+        // An empty text is none, as the parent of the founding clone.
+        annotation: aml1Drivers(a).map((g) => g ?? ""),
+      },
+      meta: { times: a.sampleNames },
+    },
+    options: {
+      timeLabel: "sample",
+      title: "Clonal evolution of a relapsed leukaemia",
+      subtitle: `AML1, acute myeloid leukaemia (Ding et al. 2012): ${a.clones.id.length} clones from clonevol`,
+    },
   };
 }
 
@@ -1168,6 +1843,120 @@ export function cohortScale(l: Laml, n = 1200): Plot<OncoplotOptions> {
 }
 
 /**
+ * `n` clones at `t` time points, built from the clones of AML1. Each clone
+ * after the founding one takes a parent among the clones before it, comes
+ * in a time point or more after its parent, and takes a share of its
+ * parent that moves the way the share of one AML1 clone moves from the
+ * primary tumour to the relapse, with jitter, over a stretch of time
+ * points. Where the children of a clone would hold more than 90% of it,
+ * they are scaled down to fit. Each clone carries the driver genes of the
+ * AML1 clone whose share it takes, and the founding clone those of the
+ * AML1 founding clone.
+ */
+export function fishplotScale(
+  a: Aml1Clones,
+  n = 60,
+  t = 40,
+): Plot<FishplotOptions> {
+  const { id, parent: parents, fraction } = a.clones;
+  const drivers = aml1Drivers(a);
+  // The share of its parent each AML1 clone holds in each sample, and the
+  // driver genes of that clone.
+  const shares: [number, number][] = [];
+  const shareNotes: string[] = [];
+  parents.forEach((p, i) => {
+    const q = p === null ? -1 : id.indexOf(p);
+    if (q < 0) return;
+    const f = fraction[i] as number[];
+    const g = fraction[q] as number[];
+    const of = (k: number) =>
+      (g[k] as number) > 0 ? (f[k] as number) / (g[k] as number) : 0;
+    shares.push([of(0), of(1)]);
+    shareNotes.push(drivers[i] ?? "");
+  });
+  const notes: string[] = Array.from({ length: n }, () => "");
+  notes[0] = drivers[parents.indexOf(null)] ?? "";
+  const r = seededRandom(83);
+  const z = normals(89);
+  const jitter = (s: number) => Math.min(1, Math.max(0, s + 0.08 * z()));
+  const parent = new Int32Array(n).fill(-1);
+  const birth = new Int32Array(n);
+  const share = Array.from({ length: n }, () => new Float64Array(t));
+  (share[0] as Float64Array).fill(1);
+  for (let k = 1; k < n; k += 1) {
+    // A parent that came in early enough to leave room for a child.
+    let p = 0;
+    for (let tries = 0; tries < 20; tries += 1) {
+      const q = Math.floor(r() * k);
+      if ((birth[q] as number) < t - 3) {
+        p = q;
+        break;
+      }
+    }
+    parent[k] = p;
+    const from = birth[p] as number;
+    const b = Math.min(t - 2, from + 1 + Math.floor(r() * (t - from) * 0.5));
+    birth[k] = b;
+    const pick = Math.floor(r() * shares.length);
+    const [s0, s1] = shares[pick] as [number, number];
+    notes[k] = shareNotes[pick] ?? "";
+    const start = jitter(s0);
+    const end = jitter(s1);
+    const stretch = 2 + Math.floor(r() * 12);
+    const own = share[k] as Float64Array;
+    for (let j = b; j < t; j += 1) {
+      const u = Math.min(1, (j - b) / stretch);
+      own[j] = start + (end - start) * u;
+    }
+  }
+  // Fractions from the founding clone down: each child's share of its
+  // parent, the children of a clone held to 90% of it.
+  const f = Array.from({ length: n }, () => new Float64Array(t));
+  (f[0] as Float64Array).fill(100);
+  const children: number[][] = Array.from({ length: n }, () => []);
+  for (let k = 1; k < n; k += 1) children[parent[k] as number]?.push(k);
+  for (let p = 0; p < n; p += 1) {
+    const kids = children[p] as number[];
+    for (let j = 0; j < t; j += 1) {
+      const room = 0.9 * ((f[p] as Float64Array)[j] as number);
+      let sum = 0;
+      for (const c of kids) {
+        const v = (share[c] as Float64Array)[j] as number;
+        (f[c] as Float64Array)[j] = v * ((f[p] as Float64Array)[j] as number);
+        sum += (f[c] as Float64Array)[j] as number;
+      }
+      if (sum > room && sum > 0) {
+        for (const c of kids) {
+          (f[c] as Float64Array)[j] =
+            (((f[c] as Float64Array)[j] as number) * room) / sum;
+        }
+      }
+    }
+  }
+  const clones = Array.from({ length: n }, (_, k) => String(k + 1));
+  return {
+    data: {
+      columns: {
+        clone: clones,
+        parent: Array.from(parent, (p) => (p < 0 ? "" : (clones[p] as string))),
+        // Rounded down to three decimals, so the children still fit.
+        fraction: f.flatMap((row) =>
+          Array.from(row, (v) => Math.floor(v * 1000) / 1000),
+        ),
+        annotation: notes,
+      },
+      meta: { times: Array.from({ length: t }, (_, j) => String(j + 1)) },
+    },
+    options: {
+      timeLabel: "time point",
+      title: `Scale test: ${n} clones at ${t} time points`,
+      subtitle:
+        "Each clone takes the share of its parent that an AML1 clone takes from primary to relapse, with jitter",
+    },
+  };
+}
+
+/**
  * `n` variants drawn from the TCGA LAML variants of one gene, in proportion
  * to their counts. About half move along the protein by a few dozen
  * residues and are named by their new position only, as their amino acids
@@ -1224,6 +2013,319 @@ export function lollipopScale(
     options: {
       title: `Scale test: ${count(n)} variants along ${g.gene}`,
       subtitle: `Drawn from the ${total} TCGA LAML variants of ${g.gene}, about half of them moved along the protein`,
+    },
+  };
+}
+
+/**
+ * The STRING network of every airway gene at adjusted p < 0.05 with a
+ * partner, from the bulk links file, laid out here, with the 20 genes of
+ * the most partners named. The genes and edges are the real ones.
+ */
+export function stringScale(s: StringScale): Plot<NetworkOptions> {
+  const g = stringGraph(s.genes, (i) => s.lfc[i] as number, s.edges, 1000, 20);
+  return {
+    data: g.data,
+    options: {
+      colormap: "rdbu",
+      vmax: 3,
+      legendTitle: "log2 fold change",
+      selectLabels: g.hubs,
+      sizeKey: g.sizeKey,
+      iterations: 150,
+      title: `Scale test: STRING network of ${count(g.nodes)} genes, ${count(s.edges.a.length)} edges`,
+      subtitle: `airway genes at adjusted p < ${s.padj} with a STRING ${s.version} partner at score \u2265 ${s.requiredScore / 1000}, from the bulk links file`,
+    },
+  };
+}
+
+/**
+ * `n` segments of patients drawn from the TCGA LAML cohort again and
+ * again, each patient whole, with its breakpoints moved by about 1 Mb and
+ * its segment means by about 0.05.
+ */
+export function segmentsScale(c: LamlCn, n = 500_000): Plot<GenomeOptions> {
+  const k = c.cohort;
+  const r = seededRandom(81);
+  const z = normals(83);
+  // The rows of each patient, in the order of the file.
+  const rows = k.samples.map(() => [] as number[]);
+  k.sample.forEach((s, i) => {
+    rows[s]?.push(i);
+  });
+  const chrom: string[] = new Array(n);
+  const start = new Float64Array(n);
+  const end = new Float64Array(n);
+  const value = new Float32Array(n);
+  const label: string[] = new Array(n);
+  let i = 0;
+  let copy = 0;
+  while (i < n) {
+    const s = Math.floor(r() * k.samples.length);
+    copy += 1;
+    const name = `${k.samples[s]}.${copy}`;
+    for (const j of rows[s] ?? []) {
+      if (i >= n) break;
+      const a = k.start[j] as number;
+      const b = k.end[j] as number;
+      const a2 = Math.max(1, Math.round(a + 1e6 * z()));
+      const b2 = Math.max(a2 + 1000, Math.round(b + 1e6 * z()));
+      chrom[i] = k.chrom[j] as string;
+      start[i] = a2;
+      end[i] = b2;
+      value[i] = (k.value[j] as number) + 0.05 * z();
+      label[i] = name;
+      i += 1;
+    }
+  }
+  return {
+    data: { columns: { chrom, start, end, value, label } },
+    options: {
+      assembly: "hg19",
+      segmentWidth: 2,
+      xLabel: "chromosome",
+      yLabel: "segment mean",
+      title: `Scale test: ${count(n)} copy number segments`,
+      subtitle: `Patients drawn from the ${k.samples.length} of TCGA LAML, breakpoints and means moved a little`,
+    },
+  };
+}
+
+// ---------------------------------------------------------------------------
+// TCGA LAML variants on the karyotype, and the copy number of the cohort
+// ---------------------------------------------------------------------------
+
+/** docs/data/laml-variants.json, written by scripts/demo-data/make_laml_variants.py. */
+export interface LamlVariants {
+  genome: string;
+  genes: string[];
+  classes: string[];
+  samples: string[];
+  /** The index of each variant's gene, class and patient in the lists above. */
+  gene: number[];
+  class: number[];
+  sample: number[];
+  chrom: string[];
+  pos: number[];
+  /** The protein change, such as "p.W288fs"; empty for none. */
+  change: string[];
+}
+
+/** The variant classes of a MAF as the legends write them, in legend order. */
+export const VARIANT_CLASS_NAMES: Record<string, string> = {
+  Missense_Mutation: "missense",
+  Nonsense_Mutation: "nonsense",
+  Frame_Shift_Del: "frameshift deletion",
+  Frame_Shift_Ins: "frameshift insertion",
+  In_Frame_Del: "in-frame deletion",
+  In_Frame_Ins: "in-frame insertion",
+  Splice_Site: "splice site",
+  Silent: "silent",
+  Intron: "intron",
+  RNA: "RNA",
+  IGR: "intergenic",
+  "5'Flank": "5' flank",
+};
+
+/** The class of variant `i` as the legend writes it. */
+function variantClass(v: LamlVariants, i: number): string {
+  const c = v.classes[v.class[i] as number] as string;
+  return VARIANT_CLASS_NAMES[c] ?? c;
+}
+
+/** The classes of the variants `rows`, in legend order. */
+function variantClasses(v: LamlVariants, rows: readonly number[]): string[] {
+  const seen = new Set(rows.map((i) => variantClass(v, i)));
+  return Object.values(VARIANT_CLASS_NAMES).filter((c) => seen.has(c));
+}
+
+/** The gene and the protein change of variant `i`, such as "NPM1 p.W288fs". */
+function variantLabel(v: LamlVariants, i: number): string {
+  const gene = v.genes[v.gene[i] as number] as string;
+  const change = v.change[i] ?? "";
+  return change ? `${gene} ${change}` : gene;
+}
+
+/** The variants and the copy number segments of one patient. */
+export function lamlKaryotype(
+  v: LamlVariants,
+  c: LamlCn,
+): Plot<KaryotypeOptions> {
+  const s = c.sample;
+  const k = v.samples.indexOf(s.name);
+  const rows = v.sample.flatMap((x, i) => (x === k ? [i] : []));
+  return {
+    data: {
+      columns: {
+        chrom: rows.map((i) => v.chrom[i] as string),
+        start: rows.map((i) => v.pos[i] as number),
+        label: rows.map((i) => variantLabel(v, i)),
+        group: rows.map((i) => variantClass(v, i)),
+      },
+      meta: {
+        groups: variantClasses(v, rows),
+        segChrom: s.chrom,
+        segStart: s.start,
+        segEnd: s.end,
+        segValue: s.value,
+      },
+    },
+    options: {
+      assembly: "hg19",
+      valueLabel: "log2 copy number ratio",
+      colorLimit: 1,
+      legendTitle: "variant",
+      title: `Variants and copy number of ${s.name}`,
+      subtitle: `TCGA LAML on ${c.genome}: ${rows.length} somatic variants by class, ${count(s.chrom.length)} CBS segments`,
+    },
+  };
+}
+
+/** Every variant of the cohort, by class, with the number per Mb. */
+export function lamlCohortKaryotype(v: LamlVariants): Plot<KaryotypeOptions> {
+  const rows = v.chrom.map((_, i) => i);
+  return {
+    data: {
+      columns: {
+        chrom: v.chrom,
+        start: v.pos,
+        label: rows.map((i) => variantLabel(v, i)),
+        group: rows.map((i) => variantClass(v, i)),
+      },
+      meta: { groups: variantClasses(v, rows) },
+    },
+    options: {
+      assembly: "hg19",
+      layout: "stacked",
+      density: true,
+      legendTitle: "variant",
+      title: "Somatic variants of an AML cohort",
+      subtitle: `TCGA LAML on ${v.genome}: ${count(rows.length)} variants of ${v.samples.length} patients by class, and their number per Mb`,
+    },
+  };
+}
+
+/** The copy number of every patient of the cohort, one row each. */
+export function lamlCnHeatmap(c: LamlCn): Plot<GenomeOptions> {
+  const k = c.cohort;
+  const name = k.sample.map((i) => k.samples[i] as string);
+  return {
+    data: {
+      columns: {
+        chrom: k.chrom,
+        start: k.start,
+        end: k.end,
+        value: k.value,
+        label: name,
+        group: name,
+      },
+      meta: { groups: k.samples },
+    },
+    options: {
+      kind: "matrix",
+      assembly: "hg19",
+      legendTitle: "segment mean",
+      yLabel: `${k.samples.length} patients`,
+      title: "Copy number of an AML cohort",
+      subtitle: `TCGA LAML on ${c.genome}: ${count(k.chrom.length)} CBS segments, one row per patient`,
+    },
+  };
+}
+
+/**
+ * `n` variants drawn from the TCGA LAML cohort again and again, each moved
+ * by about 1 Mb, with their classes.
+ */
+export function karyotypeScale(
+  v: LamlVariants,
+  n = 100_000,
+): Plot<KaryotypeOptions> {
+  const r = seededRandom(91);
+  const z = normals(93);
+  const chrom: string[] = new Array(n);
+  const start = new Float64Array(n);
+  const group: string[] = new Array(n);
+  for (let i = 0; i < n; i += 1) {
+    const j = Math.floor(r() * v.chrom.length);
+    chrom[i] = v.chrom[j] as string;
+    start[i] = Math.max(1, Math.round((v.pos[j] as number) + 1e6 * z()));
+    group[i] = variantClass(v, j);
+  }
+  return {
+    data: {
+      columns: { chrom, start, group },
+      meta: {
+        groups: variantClasses(
+          v,
+          v.chrom.map((_, i) => i),
+        ),
+      },
+    },
+    options: {
+      assembly: "hg19",
+      density: true,
+      legendTitle: "variant",
+      title: `Scale test: ${count(n)} variants on a karyotype`,
+      subtitle: `Variants drawn from the ${count(v.chrom.length)} of TCGA LAML, each moved by about 1 Mb`,
+    },
+  };
+}
+
+/**
+ * `samples` patients drawn from the TCGA LAML cohort again and again, each
+ * whole, with its breakpoints moved by about 1 Mb and its segment means by
+ * about 0.05, one row each.
+ */
+export function cnHeatmapScale(c: LamlCn, samples = 2000): Plot<GenomeOptions> {
+  const k = c.cohort;
+  const r = seededRandom(95);
+  const z = normals(97);
+  const rows = k.samples.map(() => [] as number[]);
+  k.sample.forEach((s, i) => {
+    rows[s]?.push(i);
+  });
+  const chrom: string[] = [];
+  const start: number[] = [];
+  const end: number[] = [];
+  const value: number[] = [];
+  const group: string[] = [];
+  const names: string[] = [];
+  for (let p = 0; p < samples; p += 1) {
+    const s = Math.floor(r() * k.samples.length);
+    const name = `${k.samples[s]}.${p + 1}`;
+    names.push(name);
+    for (const j of rows[s] ?? []) {
+      const a = Math.max(1, Math.round((k.start[j] as number) + 1e6 * z()));
+      const b = Math.max(
+        a + 1000,
+        Math.round((k.end[j] as number) + 1e6 * z()),
+      );
+      chrom.push(k.chrom[j] as string);
+      start.push(a);
+      end.push(b);
+      value.push((k.value[j] as number) + 0.05 * z());
+      group.push(name);
+    }
+  }
+  return {
+    data: {
+      columns: {
+        chrom,
+        start: Float64Array.from(start),
+        end: Float64Array.from(end),
+        value: Float32Array.from(value),
+        label: group,
+        group,
+      },
+      meta: { groups: names },
+    },
+    options: {
+      kind: "matrix",
+      assembly: "hg19",
+      legendTitle: "segment mean",
+      yLabel: `${count(samples)} patients`,
+      title: `Scale test: copy number of ${count(samples)} patients`,
+      subtitle: `Patients drawn from the ${k.samples.length} of TCGA LAML, breakpoints and means moved a little, ${count(chrom.length)} segments`,
     },
   };
 }

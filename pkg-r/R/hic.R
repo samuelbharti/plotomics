@@ -1,11 +1,11 @@
 #' Hi-C contact matrix
 #'
 #' `hic()` draws a Hi-C chromatin contact map on the GPU. The matrix is
-#' normalized to an 8-bit texture and drawn as one WebGL quad (via `regl`), and
-#' the fragment shader applies the colormap, so panning and zooming stay smooth
-#' on very large matrices. A precomputed level-of-detail pyramid keeps
-#' interaction fast when zoomed out. The axes (genomic coordinate ticks) and the
-#' colorbar are drawn as vector overlays. No tile server is needed.
+#' normalised to an 8-bit texture and drawn as one WebGL quad (via `regl`), and
+#' the fragment shader applies the colormap, so panning and zooming stay
+#' interactive on very large matrices. A precomputed level-of-detail pyramid
+#' keeps interaction fast when zoomed out. The axes (genomic coordinate ticks)
+#' and the colour bar are drawn as vector overlays. No tile server is needed.
 #'
 #' @param mat A square numeric matrix of contact counts, a sparse matrix from
 #'   the Matrix package (such as a `dgCMatrix`, `dgTMatrix` or `dsCMatrix`),
@@ -45,7 +45,7 @@
 #'   log transform, or when `vmin` is 0 or more, values at or below it are
 #'   drawn as background. With the linear transform and a negative `vmin` (for
 #'   example observed/expected log2 ratios), values below it take the lowest
-#'   color. `NULL` (or `NA`) picks it: 0 on the linear scale, the smallest
+#'   colour. `NULL` (or `NA`) picks it: 0 on the linear scale, the smallest
 #'   positive value on the log scale, and for a diverging colormap the mirror
 #'   of `vmax` about the middle.
 #' @param symmetric Mirror sparse `i`/`j`/`v` entries across the diagonal:
@@ -53,18 +53,7 @@
 #' @param label Axis title (overrides `chrom` when set).
 #' @param legend_title Title of the colour bar, a single string. `NULL` writes
 #'   "contacts (log)" with the log transform and "contacts" otherwise.
-#' @param theme Optional named list of theme overrides (colors, fonts, ...),
-#'   merged over the component defaults in the browser. `NULL` uses the default
-#'   theme.
-#'   Its `padding` entry is the space in px between the edge of the widget and
-#'   the plot: one number for every side, or numbers named `top`, `right`,
-#'   `bottom` and `left` in a list or vector. A side left out keeps the default
-#'   of 10.
-#'   A colour given as a CSS custom property, such as
-#'   `background = "var(--bg)"`, takes the value the page gives it when the plot
-#'   draws. When the page later changes the property, the parts drawn on a
-#'   canvas keep the old colour until the plot draws again. To update them,
-#'   resize the widget or render it again.
+#' @template param-theme
 #' @param width,height Widget dimensions (any valid CSS size).
 #' @param element_id Optional explicit DOM id.
 #' @param legend_position Where the colour bar goes: `"right"`, the default,
@@ -137,16 +126,16 @@ hic <- function(mat,
   # A vmax at or below the bottom of the scale leaves every cell background.
   if (!is.null(vmax)) {
     if (vmax <= (if (is.null(vmin)) 0 else vmin)) {
-      stop("`vmax` must be greater than `vmin`.", call. = FALSE)
+      stop("`vmax` has to be greater than `vmin`.", call. = FALSE)
     }
     if (transform == "log" && vmax <= 0) {
-      stop("`vmax` must be greater than 0 with the log transform.",
+      stop("`vmax` has to be greater than 0 with the log transform.",
         call. = FALSE
       )
     }
   }
   if (!is.logical(symmetric) || length(symmetric) != 1L || is.na(symmetric)) {
-    stop("`symmetric` must be a single true or false value.", call. = FALSE)
+    stop("`symmetric` has to be a single true or false value.", call. = FALSE)
   }
   # A plain TRUE or FALSE: a name or a dim would reach the browser as an
   # object or an array, which reads as true.
@@ -156,16 +145,16 @@ hic <- function(mat,
   if (inherits(mat, "sparseMatrix")) {
     trip <- hic_sparse_triplet(mat, mirror = !symmetric)
     n <- trip$n
-    bv_require_nonempty(n, "mat")
-    bv_require_nonempty(length(trip$i), "mat")
+    bv_require_nonempty(n, "mat", "row and one column")
+    bv_require_nonempty(length(trip$i), "mat", "contact")
     bv_check_finite(trip$v, "mat")
     columns <- trip[c("i", "j", "v")]
   } else if (is.matrix(mat) || (is.array(mat) && length(dim(mat)) == 2)) {
     if (nrow(mat) != ncol(mat)) {
-      stop("`mat` must be a square matrix.", call. = FALSE)
+      stop("`mat` has to be a square matrix.", call. = FALSE)
     }
     n <- nrow(mat)
-    bv_require_nonempty(n, "mat")
+    bv_require_nonempty(n, "mat", "row and one column")
     # Row-major (C order) flatten, the order the JS `values` column has.
     columns$values <- bv_require_numeric(as.vector(t(mat)), "mat")
     bv_check_finite(columns$values, "mat")
@@ -175,7 +164,7 @@ hic <- function(mat,
     v <- mat[["v"]]
     if (is.null(i) || is.null(j) || is.null(v)) {
       stop(
-        "Sparse `mat` must provide `i`, `j` and `v` columns.",
+        "Sparse `mat` has to have the columns `i`, `j` and `v`.",
         call. = FALSE
       )
     }
@@ -185,11 +174,16 @@ hic <- function(mat,
     bv_require_len(list(i = i, j = j, v = v))
     # Guard the empty-triplet trap: `max(integer(0))` is -Inf; require rows
     # before inferring `n` from the indices.
-    bv_require_nonempty(length(i), "i/j/v")
-    # A contact with no row or no column index has no cell. Before this
-    # check, `max()` and the range check below met the NA and stopped with
-    # "missing value where TRUE/FALSE needed". Python stops with the same
-    # message.
+    if (length(i) == 0L) {
+      stop(
+        "The sparse triplet `i`, `j`, `v` has to hold at least one contact.",
+        call. = FALSE
+      )
+    }
+    # A contact with no row or no column index has no cell. Without this
+    # check, `max()` and the range check below would meet the NA and stop
+    # with "missing value where TRUE/FALSE needed". Python stops with the
+    # same message.
     for (name in c("i", "j")) {
       bad <- sum(!is.finite(if (name == "i") i else j))
       if (bad > 0L) {
@@ -215,16 +209,17 @@ hic <- function(mat,
     }
     n <- as.integer(n)
     if (any(i < 0L) || any(i >= n) || any(j < 0L) || any(j >= n)) {
-      stop(sprintf(
-        "hi-c `i`/`j` indices must be in [0, n) = [0, %d).", n
-      ), call. = FALSE)
+      stop(sprintf(paste0(
+        "The indices `i` and `j` have to be in [0, %d); got i in [%d, %d], ",
+        "j in [%d, %d]."
+      ), n, min(i), max(i), min(j), max(j)), call. = FALSE)
     }
     columns$i <- i
     columns$j <- j
     columns$v <- as.numeric(v)
   } else {
     stop(
-      "`mat` must be a square matrix or a list/data frame with i/j/v.",
+      "`mat` has to be a square matrix or a list/data frame with i/j/v.",
       call. = FALSE
     )
   }
@@ -362,7 +357,7 @@ hic_number <- function(x, name, what = "a single finite number", ok = NULL) {
   }
   if (!is.numeric(x) || length(x) != 1L || !is.finite(x) ||
     (!is.null(ok) && !ok(x))) {
-    stop(sprintf("`%s` must be %s.", name, what), call. = FALSE)
+    stop(sprintf("`%s` has to be %s.", name, what), call. = FALSE)
   }
   # as.numeric() drops a name or a dim, so the browser gets a plain number.
   as.numeric(x)
