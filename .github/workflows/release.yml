@@ -76,6 +76,10 @@ jobs:
   npm:
     name: Build & publish plotomics (npm)
     runs-on: ubuntu-latest
+    # The trusted publisher on npm names this environment as well.
+    environment:
+      name: npm
+      url: https://www.npmjs.com/package/plotomics
     permissions:
       id-token: write # npm trusted publishing (OIDC) and provenance
     steps:
