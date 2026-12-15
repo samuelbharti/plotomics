@@ -10,7 +10,9 @@ than one chromosome, the tick labels name the chromosome and the position
 in Mb.
 
 The data are the copy number segments and a GISTIC 2.0 run of TCGA LAML,
-the acute myeloid leukaemia cohort shipped in maftools, on hg19.
+the acute myeloid leukaemia cohort shipped in maftools, on hg19; a GWAS of
+type 2 diabetes on hg38; and the mutations of one breast cancer of TCGA
+BRCA, also shipped in maftools, on hg19.
 
 ```bash
 pip install plotomics pandas
@@ -78,8 +80,8 @@ CopyNumber(
 )
 ```
 
-The axis has the chromosomes of the assembly, 1 to 22, X and Y. Y is left
-out when no segment sits on it. Keep a set of chromosomes with
+The axis has the chromosomes of the assembly, 1 to 22, X and Y, with X
+and Y left out when no segment sits on them. Keep a set of chromosomes with
 `chromosomes`, start on one region with `region`, and give the lengths of
 another genome with `chrom_sizes`.
 
@@ -135,5 +137,102 @@ Gistic(
 
 Hover a bar to read its locus and its G-score, negative for a deletion.
 
-Data: TCGA LAML, with its CBS segments and its GISTIC 2.0 run, as shipped
-in maftools.
+## Manhattan plot of a GWAS
+
+A genome-wide association study tests millions of variants and writes one
+row per variant: its chromosome, its position, its p-value and often its
+rsID. `Manhattan` finds these columns under the names that PLINK, REGENIE,
+BOLT-LMM and GWAS Catalog files give them. Name other columns with `chrom`,
+`pos`, `p` and `label`.
+
+The summary statistics of a GWAS of type 2 diabetes in 394,626 UK Biobank
+participants, study GCST90468151 of the GWAS Catalog, hold 12,781,522
+variants on hg38. A copy in the plotomics repository keeps 44,047 of them,
+thinned as `manhattan_thin` does, and the `example_data` module of these
+docs reads it with the columns of the GWAS Catalog file.
+
+```{python}
+from example_data import gwas_t2d
+
+gwas = gwas_t2d()
+gwas.head()
+```
+
+Each variant is a point at its -log10 p, so the strongest associations
+stand highest, and the chromosomes alternate between two blues. The dashed
+lines mark genome-wide significance, p = 5e-8, and the suggestive
+p = 1e-5. The lead variant of each locus under `label_p`, 5e-8 by default,
+has its rsID; variants within `label_window`, 500 kb, of a stronger one
+count as its locus. The strongest, rs35198068 at p = 2.55e-41, sits in
+TCF7L2 on chromosome 10.
+
+```{python}
+from plotomics import Manhattan
+
+Manhattan(
+    gwas,
+    title="Type 2 diabetes GWAS",
+    subtitle=f"GWAS Catalog GCST90468151, 394,626 UK Biobank participants, {len(gwas):,} of 12,781,522 variants on hg38",
+)
+```
+
+Hover a point to read its rsID, its locus and its -log10 p. The points are
+drawn with WebGL: the 12.8 million variants of the whole study draw in the
+browser in under a second on a desktop graphics card.
+
+### Thinning a whole GWAS
+
+The widget holds every row it draws, and the page of the whole study would
+weigh over 100 MB. Most of those rows are weak variants that lie on top of
+each other. `manhattan_thin` keeps every variant with p < 1e-3, and of the
+others only the one with the smallest p-value in each cell of a grid,
+1 Mb along each chromosome by 0.1 of -log10 p. The picture stays the same.
+On this study it keeps 91,696 of the 12,781,522 variants.
+
+```{python}
+#| eval: false
+from plotomics import manhattan_thin
+
+full = pd.read_csv(
+    "GCST90468151.h.tsv.gz",
+    sep="\t",
+    usecols=["chromosome", "base_pair_location", "p_value", "rsid"],
+)
+Manhattan(manhattan_thin(full), title="Type 2 diabetes GWAS")
+```
+
+## Rainfall plot of a tumour
+
+A rainfall plot puts each single base substitution of one tumour at its
+distance to the substitution before it on the same chromosome, on a log
+axis. Mutations spread over the genome sit high, around a megabase from
+each other. Clusters fall low: a run of points a few hundred base pairs
+from each other is a cluster of mutations such as kataegis.
+
+`Rainfall` reads a MAF or a VCF-like table and keeps the single base
+substitutions of one sample; name it with `sample` when the table holds
+several. Each point takes the colour of its class on the pyrimidine strand,
+C>A, C>G, C>T, T>A, T>C or T>G, in the colours `Profile` gives the same
+classes. The file below holds the SNVs of one breast cancer of TCGA BRCA.
+
+```{python}
+from plotomics import Rainfall
+
+maf = pd.read_csv(MAFTOOLS + "brca.maf.gz", sep="\t")
+Rainfall(
+    maf,
+    assembly="hg19",
+    title="Rainfall plot of a breast cancer",
+    subtitle=f"TCGA BRCA TCGA-A8-A08B, {len(maf):,} SNVs on hg19, coloured by substitution class",
+)
+```
+
+Half of the SNVs of this tumour are C>T. The runs of low points on
+chromosomes 8, 12 and 17 are clusters; the longest, 22 SNVs in 6.4 kb at
+124.1 Mb on chromosome 8, holds 21 C>T. Hover a point to read its gene and
+its change, its locus, its distance and its class.
+
+Data: TCGA LAML, with its CBS segments and its GISTIC 2.0 run, and the
+SNVs of TCGA-A8-A08B of TCGA BRCA, as shipped in maftools. The GWAS of
+type 2 diabetes is study GCST90468151 of the GWAS Catalog (Loya et al.
+2025, Nature Genetics), released under CC0 1.0.

@@ -184,12 +184,13 @@ shinyApp(ui, server)
 
 ## Next steps
 
-All 19 plots work the same way: pass a data frame or a matrix (for `igv()`,
+All 21 plots work the same way: pass a data frame or a matrix (for `igv()`,
 a genome and the URLs of its tracks), set the options, and get back an
 htmlwidget. The function reference lists each plot and its arguments. The
 articles on the website, <https://www.samuelbharti.com/plotomics/r/>, use
 real data sets: single-cell data, the DESeq2 results of the airway study,
-the mutations of a cancer cohort, and its copy number along the genome.
+the mutations of a cancer cohort, its copy number along the genome, and
+the p-values of a GWAS.
 
 Data: `lung` from the survival package (Loprinzi et al. 1994, J Clin Oncol
 12(3): 601-607).

@@ -9,6 +9,12 @@
   genes from the files GISTIC writes. Both plots share one genome axis, for
   hg38, hg19 or the chromosome sizes of another genome, that zooms down to
   10 kb. `genomeOutput()` and `renderGenome()` are their Shiny bindings.
+* `manhattan()` draws the p-values of a GWAS along the genome, with lines
+  at p = 5e-8 and 1e-5 and the rsID of the lead variant of each locus, and
+  `manhattan_thin()` keeps the variants of a GWAS that change the picture.
+  `rainfall()` draws each SNV of one tumour at its distance to the SNV
+  before it, on a log axis, coloured by its substitution class. Both draw
+  their points with WebGL.
 * A new article, "Plots along the whole genome", on the website.
 
 ## Changes

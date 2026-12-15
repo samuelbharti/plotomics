@@ -9,6 +9,8 @@
 # - airway: Himes et al. 2014, via Bioconductor, tested with DESeq2.
 # - TCGA LAML: the protein domains, as shipped in maftools.
 # - PBMC 3k: 10x Genomics, CC BY 4.0, as processed in the scanpy tutorial.
+# - Type 2 diabetes GWAS: GWAS Catalog GCST90468151 (Loya et al. 2025), CC0
+#   1.0, thinned for a Manhattan plot.
 
 docs_data <- function(file) {
   dir <- Sys.getenv("PLOTOMICS_DOCS_DATA")
@@ -101,4 +103,28 @@ pbmc_panel <- function() {
                     endian = "little")
   matrix(values, ncol = length(p$panel), byrow = TRUE,
          dimnames = list(p$barcodes, p$panel))
+}
+
+# The type 2 diabetes GWAS of GCST90468151, thinned, on hg38: one row per
+# kept variant, by chromosome and position, with the columns chromosome,
+# base_pair_location, p_value and rsid (kept for the variants with
+# p < 1e-5, NA for the others). The extract holds every variant with
+# p < 1e-3 and one variant per 3 Mb by 0.1 of -log10 p of the others; its
+# p-values come from -log10 p rounded to 0.001.
+gwas_t2d <- function() {
+  meta <- read_docs_json("gwas-t2d.json")
+  n <- sum(meta$counts)
+  con <- file(docs_data("gwas-t2d.bin"), "rb")
+  on.exit(close(con))
+  pos <- readBin(con, "integer", n = n, size = 4, endian = "little")
+  nlp <- readBin(con, "integer", n = n, size = 2, signed = FALSE,
+                 endian = "little") / 1000
+  rsid <- rep(NA_character_, n)
+  rsid[meta$rsidAt + 1L] <- meta$rsid
+  data.frame(
+    chromosome = rep(meta$chromosomes, meta$counts),
+    base_pair_location = pos,
+    p_value = 10^-nlp,
+    rsid = rsid
+  )
 }

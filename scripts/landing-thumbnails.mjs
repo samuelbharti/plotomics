@@ -8,7 +8,7 @@
 //
 //   node scripts/landing-thumbnails.mjs [name ...]
 //
-// With no names it draws all 18. The data comes from docs/data, served at
+// With no names it draws all 19. The data comes from docs/data, served at
 // data/ as on the landing page. Only the IGV thumbnail needs the network:
 // igv.js loads hg38 from igv.org and a CTCF track from ENCODE.
 //

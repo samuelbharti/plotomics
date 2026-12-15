@@ -10,7 +10,7 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](https://github.com/samuelbharti/plotomics/blob/main/LICENSE)
 <!-- badges: end -->
 
-plotomics brings nineteen GPU- and canvas-accelerated bioinformatics widgets to
+plotomics brings twenty-one GPU- and canvas-accelerated bioinformatics widgets to
 R through [htmlwidgets](https://www.htmlwidgets.org). A shared JavaScript core
 draws them. Every widget renders in the RStudio Viewer, R Markdown, Quarto and
 Shiny, and each has a matching `*Output()` / `render*()` pair for Shiny apps.
@@ -92,15 +92,16 @@ km(survival::survfit(survival::Surv(time, status) ~ sex,
 | Single-cell and spatial | `embedding()`, `spatial()` |
 | Cohort and variant | `oncoplot()`, `lollipop()`, `km()`, `bioprofile()` |
 | Sets, hierarchies, networks | `upset()`, `treemap()`, `network()` |
-| Whole genome | `copy_number()`, `gistic()` |
+| Whole genome | `copy_number()`, `gistic()`, `manhattan()`, `rainfall()` |
 | Genome and chromatin | `hic()`, `igv()` |
 | Stacked plots | `stack_plots()`, `track()` |
 
-Four helpers prepare the data: `oncoplot_memo_sort()` gives the conventional
+Five helpers prepare the data: `oncoplot_memo_sort()` gives the conventional
 oncoplot column order, `upset_intersections()` computes exclusive set
 intersections, `violin_density()` computes the densities in R, and
 `gistic_peaks()` reads the peaks of a GISTIC run for the labels of
-`gistic()`.
+`gistic()`, and `manhattan_thin()` keeps the variants of a GWAS that change
+the picture of `manhattan()`.
 
 Two functions do not have the obvious name, so that attaching the package
 masks nothing in base or the recommended packages. The heatmap is
@@ -117,9 +118,10 @@ shows in the top right corner of the plot, and a double-click also brings the
 whole plot back. `bounded_view = FALSE` turns the limits off on the volcano,
 embedding and network.
 
-`copy_number()` and `gistic()` zoom and pan along the genome axis only, from
-the whole genome down to 10 kb. A double-click on a chromosome fills the plot
-with it, and a second double-click shows the whole genome again.
+`copy_number()`, `gistic()`, `manhattan()` and `rainfall()` zoom and pan
+along the genome axis only, from the whole genome down to 10 kb. A
+double-click on a chromosome fills the plot with it, and a second
+double-click shows the whole genome again.
 
 ## Stacking
 

@@ -36,6 +36,18 @@ be behind the tag.
   `gistic_peaks()` reads the peaks from the files GISTIC writes. A new
   article, "Plots along the whole genome", draws the copy number and the
   GISTIC run of TCGA LAML.
+- Manhattan and rainfall plots: `manhattan()` and `rainfall()` in R,
+  `Manhattan` and `Rainfall` in Python, on the genome axis. The genome plot
+  in JavaScript has a third kind, `"points"`, drawn with WebGL, and a log
+  value axis (`yScale: "log"`). The Manhattan plot draws the -log10 p of
+  each variant of a GWAS in two alternating colours by chromosome, with
+  dashed lines at p = 5e-8 and 1e-5 and the rsID of the lead variant of
+  each locus, clear of the points and of each other; the 12.8 million
+  variants of a whole GWAS draw in under a second. `manhattan_thin()`, in R
+  and Python, keeps the variants of a GWAS that change the picture. The
+  rainfall plot draws each SNV of one tumour at its distance to the SNV
+  before it, on a log axis, coloured by its class on the pyrimidine strand.
+  The article "Plots along the whole genome" has a section on each.
 
 ### Changed
 

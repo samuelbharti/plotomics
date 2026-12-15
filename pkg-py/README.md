@@ -61,9 +61,10 @@ in the top right corner of the plot, and a double-click also brings the whole
 plot back. `bounded_view=False` turns the limits off on the volcano, embedding
 and network.
 
-`CopyNumber` and `Gistic` zoom and pan along the genome axis only, from the
-whole genome down to 10 kb. A double-click on a chromosome fills the plot
-with it, and a second double-click shows the whole genome again.
+`CopyNumber`, `Gistic`, `Manhattan` and `Rainfall` zoom and pan along the
+genome axis only, from the whole genome down to 10 kb. A double-click on a
+chromosome fills the plot with it, and a second double-click shows the
+whole genome again.
 
 ### Stacking
 

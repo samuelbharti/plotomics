@@ -13,6 +13,7 @@ import {
   brainSpots,
   contactMap,
   detectedGenes,
+  gwasManhattan,
   igvMyc,
   lamlGistic,
   lamlLollipop,
@@ -20,6 +21,7 @@ import {
   lamlSpectra,
   lamlSurvival,
   loadAirway,
+  loadGwas,
   loadHic,
   loadLaml,
   loadLamlGistic,
@@ -106,6 +108,7 @@ const MAKERS: Record<string, (el: HTMLElement) => Promise<Plot>> = {
     createTreemap(el, airwayTreemap(await loadAirway(), true)),
   network: async (el) => createNetwork(el, neighbourGraph(await loadPbmc())),
   genome: async (el) => createGenome(el, lamlGistic(await loadLamlGistic())),
+  manhattan: async (el) => createGenome(el, gwasManhattan(await loadGwas())),
   hic: async (el) => createHic(el, contactMap(await loadHic())),
   igv: async (el) => createIgv(el, { options: igvMyc }),
   track: async (el) => {
