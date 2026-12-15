@@ -21,6 +21,10 @@ def _plots():
     m = np.array([[1.0, 2.0, 3.0], [4.0, 5.0, 7.0]])
     return {
         "Clustermap": lambda **k: plotomics.Clustermap(m, **k),
+        "CopyNumber": lambda **k: plotomics.CopyNumber(
+            {"chrom": [5], "start": [89908905], "end": [157726274], "value": [-0.94]},
+            **k,
+        ),
         "Dotplot": lambda **k: plotomics.Dotplot(
             pd.DataFrame(
                 {
@@ -34,6 +38,17 @@ def _plots():
         ),
         "Embedding": lambda **k: plotomics.Embedding(
             {"x": [1.0, 2.0], "y": [2.0, 1.0]}, **k
+        ),
+        "Gistic": lambda **k: plotomics.Gistic(
+            {
+                "Type": ["Amp"],
+                "Chromosome": [11],
+                "Start": [118345896],
+                "End": [118349414],
+                "-log10(q-value)": [7.94],
+                "G-score": [0.189],
+            },
+            **k,
         ),
         "Heatmap": lambda **k: plotomics.Heatmap(m, **k),
         "HiC": lambda **k: plotomics.HiC(np.array([[4.0, 1.0], [1.0, 4.0]]), **k),
@@ -76,7 +91,7 @@ def _plots():
 
 def test_every_plot_takes_the_three_texts():
     plots = _plots()
-    assert len(plots) == 16
+    assert len(plots) == 18
     for name in plots:
         params = inspect.signature(getattr(plotomics, name).__init__).parameters
         for key in TEXTS:

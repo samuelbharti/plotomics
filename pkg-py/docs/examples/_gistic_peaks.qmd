@@ -1,0 +1,14 @@
+The peaks of the GISTIC 2.0 run on TCGA LAML, each with its wide peak
+limits, its q-value and the label `Gistic` puts on it.
+
+```{python}
+import pandas as pd
+from plotomics import gistic_peaks
+from example_data import laml_gistic
+
+files = laml_gistic()
+peaks = gistic_peaks(files["lesions"], files["amp_genes"], files["del_genes"])
+pd.DataFrame(peaks)[["type", "cytoband", "chrom", "start", "end", "q_value", "label"]]
+```
+
+Data: the GISTIC 2.0 run of TCGA LAML, as shipped in maftools.

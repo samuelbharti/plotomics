@@ -7,9 +7,10 @@ the environment variable PLOTOMICS_DOCS_DATA to read the same files from
 another folder.
 
 - airway: Himes et al. 2014, via Bioconductor, tested with DESeq2.
-- TCGA LAML: the MAF, the clinical table and the protein domains, as
-  shipped in maftools. The MAF and the clinical table are read from the
-  maftools repository, the way a reader of the pages can read them.
+- TCGA LAML: the MAF, the clinical table, the protein domains, the CBS
+  copy number segments and a GISTIC 2.0 run, as shipped in maftools. The
+  MAF, the clinical table, the segments and the GISTIC files are read from
+  the maftools repository, the way a reader of the pages can read them.
 - PBMC 3k: 10x Genomics, CC BY 4.0, as processed in the scanpy tutorial.
 - Visium adult mouse brain: 10x Genomics, CC BY 4.0, as processed for the
   squidpy tutorials.
@@ -93,6 +94,29 @@ def laml_maf() -> pd.DataFrame:
 def laml_clinical() -> pd.DataFrame:
     """The clinical table of TCGA LAML: FAB subtype and overall survival."""
     return pd.read_csv(MAFTOOLS + "tcga_laml_annot.tsv", sep="\t")
+
+
+def laml_segments() -> pd.DataFrame:
+    """The CBS copy number segments of the TCGA LAML cohort, on hg19.
+
+    One row per segment, with the columns ``Sample``, ``Chromosome``,
+    ``Start.bp``, ``End.bp``, ``Num.Markers`` and ``Seg.CN``.
+    """
+    return pd.read_csv(MAFTOOLS + "LAML_CBS_segments.tsv.gz", sep="\t")
+
+
+def laml_gistic() -> dict[str, str]:
+    """The URLs of the files of the GISTIC 2.0 run of TCGA LAML, on hg19.
+
+    The keys are ``scores`` (scores.gistic), ``lesions``
+    (all_lesions.conf_99.txt), ``amp_genes`` and ``del_genes``.
+    """
+    return {
+        "scores": MAFTOOLS + "scores.gistic",
+        "lesions": MAFTOOLS + "all_lesions.conf_99.txt",
+        "amp_genes": MAFTOOLS + "amp_genes.conf_99.txt",
+        "del_genes": MAFTOOLS + "del_genes.conf_99.txt",
+    }
 
 
 def laml_protein(gene: str) -> tuple[int, pd.DataFrame]:

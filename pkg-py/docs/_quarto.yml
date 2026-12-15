@@ -94,6 +94,13 @@ quartodoc:
         - Upset
         - Treemap
         - Network
+    - title: Whole genome
+      desc: >
+        Copy number and GISTIC scores along every chromosome, on one genome
+        axis that zooms in to 10 kb.
+      contents:
+        - CopyNumber
+        - Gistic
     - title: Genome and chromatin
       desc: Contact matrices and a genome browser.
       contents:
@@ -118,6 +125,7 @@ quartodoc:
         estimate, so these run the statistics in Python where you can see
         them.
       contents:
+        - gistic_peaks
         - oncoplot.memo_sort
         - upset_intersections
         - violin_density

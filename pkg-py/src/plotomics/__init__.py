@@ -14,6 +14,7 @@ from .heatmap import Heatmap
 from .network import Network
 from .clustermap import Clustermap
 from .dotplot import Dotplot
+from .genome import CopyNumber, Gistic, gistic_peaks
 from .hic import HiC
 from .igv import IGV
 from .km import Km
@@ -37,6 +38,9 @@ __all__ = [
     "Network",
     "Clustermap",
     "Dotplot",
+    "CopyNumber",
+    "Gistic",
+    "gistic_peaks",
     "HiC",
     "IGV",
     "Km",
