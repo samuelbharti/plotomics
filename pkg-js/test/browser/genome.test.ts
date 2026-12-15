@@ -502,7 +502,27 @@ describe("createGenome bars", () => {
     }
     const hit = tips.find((t) => t.includes("chr11"));
     expect(hit).toBeDefined();
-    expect(hit).toContain("G-score: ");
+    expect(hit).toContain("<b>amplification</b>");
+    expect(hit).toMatch(/G-score: 0\.\d/);
+    expect(hit).toMatch(/q-value: \d/);
+  });
+
+  it("gives the G-score of a deletion as the file has it, with its q-value", () => {
+    const el = box();
+    const p = make(el, gistic.data, gistic.options);
+    const a = pageArea(p, el);
+    // The 5q31.2 deletion peak, under the axis.
+    const del5q = (hg19.offsets[4] as number) + 138_614_000;
+    const tips: string[] = [];
+    for (let y = a.top + a.height / 2; y < a.top + a.height; y += 2) {
+      tips.push(hover(el, pageX(p, el, del5q), y));
+    }
+    const hit = tips.find((t) => t.includes("deletion"));
+    expect(hit).toBeDefined();
+    expect(hit).toContain("<b>deletion</b>");
+    expect(hit).toMatch(/G-score: 0\.\d/);
+    expect(hit).not.toContain("G-score: -");
+    expect(hit).toMatch(/q-value: \d/);
   });
 
   it("zooms to a chromosome and keeps its peak label", () => {

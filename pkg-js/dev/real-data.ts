@@ -1079,6 +1079,11 @@ const GISTIC_Q = 0.25;
  * the lowest G-score that reaches it on each side, and a label on each
  * peak: its cytoband, and its genes when it holds one or two named genes.
  */
+/** A q-value to three significant digits, as R's formatC() writes it. */
+function qText(q: number): string {
+  return String(Number(q.toPrecision(3))).replace(/e([+-])(\d)$/, "e$10$2");
+}
+
 export function lamlGistic(g: LamlGistic): Plot<GenomeOptions> {
   const s = g.scores;
   const cut = -Math.log10(GISTIC_Q);
@@ -1095,6 +1100,12 @@ export function lamlGistic(g: LamlGistic): Plot<GenomeOptions> {
   if (Number.isFinite(amp)) refLines.push({ y: amp, label: `q = ${GISTIC_Q}` });
   if (Number.isFinite(del))
     refLines.push({ y: -del, label: `q = ${GISTIC_Q}` });
+  // The tooltip names the direction and gives the G-score as the file
+  // has it, positive for both, with the q-value of the region.
+  const label = s.type.map((t) => (t === "Del" ? "deletion" : "amplification"));
+  const detail = s.nlq.map((v) =>
+    Number.isFinite(v) ? `q-value: ${qText(10 ** -v)}` : "",
+  );
   const p = g.peaks;
   const labelChrom: string[] = [];
   const labelPos: number[] = [];
@@ -1128,6 +1139,9 @@ export function lamlGistic(g: LamlGistic): Plot<GenomeOptions> {
         end: s.end,
         value,
         highlight,
+        label,
+        tipValue: s.gscore,
+        detail,
       },
       meta: { labelChrom, labelPos, labelText, labelValue },
     },

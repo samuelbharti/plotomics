@@ -46,6 +46,11 @@
  * - `columns.value`     `number[]`  its value (required)
  * - `columns.label`     `string[]`  a name for the tooltip, such as the
  *   sample
+ * - `columns.tipValue`  `number[]`  the value the tooltip gives, where it
+ *   differs from the value drawn, such as the G-score of a GISTIC
+ *   deletion: positive in the data, drawn below the axis
+ * - `columns.detail`    `string[]`  one more line for the tooltip, such as
+ *   the q-value of a GISTIC region
  * - `columns.group`     `string[]`  a group per row, such as the sample:
  *   hovering a row fades the other groups, and `colorBy: "group"` colours
  *   by it
@@ -2265,14 +2270,24 @@ const createUntitled: PlotomicsFactory<GenomeOptions, GenomeInstance> = (
     }
     lines.push(escapeHTML(locus));
     const vLabel = opts.yLabel || "value";
-    const v = model.raw ? model.raw[s] : model.val[s];
-    lines.push(`${escapeHTML(vLabel)}: ${formatValue(v as number)}`);
+    const given = (data.columns.tipValue as ArrayLike<unknown> | undefined)?.[
+      i
+    ];
+    const v =
+      typeof given === "number" && Number.isFinite(given)
+        ? given
+        : ((model.raw ? model.raw[s] : model.val[s]) as number);
+    lines.push(`${escapeHTML(vLabel)}: ${formatValue(v)}`);
     if (model.group) {
       const g = model.group[s] as number;
       const gname = g >= 0 ? (model.groups[g] ?? "") : "NA";
       if (gname !== String(name ?? "")) {
         lines.push(`group: ${escapeHTML(gname)}`);
       }
+    }
+    const detail = (data.columns.detail as ArrayLike<unknown> | undefined)?.[i];
+    if (detail != null && detail !== "") {
+      lines.push(escapeHTML(String(detail)));
     }
     if (lines[0] && !lines[0].startsWith("<b>")) {
       lines[0] = `<b>${lines[0]}</b>`;

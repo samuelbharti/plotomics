@@ -135,7 +135,8 @@ gistic(
 )
 ```
 
-Hover a bar to read its locus and its G-score, negative for a deletion.
+Hover a bar to read its locus, its G-score as the file gives it, positive
+for an amplification and for a deletion, and its q-value.
 
 ## Manhattan plot of a GWAS
 
