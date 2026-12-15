@@ -104,7 +104,7 @@ def _names(data: Any) -> list[str]:
     if names is None:
         names = getattr(data, "columns", None)
     if names is None:
-        raise ValueError("expected a pandas DataFrame or a dict of named columns.")
+        raise ValueError("Expected a pandas DataFrame or a dict of named columns.")
     return [str(k) for k in names]
 
 

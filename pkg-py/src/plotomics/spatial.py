@@ -246,7 +246,7 @@ class Spatial(PlotomicsWidget):
         xc = _column(data, "x")
         yc = _column(data, "y")
         if xc is None or yc is None:
-            raise ValueError("`data` must provide `x` and `y` columns.")
+            raise ValueError("`data` has to have the columns `x` and `y`.")
         source, size = _image_source(image)
         if (img_width is None) != (img_height is None):
             raise ValueError("`img_width` and `img_height` have to be given together.")
@@ -274,18 +274,18 @@ class Spatial(PlotomicsWidget):
             )
         if color_mode not in ("auto", "categorical", "continuous"):
             raise ValueError(
-                "`color_mode` must be 'auto', 'categorical' or 'continuous'."
+                "`color_mode` has to be 'auto', 'categorical' or 'continuous'."
             )
         levels_given = levels is not None
         if levels_given and colors is not None and len(levels) != len(colors):
-            raise ValueError("`colors` must have one entry per level.")
+            raise ValueError("`colors` has to have one entry per level.")
 
         x = _to_float32(xc, "x")
         y = _to_float32(yc, "y")
         if x.size == 0:
-            raise ValueError("`data` must contain at least one row.")
+            raise ValueError("`data` has to hold at least one row.")
         if x.size != y.size:
-            raise ValueError("`x` and `y` must be the same length.")
+            raise ValueError("`x` and `y` have to be the same length.")
 
         packed: dict[str, np.ndarray] = {"x": x, "y": y}
         json_columns: dict[str, list] = {}
@@ -321,7 +321,7 @@ class Spatial(PlotomicsWidget):
                 )
                 if len(colors) < len(present):
                     raise ValueError(
-                        "`colors` must have one entry per level: "
+                        "`colors` has to have one entry per level: "
                         f"{len(present)} levels, {len(colors)} colours."
                     )
         lab = _column(data, "label")
@@ -395,7 +395,7 @@ def _spot_diameter(value: Any) -> float:
             out = math.nan
     if not (math.isfinite(out) and out > 0):
         raise ValueError(
-            "`spot_diameter` must be a positive number, or None to take it "
+            "`spot_diameter` has to be a positive number, or None to take it "
             "from the spot spacing."
         )
     return out

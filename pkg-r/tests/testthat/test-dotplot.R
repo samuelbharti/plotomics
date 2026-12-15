@@ -39,7 +39,7 @@ test_that("dotplot() carries an explicit value domain", {
 })
 
 test_that("dotplot() validates its input", {
-  expect_error(dotplot(list(gene = "a")), "must be a data frame")
+  expect_error(dotplot(list(gene = "a")), "has to be a data frame")
   expect_error(dotplot(data.frame(gene = "a")), "missing column")
 
   bad <- make_df()
@@ -54,7 +54,7 @@ test_that("dotplot() validates its input", {
 
   expect_error(dotplot(make_df(), genes = "CD3D"), "not present in `genes`")
   expect_error(dotplot(make_df(), clusters = "T"), "not present in `clusters`")
-  expect_error(dotplot(make_df(), value_domain = 1), "length 2")
+  expect_error(dotplot(make_df(), value_domain = 1), "has to have two values")
 })
 
 test_that("dotplot() warns, but draws, when pct is NA", {

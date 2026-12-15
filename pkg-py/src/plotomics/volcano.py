@@ -162,7 +162,7 @@ class Volcano(PlotomicsWidget):
         x = _column(data, "x")
         y = _column(data, "y")
         if x is None or y is None:
-            raise ValueError("`data` must provide `x` and `y` columns.")
+            raise ValueError("`data` has to have the columns `x` and `y`.")
 
         bounded_view = _require_flag(bounded_view, "bounded_view")
         if not isinstance(legend_position, str) or legend_position not in (
@@ -177,7 +177,7 @@ class Volcano(PlotomicsWidget):
         x_arr = _to_float32(x, "x")
         y_arr = _to_float32(y, "y")
         if x_arr.size == 0:
-            raise ValueError("`data` must contain at least one row.")
+            raise ValueError("`data` has to hold at least one row.")
 
         # p = 0 gives a y of inf, which is drawn at the top. The warning
         # counts only the rows the browser leaves out, in the words R uses.

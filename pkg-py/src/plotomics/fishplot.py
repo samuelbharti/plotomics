@@ -412,7 +412,7 @@ def _parents(parents: Any, ids: list[str]) -> list[int]:
         ]
         if wrong:
             raise ValueError(
-                "a number in `parents` is the row of the parent, from 1 to "
+                "A number in `parents` is the row of the parent, from 1 to "
                 f"{n}, or 0 or None for the founding clone; got "
                 f"{', '.join(_number_text(v) for v in wrong)}."
             )
@@ -432,7 +432,7 @@ def _parents(parents: Any, ids: list[str]) -> list[int]:
                     unknown.append(p)
         if unknown:
             raise ValueError(
-                f"the parent(s) {', '.join(unknown)} are not among `clones`."
+                f"The parent(s) {', '.join(unknown)} are not among `clones`."
             )
     roots = sum(1 for p in up if p < 0)
     if roots != 1:
@@ -442,7 +442,7 @@ def _parents(parents: Any, ids: list[str]) -> list[int]:
         )
     for k, p in enumerate(up):
         if p == k:
-            raise ValueError(f"clone {ids[k]} is its own parent.")
+            raise ValueError(f"Clone {ids[k]} is its own parent.")
     lost = []
     for k in range(n):
         at = k
@@ -454,7 +454,7 @@ def _parents(parents: Any, ids: list[str]) -> list[int]:
             lost.append(ids[k])
     if lost:
         raise ValueError(
-            f"clone(s) {', '.join(lost)} do not descend from the founding "
+            f"Clone(s) {', '.join(lost)} do not descend from the founding "
             "clone: their parents go round in a cycle."
         )
     return up
@@ -491,7 +491,7 @@ def _check_nesting(
         t = int(over[0])
         kids = [ids[k] for k, q in enumerate(up) if q == p]
         raise ValueError(
-            f"at time point {times[t]} the children of clone {ids[p]} "
+            f"At time point {times[t]} the children of clone {ids[p]} "
             f"({', '.join(kids)}) add up to {_percent(sums[p, t])}%, more "
             f"than its {_percent(m[p, t])}%. A clone's fraction holds the "
             "cells of its descendants, so its children fit inside it."

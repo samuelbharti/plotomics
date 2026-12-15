@@ -216,7 +216,7 @@ def test_fishplot_stops_on_clones_that_do_not_nest():
     f.loc["4", "relapse"] = 97
     with pytest.raises(
         ValueError,
-        match=r"at time point relapse the children of clone 3 \(4\) add up to "
+        match=r"At time point relapse the children of clone 3 \(4\) add up to "
         r"97%, more than its 96.725%",
     ):
         Fishplot(f, PARENTS)
@@ -224,7 +224,7 @@ def test_fishplot_stops_on_clones_that_do_not_nest():
     f.loc["2", "primary"] = 70
     with pytest.raises(
         ValueError,
-        match=r"at time point primary the children of clone 1 \(2, 3\) add up "
+        match=r"At time point primary the children of clone 1 \(2, 3\) add up "
         r"to 107.319%",
     ):
         Fishplot(f, PARENTS)
@@ -238,10 +238,10 @@ def test_fishplot_stops_on_clones_that_do_not_nest():
             r'one founding clone, with a parent of None, "" or 0; it names 2',
         ),
         ([1, 1, 1, 3, 4], "it names 0"),
-        ([None, "1", "1", "3", "9"], r"the parent\(s\) 9 are not among `clones`"),
+        ([None, "1", "1", "3", "9"], r"The parent\(s\) 9 are not among `clones`"),
         (
             [0, 1, 1, 3, 6],
-            "a number in `parents` is the row of the parent, from 1 to 5",
+            "A number in `parents` is the row of the parent, from 1 to 5",
         ),
         ([0, 1, 1, 3, 1.5], "got 1.5"),
         ([np.inf, 1, 1, 3, 4], "or 0 or None for the founding clone; got Inf"),
@@ -249,8 +249,8 @@ def test_fishplot_stops_on_clones_that_do_not_nest():
             [None, 0, 1, 3, 4],
             r'one founding clone, with a parent of None, "" or 0; it names 2',
         ),
-        ([0, 1, 1, 5, 4], r"clone\(s\) 4, 5 do not descend from the founding clone"),
-        ([0, 1, 3, 3, 4], "clone 3 is its own parent"),
+        ([0, 1, 1, 5, 4], r"Clone\(s\) 4, 5 do not descend from the founding clone"),
+        ([0, 1, 3, 3, 4], "Clone 3 is its own parent"),
         ([0, 1, 1, 3], r"`parents` has 4 entries; it has to have one per clone \(5\)"),
     ],
 )

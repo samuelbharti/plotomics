@@ -294,13 +294,13 @@ def test_lollipop_takes_domains_as_a_polars_frame():
 def test_lollipop_names_the_columns_domains_and_ptms_need():
     pd = pytest.importorskip("pandas")
     # The messages R gives.
-    need = "`domains` must contain columns `name`, `start` and `end`"
+    need = "`domains` has to have the columns `name`, `start` and `end`"
     with pytest.raises(ValueError, match=need):
         Lollipop(make_data(), length=393,
                  domains=pd.DataFrame({"name": ["a"], "start": [1]}))
     with pytest.raises(ValueError, match=need):
         Lollipop(make_data(), length=393, domains=[{"name": "a", "start": 1}])
-    with pytest.raises(ValueError, match="`ptms` must contain columns `position` and `type`"):
+    with pytest.raises(ValueError, match="`ptms` has to have the columns `position` and `type`"):
         Lollipop(make_data(), length=393, ptms=pd.DataFrame({"position": [5]}))
 
 

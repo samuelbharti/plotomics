@@ -146,23 +146,23 @@ class Violin(PlotomicsWidget):
             if col is None
         ]
         if missing:
-            raise ValueError("`data` is missing column(s): " + ", ".join(missing))
+            raise ValueError("`data` is missing column(s): " + ", ".join(missing) + ".")
         if not 0 < violin_width <= 1:
-            raise ValueError("`violin_width` must be in (0, 1].")
+            raise ValueError("`violin_width` has to be in (0, 1].")
         violin_aspect = _violin_aspect(violin_aspect)
 
         g = _to_float32(grid, "grid")
         if g.size == 0:
-            raise ValueError("`grid` must contain at least one value.")
+            raise ValueError("`grid` has to hold at least one value.")
         if np.any(np.diff(g) < 0):
-            raise ValueError("`grid` must be ascending.")
+            raise ValueError("`grid` has to be ascending.")
 
         dm = np.atleast_2d(np.asarray(density, dtype=np.float32))
         n_violins = len(list(feature))
         if dm.shape[0] != n_violins:
-            raise ValueError("`density` must have one row per violin.")
+            raise ValueError("`density` has to have one row per violin.")
         if dm.shape[1] != g.size:
-            raise ValueError("`density` must have one column per `grid` entry.")
+            raise ValueError("`density` has to have one column per `grid` entry.")
 
         buffer, schema = pack_columns({"grid": g})
         # A missing feature or group goes as null.
@@ -193,7 +193,9 @@ class Violin(PlotomicsWidget):
             unknown = _not_in(col, order)
             if unknown:
                 raise ValueError(
-                    f"value(s) not present in `{key}`: " + _na_text(unknown[:5])
+                    f"Some {key} in the data are not present in `{key}`: "
+                    + _na_text(unknown[:5])
+                    + "."
                 )
             meta[key] = order
         if group_colors is not None:
@@ -205,20 +207,20 @@ class Violin(PlotomicsWidget):
             else:
                 order = meta["groups"]
             if len(group_colors) != len(order):
-                raise ValueError("`group_colors` must have one entry per group.")
+                raise ValueError("`group_colors` has to have one entry per group.")
             meta["groupColors"] = [str(c) for c in group_colors]
         if grids is not None:
             gm = np.atleast_2d(np.asarray(grids, dtype=np.float64))
             if gm.shape[1] != g.size:
-                raise ValueError("`grids` must have one column per `grid` entry.")
+                raise ValueError("`grids` has to have one column per `grid` entry.")
             n_feat = len(features) if features is not None else len(set(json_columns["feature"]))
             if gm.shape[0] != n_feat:
-                raise ValueError("`grids` must have one row per feature.")
+                raise ValueError("`grids` has to have one row per feature.")
             meta["grids"] = [float(v) for v in gm.reshape(-1)]
         if median is not None:
             med = np.asarray(median).reshape(-1)
             if med.size != n_violins:
-                raise ValueError("`median` must have one entry per violin.")
+                raise ValueError("`median` has to have one entry per violin.")
             # A violin with no values has no median: null, as R sends NA.
             meta["median"] = [
                 float(v) if v is not None and np.isfinite(float(v)) else None
@@ -309,11 +311,11 @@ def violin_density(
     ...        density=d["density"], median=d["median"])  # doctest: +SKIP
     """
     if not isinstance(values, Mapping) or len(values) == 0:
-        raise ValueError("`values` must be a named list of numeric vectors.")
+        raise ValueError("`values` has to be a named list of numeric vectors.")
     per_feature_grid = _require_flag(per_feature_grid, "per_feature_grid")
     n = int(n)
     if n < 2:
-        raise ValueError("`n` must be at least 2.")
+        raise ValueError("`n` has to be at least 2.")
     names = [str(k) for k in values.keys()]
     vecs = []
     for v in values.values():
@@ -438,5 +440,5 @@ def _violin_aspect(value: Any) -> float | None:
         except (TypeError, ValueError, OverflowError):
             out = math.nan
     if not out > 0:
-        raise ValueError("`violin_aspect` must be a single positive number.")
+        raise ValueError("`violin_aspect` has to be a single positive number.")
     return out if math.isfinite(out) else None

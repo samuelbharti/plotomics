@@ -132,14 +132,14 @@ test_that("igv() sends the R colours of a track as hex", {
 })
 
 test_that("igv() checks its arguments", {
-  expect_error(igv(config = "hg19"), "`config` needs to be a named list")
-  expect_error(igv(config = list("hg19")), "`config` needs to be a named list")
+  expect_error(igv(config = "hg19"), "`config` has to be a named list")
+  expect_error(igv(config = list("hg19")), "`config` has to be a named list")
   expect_error(
     igv(config = data.frame(genome = "hg19")),
-    "`config` needs to be a named list"
+    "`config` has to be a named list"
   )
 
-  msg <- "`tracks` needs to be a list of igv.js track configurations."
+  msg <- "`tracks` has to be a list of igv.js track configurations."
   expect_error(igv(tracks = "t.bw"), msg, fixed = TRUE)
   # A single track has to be wrapped in list().
   expect_error(igv(tracks = list(url = "t.bw")), msg, fixed = TRUE)
@@ -147,12 +147,12 @@ test_that("igv() checks its arguments", {
   expect_error(igv(tracks = list(list())), msg, fixed = TRUE)
   expect_error(igv(tracks = data.frame(url = "t.bw")), msg, fixed = TRUE)
 
-  msg <- "`genome` needs to be one string, or NULL for no genome."
+  msg <- "`genome` has to be one string, or NULL for no genome."
   expect_error(igv(genome = 38), msg, fixed = TRUE)
   expect_error(igv(genome = c("hg38", "hg19")), msg, fixed = TRUE)
   expect_error(igv(genome = NA_character_), msg, fixed = TRUE)
 
-  msg <- "`locus` needs to be one string."
+  msg <- "`locus` has to be one string."
   expect_error(igv(locus = 5), msg, fixed = TRUE)
   expect_error(igv(locus = c("chr1", "chr2")), msg, fixed = TRUE)
 })

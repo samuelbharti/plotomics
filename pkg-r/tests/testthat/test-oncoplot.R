@@ -79,8 +79,8 @@ test_that("annotations are encoded as levels plus 0-based codes", {
 })
 
 test_that("oncoplot() validates its input", {
-  expect_error(oncoplot(list(gene = 1)), "must be a data frame")
-  expect_error(oncoplot(data.frame(a = 1, b = 2)), "must contain columns")
+  expect_error(oncoplot(list(gene = 1)), "has to be a data frame")
+  expect_error(oncoplot(data.frame(a = 1, b = 2)), "has to have the columns")
   expect_error(
     oncoplot(alt_fixture(), classes = c("Missense")),
     "not present in .classes."
@@ -237,7 +237,7 @@ test_that("a row with a missing gene or sample adds no column or row", {
   # Every row missing a gene or sample leaves nothing to draw.
   expect_error(
     oncoplot(data.frame(gene = NA, sample = "S1", class = "m")),
-    "`alterations` has no rows/cells"
+    "`alterations` has to hold at least one row"
   )
 })
 
@@ -276,7 +276,7 @@ test_that("annotation colours follow the factor levels and the colour names", {
   expect_equal(as.character(a$colors), c("#111111", "#222222", "#333333"))
   expect_error(
     strip(risk, c(Low = "#00AA00")),
-    "annotation 'Risk' has no colour for level(s): Medium, High",
+    "Annotation 'Risk' has no colour for level(s): Medium, High.",
     fixed = TRUE
   )
 })

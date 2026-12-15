@@ -184,13 +184,13 @@ test_that("fishplot() stops on clones that do not nest", {
   f["4", "relapse"] <- 97
   expect_error(
     fishplot(f, parents = c(0, 1, 1, 3, 4)),
-    "at time point relapse the children of clone 3 \\(4\\) add up to 97%, more than its 96.725%"
+    "At time point relapse the children of clone 3 \\(4\\) add up to 97%, more than its 96.725%"
   )
   f <- aml1_fractions()
   f["2", "primary"] <- 70
   expect_error(
     fishplot(f, parents = c(0, 1, 1, 3, 4)),
-    "at time point primary the children of clone 1 \\(2, 3\\) add up to 107.319%"
+    "At time point primary the children of clone 1 \\(2, 3\\) add up to 107.319%"
   )
 })
 
@@ -201,14 +201,14 @@ test_that("fishplot() stops on a tree it cannot draw", {
   expect_error(fishplot(f, parents = c(1, 1, 1, 3, 4)),
                "it names 0")
   expect_error(fishplot(f, parents = c(NA, "1", "1", "3", "9")),
-               "the parent\\(s\\) 9 are not among `clones`")
+               "The parent\\(s\\) 9 are not among `clones`")
   expect_error(fishplot(f, parents = c(0, 1, 1, 3, 6)),
-               "a number in `parents` is the row of the parent, from 1 to 5")
+               "A number in `parents` is the row of the parent, from 1 to 5")
   expect_error(fishplot(f, parents = c(0, 1, 1, 3, 1.5)), "got 1.5")
   expect_error(fishplot(f, parents = c(0, 1, 1, 5, 4)),
-               "clone\\(s\\) 4, 5 do not descend from the founding clone")
+               "Clone\\(s\\) 4, 5 do not descend from the founding clone")
   expect_error(fishplot(f, parents = c(0, 1, 3, 3, 4)),
-               "clone 3 is its own parent")
+               "Clone 3 is its own parent")
   expect_error(fishplot(f, parents = c(0, 1, 1, 3)),
                "`parents` has 4 entries; it has to have one per clone \\(5\\)")
 })

@@ -58,7 +58,7 @@ test_that("hic() accepts every colormap the browser draws", {
 
 test_that("hic() rejects out-of-range sparse indices", {
   trip <- list(i = c(0L, 5L), j = c(0L, 1L), v = c(1, 2))
-  expect_error(hic(trip, n = 3), "indices must be in \\[0, n\\)")
+  expect_error(hic(trip, n = 3), "`i` and `j` have to be in \\[0, 3\\)")
 })
 
 test_that("hic() names a sparse index column with a missing value, as Python does", {
@@ -85,17 +85,17 @@ test_that("hic() names a sparse index column with a missing value, as Python doe
 
 test_that("hic() rejects mismatched i/j/v lengths", {
   trip <- list(i = c(0L, 1L), j = c(0L), v = c(1, 2))
-  expect_error(hic(trip, n = 3), "must have equal length")
+  expect_error(hic(trip, n = 3), "have to be the same length")
 })
 
 test_that("hic() rejects an empty triplet (guards the max() trap)", {
   trip <- list(i = integer(0), j = integer(0), v = numeric(0))
-  expect_error(hic(trip, n = 3), "no rows/cells")
+  expect_error(hic(trip, n = 3), "has to hold at least one contact")
 })
 
 test_that("hic() rejects a factor sparse column", {
   trip <- list(i = factor(c("0", "1")), j = c(0L, 1L), v = c(1, 2))
-  expect_error(hic(trip, n = 3), "`i` must be numeric")
+  expect_error(hic(trip, n = 3), "`i` has to be numeric")
 })
 
 test_that("hic() forwards vmax_percentile and theme when set", {
@@ -111,7 +111,7 @@ test_that("hic() forwards vmax_percentile and theme when set", {
 
 test_that("hic() checks its numeric arguments", {
   m <- matrix(runif(4), 2, 2)
-  number <- "must be a single finite number"
+  number <- "has to be a single finite number"
   expect_error(hic(m, vmin = "a"), paste0("`vmin` ", number))
   expect_error(hic(m, vmin = NaN), paste0("`vmin` ", number))
   expect_error(hic(m, vmin = -Inf), paste0("`vmin` ", number))
@@ -120,31 +120,31 @@ test_that("hic() checks its numeric arguments", {
   expect_error(hic(m, vmax = Inf), paste0("`vmax` ", number))
   expect_error(hic(m, vmax = factor(3)), paste0("`vmax` ", number))
   expect_error(hic(m, vmax = TRUE), paste0("`vmax` ", number))
-  expect_error(hic(m, vmax = -5), "`vmax` must be greater than `vmin`")
+  expect_error(hic(m, vmax = -5), "`vmax` has to be greater than `vmin`")
   expect_error(
     hic(m, vmin = 2, vmax = 2, transform = "linear"),
-    "`vmax` must be greater than `vmin`"
+    "`vmax` has to be greater than `vmin`"
   )
   expect_error(
     hic(m, vmin = -3, vmax = -1),
-    "`vmax` must be greater than 0 with the log transform"
+    "`vmax` has to be greater than 0 with the log transform"
   )
   for (p in list(99, -1, 0, NaN, "0.9", c(0.5, 0.9))) {
     expect_error(
       hic(m, vmax_percentile = p),
-      "`vmax_percentile` must be in \\(0, 1\\]"
+      "`vmax_percentile` has to be in \\(0, 1\\]"
     )
   }
   for (b in list(-5, 0, NaN, "a", c(1, 2))) {
     expect_error(
       hic(m, bin_size = b),
-      "`bin_size` must be a single positive number"
+      "`bin_size` has to be a single positive number"
     )
   }
   for (s in list("no", NA, 1, c(TRUE, FALSE), NULL)) {
     expect_error(
       hic(m, symmetric = s),
-      "`symmetric` must be a single true or false value"
+      "`symmetric` has to be a single true or false value"
     )
   }
 })

@@ -264,14 +264,14 @@ class Oncoplot(PlotomicsWidget):
         c_col = _column(data, "class")
         if g_col is None or s_col is None or c_col is None:
             raise ValueError(
-                "`data` must provide `gene`, `sample` and `class` columns."
+                "`data` has to have the columns `gene`, `sample` and `class`."
             )
         # A missing gene, sample or class is None, never the text "nan".
         alt_gene = _text_or_none(g_col)
         alt_sample = _text_or_none(s_col)
         alt_class = _text_or_none(c_col)
         if not alt_gene:
-            raise ValueError("`data` must contain at least one row.")
+            raise ValueError("`data` has to hold at least one row.")
         # A row with no gene or no sample names no cell. It is left out before
         # anything is counted, as in R, so it adds no column, row, class or
         # Multi-hit.
@@ -281,7 +281,7 @@ class Oncoplot(PlotomicsWidget):
             if g is not None and s_ is not None
         ]
         if not rows:
-            raise ValueError("`data` must contain at least one row.")
+            raise ValueError("`data` has to hold at least one row.")
         alt_gene = [g for g, _, _ in rows]
         alt_sample = [s_ for _, s_, _ in rows]
         alt_class = [c for _, _, c in rows]
@@ -297,7 +297,9 @@ class Oncoplot(PlotomicsWidget):
         unknown = _not_in(alt_class, classes)
         if unknown:
             raise ValueError(
-                "class(es) not present in `classes`: " + _na_text(unknown)
+                "Some classes in the data are not present in `classes`: "
+                + _na_text(unknown)
+                + "."
             )
         keyed_colors = (
             class_colors is not None
@@ -308,7 +310,7 @@ class Oncoplot(PlotomicsWidget):
             and not keyed_colors
             and len(class_colors) != len(classes)
         ):
-            raise ValueError("`class_colors` must have one entry per class.")
+            raise ValueError("`class_colors` has to have one entry per class.")
 
         # A gene and sample with two or more different classes is one cell,
         # drawn as "Multi-hit"; otherwise the last row would win silently.
@@ -340,7 +342,7 @@ class Oncoplot(PlotomicsWidget):
 
         nrows, ncols = len(genes_in), len(samples_in)
         if nrows == 0 or ncols == 0:
-            raise ValueError("`data` must contain at least one row.")
+            raise ValueError("`data` has to hold at least one row.")
 
         gi = {g: i for i, g in enumerate(genes_in)}
         si = {s: i for i, s in enumerate(samples_in)}
@@ -361,7 +363,7 @@ class Oncoplot(PlotomicsWidget):
         else:
             tmb = _to_float32(burden, "burden")
             if tmb.size != ncols:
-                raise ValueError("`burden` must have one value per sample.")
+                raise ValueError("`burden` has to have one value per sample.")
 
         # Three different lengths on purpose: the grid is nrows * ncols, the
         # burden is one per sample and the frequency one per gene. The schema
@@ -441,7 +443,7 @@ def _annotation(
     name = a.get("name")
     values = a.get("values")
     if name is None or values is None:
-        raise ValueError("each annotation needs `name` and `values`.")
+        raise ValueError("Each annotation needs `name` and `values`.")
     keyed = None
     if isinstance(values, Mapping):
         keyed = {str(k): v for k, v in values.items()}
@@ -453,21 +455,22 @@ def _annotation(
             dup = sorted({k for k in index if index.count(k) > 1})
             if dup:
                 raise ValueError(
-                    f"annotation '{name}' has more than one value for "
-                    "sample(s): " + ", ".join(dup[:5])
+                    f"Annotation '{name}' has more than one value for "
+                    "sample(s): " + ", ".join(dup[:5]) + "."
                 )
             keyed = dict(zip(index, values.tolist()))
     if keyed is not None:
         missing = [s for s in samples if s not in keyed]
         if missing:
             raise ValueError(
-                f"annotation '{name}' has no value for sample(s): "
+                f"Annotation '{name}' has no value for sample(s): "
                 + ", ".join(missing[:5])
+                + "."
             )
         raw = [keyed[s] for s in samples]
     elif not samples_given:
         raise ValueError(
-            f"annotation '{name}' needs sample names: pass `values` as a dict "
+            f"Annotation '{name}' needs sample names: pass `values` as a dict "
             "or a pandas Series keyed by sample, or pass `samples` so a list "
             "can be read in that order."
         )
@@ -484,7 +487,7 @@ def _annotation(
     else:
         vals = _text_or_none(raw)
     if len(vals) != len(samples):
-        raise ValueError(f"annotation '{name}' must have one value per sample.")
+        raise ValueError(f"Annotation '{name}' has to have one value per sample.")
     if nums is not None:
         levels = [
             _number_text(v) for v in sorted({v for v in nums if v is not None})
@@ -500,7 +503,7 @@ def _annotation(
     }
     colors = a.get("colors")
     if colors is not None:
-        out["colors"] = _level_colors(colors, levels, f"annotation '{name}'")
+        out["colors"] = _level_colors(colors, levels, f"Annotation '{name}'")
     return out
 
 

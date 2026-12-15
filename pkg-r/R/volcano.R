@@ -104,10 +104,10 @@ volcano <- function(data,
                     subtitle = NULL,
                     caption = NULL) {
   if (!is.data.frame(data)) {
-    stop("`data` must be a data frame.", call. = FALSE)
+    stop("`data` has to be a data frame.", call. = FALSE)
   }
   if (!all(c("x", "y") %in% names(data))) {
-    stop("`data` must contain columns `x` and `y`.", call. = FALSE)
+    stop("`data` has to have the columns `x` and `y`.", call. = FALSE)
   }
   bv_require_nonempty(nrow(data), "data")
   bounded_view <- bv_require_flag(bounded_view, "bounded_view")

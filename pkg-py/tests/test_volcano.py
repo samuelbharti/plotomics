@@ -30,7 +30,7 @@ def test_pack_columns_downcasts_int64():
 
 
 def test_pack_columns_rejects_non_numeric():
-    with pytest.raises(ValueError, match="'x' must be numeric"):
+    with pytest.raises(ValueError, match="`x` has to be numeric"):
         pack_columns({"x": np.array(["a", "b", "c"], dtype=object)})
 
 
@@ -106,7 +106,7 @@ def test_volcano_theme_in_options():
 
 
 def test_volcano_rejects_string_columns():
-    with pytest.raises(ValueError, match="'x' must be numeric"):
+    with pytest.raises(ValueError, match="`x` has to be numeric"):
         Volcano({"x": ["a", "b"], "y": [1.0, 2.0]})
 
 

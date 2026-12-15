@@ -82,10 +82,10 @@ treemap <- function(data,
                     subtitle = NULL,
                     caption = NULL) {
   if (!is.data.frame(data)) {
-    stop("`data` must be a data frame.", call. = FALSE)
+    stop("`data` has to be a data frame.", call. = FALSE)
   }
   if (!all(c("id", "parent") %in% names(data))) {
-    stop("`data` must contain columns `id` and `parent`.", call. = FALSE)
+    stop("`data` has to have the columns `id` and `parent`.", call. = FALSE)
   }
   if (!is.character(root_label) || length(root_label) != 1L ||
     is.na(root_label)) {
@@ -107,20 +107,20 @@ treemap <- function(data,
   # parents. Several rows with no parent go under one root in the browser.
   dup <- unique(id[duplicated(id)])
   if (length(dup) > 0L) {
-    stop(sprintf("duplicate node id(s): %s", paste(dup, collapse = ", ")),
+    stop(sprintf("`data` has duplicate ids: %s.", paste(dup, collapse = ", ")),
       call. = FALSE
     )
   }
   if (!any(parent == "")) {
     stop(paste0(
-      "treemap needs a root: at least one row whose `parent` is NA or \"\"."
+      "The treemap needs a root: at least one row whose `parent` is NA or \"\"."
     ), call. = FALSE)
   }
   nonroot <- parent[parent != ""]
   missing_parents <- unique(nonroot[!(nonroot %in% id)])
   if (length(missing_parents) > 0L) {
     stop(sprintf(
-      "parent(s) not found among ids: %s",
+      "Some parents are not found among ids: %s.",
       paste(missing_parents, collapse = ", ")
     ), call. = FALSE)
   }
@@ -150,7 +150,7 @@ treemap <- function(data,
       while (!is.na(cur) && state[cur] != 2L) {
         if (state[cur] == 1L) {
           stop(sprintf(
-            "treemap has a cycle in the parent chain (at '%s')", id[cur]
+            "The treemap has a cycle in the parent chain, at '%s'.", id[cur]
           ), call. = FALSE)
         }
         state[cur] <- 1L

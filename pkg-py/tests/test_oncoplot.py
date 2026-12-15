@@ -379,7 +379,7 @@ def test_annotation_colours_follow_categories_and_colour_names():
     pal = pd.Series(["#111111", "#999999", "#222222", "#333333"])
     a = strip(risk, pal[pal != "#999999"])
     assert a["colors"] == ["#111111", "#222222", "#333333"]
-    msg = "annotation 'Risk' has no colour for level(s): Medium, High"
+    msg = "Annotation 'Risk' has no colour for level(s): Medium, High."
     with pytest.raises(ValueError, match=re.escape(msg)):
         strip(risk, {"Low": "#00AA00"})
     # Number-coded levels such as a stage: a Series with the default index

@@ -279,13 +279,13 @@ class Network(PlotomicsWidget):
             )
         node_id = _column(nodes, "id")
         if node_id is None:
-            raise ValueError("`nodes` must provide an `id` column.")
+            raise ValueError("`nodes` has to have an `id` column.")
         source = _column(edges, "source")
         target = _column(edges, "target")
         if source is None or target is None:
-            raise ValueError("`edges` must provide `source` and `target` columns.")
+            raise ValueError("`edges` has to have the columns `source` and `target`.")
         if layout not in ("forceatlas2", "precomputed"):
-            raise ValueError("`layout` must be 'forceatlas2' or 'precomputed'.")
+            raise ValueError("`layout` has to be 'forceatlas2' or 'precomputed'.")
 
         # String columns go through the JSON side-channel.
         id_list = [str(v) for v in node_id]
@@ -296,20 +296,22 @@ class Network(PlotomicsWidget):
 
         # Structural integrity.
         if n_nodes == 0:
-            raise ValueError("`nodes` must contain at least one row.")
+            raise ValueError("`nodes` has to hold at least one row.")
         if len(target_list) != n_edges:
             raise ValueError(
-                "`source` and `target` must have the same length; "
-                f"got source={n_edges}, target={len(target_list)}"
+                "`source` and `target` have to be the same length; got "
+                f"`source` ({n_edges}), `target` ({len(target_list)})."
             )
         dupes = sorted({i for i, c in Counter(id_list).items() if c > 1})
         if dupes:
-            raise ValueError("duplicate node id(s): " + ", ".join(dupes))
+            raise ValueError("`nodes` has duplicate ids: " + ", ".join(dupes) + ".")
         id_set = set(id_list)
         dangling = sorted({e for e in (*source_list, *target_list) if e not in id_set})
         if dangling:
             raise ValueError(
-                "edge source/target not found among node ids: " + ", ".join(dangling)
+                "Some edge endpoints are not found among node ids: "
+                + ", ".join(dangling)
+                + "."
             )
 
         json_columns: dict[str, list] = {
@@ -324,8 +326,8 @@ class Network(PlotomicsWidget):
             color_list = _text_or_none(edge_color)
             if len(color_list) != n_edges:
                 raise ValueError(
-                    "`color` must match the number of edges; "
-                    f"got color={len(color_list)}, edges={n_edges}"
+                    "`color` has to have one entry per edge; got "
+                    f"{len(color_list)} for {n_edges} edges."
                 )
             json_columns["color"] = color_list
         keys = _link_key_column(nodes, link_key, n_nodes)
@@ -340,7 +342,8 @@ class Network(PlotomicsWidget):
         y = _column(nodes, "y")
         if layout == "precomputed" and (x is None or y is None):
             raise ValueError(
-                "layout='precomputed' requires `x` and `y` columns in `nodes`."
+                'The "precomputed" layout needs the columns `x` and `y` in '
+                "`nodes`."
             )
         if x is not None and y is not None:
             numeric["x"] = _validate_len(_to_float32(x, "x"), n_nodes, "x")

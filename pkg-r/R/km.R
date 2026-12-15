@@ -156,10 +156,10 @@ km <- function(data,
     data <- tidied$curves
   }
   if (!is.data.frame(data)) {
-    stop("`data` must be a data frame or a survfit object.", call. = FALSE)
+    stop("`data` has to be a data frame or a survfit object.", call. = FALSE)
   }
   if (is.null(data$time) || is.null(data$surv)) {
-    stop("`data` must contain `time` and `surv` columns.", call. = FALSE)
+    stop("`data` has to have the columns `time` and `surv`.", call. = FALSE)
   }
   bv_require_nonempty(nrow(data), "data")
 
@@ -188,7 +188,7 @@ km <- function(data,
     ), call. = FALSE)
   }
   if (any(surv < 0 | surv > 1)) {
-    stop("`surv` must be a probability in [0, 1].", call. = FALSE)
+    stop("`surv` has to be a probability in [0, 1].", call. = FALSE)
   }
   columns <- list(time = time, surv = surv)
   # A missing or infinite bound leaves a gap in the band, with the warning
@@ -240,7 +240,7 @@ km <- function(data,
     unknown <- setdiff(present, groups)
     if (length(unknown) > 0L) {
       stop(sprintf(
-        "stratum/strata not present in `groups`: %s",
+        "Some strata in the data are not present in `groups`: %s.",
         paste(unknown, collapse = ", ")
       ), call. = FALSE)
     }
@@ -261,7 +261,7 @@ km <- function(data,
       }
     }
     if (length(group_colors) != n_strata) {
-      stop("`group_colors` must have one entry per stratum.", call. = FALSE)
+      stop("`group_colors` has to have one entry per stratum.", call. = FALSE)
     }
     meta$groupColors <- I(bv_colour(as.character(group_colors)))
   }
@@ -271,7 +271,7 @@ km <- function(data,
     # `time`, where Python stops.
     if (!is.data.frame(censor) || is.null(censor[["time"]]) ||
         is.null(censor[["surv"]])) {
-      stop("`censor` must be a data frame with `time` and `surv` columns.",
+      stop("`censor` has to be a data frame with `time` and `surv` columns.",
            call. = FALSE)
     }
     if (nrow(censor) > 0L) {
@@ -316,11 +316,11 @@ km <- function(data,
         }
       }
       if (ncol(m) != length(risk_times)) {
-        stop("`risk_counts` must have one column per `risk_times` entry.",
+        stop("`risk_counts` has to have one column per `risk_times` entry.",
              call. = FALSE)
       }
       if (!is.null(groups) && nrow(m) != length(groups)) {
-        stop("`risk_counts` must have one row per stratum.", call. = FALSE)
+        stop("`risk_counts` has to have one row per stratum.", call. = FALSE)
       }
       # Counts read off a survfit carry their stratum as the row name, in the
       # fit's order. The browser reads row g as groups[g], so follow `groups`.

@@ -58,20 +58,20 @@ test_that("network() validates its input", {
   nodes <- data.frame(id = "a", stringsAsFactors = FALSE)
   edges <- data.frame(source = "a", target = "a", stringsAsFactors = FALSE)
 
-  expect_error(network(list(id = "a"), edges), "must be a data frame")
-  expect_error(network(nodes, list(source = "a")), "must be a data frame")
+  expect_error(network(list(id = "a"), edges), "has to be a data frame")
+  expect_error(network(nodes, list(source = "a")), "has to be a data frame")
   expect_error(
-    network(data.frame(foo = 1), edges), "must contain an `id`"
+    network(data.frame(foo = 1), edges), "has to have an `id` column"
   )
   expect_error(
-    network(nodes, data.frame(a = 1, b = 2)), "must contain `source` and `target`"
+    network(nodes, data.frame(a = 1, b = 2)), "has to have the columns `source` and `target`"
   )
 })
 
 test_that("network() rejects duplicate node ids", {
   nodes <- data.frame(id = c("a", "a"), stringsAsFactors = FALSE)
   edges <- data.frame(source = "a", target = "a", stringsAsFactors = FALSE)
-  expect_error(network(nodes, edges), "duplicate node id\\(s\\): a")
+  expect_error(network(nodes, edges), "`nodes` has duplicate ids: a.")
 })
 
 test_that("network() rejects an edge referencing a missing node", {
@@ -79,7 +79,7 @@ test_that("network() rejects an edge referencing a missing node", {
   edges <- data.frame(source = "a", target = "z", stringsAsFactors = FALSE)
   expect_error(
     network(nodes, edges),
-    "edge endpoint\\(s\\) not found among node ids: z"
+    "Some edge endpoints are not found among node ids: z."
   )
 })
 
@@ -88,7 +88,7 @@ test_that("network() requires x/y when layout is precomputed", {
   edges <- data.frame(source = "a", target = "b", stringsAsFactors = FALSE)
   expect_error(
     network(nodes, edges, layout = "precomputed"),
-    "requires `x` and `y`"
+    "needs the columns `x` and `y`"
   )
 })
 
@@ -98,7 +98,7 @@ test_that("network() rejects a factor coordinate column", {
     stringsAsFactors = FALSE
   )
   edges <- data.frame(source = "a", target = "b", stringsAsFactors = FALSE)
-  expect_error(network(nodes, edges), "`x` must be numeric")
+  expect_error(network(nodes, edges), "`x` has to be numeric")
 })
 
 test_that("network() rejects empty nodes", {
@@ -106,7 +106,7 @@ test_that("network() rejects empty nodes", {
   edges <- data.frame(
     source = character(0), target = character(0), stringsAsFactors = FALSE
   )
-  expect_error(network(nodes, edges), "`nodes` has no rows/cells")
+  expect_error(network(nodes, edges), "`nodes` has to hold at least one row")
 })
 
 test_that("network() forwards a theme override", {
@@ -218,7 +218,7 @@ test_that("network() reads columns by their exact names", {
                      names(w$x$data$columns)))
   expect_false(any(c("nodeGroup", "nodeLabels") %in% names(w$x$data$meta)))
   expect_error(network(nodes, edges, layout = "precomputed"),
-               "requires `x` and `y` columns")
+               "needs the columns `x` and `y` in `nodes`")
 })
 
 test_that("network() sends legend_position, and a bad one is an error", {
@@ -287,7 +287,7 @@ test_that("network() checks its colour options", {
   )
   expect_error(
     network(transform(nodes, value = c("x", "y")), edges),
-    "`value` must be numeric"
+    "`value` has to be numeric"
   )
 })
 

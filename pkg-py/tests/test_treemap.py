@@ -68,7 +68,7 @@ def test_treemap_theme_in_options():
 
 
 def test_treemap_rejects_duplicate_ids():
-    with pytest.raises(ValueError, match="duplicate node id"):
+    with pytest.raises(ValueError, match="`data` has duplicate ids"):
         Treemap({"id": ["a", "a"], "parent": [None, "a"]})
 
 
@@ -124,7 +124,7 @@ def test_treemap_rejects_self_parent():
 
 
 def test_treemap_rejects_non_numeric_value():
-    with pytest.raises(ValueError, match="must be numeric"):
+    with pytest.raises(ValueError, match="has to be numeric"):
         Treemap(
             {"id": ["root", "a"], "parent": [None, "root"], "value": ["x", "y"]}
         )

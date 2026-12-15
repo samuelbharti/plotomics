@@ -81,11 +81,11 @@ dotplot <- function(data,
                     subtitle = NULL,
                     caption = NULL) {
   if (!is.data.frame(data)) {
-    stop("`data` must be a data frame.", call. = FALSE)
+    stop("`data` has to be a data frame.", call. = FALSE)
   }
   missing_cols <- setdiff(c("gene", "cluster", "pct", "value"), names(data))
   if (length(missing_cols) > 0L) {
-    stop(sprintf("`data` is missing column(s): %s",
+    stop(sprintf("`data` is missing column(s): %s.",
                  paste(missing_cols, collapse = ", ")), call. = FALSE)
   }
   colormap <- match.arg(colormap)
@@ -94,7 +94,7 @@ dotplot <- function(data,
   pct <- bv_require_numeric(data$pct, "pct")
   bv_check_finite(pct, "pct")
   if (any(pct < 0 | pct > 100, na.rm = TRUE)) {
-    stop("`pct` must be a percentage in [0, 100].", call. = FALSE)
+    stop("`pct` has to be a percentage in [0, 100].", call. = FALSE)
   }
   value <- bv_require_numeric(data$value, "value")
   bv_check_finite(value, "value")
@@ -146,7 +146,7 @@ dotplot <- function(data,
     check_once(genes, "genes", "gene")
     unknown <- setdiff(unique(columns$gene), genes)
     if (length(unknown) > 0L) {
-      stop(sprintf("gene(s) not present in `genes`: %s",
+      stop(sprintf("Some genes in the data are not present in `genes`: %s.",
                    paste(utils::head(unknown, 5), collapse = ", ")), call. = FALSE)
     }
     meta$genes <- I(genes)
@@ -156,8 +156,10 @@ dotplot <- function(data,
     check_once(clusters, "clusters", "cluster")
     unknown <- setdiff(unique(columns$cluster), clusters)
     if (length(unknown) > 0L) {
-      stop(sprintf("cluster(s) not present in `clusters`: %s",
-                   paste(utils::head(unknown, 5), collapse = ", ")), call. = FALSE)
+      stop(sprintf(
+        "Some clusters in the data are not present in `clusters`: %s.",
+        paste(utils::head(unknown, 5), collapse = ", ")
+      ), call. = FALSE)
     }
     meta$clusters <- I(clusters)
   }
@@ -171,11 +173,11 @@ dotplot <- function(data,
   )
   if (!is.null(value_domain)) {
     if (length(value_domain) != 2L) {
-      stop("`value_domain` must be length 2.", call. = FALSE)
+      stop("`value_domain` has to have two values.", call. = FALSE)
     }
     if (!all(is.finite(value_domain))) {
       stop(paste0(
-        "`value_domain` must be two finite numbers; for a column with ",
+        "`value_domain` has to be two finite numbers; for a column with ",
         "missing values, use range(x, na.rm = TRUE)."
       ), call. = FALSE)
     }

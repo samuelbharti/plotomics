@@ -137,13 +137,13 @@ class Treemap(PlotomicsWidget):
         ids = _column(data, "id")
         parents = _column(data, "parent")
         if ids is None or parents is None:
-            raise ValueError("`data` must provide `id` and `parent` columns.")
+            raise ValueError("`data` has to have the columns `id` and `parent`.")
         if not isinstance(root_label, str):
             raise ValueError("`root_label` has to be a single string.")
         if tile not in ("squarify", "binary"):
-            raise ValueError("`tile` must be 'squarify' or 'binary'.")
+            raise ValueError("`tile` has to be 'squarify' or 'binary'.")
         if color_by not in ("parent", "value"):
-            raise ValueError("`color_by` must be 'parent' or 'value'.")
+            raise ValueError("`color_by` has to be 'parent' or 'value'.")
         _check_choice(colormap, "colormap", _COLORMAPS)
 
         # String columns travel as JSON. Missing / NaN parents mark the root and
@@ -157,19 +157,21 @@ class Treemap(PlotomicsWidget):
         # parents. Several rows with no parent go under one root in the
         # browser.
         if n == 0:
-            raise ValueError("`data` must contain at least one row.")
+            raise ValueError("`data` has to hold at least one row.")
         dupes = sorted({i for i, c in Counter(id_list).items() if c > 1})
         if dupes:
-            raise ValueError("duplicate node id(s): " + ", ".join(dupes))
+            raise ValueError("`data` has duplicate ids: " + ", ".join(dupes) + ".")
         if "" not in parent_list:
             raise ValueError(
-                "treemap needs a root: at least one row whose `parent` is "
+                "The treemap needs a root: at least one row whose `parent` is "
                 'None, NaN or "".'
             )
         id_set = set(id_list)
         missing = sorted({p for p in parent_list if p != "" and p not in id_set})
         if missing:
-            raise ValueError("parent(s) not found among ids: " + ", ".join(missing))
+            raise ValueError(
+                "Some parents are not found among ids: " + ", ".join(missing) + "."
+            )
         # Every node has to reach the root by following parents; a self-parent or a
         # cycle disjoint from the root passes the checks above but crashes
         # d3.stratify in the browser.
@@ -181,7 +183,7 @@ class Treemap(PlotomicsWidget):
             while cur != "" and cur not in good:
                 if cur in seen:
                     raise ValueError(
-                        f"treemap has a cycle in the parent chain (at '{cur}')"
+                        f"The treemap has a cycle in the parent chain, at '{cur}'."
                     )
                 seen.add(cur)
                 cur = parent_of.get(cur, "")

@@ -42,7 +42,7 @@ def _ensure_numeric(arr: np.ndarray, name: str) -> np.ndarray:
     """Raise an error that names the column if ``arr`` is not numeric."""
     if arr.dtype.kind in _NON_NUMERIC_KINDS:
         raise ValueError(
-            f"column '{name}' must be numeric; got dtype {arr.dtype.name}"
+            f"`{name}` has to be numeric; got dtype {arr.dtype.name}."
         )
     return arr
 
@@ -131,7 +131,7 @@ def _to_transport(
     # Non-numeric (object/string/datetime/...) cannot be packed, so stop here.
     if dtype.kind in _NON_NUMERIC_KINDS:
         raise ValueError(
-            f"column '{name}' must be numeric; got dtype {tname}"
+            f"`{name}` has to be numeric; got dtype {tname}."
         )
 
     # Fast path: already a supported transport dtype.
@@ -148,8 +148,8 @@ def _to_transport(
         hi = int(arr.max()) if arr.size else 0
         if lo < info.min or hi > info.max:
             raise ValueError(
-                f"column '{name}' has integer values outside the int32 range "
-                f"[{info.min}, {info.max}]; got [{lo}, {hi}]"
+                f"`{name}` has integer values outside the int32 range "
+                f"[{info.min}, {info.max}]; got [{lo}, {hi}]."
             )
         return _little_endian(arr.astype(np.int32, copy=False)), "int32"
 
@@ -197,9 +197,9 @@ def pack_columns(
     if equal_length and len(converted) > 1:
         sizes = {name: int(arr.size) for name, arr, _ in converted}
         if len(set(sizes.values())) > 1:
-            detail = ", ".join(f"{n}={s}" for n, s in sizes.items())
+            detail = ", ".join(f"`{n}` ({s})" for n, s in sizes.items())
             raise ValueError(
-                f"columns must all have the same length; got {detail}"
+                f"All columns have to be the same length; got {detail}."
             )
 
     buf = bytearray()
@@ -230,9 +230,8 @@ def _column(data: Any, name: str) -> Any | None:
     """
     if isinstance(data, np.ndarray):
         raise ValueError(
-            "expected a pandas DataFrame or a dict of named columns, but got a "
-            "plain numpy array; wrap your data with named columns "
-            "(e.g. a pandas.DataFrame or a dict of arrays)."
+            "Expected a pandas DataFrame or a dict of named columns; got a "
+            "plain numpy array, which has no column names."
         )
     _reject_lazy(data)
     # Ask for the name only when the frame or mapping has it: polars raises
@@ -267,14 +266,14 @@ def _reject_lazy(data: Any) -> None:
     kind = type(data)
     if kind.__name__ == "LazyFrame" and kind.__module__.startswith("polars"):
         raise ValueError(
-            "got a polars LazyFrame, which holds a query, not its rows; "
+            "Got a polars LazyFrame, which holds a query, not its rows; "
             "call `.collect()` on it and pass the DataFrame."
         )
 
 
 _PADDING_SIDES = ("top", "right", "bottom", "left")
 _PADDING_ERROR = (
-    "theme['padding'] must be a number of 0 or more, or a dict of them "
+    "`theme['padding']` has to be a number of 0 or more, or a dict of them "
     "with keys from top, right, bottom and left."
 )
 
@@ -397,7 +396,7 @@ class PlotomicsWidget(anywidget.AnyWidget):
         Python.
         """
         if fmt not in ("png", "svg"):
-            raise ValueError(f"fmt must be 'png' or 'svg', got {fmt!r}")
+            raise ValueError(f'`fmt` has to be "png" or "svg"; got {fmt!r}.')
         self.send({"plotomics": "export", "format": fmt})
 
 
@@ -513,7 +512,9 @@ def _level_colors(
         missing = [lv for lv in levels if lv not in keyed]
         if missing:
             raise ValueError(
-                f"{owner} has no colour for {noun}: " + _na_text(missing[:5])
+                f"{owner} has no colour for {noun}: "
+                + _na_text(missing[:5])
+                + "."
             )
         return [keyed[lv] for lv in levels]
     return [str(c) for c in colors]
@@ -582,7 +583,7 @@ def _as_matrix(matrix: Any) -> tuple[np.ndarray, list | None, list | None]:
         # R rejects them, so Python does too.
         kinds = {getattr(dt, "kind", "") for dt in getattr(matrix, "dtypes", [])}
         if kinds & {"m", "M"}:
-            raise ValueError("`matrix` must be numeric; it has a date column.")
+            raise ValueError("`matrix` has to be numeric; it has a date column.")
     try:
         if is_frame:
             try:
@@ -595,9 +596,9 @@ def _as_matrix(matrix: Any) -> tuple[np.ndarray, list | None, list | None]:
     except (TypeError, ValueError) as err:
         if "inhomogeneous" in str(err):
             raise ValueError(
-                "`matrix` rows must all have the same length."
+                "All rows of `matrix` have to be the same length."
             ) from None
-        raise ValueError("`matrix` must be numeric.") from None
+        raise ValueError("`matrix` has to be numeric.") from None
 
 
 def _check_labels(labels: Any, n: int, name: str) -> list[str | None] | None:
@@ -623,7 +624,7 @@ def _require_flag(value: Any, name: str) -> bool:
     if isinstance(value, np.ndarray) and value.ndim == 0:
         value = value.item()
     if not isinstance(value, (bool, np.bool_)):
-        raise ValueError(f"`{name}` must be a single true or false value.")
+        raise ValueError(f"`{name}` has to be a single true or false value.")
     return bool(value)
 
 
@@ -636,7 +637,7 @@ def _check_choice(value: Any, name: str, choices: tuple[str, ...]) -> str:
     """
     if value not in choices:
         listed = ", ".join(repr(c) for c in choices)
-        raise ValueError(f"`{name}` must be one of {listed}; got {value!r}.")
+        raise ValueError(f"`{name}` has to be one of {listed}; got {value!r}.")
     return value
 
 

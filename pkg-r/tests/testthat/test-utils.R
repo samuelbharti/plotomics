@@ -73,7 +73,7 @@ test_that("the theme padding goes to the browser as a number or an object", {
 test_that("a bad theme padding is an error, the one Python raises", {
   df <- data.frame(x = 1:2, y = 1:2)
   msg <- paste0(
-    "`theme$padding` must be a number of 0 or more, or a named list of ",
+    "`theme$padding` has to be a number of 0 or more, or a named list of ",
     "them with names from top, right, bottom and left."
   )
   bad <- list(

@@ -135,7 +135,7 @@ oncoplot <- function(alterations,
                      subtitle = NULL,
                      caption = NULL) {
   if (!is.data.frame(alterations)) {
-    stop("`alterations` must be a data frame.", call. = FALSE)
+    stop("`alterations` has to be a data frame.", call. = FALSE)
   }
   bv_check_cell_cap(max_cell_width, "max_cell_width")
   bv_check_cell_cap(max_cell_height, "max_cell_height")
@@ -151,7 +151,7 @@ oncoplot <- function(alterations,
   }
   need <- c("gene", "sample", "class")
   if (!all(need %in% names(alterations))) {
-    stop("`alterations` must contain columns `gene`, `sample` and `class`.",
+    stop("`alterations` has to have the columns `gene`, `sample` and `class`.",
       call. = FALSE
     )
   }
@@ -175,14 +175,14 @@ oncoplot <- function(alterations,
   unknown <- setdiff(unique(alt_class), classes)
   if (length(unknown) > 0L) {
     stop(sprintf(
-      "class(es) not present in `classes`: %s",
+      "Some classes in the data are not present in `classes`: %s.",
       paste(unknown, collapse = ", ")
     ), call. = FALSE)
   }
   named_colors <- !is.null(class_colors) && !is.null(names(class_colors))
   if (!is.null(class_colors) && !named_colors &&
     length(class_colors) != length(classes)) {
-    stop("`class_colors` must have one entry per class.", call. = FALSE)
+    stop("`class_colors` has to have one entry per class.", call. = FALSE)
   }
 
   # A gene and sample with two or more different classes is one cell, drawn
@@ -227,7 +227,7 @@ oncoplot <- function(alterations,
   } else {
     burden <- bv_require_numeric(burden, "burden")
     if (length(burden) != ncols) {
-      stop("`burden` must have one value per sample.", call. = FALSE)
+      stop("`burden` has to have one value per sample.", call. = FALSE)
     }
     bv_check_finite(burden, "burden")
   }
@@ -263,7 +263,7 @@ oncoplot <- function(alterations,
   if (!is.null(annotations)) {
     meta$annotations <- lapply(annotations, function(a) {
       if (is.null(a$name) || is.null(a$values)) {
-        stop("each annotation needs `name` and `values`.", call. = FALSE)
+        stop("Each annotation needs `name` and `values`.", call. = FALSE)
       }
       values <- a$values
       if (!is.null(names(values))) {
@@ -271,27 +271,27 @@ oncoplot <- function(alterations,
         dup <- unique(names(values)[duplicated(names(values))])
         if (length(dup) > 0L) {
           stop(sprintf(
-            "annotation '%s' has more than one value for sample(s): %s",
+            "Annotation '%s' has more than one value for sample(s): %s.",
             a$name, paste(utils::head(dup, 5), collapse = ", ")
           ), call. = FALSE)
         }
         missing <- setdiff(samples, names(values))
         if (length(missing) > 0L) {
           stop(sprintf(
-            "annotation '%s' has no value for sample(s): %s", a$name,
+            "Annotation '%s' has no value for sample(s): %s.", a$name,
             paste(utils::head(missing, 5), collapse = ", ")
           ), call. = FALSE)
         }
         values <- values[samples]
       } else if (!samples_given) {
         stop(sprintf(paste0(
-          "annotation '%s' needs sample names: give `values` names, or pass ",
+          "Annotation '%s' needs sample names: give `values` names, or pass ",
           "`samples` so unnamed values can be read in that order."
         ), a$name), call. = FALSE)
       }
       if (length(values) != ncols) {
         stop(sprintf(
-          "annotation '%s' must have one value per sample.", a$name
+          "Annotation '%s' has to have one value per sample.", a$name
         ), call. = FALSE)
       }
       # A factor states the level order, as a pandas Categorical does in
@@ -314,7 +314,7 @@ oncoplot <- function(alterations,
       )
       if (!is.null(a$colors)) {
         cols <- bv_level_colors(
-          a$colors, levels(f), sprintf("annotation '%s'", out$name)
+          a$colors, levels(f), sprintf("Annotation '%s'", out$name)
         )
         out$colors <- I(bv_colour(cols))
       }

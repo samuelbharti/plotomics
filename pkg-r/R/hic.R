@@ -126,16 +126,16 @@ hic <- function(mat,
   # A vmax at or below the bottom of the scale leaves every cell background.
   if (!is.null(vmax)) {
     if (vmax <= (if (is.null(vmin)) 0 else vmin)) {
-      stop("`vmax` must be greater than `vmin`.", call. = FALSE)
+      stop("`vmax` has to be greater than `vmin`.", call. = FALSE)
     }
     if (transform == "log" && vmax <= 0) {
-      stop("`vmax` must be greater than 0 with the log transform.",
+      stop("`vmax` has to be greater than 0 with the log transform.",
         call. = FALSE
       )
     }
   }
   if (!is.logical(symmetric) || length(symmetric) != 1L || is.na(symmetric)) {
-    stop("`symmetric` must be a single true or false value.", call. = FALSE)
+    stop("`symmetric` has to be a single true or false value.", call. = FALSE)
   }
   # A plain TRUE or FALSE: a name or a dim would reach the browser as an
   # object or an array, which reads as true.
@@ -145,16 +145,16 @@ hic <- function(mat,
   if (inherits(mat, "sparseMatrix")) {
     trip <- hic_sparse_triplet(mat, mirror = !symmetric)
     n <- trip$n
-    bv_require_nonempty(n, "mat")
-    bv_require_nonempty(length(trip$i), "mat")
+    bv_require_nonempty(n, "mat", "row and one column")
+    bv_require_nonempty(length(trip$i), "mat", "contact")
     bv_check_finite(trip$v, "mat")
     columns <- trip[c("i", "j", "v")]
   } else if (is.matrix(mat) || (is.array(mat) && length(dim(mat)) == 2)) {
     if (nrow(mat) != ncol(mat)) {
-      stop("`mat` must be a square matrix.", call. = FALSE)
+      stop("`mat` has to be a square matrix.", call. = FALSE)
     }
     n <- nrow(mat)
-    bv_require_nonempty(n, "mat")
+    bv_require_nonempty(n, "mat", "row and one column")
     # Row-major (C order) flatten, the order the JS `values` column has.
     columns$values <- bv_require_numeric(as.vector(t(mat)), "mat")
     bv_check_finite(columns$values, "mat")
@@ -164,7 +164,7 @@ hic <- function(mat,
     v <- mat[["v"]]
     if (is.null(i) || is.null(j) || is.null(v)) {
       stop(
-        "Sparse `mat` must provide `i`, `j` and `v` columns.",
+        "Sparse `mat` has to have the columns `i`, `j` and `v`.",
         call. = FALSE
       )
     }
@@ -174,7 +174,12 @@ hic <- function(mat,
     bv_require_len(list(i = i, j = j, v = v))
     # Guard the empty-triplet trap: `max(integer(0))` is -Inf; require rows
     # before inferring `n` from the indices.
-    bv_require_nonempty(length(i), "i/j/v")
+    if (length(i) == 0L) {
+      stop(
+        "The sparse triplet `i`, `j`, `v` has to hold at least one contact.",
+        call. = FALSE
+      )
+    }
     # A contact with no row or no column index has no cell. Without this
     # check, `max()` and the range check below would meet the NA and stop
     # with "missing value where TRUE/FALSE needed". Python stops with the
@@ -204,16 +209,17 @@ hic <- function(mat,
     }
     n <- as.integer(n)
     if (any(i < 0L) || any(i >= n) || any(j < 0L) || any(j >= n)) {
-      stop(sprintf(
-        "hi-c `i`/`j` indices must be in [0, n) = [0, %d).", n
-      ), call. = FALSE)
+      stop(sprintf(paste0(
+        "The indices `i` and `j` have to be in [0, %d); got i in [%d, %d], ",
+        "j in [%d, %d]."
+      ), n, min(i), max(i), min(j), max(j)), call. = FALSE)
     }
     columns$i <- i
     columns$j <- j
     columns$v <- as.numeric(v)
   } else {
     stop(
-      "`mat` must be a square matrix or a list/data frame with i/j/v.",
+      "`mat` has to be a square matrix or a list/data frame with i/j/v.",
       call. = FALSE
     )
   }
@@ -351,7 +357,7 @@ hic_number <- function(x, name, what = "a single finite number", ok = NULL) {
   }
   if (!is.numeric(x) || length(x) != 1L || !is.finite(x) ||
     (!is.null(ok) && !ok(x))) {
-    stop(sprintf("`%s` must be %s.", name, what), call. = FALSE)
+    stop(sprintf("`%s` has to be %s.", name, what), call. = FALSE)
   }
   # as.numeric() drops a name or a dim, so the browser gets a plain number.
   as.numeric(x)

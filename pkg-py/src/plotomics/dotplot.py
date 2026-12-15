@@ -152,15 +152,17 @@ class Dotplot(PlotomicsWidget):
             if col is None
         ]
         if missing:
-            raise ValueError("`data` is missing column(s): " + ", ".join(missing))
+            raise ValueError(
+                "`data` is missing column(s): " + ", ".join(missing) + "."
+            )
 
         _check_choice(colormap, "colormap", ("viridis", "rdbu", "ltc", "ltcdiv"))
         pct = _to_float32(pct_col, "pct")
         value = _to_float32(value_col, "value")
         if pct.size == 0:
-            raise ValueError("`data` must contain at least one row.")
+            raise ValueError("`data` has to hold at least one row.")
         if np.any(pct < 0) or np.any(pct > 100):
-            raise ValueError("`pct` must be a percentage in [0, 100].")
+            raise ValueError("`pct` has to be a percentage in [0, 100].")
 
         radius = _positive_cap(max_radius, "max_radius")
         if radius is None:
@@ -222,7 +224,9 @@ class Dotplot(PlotomicsWidget):
             unknown = _not_in(col, order)
             if unknown:
                 raise ValueError(
-                    f"value(s) not present in `{key}`: " + _na_text(unknown[:5])
+                    f"Some {key} in the data are not present in `{key}`: "
+                    + _na_text(unknown[:5])
+                    + "."
                 )
             meta[key] = order
 
@@ -236,10 +240,10 @@ class Dotplot(PlotomicsWidget):
         }
         if value_domain is not None:
             if len(value_domain) != 2:
-                raise ValueError("`value_domain` must be length 2.")
+                raise ValueError("`value_domain` has to have two values.")
             if not np.all(np.isfinite(np.asarray(value_domain, dtype=float))):
                 raise ValueError(
-                    "`value_domain` must be two finite numbers; for a column "
+                    "`value_domain` has to be two finite numbers; for a column "
                     "with missing values, use np.nanmin and np.nanmax."
                 )
             options["valueDomain"] = [float(v) for v in value_domain]

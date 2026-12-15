@@ -105,7 +105,7 @@ bioheatmap <- function(mat,
     mat <- as.matrix(mat)
   }
   if (!is.matrix(mat) || !is.numeric(mat)) {
-    stop("`mat` must be a numeric matrix.", call. = FALSE)
+    stop("`mat` has to be a numeric matrix.", call. = FALSE)
   }
   if (!is.null(colormap)) {
     colormap <- match.arg(colormap, c("viridis", "rdbu", "ltc", "ltcdiv"))
@@ -113,7 +113,7 @@ bioheatmap <- function(mat,
 
   nrows <- nrow(mat)
   ncols <- ncol(mat)
-  bv_require_nonempty(nrows * ncols, "mat")
+  bv_require_nonempty(nrows * ncols, "mat", "row and one column")
 
   # Row-major numeric vector: element (r, c) at index (r - 1) * ncols + c.
   # R stores matrices column-major, so transpose before flattening.

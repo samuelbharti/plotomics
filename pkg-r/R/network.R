@@ -211,7 +211,7 @@ network <- function(nodes,
                     subtitle = NULL,
                     caption = NULL) {
   if (!is.data.frame(nodes)) {
-    stop("`nodes` must be a data frame.", call. = FALSE)
+    stop("`nodes` has to be a data frame.", call. = FALSE)
   }
   colormap <- match.arg(colormap)
   vmin <- bv_optional_number(vmin, "vmin")
@@ -223,7 +223,7 @@ network <- function(nodes,
     stop("`legend_title` has to be a single string, or NULL.", call. = FALSE)
   }
   if (!is.data.frame(edges)) {
-    stop("`edges` must be a data frame.", call. = FALSE)
+    stop("`edges` has to be a data frame.", call. = FALSE)
   }
   bounded_view <- bv_require_flag(bounded_view, "bounded_view")
   legend_positions <- c("top", "bottom", "right", "none")
@@ -236,10 +236,12 @@ network <- function(nodes,
     )
   }
   if (!"id" %in% names(nodes)) {
-    stop("`nodes` must contain an `id` column.", call. = FALSE)
+    stop("`nodes` has to have an `id` column.", call. = FALSE)
   }
   if (!all(c("source", "target") %in% names(edges))) {
-    stop("`edges` must contain `source` and `target` columns.", call. = FALSE)
+    stop("`edges` has to have the columns `source` and `target`.",
+      call. = FALSE
+    )
   }
   layout <- match.arg(layout)
   bv_require_nonempty(nrow(nodes), "nodes")
@@ -253,20 +255,20 @@ network <- function(nodes,
   # Structural integrity: unique node ids and edges that reference real nodes.
   dup <- unique(id[duplicated(id)])
   if (length(dup) > 0L) {
-    stop(sprintf("duplicate node id(s): %s", paste(dup, collapse = ", ")),
+    stop(sprintf("`nodes` has duplicate ids: %s.", paste(dup, collapse = ", ")),
       call. = FALSE
     )
   }
   dangling <- unique(c(source[!(source %in% id)], target[!(target %in% id)]))
   if (length(dangling) > 0L) {
     stop(sprintf(
-      "edge endpoint(s) not found among node ids: %s",
+      "Some edge endpoints are not found among node ids: %s.",
       paste(dangling, collapse = ", ")
     ), call. = FALSE)
   }
   if (layout == "precomputed" && (is.null(nodes[["x"]]) || is.null(nodes[["y"]]))) {
     stop(
-      "network layout \"precomputed\" requires `x` and `y` columns in `nodes`.",
+      "The \"precomputed\" layout needs the columns `x` and `y` in `nodes`.",
       call. = FALSE
     )
   }

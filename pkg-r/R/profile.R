@@ -72,19 +72,19 @@ bioprofile <- function(data,
                        subtitle = NULL,
                        caption = NULL) {
   if (!is.data.frame(data)) {
-    stop("`data` must be a data frame.", call. = FALSE)
+    stop("`data` has to be a data frame.", call. = FALSE)
   }
   if (is.null(data$value)) {
-    stop("`data` must contain a `value` column.", call. = FALSE)
+    stop("`data` has to have a `value` column.", call. = FALSE)
   }
   bv_require_nonempty(nrow(data), "data")
   if (bar_width <= 0 || bar_width > 1) {
-    stop("`bar_width` must be in (0, 1].", call. = FALSE)
+    stop("`bar_width` has to be in (0, 1].", call. = FALSE)
   }
   # One TRUE or FALSE, so the check below and the plot read it alike.
   if (!is.logical(as_fraction) || length(as_fraction) != 1L ||
     is.na(as_fraction)) {
-    stop("`as_fraction` must be a single true or false value.", call. = FALSE)
+    stop("`as_fraction` has to be a single true or false value.", call. = FALSE)
   }
 
   value <- bv_require_numeric(data$value, "value")
@@ -112,14 +112,14 @@ bioprofile <- function(data,
     unknown <- setdiff(unique(grp), groups)
     if (length(unknown) > 0L) {
       stop(sprintf(
-        "group(s) not present in `groups`: %s",
+        "Some groups in the data are not present in `groups`: %s.",
         paste(unknown, collapse = ", ")
       ), call. = FALSE)
     }
     meta$groups <- I(groups)
     if (!is.null(group_colors)) {
       if (length(group_colors) != length(groups)) {
-        stop("`group_colors` must have one entry per group.", call. = FALSE)
+        stop("`group_colors` has to have one entry per group.", call. = FALSE)
       }
       meta$groupColors <- I(bv_colour(as.character(group_colors)))
     }

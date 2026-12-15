@@ -29,10 +29,10 @@ test_that("violin() takes row and column order from factor levels", {
 
 test_that("violin() validates its input", {
   a <- make_args()
-  expect_error(violin(list(), a$grid, a$density), "must be a data frame")
+  expect_error(violin(list(), a$grid, a$density), "has to be a data frame")
   expect_error(violin(data.frame(feature = "a"), a$grid, a$density),
                "missing column")
-  expect_error(violin(a$data, rev(a$grid), a$density), "must be ascending")
+  expect_error(violin(a$data, rev(a$grid), a$density), "has to be ascending")
   expect_error(violin(a$data, a$grid, a$density[1:2, ]),
                "one row per violin")
   expect_error(violin(a$data, a$grid[1:10], a$density),
@@ -40,7 +40,7 @@ test_that("violin() validates its input", {
   expect_error(violin(a$data, a$grid, a$density, median = 1),
                "one entry per violin")
   expect_error(violin(a$data, a$grid, a$density, violin_width = 0),
-               "must be in")
+               "has to be in")
   expect_error(violin(a$data, a$grid, a$density, features = "CD3D"),
                "not present in `features`")
 })
@@ -81,7 +81,7 @@ test_that("violin() sends violin_width and violin_aspect as plain numbers", {
     expect_match(json(w), '"violinWidth":0.5,', fixed = TRUE)
   }
   expect_error(violin(a$data, a$grid, a$density, violin_width = c(0.5, 0.6)),
-               "must be in")
+               "has to be in")
 })
 
 test_that("violin() keeps the argument order of earlier releases", {
@@ -98,7 +98,7 @@ test_that("violin() checks violin_aspect", {
   a <- make_args()
   for (bad in list(0, -1, NA_real_, NA, TRUE, "1", c(1, 2), numeric(0))) {
     expect_error(violin(a$data, a$grid, a$density, violin_aspect = bad),
-                 "`violin_aspect` must be a single positive number.",
+                 "`violin_aspect` has to be a single positive number.",
                  fixed = TRUE)
   }
 })
@@ -228,6 +228,6 @@ test_that("violin() warns about a missing grid value and draws, as Python does",
   grid[10] <- grid[2]
   expect_error(
     suppressWarnings(violin(a$data, grid = grid, density = a$density)),
-    "must be ascending"
+    "has to be ascending"
   )
 })

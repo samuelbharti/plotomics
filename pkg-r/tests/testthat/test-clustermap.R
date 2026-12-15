@@ -61,12 +61,12 @@ test_that("clustermap() rejects an invalid precomputed leaf order", {
   # Wrong length.
   expect_error(
     clustermap(mat, row_linkage = c(0L, 1L)),
-    "leaf order must be a length-3 permutation"
+    "leaf order has to be a length-3 permutation"
   )
   # Not a 0-based permutation (out of range / duplicated).
   expect_error(
     clustermap(mat, row_linkage = c(1L, 2L, 3L)),
-    "leaf order must be a length-3 permutation"
+    "leaf order has to be a length-3 permutation"
   )
 })
 
@@ -74,7 +74,7 @@ test_that("clustermap() rejects a malformed linkage list", {
   mat <- matrix(rnorm(12), nrow = 3)
   expect_error(
     clustermap(mat, col_linkage = list(foo = 1)),
-    "must supply an `order`"
+    "has to have an `order` entry"
   )
 })
 
@@ -94,7 +94,7 @@ test_that("clustermap() accepts a valid dendrogram list", {
 test_that("clustermap() rejects an empty matrix", {
   expect_error(
     clustermap(matrix(numeric(0), nrow = 0, ncol = 0)),
-    "`mat` has no rows/cells"
+    "`mat` has to hold at least one row and one column"
   )
 })
 

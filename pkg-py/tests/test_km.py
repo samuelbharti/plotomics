@@ -222,13 +222,13 @@ def test_km_leaves_out_a_censor_mark_with_a_missing_time_or_surv_as_r_does():
 
 def test_km_stops_on_censor_columns_of_different_lengths():
     d = {"time": [0.0, 5.0], "surv": [1.0, 0.8]}
-    with pytest.raises(ValueError, match="same length; got time=2, surv=1"):
+    with pytest.raises(ValueError, match=r"same length; got `time` \(2\), `surv` \(1\)"):
         Km(d, censor={"time": [3.0, 4.0], "surv": [0.9]})
 
 
 def test_km_stops_on_censor_without_time_and_surv():
     d = {"time": [0.0, 5.0], "surv": [1.0, 0.8]}
-    with pytest.raises(ValueError, match="`censor` must provide"):
+    with pytest.raises(ValueError, match="`censor` has to have the columns"):
         Km(d, censor={"time": [3.0]})
 
 
@@ -268,11 +268,11 @@ def test_km_checks_every_column_length_before_leaving_rows_out():
     nan = float("nan")
     # The short lower column raises, and is not paired with the rows kept
     # (0.9 at t = 9).
-    with pytest.raises(ValueError, match="same length; got time=3, surv=3, "
-                                         "lower=2"):
+    with pytest.raises(ValueError, match=r"same length; got `time` \(3\), "
+                                         r"`surv` \(3\), `lower` \(2\)"):
         Km({"time": [0, 5, 9], "surv": [1.0, nan, 0.5], "lower": [1.0, 0.9]})
-    with pytest.raises(ValueError, match="same length; got time=3, surv=3, "
-                                         "group=2"):
+    with pytest.raises(ValueError, match=r"same length; got `time` \(3\), "
+                                         r"`surv` \(3\), `group` \(2\)"):
         Km({"time": [0, 5, 9], "surv": [1.0, 0.9, 0.5], "group": ["a", "a"]})
 
 

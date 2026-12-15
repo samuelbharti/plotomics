@@ -324,7 +324,7 @@ fishplot_parents <- function(parents, clones) {
       (parents == round(parents) & parents >= 0 & parents <= n)
     if (!all(ok)) {
       stop(sprintf(paste0(
-        "a number in `parents` is the row of the parent, from 1 to %d, or 0 ",
+        "A number in `parents` is the row of the parent, from 1 to %d, or 0 ",
         "or NA for the founding clone; got %s."
       ), n, paste(parents[!ok], collapse = ", ")), call. = FALSE)
     }
@@ -337,7 +337,7 @@ fishplot_parents <- function(parents, clones) {
     unknown <- unique(p[!root & is.na(up)])
     if (length(unknown) > 0L) {
       stop(sprintf(
-        "the parent(s) %s are not among `clones`.",
+        "The parent(s) %s are not among `clones`.",
         paste(unknown, collapse = ", ")
       ), call. = FALSE)
     }
@@ -353,7 +353,7 @@ fishplot_parents <- function(parents, clones) {
   self <- which(!is.na(up) & up == seq_len(n))
   if (length(self) > 0L) {
     stop(sprintf(
-      "clone %s is its own parent.", clones[self[[1]]]
+      "Clone %s is its own parent.", clones[self[[1]]]
     ), call. = FALSE)
   }
   # Walk up from every clone at once: after n steps each chain that reaches
@@ -366,7 +366,7 @@ fishplot_parents <- function(parents, clones) {
   lost <- which(!is.na(at))
   if (length(lost) > 0L) {
     stop(sprintf(paste0(
-      "clone(s) %s do not descend from the founding clone: their parents ",
+      "Clone(s) %s do not descend from the founding clone: their parents ",
       "go round in a cycle."
     ), paste(clones[lost], collapse = ", ")), call. = FALSE)
   }
@@ -391,7 +391,7 @@ fishplot_check_nesting <- function(m, up, clones, times) {
   t <- hit[["col"]]
   kids <- clones[which(!is.na(up) & up == p)]
   stop(sprintf(paste0(
-    "at time point %s the children of clone %s (%s) add up to %s%%, more ",
+    "At time point %s the children of clone %s (%s) add up to %s%%, more ",
     "than its %s%%. A clone's fraction holds the cells of its ",
     "descendants, so its children fit inside it."
   ), times[[t]], clones[[p]], paste(kids, collapse = ", "),

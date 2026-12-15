@@ -43,8 +43,8 @@ test_that("embedding() leaves the category order unset for a character column", 
 })
 
 test_that("embedding() validates its input", {
-  expect_error(embedding(list(x = 1, y = 2)), "must be a data frame")
-  expect_error(embedding(data.frame(a = 1, b = 2)), "must contain columns")
+  expect_error(embedding(list(x = 1, y = 2)), "has to be a data frame")
+  expect_error(embedding(data.frame(a = 1, b = 2)), "has to have the columns")
 })
 
 test_that("embedding() omits optional columns when absent", {
@@ -55,7 +55,7 @@ test_that("embedding() omits optional columns when absent", {
 
 test_that("embedding() rejects a factor/character coordinate column", {
   df <- data.frame(x = factor(c("1", "2")), y = c(1, 2))
-  expect_error(embedding(df), "`x` must be numeric, not a factor/character")
+  expect_error(embedding(df), "`x` has to be numeric; got a factor")
 })
 
 test_that("embedding() still allows a categorical color column", {
@@ -72,7 +72,7 @@ test_that("embedding() warns on missing or infinite coordinates", {
 test_that("embedding() rejects empty input", {
   expect_error(
     embedding(data.frame(x = numeric(0), y = numeric(0))),
-    "`data` has no rows/cells"
+    "`data` has to hold at least one row"
   )
 })
 

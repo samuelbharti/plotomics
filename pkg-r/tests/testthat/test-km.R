@@ -41,11 +41,11 @@ test_that("km() flattens risk counts row-major", {
 })
 
 test_that("km() validates its input", {
-  expect_error(km(list(time = 1, surv = 1)), "must be a data frame")
-  expect_error(km(data.frame(a = 1, b = 2)), "must contain `time` and `surv`")
+  expect_error(km(list(time = 1, surv = 1)), "has to be a data frame")
+  expect_error(km(data.frame(a = 1, b = 2)), "has to have the columns `time` and `surv`")
   expect_error(
     km(data.frame(time = 1, surv = 1.4)),
-    "must be a probability"
+    "has to be a probability"
   )
   df <- data.frame(time = c(0, 1), surv = c(1, 0.5), group = c("a", "a"))
   expect_error(km(df, groups = "b"), "not present in `groups`")
@@ -178,7 +178,7 @@ test_that("km() takes censoring ticks as a data frame, as Python's Km does", {
   expect_match(json, '"censorTime":[3]', fixed = TRUE)
 
   expect_error(km(df, censor = data.frame(time = 3)),
-               "`censor` must be a data frame with `time` and `surv`")
+               "`censor` has to be a data frame with `time` and `surv`")
 })
 
 test_that("km() leaves out a censor mark with a missing time or surv, as Python does", {
@@ -240,7 +240,7 @@ test_that("km() matches censor columns by their exact names", {
   # $ would take `times` for `time`; Python stops on this table.
   expect_error(
     km(df, censor = data.frame(times = 3, survival = 0.9)),
-    "`censor` must be a data frame with `time` and `surv`"
+    "`censor` has to be a data frame with `time` and `surv`"
   )
 })
 
@@ -488,7 +488,7 @@ test_that("km() leaves out a row with a missing time or surv, as Python does", {
   # Nothing left to draw is an error.
   expect_error(
     suppressWarnings(km(data.frame(time = c(0, NA), surv = c(NaN, 1)))),
-    "`data` has no rows/cells"
+    "`data` has to hold at least one row"
   )
 })
 

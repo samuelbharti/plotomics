@@ -193,12 +193,12 @@ class Km(PlotomicsWidget):
         t = _column(data, "time")
         s = _column(data, "surv")
         if t is None or s is None:
-            raise ValueError("`data` must provide `time` and `surv` columns.")
+            raise ValueError("`data` has to have the columns `time` and `surv`.")
 
         time = _to_float32(t, "time")
         surv = _to_float32(s, "surv")
         if time.size == 0:
-            raise ValueError("`data` must contain at least one row.")
+            raise ValueError("`data` has to hold at least one row.")
 
         numeric: dict[str, Any] = {"time": time, "surv": surv}
         for name in ("lower", "upper"):
@@ -223,9 +223,9 @@ class Km(PlotomicsWidget):
         if grp is not None:
             sizes["group"] = len(grp)
         if len(set(sizes.values())) > 1:
-            detail = ", ".join(f"{k}={n}" for k, n in sizes.items())
+            detail = ", ".join(f"`{k}` ({n})" for k, n in sizes.items())
             raise ValueError(
-                f"columns must all have the same length; got {detail}"
+                f"All columns have to be the same length; got {detail}."
             )
 
         # A row with no time or no estimate has no place on the curve. Drawn,
@@ -240,7 +240,7 @@ class Km(PlotomicsWidget):
                 stacklevel=2,
             )
             if not keep.any():
-                raise ValueError("`data` must contain at least one row.")
+                raise ValueError("`data` has to hold at least one row.")
             numeric = {k: v[keep] for k, v in numeric.items()}
             if grp is not None:
                 grp = [g for g, k in zip(grp, keep) if k]
@@ -256,7 +256,7 @@ class Km(PlotomicsWidget):
             )
         surv = numeric["surv"]
         if np.any(surv < 0) or np.any(surv > 1):
-            raise ValueError("`surv` must be a probability in [0, 1].")
+            raise ValueError("`surv` has to be a probability in [0, 1].")
         # A missing or infinite bound leaves a gap in the band, with the
         # warning R gives.
         for name in ("lower", "upper"):
@@ -305,7 +305,9 @@ class Km(PlotomicsWidget):
             unknown = sorted({g for g in grp or [] if g is not None} - set(groups))
             if unknown:
                 raise ValueError(
-                    "stratum/strata not present in `groups`: " + ", ".join(unknown)
+                    "Some strata in the data are not present in `groups`: "
+                    + ", ".join(unknown)
+                    + "."
                 )
             meta["groups"] = groups
         # A single curve has one stratum, so its colour is sent too.
@@ -324,7 +326,7 @@ class Km(PlotomicsWidget):
                 if used is not None and len(group_colors) == len(used):
                     group_colors = [c for c, u in zip(group_colors, used) if u]
             if len(group_colors) != n_strata:
-                raise ValueError("`group_colors` must have one entry per stratum.")
+                raise ValueError("`group_colors` has to have one entry per stratum.")
             meta["groupColors"] = [str(c) for c in group_colors]
 
         if censor is not None:
@@ -333,7 +335,7 @@ class Km(PlotomicsWidget):
             if ct is None or cs is None:
                 # R stops too; leaving the ticks out would hide the mistake.
                 raise ValueError(
-                    "`censor` must provide `time` and `surv` columns."
+                    "`censor` has to have the columns `time` and `surv`."
                 )
             ct_arr = _to_float64(ct, "time")
             cs_arr = _to_float64(cs, "surv")
@@ -344,9 +346,10 @@ class Km(PlotomicsWidget):
             if cg_list is not None:
                 lengths["group"] = len(cg_list)
             if len(set(lengths.values())) > 1:
-                detail = ", ".join(f"{k}={n}" for k, n in lengths.items())
+                detail = ", ".join(f"`{k}` ({n})" for k, n in lengths.items())
                 raise ValueError(
-                    f"`censor` columns must all have the same length; got {detail}"
+                    "All columns of `censor` have to be the same length; got "
+                    f"{detail}."
                 )
             # A tick with no time or no survival has no place on the plot;
             # sent, NaN made the widget data invalid JSON. R leaves it out
@@ -389,11 +392,11 @@ class Km(PlotomicsWidget):
                         counts = counts[np.asarray(used)]
                 if counts.shape[1] != len(times):
                     raise ValueError(
-                        "`risk_counts` must have one column per `risk_times` entry."
+                        "`risk_counts` has to have one column per `risk_times` entry."
                     )
                 if groups is not None and counts.shape[0] != len(groups):
                     raise ValueError(
-                        "`risk_counts` must have one row per stratum."
+                        "`risk_counts` has to have one row per stratum."
                     )
                 # A DataFrame indexed by stratum is put in `groups` order, as
                 # R does with a matrix that has row names.

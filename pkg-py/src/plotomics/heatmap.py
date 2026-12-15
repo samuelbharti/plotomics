@@ -158,10 +158,10 @@ class Heatmap(PlotomicsWidget):
         if col_labels is None:
             col_labels = inferred_cols
         if arr.ndim != 2:
-            raise ValueError("`matrix` must be a 2-D array or DataFrame.")
+            raise ValueError("`matrix` has to be a 2-D array or DataFrame.")
         nrows, ncols = int(arr.shape[0]), int(arr.shape[1])
         if nrows == 0 or ncols == 0:
-            raise ValueError("`matrix` must contain at least one row and one column.")
+            raise ValueError("`matrix` has to hold at least one row and one column.")
 
         # Row-major flatten: element (r, c) at index r * ncols + c.
         values = np.ascontiguousarray(arr).reshape(-1)

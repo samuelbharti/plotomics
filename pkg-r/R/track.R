@@ -104,7 +104,7 @@ track <- function(values,
   if (is.null(labels) && !is.null(names(values))) labels <- names(values)
   values <- bv_require_numeric(unname(values), "values")
   n <- length(values)
-  bv_require_nonempty(n, "values")
+  bv_require_nonempty(n, "values", "value")
   columns <- list(y = values)
   if (!is.null(x)) {
     x <- bv_require_numeric(unname(x), "x")

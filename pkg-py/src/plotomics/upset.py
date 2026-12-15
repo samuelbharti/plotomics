@@ -194,11 +194,11 @@ class Upset(PlotomicsWidget):
     ) -> None:
         col = _column(data, "size")
         if col is None:
-            raise ValueError("`data` must provide a `size` column.")
+            raise ValueError("`data` has to have a `size` column.")
         # float64, so a count past 2**24 arrives exact, as it does from R.
         size = _to_float64(col, "size")
         if size.size == 0:
-            raise ValueError("`data` must contain at least one row.")
+            raise ValueError("`data` has to hold at least one row.")
         _nonnegative(size, "size")
         show_counts = _require_flag(show_counts, "show_counts")
         color_by = _color_by(color_by)
@@ -207,13 +207,13 @@ class Upset(PlotomicsWidget):
         # A missing name goes as null; it reads "NA".
         names = _text_or_none(sets)
         if not names:
-            raise ValueError("`sets` must name at least one set.")
+            raise ValueError("`sets` has to name at least one set.")
 
         m = _membership(membership)
         if m.shape[0] != size.size:
-            raise ValueError("`membership` must have one row per intersection.")
+            raise ValueError("`membership` has to have one row per intersection.")
         if m.shape[1] != len(names):
-            raise ValueError("`membership` must have one column per set.")
+            raise ValueError("`membership` has to have one column per set.")
         colours = _set_colors(set_colors, names)
         marked = _highlight(highlight, names, m)
 
@@ -227,7 +227,7 @@ class Upset(PlotomicsWidget):
         if set_sizes is not None:
             set_arr = _to_float64(np.asarray(set_sizes).reshape(-1), "set_sizes")
             if set_arr.size != len(names):
-                raise ValueError("`set_sizes` must have one entry per set.")
+                raise ValueError("`set_sizes` has to have one entry per set.")
             _nonnegative(set_arr, "set_sizes")
             meta["setSizes"] = [float(v) for v in set_arr]
         if total is not None:
@@ -299,7 +299,7 @@ def _set_colors(value: Any, names: list[str | None]) -> dict[str, str] | None:
     known = {n for n in names if n is not None}
     unknown = [k for k in value if k not in known]
     if unknown:
-        raise ValueError("`set_colors` names no set: " + ", ".join(unknown[:5]))
+        raise ValueError("`set_colors` names no set: " + ", ".join(unknown[:5]) + ".")
     return {str(k): str(v) for k, v in value.items()} or None
 
 
@@ -353,12 +353,14 @@ def _highlight(
     named = ["NA" if n is None else n for n in names]
     unknown = list(dict.fromkeys(s for h in out for s in h["sets"] if s not in named))
     if unknown:
-        raise ValueError("`highlight` names no set: " + ", ".join(unknown[:5]))
+        raise ValueError("`highlight` names no set: " + ", ".join(unknown[:5]) + ".")
     rows = {frozenset(named[k] for k in np.flatnonzero(row)) for row in membership}
     absent = [" + ".join(h["sets"]) for h in out if frozenset(h["sets"]) not in rows]
     if absent:
         warnings.warn(
-            "`highlight` names no intersection in the data: " + ", ".join(absent[:5]),
+            "`highlight` names no intersection in the data: "
+            + ", ".join(absent[:5])
+            + ".",
             stacklevel=3,
         )
     return out
@@ -446,7 +448,7 @@ def upset_intersections(
         )
     if isinstance(m, np.ndarray):
         raise ValueError(
-            "`m` must have column names naming the sets: pass a pandas "
+            "`m` has to have column names naming the sets: pass a pandas "
             "DataFrame or a dict of columns, not a plain numpy array."
         )
     _reject_lazy(m)
@@ -455,12 +457,12 @@ def upset_intersections(
         names = m.keys() if isinstance(m, Mapping) else getattr(m, "columns", None)
     names = list(names) if names is not None else []
     if not names:
-        raise ValueError("`m` must have column names naming the sets.")
+        raise ValueError("`m` has to have column names naming the sets.")
 
     cols = [_in_set(m[name], str(name)) for name in names]
     sizes = {c.size for c in cols}
     if len(sizes) > 1:
-        raise ValueError("every column of `m` must have the same length.")
+        raise ValueError("All columns of `m` have to be the same length.")
     mat = np.column_stack(cols)
     sets = [str(name) for name in names]
     total = int(mat.shape[0])
@@ -534,7 +536,7 @@ def _in_set(values: Any, name: str) -> np.ndarray:
             num = np.asarray(values, dtype=np.float64)
     except (TypeError, ValueError):
         raise ValueError(
-            f"column '{name}' of `m` must be logical or 0/1."
+            f"Column '{name}' of `m` has to be logical or 0/1."
         ) from None
     num = num.reshape(-1)
     return np.where(np.isnan(num), False, num != 0)

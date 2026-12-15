@@ -99,7 +99,7 @@ def test_dotplot_validates_its_input():
         Dotplot(d, genes=["CD3D"])
     with pytest.raises(ValueError, match="not present in `clusters`"):
         Dotplot(d, clusters=["T"])
-    with pytest.raises(ValueError, match="length 2"):
+    with pytest.raises(ValueError, match="has to have two values"):
         Dotplot(d, value_domain=(0.0, 1.0, 2.0))
 
 
@@ -118,7 +118,7 @@ def test_dotplot_takes_a_missing_pct_and_value():
 
 
 def test_dotplot_rejects_an_unknown_colormap():
-    with pytest.raises(ValueError, match="must be one of"):
+    with pytest.raises(ValueError, match="has to be one of"):
         Dotplot(make_data(), colormap="magma")
 
 

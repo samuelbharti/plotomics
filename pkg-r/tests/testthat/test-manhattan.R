@@ -122,7 +122,7 @@ test_that("manhattan() leaves out bad p-values and draws p = 0 at the top", {
 
 test_that("manhattan() stops on bad input", {
   expect_error(manhattan(list(1)), "`data` has to be a data frame")
-  expect_error(manhattan(t2d[0, ]), "`data` has no rows")
+  expect_error(manhattan(t2d[0, ]), "`data` has to hold at least one row")
   expect_error(
     manhattan(data.frame(chrom = 1, pos = 1, beta = 0.1)),
     "no column of p-values; name it with `p`"

@@ -167,10 +167,10 @@ spatial <- function(data,
                     subtitle = NULL,
                     caption = NULL) {
   if (!is.data.frame(data)) {
-    stop("`data` must be a data frame.", call. = FALSE)
+    stop("`data` has to be a data frame.", call. = FALSE)
   }
   if (!all(c("x", "y") %in% names(data))) {
-    stop("`data` must contain columns `x` and `y`.", call. = FALSE)
+    stop("`data` has to have the columns `x` and `y`.", call. = FALSE)
   }
   bv_require_nonempty(nrow(data), "data")
   legend_positions <- c("right", "top", "bottom", "data", "none")
@@ -210,7 +210,7 @@ spatial <- function(data,
         (!is.numeric(spot_diameter) || length(spot_diameter) != 1L ||
            !is.finite(spot_diameter) || spot_diameter <= 0)) {
     stop(
-      "`spot_diameter` must be a positive number, or NULL to take it from ",
+      "`spot_diameter` has to be a positive number, or NULL to take it from ",
       "the spot spacing.",
       call. = FALSE
     )
@@ -265,7 +265,7 @@ spatial <- function(data,
       }
       if (length(colors) < n_levels) {
         stop(sprintf(
-          "`colors` must have one entry per level: %d levels, %d colours.",
+          "`colors` has to have one entry per level: %d levels, %d colours.",
           n_levels, length(colors)
         ), call. = FALSE)
       }
@@ -290,7 +290,7 @@ spatial <- function(data,
   if (!is.null(colors)) meta$colors <- I(bv_colour(as.character(colors)))
   if (levels_given && !is.null(colors) &&
         length(levels) != length(colors)) {
-    stop("`colors` must have one entry per level.", call. = FALSE)
+    stop("`colors` has to have one entry per level.", call. = FALSE)
   }
 
   options <- list(

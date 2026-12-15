@@ -67,11 +67,11 @@ test_that("a list in place of a data frame says what to pass", {
   v <- variants_fixture()
   expect_error(
     lollipop(v, length = 393, domains = list(name = "Kinase", start = 10, end = 90)),
-    "must be a data frame"
+    "has to be a data frame"
   )
   expect_error(
     lollipop(v, length = 393, ptms = list(position = 15, type = "Phospho")),
-    "must be a data frame"
+    "has to be a data frame"
   )
 })
 
@@ -139,8 +139,8 @@ test_that("equal class counts are ordered by code point, as in Python", {
 
 test_that("lollipop() validates its input", {
   v <- variants_fixture()
-  expect_error(lollipop(list(position = 1), length = 10), "must be a data frame")
-  expect_error(lollipop(data.frame(a = 1), length = 10), "must contain columns")
+  expect_error(lollipop(list(position = 1), length = 10), "has to be a data frame")
+  expect_error(lollipop(data.frame(a = 1), length = 10), "has to have the columns")
   expect_error(lollipop(v, length = 0), "positive protein length")
   expect_error(lollipop(v, length = Inf), "positive protein length")
   neg <- v
@@ -157,11 +157,11 @@ test_that("lollipop() validates its input", {
   )
   expect_error(
     lollipop(v, length = 393, domains = data.frame(a = 1)),
-    "must contain columns"
+    "has to have the columns"
   )
   expect_error(
     lollipop(v, length = 393, ptms = data.frame(a = 1)),
-    "must contain columns"
+    "has to have the columns"
   )
 })
 

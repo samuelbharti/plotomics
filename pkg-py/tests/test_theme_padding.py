@@ -9,7 +9,7 @@ from plotomics import Heatmap, Volcano
 # plot. R checks it with the same error (tests/testthat/test-utils.R).
 
 ERROR = re.escape(
-    "theme['padding'] must be a number of 0 or more, or a dict of them "
+    "`theme['padding']` has to be a number of 0 or more, or a dict of them "
     "with keys from top, right, bottom and left."
 )
 

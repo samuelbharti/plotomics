@@ -174,11 +174,11 @@ clustermap <- function(mat,
                        caption = NULL) {
   if (!is.matrix(mat)) {
     mat <- tryCatch(as.matrix(mat), error = function(e) {
-      stop("`mat` must be a matrix (or coercible to one).", call. = FALSE)
+      stop("`mat` has to be a matrix (or coercible to one).", call. = FALSE)
     })
   }
   if (!is.numeric(mat)) {
-    stop("`mat` must be a numeric matrix.", call. = FALSE)
+    stop("`mat` has to be a numeric matrix.", call. = FALSE)
   }
   metric <- match.arg(metric)
   linkage <- match.arg(linkage)
@@ -207,7 +207,7 @@ clustermap <- function(mat,
 
   nr <- nrow(mat)
   nc <- ncol(mat)
-  bv_require_nonempty(nr * nc, "mat")
+  bv_require_nonempty(nr * nc, "mat", "row and one column")
 
   # Row-major flatten: t() then as.vector() walks columns of the transpose,
   # i.e. row 1 (all cols), row 2, ... which is the layout the JS core expects.
@@ -289,7 +289,7 @@ clustermap <- function(mat,
   )
   if (length(unknown) > 0L) {
     stop(sprintf(
-      "`annotation_colors` names no annotation: %s",
+      "`annotation_colors` names no annotation: %s.",
       paste(utils::head(unknown, 5), collapse = ", ")
     ), call. = FALSE)
   }
@@ -396,7 +396,7 @@ clustermap_split <- function(split, n, names, axis, arg, cluster, linkage) {
     missing <- setdiff(names, names(split))
     if (length(missing) > 0L) {
       stop(sprintf(
-        "`%s` has no label for %s(s): %s", arg, axis,
+        "`%s` has no label for %s(s): %s.", arg, axis,
         paste(utils::head(missing, 5), collapse = ", ")
       ), call. = FALSE)
     }
@@ -462,7 +462,7 @@ clustermap_annotations <- function(ann, n, names, axis, arg, colors) {
     missing <- setdiff(names, rownames(ann))
     if (length(missing) > 0L) {
       stop(sprintf(
-        "`%s` has no row for %s(s): %s", arg, axis,
+        "`%s` has no row for %s(s): %s.", arg, axis,
         paste(utils::head(missing, 5), collapse = ", ")
       ), call. = FALSE)
     }

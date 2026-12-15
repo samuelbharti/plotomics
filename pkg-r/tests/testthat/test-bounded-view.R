@@ -39,7 +39,7 @@ test_that("bounded_view rejects anything but one TRUE or FALSE", {
     for (value in list(NA, NULL, 1, 0, "no", "TRUE", c(TRUE, FALSE), NaN)) {
       expect_error(
         makers[[name]](bounded_view = value),
-        "`bounded_view` must be a single true or false value",
+        "`bounded_view` has to be a single true or false value",
         fixed = TRUE,
         info = name
       )

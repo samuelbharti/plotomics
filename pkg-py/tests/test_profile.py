@@ -111,7 +111,7 @@ def test_profile_takes_as_fraction_as_one_true_or_false():
     d = make_data()
     for bad in (1, 0, None, "yes", [True]):
         with pytest.raises(
-            ValueError, match="`as_fraction` must be a single true or false value."
+            ValueError, match="`as_fraction` has to be a single true or false value."
         ):
             Profile(d, as_fraction=bad)
     w = Profile(d, as_fraction=np.True_)
@@ -125,9 +125,9 @@ def test_profile_validates_its_input():
         Profile({"group": ["C>A"]})
     with pytest.raises(ValueError, match="at least one row"):
         Profile({"value": []})
-    with pytest.raises(ValueError, match=r"must be in \(0, 1\]"):
+    with pytest.raises(ValueError, match=r"has to be in \(0, 1\]"):
         Profile(d, bar_width=0)
-    with pytest.raises(ValueError, match=r"must be in \(0, 1\]"):
+    with pytest.raises(ValueError, match=r"has to be in \(0, 1\]"):
         Profile(d, bar_width=1.5)
     with pytest.raises(ValueError, match="not present in `groups`"):
         Profile(d, groups=["C>A"])

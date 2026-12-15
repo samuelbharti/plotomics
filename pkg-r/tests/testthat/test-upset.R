@@ -14,8 +14,8 @@ test_that("upset() builds an htmlwidget with the expected payload", {
 
 test_that("upset() validates its input", {
   m <- matrix(TRUE, nrow = 1, ncol = 1)
-  expect_error(upset(list(size = 1), "A", m), "must be a data frame")
-  expect_error(upset(data.frame(a = 1), "A", m), "must contain a `size` column")
+  expect_error(upset(list(size = 1), "A", m), "has to be a data frame")
+  expect_error(upset(data.frame(a = 1), "A", m), "has to have a `size` column")
   expect_error(upset(data.frame(size = 1), character(0), m), "at least one set")
   expect_error(
     upset(data.frame(size = c(1, 2)), "A", m),

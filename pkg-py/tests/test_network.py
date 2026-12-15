@@ -77,7 +77,7 @@ def test_network_accepts_numpy_id_arrays():
 
 
 def test_network_rejects_duplicate_node_id():
-    with pytest.raises(ValueError, match="duplicate node id"):
+    with pytest.raises(ValueError, match="`nodes` has duplicate ids"):
         Network({"id": ["a", "a"]}, {"source": ["a"], "target": ["a"]})
 
 
@@ -130,7 +130,7 @@ def test_network_per_edge_color_column():
 
 
 def test_network_rejects_mismatched_color_length():
-    with pytest.raises(ValueError, match="`color` must match"):
+    with pytest.raises(ValueError, match="`color` has to have one entry per edge"):
         Network(
             {"id": ["a", "b", "c"]},
             {"source": ["a", "b"], "target": ["b", "c"], "color": ["#f00"]},
@@ -370,7 +370,7 @@ def test_network_size_by_checks_its_column_and_the_range():
 def test_network_checks_its_colour_options():
     nodes = {"id": ["a", "b"]}
     edges = {"source": ["a"], "target": ["b"]}
-    with pytest.raises(ValueError, match="`colormap` must be one of"):
+    with pytest.raises(ValueError, match="`colormap` has to be one of"):
         Network(nodes, edges, colormap="magma")
     with pytest.raises(ValueError, match="`vmin` has to be a single finite"):
         Network(nodes, edges, vmin=float("nan"))

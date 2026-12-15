@@ -139,17 +139,17 @@ lollipop <- function(variants,
                      subtitle = NULL,
                      caption = NULL) {
   if (!is.data.frame(variants)) {
-    stop("`variants` must be a data frame.", call. = FALSE)
+    stop("`variants` has to be a data frame.", call. = FALSE)
   }
   if (!all(c("position", "count") %in% names(variants))) {
-    stop("`variants` must contain columns `position` and `count`.",
+    stop("`variants` has to have the columns `position` and `count`.",
       call. = FALSE
     )
   }
   bv_require_nonempty(nrow(variants), "variants")
   if (!is.numeric(length) || base::length(length) != 1L ||
       !is.finite(length) || length < 1) {
-    stop("`length` must be a single positive protein length.", call. = FALSE)
+    stop("`length` has to be a single positive protein length.", call. = FALSE)
   }
   bv_lollipop_choice(label_layout, "label_layout", c("above", "beside"))
   bv_lollipop_choice(y_scale, "y_scale", c("linear", "sqrt", "log"))
@@ -168,10 +168,10 @@ lollipop <- function(variants,
   bv_check_finite(position, "position")
   bv_check_finite(count, "count")
   if (any(count < 0, na.rm = TRUE)) {
-    stop("`count` must be zero or more.", call. = FALSE)
+    stop("`count` has to be zero or more.", call. = FALSE)
   }
   if (any(position < 1 | position > length, na.rm = TRUE)) {
-    stop("`position` must fall within 1..length.", call. = FALSE)
+    stop("`position` has to fall within 1..length.", call. = FALSE)
   }
 
   cls <- if (!is.null(variants$class)) as.character(variants$class) else NULL
@@ -185,7 +185,7 @@ lollipop <- function(variants,
     unknown <- setdiff(unique(cls), classes)
     if (base::length(unknown) > 0L) {
       stop(sprintf(
-        "class(es) not present in `classes`: %s",
+        "Some classes in the data are not present in `classes`: %s.",
         paste(unknown, collapse = ", ")
       ), call. = FALSE)
     }
@@ -196,7 +196,7 @@ lollipop <- function(variants,
       )
     } else if (!is.null(class_colors) &&
           base::length(class_colors) != base::length(classes)) {
-      stop("`class_colors` must have one entry per class.", call. = FALSE)
+      stop("`class_colors` has to have one entry per class.", call. = FALSE)
     }
   }
 
@@ -217,11 +217,11 @@ lollipop <- function(variants,
     # DataFrame. A plain list has names but no rows, and would stop later in
     # seq_len().
     if (is.null(nrow(domains))) {
-      stop("`domains` must be a data frame with columns `name`, `start` ",
+      stop("`domains` has to be a data frame with columns `name`, `start` ",
            "and `end`, one row per domain.", call. = FALSE)
     }
     if (!all(c("name", "start", "end") %in% names(domains))) {
-      stop("`domains` must contain columns `name`, `start` and `end`.",
+      stop("`domains` has to have the columns `name`, `start` and `end`.",
         call. = FALSE
       )
     }
@@ -238,11 +238,13 @@ lollipop <- function(variants,
   }
   if (!is.null(ptms)) {
     if (is.null(nrow(ptms))) {
-      stop("`ptms` must be a data frame with columns `position` and `type`, ",
+      stop("`ptms` has to be a data frame with columns `position` and `type`, ",
            "one row per site.", call. = FALSE)
     }
     if (!all(c("position", "type") %in% names(ptms))) {
-      stop("`ptms` must contain columns `position` and `type`.", call. = FALSE)
+      stop("`ptms` has to have the columns `position` and `type`.",
+        call. = FALSE
+      )
     }
     meta$ptms <- lapply(seq_len(nrow(ptms)), function(i) {
       list(position = as.numeric(ptms$position[i]),

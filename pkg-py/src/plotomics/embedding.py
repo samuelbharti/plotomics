@@ -207,7 +207,7 @@ class Embedding(PlotomicsWidget):
         x = _column(data, "x")
         y = _column(data, "y")
         if x is None or y is None:
-            raise ValueError("`data` must provide `x` and `y` columns.")
+            raise ValueError("`data` has to have the columns `x` and `y`.")
         _check_choice(mouse_mode, "mouse_mode", ("panZoom", "lasso"))
         _check_choice(
             point_scale_mode, "point_scale_mode", ("asinh", "linear", "constant")
@@ -232,7 +232,7 @@ class Embedding(PlotomicsWidget):
         x_arr = _to_float32(x, "x")
         y_arr = _to_float32(y, "y")
         if x_arr.size == 0:
-            raise ValueError("`data` must contain at least one row.")
+            raise ValueError("`data` has to hold at least one row.")
 
         numeric: dict[str, Any] = {"x": x_arr, "y": y_arr}
         json_columns: dict[str, list] = {}

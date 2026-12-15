@@ -66,7 +66,7 @@ def test_hic_requires_some_input():
 
 
 def test_hic_rejects_empty_triplet():
-    with pytest.raises(ValueError, match="empty"):
+    with pytest.raises(ValueError, match="has to hold at least one contact"):
         HiC(i=[], j=[], v=[], n=4)
 
 
@@ -134,12 +134,12 @@ def test_hic_theme_in_options():
 
 
 def test_hic_rejects_non_numeric_triplet():
-    with pytest.raises(ValueError, match="must be numeric"):
+    with pytest.raises(ValueError, match="has to be numeric"):
         HiC(i=[0, 1], j=[1, 2], v=["a", "b"], n=3)
 
 
 def test_hic_rejects_non_numeric_matrix():
-    with pytest.raises(ValueError, match="must be numeric"):
+    with pytest.raises(ValueError, match="has to be numeric"):
         HiC(np.array([["a", "b"], ["c", "d"]]))
 
 
@@ -172,7 +172,7 @@ def test_hic_accepts_every_colormap_the_browser_draws(colormap):
     assert HiC(np.eye(4), colormap=colormap).options["colormap"] == colormap
 
 
-NUMBER = "must be a single finite number"
+NUMBER = "has to be a single finite number"
 
 
 @pytest.mark.parametrize(
@@ -186,27 +186,27 @@ NUMBER = "must be a single finite number"
         ({"vmax": math.inf}, f"`vmax` {NUMBER}"),
         ({"vmax": "3"}, f"`vmax` {NUMBER}"),
         ({"vmax": True}, f"`vmax` {NUMBER}"),
-        ({"vmax": -5}, "`vmax` must be greater than `vmin`"),
+        ({"vmax": -5}, "`vmax` has to be greater than `vmin`"),
         (
             {"vmin": 2, "vmax": 2, "transform": "linear"},
-            "`vmax` must be greater than `vmin`",
+            "`vmax` has to be greater than `vmin`",
         ),
-        ({"vmin": -3, "vmax": -1}, "`vmax` must be greater than 0 with the log"),
-        ({"vmax_percentile": 99}, r"`vmax_percentile` must be in \(0, 1\]"),
-        ({"vmax_percentile": -1}, r"`vmax_percentile` must be in \(0, 1\]"),
-        ({"vmax_percentile": 0}, r"`vmax_percentile` must be in \(0, 1\]"),
+        ({"vmin": -3, "vmax": -1}, "`vmax` has to be greater than 0 with the log"),
+        ({"vmax_percentile": 99}, r"`vmax_percentile` has to be in \(0, 1\]"),
+        ({"vmax_percentile": -1}, r"`vmax_percentile` has to be in \(0, 1\]"),
+        ({"vmax_percentile": 0}, r"`vmax_percentile` has to be in \(0, 1\]"),
         (
             {"vmax_percentile": float("nan")},
-            r"`vmax_percentile` must be in \(0, 1\]",
+            r"`vmax_percentile` has to be in \(0, 1\]",
         ),
-        ({"vmax_percentile": "0.9"}, r"`vmax_percentile` must be in \(0, 1\]"),
-        ({"bin_size": -5}, "`bin_size` must be a single positive number"),
-        ({"bin_size": 0}, "`bin_size` must be a single positive number"),
-        ({"bin_size": float("nan")}, "`bin_size` must be a single positive number"),
-        ({"bin_size": "a"}, "`bin_size` must be a single positive number"),
-        ({"symmetric": "no"}, "`symmetric` must be a single true or false value"),
-        ({"symmetric": None}, "`symmetric` must be a single true or false value"),
-        ({"symmetric": 1}, "`symmetric` must be a single true or false value"),
+        ({"vmax_percentile": "0.9"}, r"`vmax_percentile` has to be in \(0, 1\]"),
+        ({"bin_size": -5}, "`bin_size` has to be a single positive number"),
+        ({"bin_size": 0}, "`bin_size` has to be a single positive number"),
+        ({"bin_size": float("nan")}, "`bin_size` has to be a single positive number"),
+        ({"bin_size": "a"}, "`bin_size` has to be a single positive number"),
+        ({"symmetric": "no"}, "`symmetric` has to be a single true or false value"),
+        ({"symmetric": None}, "`symmetric` has to be a single true or false value"),
+        ({"symmetric": 1}, "`symmetric` has to be a single true or false value"),
     ],
 )
 def test_hic_checks_its_numeric_arguments(kwargs, message):
@@ -264,7 +264,7 @@ def test_hic_takes_a_0d_array_as_one_value():
     assert w.options["vmax"] == 2.0
     assert w.options["vmaxPercentile"] == 0.9
     assert w.options["symmetric"] is False
-    with pytest.raises(ValueError, match="`vmax` must be a single finite number"):
+    with pytest.raises(ValueError, match="`vmax` has to be a single finite number"):
         HiC(m, vmax=np.array([2.0]))
 
 

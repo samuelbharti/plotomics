@@ -33,7 +33,7 @@ def _rows(table: Any, fields: tuple[str, ...], name: str) -> list[dict[str, Any]
     A DataFrame refuses to be read as true or false, so it is never asked.
     """
     wanted = ", ".join(f"`{f}`" for f in fields[:-1]) + f" and `{fields[-1]}`"
-    message = f"`{name}` must contain columns {wanted}."
+    message = f"`{name}` has to have the columns {wanted}."
     if isinstance(table, (list, tuple)):
         if not all(
             isinstance(r, Mapping) and all(f in r for f in fields) for r in table
@@ -49,7 +49,7 @@ def _rows(table: Any, fields: tuple[str, ...], name: str) -> list[dict[str, Any]
         for c in columns.values()
     ):
         raise ValueError(
-            f"`{name}` must be a list of dicts or a data frame with columns "
+            f"`{name}` has to be a list of dicts or a data frame with columns "
             f"{wanted}, not a single dict; put one row in a list."
         )
     # A pyarrow value, null included, as the Python value it holds.
@@ -59,7 +59,7 @@ def _rows(table: Any, fields: tuple[str, ...], name: str) -> list[dict[str, Any]
     }
     n = len(values[fields[0]])
     if any(len(v) != n for v in values.values()):
-        raise ValueError(f"the columns of `{name}` must be the same length.")
+        raise ValueError(f"The columns of `{name}` have to be the same length.")
     return [{f: values[f][i] for f in fields} for i in range(n)]
 
 
@@ -255,7 +255,7 @@ class Lollipop(PlotomicsWidget):
         pos = _column(data, "position")
         cnt = _column(data, "count")
         if pos is None or cnt is None:
-            raise ValueError("`data` must provide `position` and `count` columns.")
+            raise ValueError("`data` has to have the columns `position` and `count`.")
         # numbers.Real covers numpy scalars, such as the np.int64 a pandas
         # lookup returns.
         if (
@@ -264,7 +264,7 @@ class Lollipop(PlotomicsWidget):
             or not math.isfinite(length)
             or length < 1
         ):
-            raise ValueError("`length` must be a positive protein length.")
+            raise ValueError("`length` has to be a single positive protein length.")
         _choice(label_layout, "label_layout", ("above", "beside"))
         _choice(y_scale, "y_scale", ("linear", "sqrt", "log"))
         if legend_position not in ("top", "bottom", "right", "none"):
@@ -276,13 +276,13 @@ class Lollipop(PlotomicsWidget):
         position = _to_float32(pos, "position")
         count = _to_float32(cnt, "count")
         if position.size == 0:
-            raise ValueError("`data` must contain at least one row.")
+            raise ValueError("`data` has to hold at least one row.")
         if position.size != count.size:
-            raise ValueError("`position` and `count` must be the same length.")
+            raise ValueError("`position` and `count` have to be the same length.")
         if np.any(position < 1) or np.any(position > length):
-            raise ValueError("`position` must fall within 1..length.")
+            raise ValueError("`position` has to fall within 1..length.")
         if np.any(count < 0):
-            raise ValueError("`count` must be zero or more.")
+            raise ValueError("`count` has to be zero or more.")
 
         cls_col = _column(data, "class")
         lab_col = _column(data, "label")
@@ -303,7 +303,9 @@ class Lollipop(PlotomicsWidget):
             unknown = _not_in(cls or [], classes)
             if unknown:
                 raise ValueError(
-                    "class(es) not present in `classes`: " + _na_text(unknown)
+                    "Some classes in the data are not present in `classes`: "
+                    + _na_text(unknown)
+                    + "."
                 )
             if class_colors is not None and _keyed_colors(class_colors, classes):
                 # Colours keyed by class go to the class of that name; the
@@ -312,7 +314,7 @@ class Lollipop(PlotomicsWidget):
                     class_colors, classes, "`class_colors`", "class(es)"
                 )
             elif class_colors is not None and len(class_colors) != len(classes):
-                raise ValueError("`class_colors` must have one entry per class.")
+                raise ValueError("`class_colors` has to have one entry per class.")
 
         buffer, schema = pack_columns({"position": position, "count": count})
 

@@ -104,22 +104,22 @@ violin <- function(data,
                    subtitle = NULL,
                    caption = NULL) {
   if (!is.data.frame(data)) {
-    stop("`data` must be a data frame.", call. = FALSE)
+    stop("`data` has to be a data frame.", call. = FALSE)
   }
   missing_cols <- setdiff(c("feature", "group"), names(data))
   if (length(missing_cols) > 0L) {
-    stop(sprintf("`data` is missing column(s): %s",
+    stop(sprintf("`data` is missing column(s): %s.",
                  paste(missing_cols, collapse = ", ")), call. = FALSE)
   }
   bv_require_nonempty(nrow(data), "data")
   if (!is.numeric(violin_width) || length(violin_width) != 1L ||
       is.na(violin_width) || violin_width <= 0 || violin_width > 1) {
-    stop("`violin_width` must be in (0, 1].", call. = FALSE)
+    stop("`violin_width` has to be in (0, 1].", call. = FALSE)
   }
   if (!is.null(violin_aspect) &&
       (!is.numeric(violin_aspect) || length(violin_aspect) != 1L ||
        is.na(violin_aspect) || violin_aspect <= 0)) {
-    stop("`violin_aspect` must be a single positive number.", call. = FALSE)
+    stop("`violin_aspect` has to be a single positive number.", call. = FALSE)
   }
 
   grid <- bv_require_numeric(grid, "grid")
@@ -127,14 +127,14 @@ violin <- function(data,
   # Each step between two values that are there has to go up, as Python
   # checks it; a missing value is warned about above and drawn.
   if (any(diff(grid) < 0, na.rm = TRUE)) {
-    stop("`grid` must be ascending.", call. = FALSE)
+    stop("`grid` has to be ascending.", call. = FALSE)
   }
   dm <- as.matrix(density)
   if (nrow(dm) != nrow(data)) {
-    stop("`density` must have one row per violin.", call. = FALSE)
+    stop("`density` has to have one row per violin.", call. = FALSE)
   }
   if (ncol(dm) != length(grid)) {
-    stop("`density` must have one column per `grid` entry.", call. = FALSE)
+    stop("`density` has to have one column per `grid` entry.", call. = FALSE)
   }
 
   columns <- list(
@@ -156,11 +156,11 @@ violin <- function(data,
   if (!is.null(grids)) {
     gm <- as.matrix(grids)
     if (ncol(gm) != length(grid)) {
-      stop("`grids` must have one column per `grid` entry.", call. = FALSE)
+      stop("`grids` has to have one column per `grid` entry.", call. = FALSE)
     }
     n_feat <- if (is.null(features)) length(unique(columns$feature)) else length(features)
     if (nrow(gm) != n_feat) {
-      stop("`grids` must have one row per feature.", call. = FALSE)
+      stop("`grids` has to have one row per feature.", call. = FALSE)
     }
     meta$grids <- I(as.numeric(t(gm)))
   }
@@ -168,8 +168,10 @@ violin <- function(data,
     features <- as.character(features)
     unknown <- setdiff(unique(columns$feature), features)
     if (length(unknown) > 0L) {
-      stop(sprintf("feature(s) not present in `features`: %s",
-                   paste(utils::head(unknown, 5), collapse = ", ")), call. = FALSE)
+      stop(sprintf(
+        "Some features in the data are not present in `features`: %s.",
+        paste(utils::head(unknown, 5), collapse = ", ")
+      ), call. = FALSE)
     }
     meta$features <- I(features)
   }
@@ -177,20 +179,20 @@ violin <- function(data,
     groups <- as.character(groups)
     unknown <- setdiff(unique(columns$group), groups)
     if (length(unknown) > 0L) {
-      stop(sprintf("group(s) not present in `groups`: %s",
+      stop(sprintf("Some groups in the data are not present in `groups`: %s.",
                    paste(utils::head(unknown, 5), collapse = ", ")), call. = FALSE)
     }
     meta$groups <- I(groups)
     if (!is.null(group_colors)) {
       if (length(group_colors) != length(groups)) {
-        stop("`group_colors` must have one entry per group.", call. = FALSE)
+        stop("`group_colors` has to have one entry per group.", call. = FALSE)
       }
       meta$groupColors <- I(bv_colour(as.character(group_colors)))
     }
   }
   if (!is.null(median)) {
     if (length(median) != nrow(data)) {
-      stop("`median` must have one entry per violin.", call. = FALSE)
+      stop("`median` has to have one entry per violin.", call. = FALSE)
     }
     meta$median <- I(as.numeric(median))
   }
@@ -268,7 +270,7 @@ violin <- function(data,
 violin_density <- function(values, n = 64L, adjust = 1,
                            per_feature_grid = FALSE) {
   if (!length(values) || is.null(names(values))) {
-    stop("`values` must be a named list of numeric vectors.", call. = FALSE)
+    stop("`values` has to be a named list of numeric vectors.", call. = FALSE)
   }
   per_feature_grid <- bv_require_flag(per_feature_grid, "per_feature_grid")
   all_v <- unlist(values, use.names = FALSE)

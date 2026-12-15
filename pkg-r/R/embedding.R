@@ -154,10 +154,10 @@ embedding <- function(data,
                       subtitle = NULL,
                       caption = NULL) {
   if (!is.data.frame(data)) {
-    stop("`data` must be a data frame.", call. = FALSE)
+    stop("`data` has to be a data frame.", call. = FALSE)
   }
   if (!all(c("x", "y") %in% names(data))) {
-    stop("`data` must contain columns `x` and `y`.", call. = FALSE)
+    stop("`data` has to have the columns `x` and `y`.", call. = FALSE)
   }
   legend_positions <- c("right", "top", "bottom", "data", "none")
   if (!is.character(legend_position) || length(legend_position) != 1L ||

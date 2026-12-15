@@ -110,7 +110,7 @@ def test_copy_number_says_which_column_it_cannot_find():
             {"chrom": [1], "start": [1], "end": [2], "value": [0.0]},
             color_by="sample",
         )
-    with pytest.raises(ValueError, match=r"`assembly` \w+ be one of"):
+    with pytest.raises(ValueError, match=r"`assembly` has to be one of"):
         CopyNumber(SEG_2878, assembly="mm10")
 
 

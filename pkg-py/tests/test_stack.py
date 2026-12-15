@@ -87,8 +87,8 @@ def test_stack_plots_takes_its_height_and_sizes_from_the_plots():
         ((Track([1.0]),), {"sizes": [0]}, "`sizes` has to be 1 positive"),
         ((Track([1.0]),), {"gap": -1}, "`gap` has to be a single number"),
         ((Track([1.0]),), {"gap": True}, "`gap` has to be a single number"),
-        ((Track([1.0]),), {"direction": "diagonal"}, "`direction` must be one of"),
-        ((Track([1.0]),), {"legend_position": "left"}, "`legend_position` must be"),
+        ((Track([1.0]),), {"direction": "diagonal"}, "`direction` has to be one of"),
+        ((Track([1.0]),), {"legend_position": "left"}, "`legend_position` has to be"),
     ],
 )
 def test_stack_plots_stops_on_input_it_cannot_stack(plots, kwargs, message):

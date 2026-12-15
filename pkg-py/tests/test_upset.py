@@ -171,12 +171,12 @@ def test_upset_sends_set_colors_by_name_and_checks_the_names():
     with pytest.raises(ValueError) as err:
         Upset(data, sets=["A", "B"], membership=membership,
               set_colors={"A": "red", "C": "blue", "D": "green"})
-    assert str(err.value) == "`set_colors` names no set: C, D"
+    assert str(err.value) == "`set_colors` names no set: C, D."
     # A missing set name has no name to give a colour by, as in R.
     with pytest.raises(ValueError) as err:
         Upset(data, sets=["A", None], membership=membership,
               set_colors={"NA": "red"})
-    assert str(err.value) == "`set_colors` names no set: NA"
+    assert str(err.value) == "`set_colors` names no set: NA."
     for bad in (["red", "blue"], {"A": 1}, {"A": None}, {"": "red"},
                 {1: "red"}, "red"):
         with pytest.raises(ValueError) as err:
@@ -210,7 +210,7 @@ def test_upset_sends_highlight_entries_and_checks_them():
     with pytest.raises(ValueError) as err:
         Upset(data, sets=["A", "B"], membership=membership,
               highlight=[["A", "C"], "D"])
-    assert str(err.value) == "`highlight` names no set: C, D"
+    assert str(err.value) == "`highlight` names no set: C, D."
     for bad in ("A", {"sets": "A"}, [1], [[]], [None], [{"color": "red"}],
                 [{"sets": "A", "colour": "red"}],
                 [{"sets": "A", "color": ["red", "blue"]}],
@@ -230,7 +230,7 @@ def test_upset_warns_on_a_highlight_with_no_intersection_in_the_data():
         w = Upset(data, sets=["A", "B"], membership=membership,
                   highlight=["A", ["B", "A"]])
     assert [str(r.message) for r in record] == [
-        "`highlight` names no intersection in the data: B + A"
+        "`highlight` names no intersection in the data: B + A."
     ]
     assert len(w.options["highlight"]) == 2
     with warnings.catch_warnings():
