@@ -107,6 +107,26 @@ describe("chromosome names", () => {
     expect(pickChromosomes(ASSEMBLIES.hg19, null)).toBe(ASSEMBLIES.hg19);
   });
 
+  it("pickChromosomes reads 23 as X and 24 as Y, as the rows do", () => {
+    const keep = Array.from({ length: 23 }, (_, i) => i + 1);
+    const sizes = pickChromosomes(ASSEMBLIES.hg19, keep);
+    expect(sizes.names).toHaveLength(23);
+    expect(sizes.names[22]).toBe("X");
+    expect(sizes.lengths[22]).toBe(155270560);
+    expect(pickChromosomes(ASSEMBLIES.hg19, ["24", "23"]).names).toEqual([
+      "Y",
+      "X",
+    ]);
+    // A chromosome named twice is kept once, where it is first named.
+    expect(pickChromosomes(ASSEMBLIES.hg19, ["X", "7", "23"]).names).toEqual([
+      "X",
+      "7",
+    ]);
+    // Sizes with a chromosome 23 of their own keep it.
+    const own = { names: ["22", "23", "X"], lengths: [10, 20, 30] };
+    expect(pickChromosomes(own, ["23"]).names).toEqual(["23"]);
+  });
+
   it("prints names with chr on positions and without it under the whole genome", () => {
     expect(chromLabel("7")).toBe("chr7");
     expect(chromLabel("chr7")).toBe("chr7");
@@ -155,6 +175,14 @@ describe("genome coordinates", () => {
       o + 50_000_000,
       o + 60_000_000,
     ]);
+    // Dots between groups of three digits split the thousands too.
+    expect(regionRange(hg19, "chr7:55.000.000-56.000.000")).toEqual([
+      o + 55_000_000,
+      o + 56_000_000,
+    ]);
+    // A position that is not whole base pairs does not parse.
+    expect(regionRange(hg19, "chr7:55.5-56")).toBeNull();
+    expect(regionRange(hg19, "chr7:55.000.00-56.000.000")).toBeNull();
     expect(regionRange(hg19, "chr7:60000000-50000000")).toBeNull();
     expect(regionRange(hg19, "chrZ")).toBeNull();
     expect(regionRange(hg19, "")).toBeNull();
@@ -183,6 +211,27 @@ describe("the genome axis", () => {
       "chr8 0 Mb",
     ]);
     expect(positionTicks(hg19, [0, 1e6], 0)).toEqual([]);
+  });
+
+  it("positionTicks gives no tick to the chromosome a view ends on", () => {
+    // The whole of chr7, as a double-click or region "7" shows it, ends
+    // where chr8 starts: no "chr8 0 Mb" at its right edge.
+    const view: [number, number] = [
+      hg19.offsets[6] as number,
+      hg19.offsets[7] as number,
+    ];
+    const ticks = positionTicks(hg19, view, 20e6);
+    expect(ticks.every((t) => t.chrom === 6)).toBe(true);
+    expect(ticks.map((t) => t.label)).toContain("chr7 0 Mb");
+    expect(ticks.filter((t) => t.first)).toHaveLength(1);
+    // The last chromosome of the genome still gets its ticks.
+    const last = hg19.names.length - 1;
+    const end = positionTicks(
+      hg19,
+      [hg19.offsets[last] as number, hg19.total],
+      10e6,
+    );
+    expect(end[0]?.label).toBe("chrY 0 Mb");
   });
 
   it("positionTicks gives decimals for steps under 1 Mb", () => {
@@ -323,12 +372,12 @@ describe("placePeakLabels", () => {
       for (let j = i + 1; j < placed.length; j += 1) {
         const p = placed[i] as (typeof placed)[0];
         const q = placed[j] as (typeof placed)[0];
-        const apart =
+        const clear =
           p.x1 + 4 <= q.x0 ||
           q.x1 + 4 <= p.x0 ||
           p.y1 + 4 <= q.y0 ||
           q.y1 + 4 <= p.y0;
-        expect(apart).toBe(true);
+        expect(clear).toBe(true);
       }
     }
   });

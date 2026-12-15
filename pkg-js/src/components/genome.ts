@@ -356,8 +356,10 @@ export function withRoom(
 
 /**
  * The part of the genome a region names: a chromosome, "7" or "chr7", or
- * a locus, "chr7:50,000,000-60,000,000". null when it names none of
- * `layout`'s chromosomes or its range is empty.
+ * a locus, "chr7:50,000,000-60,000,000". Commas, underscores, or dots
+ * between groups of three digits ("55.000.000") split the thousands. null
+ * when it names none of `layout`'s chromosomes, a position does not read
+ * as whole base pairs, or its range is empty.
  */
 export function regionRange(
   layout: GenomeLayout,
@@ -374,9 +376,17 @@ export function regionRange(
   if (m[2] === undefined || m[3] === undefined) {
     return [start, layout.offsets[c + 1] as number];
   }
-  const num = (s: string) => Number(s.replace(/[,_]/g, ""));
-  const a = genomePosition(layout, c, num(m[2]));
-  const b = genomePosition(layout, c, num(m[3]));
+  const num = (s: string) =>
+    /^\d{1,3}(\.\d{3})+$/.test(s)
+      ? Number(s.replace(/\./g, ""))
+      : s.includes(".")
+        ? Number.NaN
+        : Number(s.replace(/[,_]/g, ""));
+  const p0 = num(m[2]);
+  const p1 = num(m[3]);
+  if (!Number.isFinite(p0) || !Number.isFinite(p1)) return null;
+  const a = genomePosition(layout, c, p0);
+  const b = genomePosition(layout, c, p1);
   if (!(b > a)) return null;
   return [a, b];
 }
@@ -731,7 +741,21 @@ const createUntitled: PlotomicsFactory<GenomeOptions, GenomeInstance> = (
   let layout = layoutFor(data, opts);
   let model = buildModel(data, layout);
   let home: [number, number] = [0, Math.max(1, layout.total)];
-  let view: [number, number] = regionRange(layout, opts.region) ?? [...home];
+  // The regions already named in a console warning, so each is named once.
+  const warnedRegions = new Set<string>();
+  /** The view `opts.region` names, held to the genome; the genome if none. */
+  function regionView(): [number, number] {
+    const r = regionRange(layout, opts.region);
+    const given = opts.region;
+    if (!r && given && layout.total > 0 && !warnedRegions.has(given)) {
+      warnedRegions.add(given);
+      console.warn(
+        `plotomics genome: region "${given}" names no part of the genome drawn; it shows the whole genome. Write a chromosome, as "chr7", or a locus, as "chr7:50,000,000-60,000,000".`,
+      );
+    }
+    return clampView(r ?? [...home]);
+  }
+  let view: [number, number] = regionView();
   let limit = 1;
   let values: [number, number] = [-1, 1];
 
@@ -1805,7 +1829,7 @@ const createUntitled: PlotomicsFactory<GenomeOptions, GenomeInstance> = (
     layout = layoutFor(data, opts);
     model = buildModel(data, layout);
     home = [0, Math.max(1, layout.total)];
-    view = clampView(regionRange(layout, opts.region) ?? [...home]);
+    view = regionView();
     fitValues();
     hoverMark = -1;
     emphasis.clear();
