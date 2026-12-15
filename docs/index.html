@@ -358,6 +358,10 @@
         and for Python with <a href="https://anywidget.dev/">anywidget</a>. Rendering runs on
         WebGL or canvas, and Python sends numeric columns to the browser as a binary buffer instead
         of JSON, so plots stay interactive at hundreds of thousands of points.
+        On an NVIDIA GeForce RTX 4060 Ti, an embedding of 1,000,000 cells draws in 747 ms and a
+        Manhattan plot of 1,000,000 variants in 145 ms, and a frame of a pan takes 2.4 ms on the
+        embedding and 11 ms on the Manhattan plot, inside the 16.7 ms a 60 Hz screen gives each
+        frame.
       </p>
       <p class="lead">
         The same figure works in a Jupyter notebook, a Shiny app, the RStudio Viewer, Quarto or a
@@ -495,7 +499,10 @@
             map and the points of the Manhattan and rainfall plots draw with WebGL through regl-scatterplot
             and regl, and the network through sigma. The
             other plots draw on a 2D canvas. No component makes one DOM node per data point.
-            <a href="https://github.com/samuelbharti/plotomics/blob/main/docs/architecture.md#rendering-strategy-per-component">See the engine of each component</a>.</p>
+            On an NVIDIA GeForce RTX 4060 Ti, a frame of a pan takes 3.7 ms on a 1,000 x 1,000
+            heatmap and 3.9 ms on a 1,024 x 1,024 Hi-C map.
+            <a href="https://github.com/samuelbharti/plotomics/blob/main/docs/architecture.md#rendering-strategy-per-component">See the engine of each component</a>
+            or <a href="https://github.com/samuelbharti/plotomics/blob/main/pkg-js/bench/results.md">every timing</a>.</p>
           </div>
         </div>
         <div class="block">
@@ -506,8 +513,8 @@
           <div>
             <h3>SVG and PNG export</h3>
             <p>Axes, legends and labels are SVG drawn
-            over the canvas, so the text stays sharp, and every export keeps them in place. One
-            component is limited by its upstream engine: the igv.js viewer exports SVG only.
+            over the canvas, so the text stays sharp, and every export keeps them in place. The
+            igv.js viewer draws no canvas of its own, so its PNG is drawn from its SVG view.
             <a href="https://www.samuelbharti.com/plotomics/js/interfaces/plotomics_core.PlotomicsInstance.html">See the export methods</a>.</p>
           </div>
         </div>
@@ -1095,7 +1102,7 @@ createVolcano(el, { data: { columns: { x, y } } });</code></pre>
     <section id="citing" aria-labelledby="citing-title">
       <h2 id="citing-title">Citing plotomics</h2>
       <p>If plotomics contributed to work you publish, please cite it:</p>
-      <p class="cite">Bharti, S. (2026). plotomics: High-Performance Bioinformatics Visualizations.
+      <p class="cite">Bharti, S. (2026). plotomics: GPU-Accelerated Interactive Bioinformatics Plots.
         Zenodo. <a href="https://doi.org/10.5281/zenodo.21926306">https://doi.org/10.5281/zenodo.21926306</a></p>
       <div class="codeblock">
         <div class="code-bar"><span>BibTeX</span>
@@ -1106,7 +1113,7 @@ createVolcano(el, { data: { columns: { x, y } } });</code></pre>
         </div>
 <pre><code>@software{bharti_plotomics,
   author    = {Bharti, Samuel},
-  title     = {plotomics: High-Performance Bioinformatics Visualizations},
+  title     = {plotomics: GPU-Accelerated Interactive Bioinformatics Plots},
   year      = {2026},
   publisher = {Zenodo},
   doi       = {10.5281/zenodo.21926306},
