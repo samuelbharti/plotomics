@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import clonesFile from "../../../docs/data/aml1-clones.json";
 import {
   type Aml1Clones,
+  aml1Drivers,
   aml1Fishplot,
   fishplotScale,
 } from "../../dev/real-data.js";
@@ -321,6 +322,98 @@ describe("fishplot of AML1", () => {
     expect(Object.values(treeOpacity(el))).toEqual(["1", "1", "1", "1", "1"]);
   });
 
+  it("shows the driver genes of a clone after its id in the tree and in the tooltip", () => {
+    const notesOf = (el: HTMLElement) => {
+      const out: Record<string, string> = {};
+      for (const t of el.querySelectorAll("[data-clone-note]")) {
+        const id = t.parentElement?.getAttribute("data-clone") as string;
+        out[id] = t.textContent ?? "";
+      }
+      return out;
+    };
+    const idsOf = (el: HTMLElement) =>
+      Array.from(
+        el.querySelectorAll("[data-fish-tree] [data-clone] text:first-of-type"),
+      ).map((t) => t.textContent);
+    // The genes come from the driver column of the AML1 variants.
+    expect(aml1Drivers(aml1)).toEqual([
+      "SMC3, PTPRT",
+      null,
+      null,
+      null,
+      "MYO18B, ETV6",
+    ]);
+    for (const [w, h] of [
+      [900, 560],
+      [640, 480],
+    ] as const) {
+      const el = container(w, h);
+      const fish = draw(el);
+      expect(notesOf(el)).toEqual({ "1": "SMC3, PTPRT", "5": "MYO18B, ETV6" });
+      // Every clone keeps its id, and each annotation follows its id
+      // inside the plot.
+      expect(idsOf(el)).toEqual(["1", "2", "3", "4", "5"]);
+      const frame = el.getBoundingClientRect();
+      for (const t of el.querySelectorAll("[data-clone-note]")) {
+        const id = t.parentElement?.querySelector("text") as SVGTextElement;
+        const a = id.getBoundingClientRect();
+        const b = t.getBoundingClientRect();
+        expect(b.left).toBeGreaterThan(a.right);
+        expect(Math.abs(b.top - a.top)).toBeLessThan(1);
+        expect(b.right).toBeLessThanOrEqual(frame.right + 0.5);
+      }
+      expect(overlaps(el)).toEqual([]);
+      fish.destroy();
+      instances = instances.filter((i) => i !== fish);
+      el.remove();
+    }
+    // The tooltip of clone 5, from the tree.
+    const el = container();
+    const fish = draw(el);
+    const node = el.querySelector(
+      '[data-fish-tree] [data-clone="5"] circle:last-child',
+    ) as SVGCircleElement;
+    const nb = node.getBoundingClientRect();
+    const eb = el.getBoundingClientRect();
+    move(
+      el,
+      nb.left + nb.width / 2 - eb.left,
+      nb.top + nb.height / 2 - eb.top,
+      node,
+    );
+    expect(tipText(el)).toContain("MYO18B, ETV6");
+    // A text longer than the room before the next node of its level is cut
+    // short in the tree, and the tooltip shows all of it.
+    const plot = aml1Fishplot(aml1);
+    const all = aml1Drivers(aml1).filter(Boolean).join(", ");
+    fish.setData({
+      ...plot.data,
+      columns: {
+        ...plot.data.columns,
+        annotation: [null, all, null, null, null],
+      },
+    });
+    const cut = notesOf(el)["2"] ?? "";
+    expect(cut.endsWith("\u2026")).toBe(true);
+    expect(all.startsWith(cut.slice(0, -1))).toBe(true);
+    expect(overlaps(el)).toEqual([]);
+    const two = el.querySelector(
+      '[data-fish-tree] [data-clone="2"] circle:last-child',
+    ) as SVGCircleElement;
+    const tb = two.getBoundingClientRect();
+    move(
+      el,
+      tb.left + tb.width / 2 - eb.left,
+      tb.top + tb.height / 2 - eb.top,
+      two,
+    );
+    expect(tipText(el)).toContain(all);
+    // New data with no annotations draws none.
+    const { annotation: _, ...bare } = plot.data.columns;
+    fish.setData({ ...plot.data, columns: bare });
+    expect(notesOf(el)).toEqual({});
+  });
+
   it("keeps its text clear of other text at every font size, width and legend place", () => {
     const sizes = [12, 14, 16, 20];
     const places = ["right", "top", "bottom", "none"] as const;
@@ -461,11 +554,13 @@ describe("fishplot scale test", () => {
       }
       const hover = (performance.now() - t1) / moves;
       const labels = el.querySelectorAll("[data-time]").length;
+      const notes = el.querySelectorAll("[data-clone-note]").length;
       console.log(
         `fishplot scale, font ${fontSize}: made in ${made.toFixed(0)} ms, ` +
           `${hover.toFixed(2)} ms a move, ${named} of ${moves} moves named a clone, ` +
-          `${labels} time labels`,
+          `${labels} time labels, ${notes} annotations in the tree`,
       );
+      expect(notes).toBeGreaterThan(0);
       expect(named).toBeGreaterThan(moves * 0.8);
       expect(hover).toBeLessThan(16);
       expect(labels).toBeGreaterThan(4);

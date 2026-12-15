@@ -100,6 +100,68 @@ def test_a_missing_numeric_parent_is_the_founding_clone(parents):
     assert w.data["columns"]["parent"] == ["", "A", "A", "C", "D"]
 
 
+# The genes of the driver mutations of clones 1 and 5 in clonevol's
+# data(aml1).
+DRIVERS = ["SMC3, PTPRT", None, None, None, "MYO18B, ETV6"]
+
+
+@pytest.mark.parametrize(
+    "annotations",
+    [
+        ["SMC3, PTPRT", None, "", " ", "MYO18B, ETV6"],
+        ["SMC3, PTPRT", np.nan, None, None, "MYO18B, ETV6"],
+        {"5": "MYO18B, ETV6", "1": "SMC3, PTPRT"},
+        {5: "MYO18B, ETV6", 1: "SMC3, PTPRT"},
+        pd.Series(["SMC3, PTPRT", "MYO18B, ETV6"], index=["1", "5"]),
+        pd.Series(DRIVERS),
+        np.array(DRIVERS, dtype=object),
+    ],
+)
+def test_annotations_go_by_row_or_by_clone_id(annotations):
+    w = Fishplot(aml1_frame(), PARENTS, annotations=annotations)
+    assert w.data["columns"]["annotation"] == DRIVERS
+
+
+def test_annotations_from_a_gene_and_a_cluster_column():
+    variants = pd.DataFrame(
+        {
+            "cluster": ["1", "1", "2", "5", "5"],
+            "gene": ["SMC3", "PTPRT", "-", "MYO18B", "ETV6"],
+            "driver": [True, True, False, True, True],
+        }
+    )
+    genes = (
+        variants[variants["driver"]]
+        .groupby("cluster", sort=False)["gene"]
+        .agg(", ".join)
+    )
+    w = Fishplot(aml1_frame(), PARENTS, annotations=genes)
+    assert w.data["columns"]["annotation"] == DRIVERS
+    assert "annotation" not in Fishplot(aml1_frame(), PARENTS).data["columns"]
+    one = Fishplot([[100]], [None], annotations="SMC3, PTPRT")
+    assert one.data["columns"]["annotation"] == ["SMC3, PTPRT"]
+
+
+@pytest.mark.parametrize(
+    ("annotations", "message"),
+    [
+        ({"9": "ETV6"}, "`annotations` names 9, not among `clones`"),
+        (
+            pd.Series(["SMC3", "PTPRT"], index=["1", "1"]),
+            r"`annotations` names clone\(s\) 1 more than once",
+        ),
+        (
+            ["SMC3", "ETV6"],
+            r"`annotations` has 2 entries; it has to have one per clone \(5\)",
+        ),
+        (3, "`annotations` has to be text"),
+    ],
+)
+def test_annotations_stop_on_names_that_are_not_clones(annotations, message):
+    with pytest.raises(ValueError, match=message):
+        Fishplot(aml1_frame(), PARENTS, annotations=annotations)
+
+
 def test_fishplot_takes_ids_labels_times_colours_and_options():
     w = Fishplot(
         np.array(AML1),

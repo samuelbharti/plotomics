@@ -934,7 +934,26 @@ export function lamlSpectra(
   };
 }
 
-/** The clones of AML1 in its primary tumour and its relapse, as clonevol infers them. */
+/**
+ * The genes of the driver mutations of each AML1 clone, in the order of
+ * the variants, from the cluster and the driver columns of the variants;
+ * null for a clone with none.
+ */
+export function aml1Drivers(a: Aml1Clones): (string | null)[] {
+  const genes = new Map<string, string[]>();
+  a.variants.cluster.forEach((cluster, k) => {
+    if (!a.variants.driver[k]) return;
+    const list = genes.get(cluster) ?? [];
+    list.push(a.variants.gene[k] as string);
+    genes.set(cluster, list);
+  });
+  return a.clones.id.map((id) => genes.get(id)?.join(", ") ?? null);
+}
+
+/**
+ * The clones of AML1 in its primary tumour and its relapse, as clonevol
+ * infers them, each with the genes of its driver mutations.
+ */
 export function aml1Fishplot(a: Aml1Clones): Plot<FishplotOptions> {
   return {
     data: {
@@ -943,6 +962,7 @@ export function aml1Fishplot(a: Aml1Clones): Plot<FishplotOptions> {
         parent: a.clones.parent.map((p) => p ?? ""),
         fraction: a.clones.fraction.flat(),
         color: a.clones.color,
+        annotation: aml1Drivers(a),
       },
       meta: { times: a.sampleNames },
     },
@@ -1221,7 +1241,9 @@ export function cohortScale(l: Laml, n = 1200): Plot<OncoplotOptions> {
  * parent that moves the way the share of one AML1 clone moves from the
  * primary tumour to the relapse, with jitter, over a stretch of time
  * points. Where the children of a clone would hold more than 90% of it,
- * they are scaled down to fit.
+ * they are scaled down to fit. Each clone carries the driver genes of the
+ * AML1 clone whose share it takes, and the founding clone those of the
+ * AML1 founding clone.
  */
 export function fishplotScale(
   a: Aml1Clones,
@@ -1229,8 +1251,11 @@ export function fishplotScale(
   t = 40,
 ): Plot<FishplotOptions> {
   const { id, parent: parents, fraction } = a.clones;
-  // The share of its parent each AML1 clone holds in each sample.
+  const drivers = aml1Drivers(a);
+  // The share of its parent each AML1 clone holds in each sample, and the
+  // driver genes of that clone.
   const shares: [number, number][] = [];
+  const shareNotes: (string | null)[] = [];
   parents.forEach((p, i) => {
     const q = p === null ? -1 : id.indexOf(p);
     if (q < 0) return;
@@ -1239,7 +1264,10 @@ export function fishplotScale(
     const of = (k: number) =>
       (g[k] as number) > 0 ? (f[k] as number) / (g[k] as number) : 0;
     shares.push([of(0), of(1)]);
+    shareNotes.push(drivers[i] ?? null);
   });
+  const notes: (string | null)[] = Array.from({ length: n }, () => null);
+  notes[0] = drivers[parents.indexOf(null)] ?? null;
   const r = seededRandom(83);
   const z = normals(89);
   const jitter = (s: number) => Math.min(1, Math.max(0, s + 0.08 * z()));
@@ -1261,10 +1289,9 @@ export function fishplotScale(
     const from = birth[p] as number;
     const b = Math.min(t - 2, from + 1 + Math.floor(r() * (t - from) * 0.5));
     birth[k] = b;
-    const [s0, s1] = shares[Math.floor(r() * shares.length)] as [
-      number,
-      number,
-    ];
+    const pick = Math.floor(r() * shares.length);
+    const [s0, s1] = shares[pick] as [number, number];
+    notes[k] = shareNotes[pick] ?? null;
     const start = jitter(s0);
     const end = jitter(s1);
     const stretch = 2 + Math.floor(r() * 12);
@@ -1308,6 +1335,7 @@ export function fishplotScale(
         fraction: f.flatMap((row) =>
           Array.from(row, (v) => Math.floor(v * 1000) / 1000),
         ),
+        annotation: notes,
       },
       meta: { times: Array.from({ length: t }, (_, j) => String(j + 1)) },
     },

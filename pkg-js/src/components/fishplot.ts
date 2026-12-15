@@ -13,7 +13,9 @@
  * from a point at the time point before.
  *
  * Beside the shapes, a clone tree shows which clone descends from which,
- * the founding clone at the top, and a legend names the clones. Hovering a
+ * the founding clone at the top, and a legend names the clones. A clone
+ * can carry a short text, such as the genes of its driver mutations, shown
+ * after its id in the tree where it has room and in the tooltip. Hovering a
  * clone in the shapes or the tree picks out the clone and its descendants
  * in both and in the legend, and the tooltip gives the clone's fraction at
  * each time point. Hovering a legend entry does the same. A click keeps the
@@ -33,6 +35,10 @@
  *   more, the drawing scales them down to fit, with a warning
  * - `columns.color`     `string[]`  optional colour per clone; the theme's
  *   categorical palette by default
+ * - `columns.annotation` `string[]` optional text per clone, such as the
+ *   genes of its driver mutations; null or "" for none. The tree shows it
+ *   after the id of the clone, cut short with an ellipsis where the room
+ *   ends, and the tooltip shows all of it
  * - `meta.times`        `string[]`  the label of each time point (required)
  * - `meta.timeValues`   `number[]`  optional numeric times, increasing,
  *   that place the time points; evenly spaced without them
@@ -131,6 +137,8 @@ const TITLE_GAP = 6;
 const LEGEND_SHARE = 0.3;
 /** The share of the width the tree takes, and its narrowest and widest, in px. */
 const TREE_SHARE = 0.22;
+/** The share of the width the tree takes when the clones carry annotations. */
+const TREE_SHARE_NOTES = 0.28;
 const TREE_MIN = 120;
 const TREE_MAX = 280;
 /** The share of the column height the legend may take above the tree. */
@@ -141,6 +149,13 @@ const ROW_SHARE = 0.25;
 const MIN_FISH_WIDTH = 160;
 /** Space between two columns of samples along the time axis, in px. */
 const SAMPLE_STEP = 2;
+/** Space between the id of a clone and its annotation in the tree, in px. */
+const NOTE_GAP = 6;
+/**
+ * The most of the width of the tree that the room right of the nodes for
+ * the annotations takes.
+ */
+const NOTE_SHARE = 0.5;
 /** Space between a tree node and its label, in px. */
 const NODE_LABEL_GAP = 4;
 /** Space kept between a tree label and what is next to it, in px. */
@@ -612,11 +627,15 @@ interface Rect {
   height: number;
 }
 
-/** A node of the drawn tree, and its label when it has room. */
+/** A node of the drawn tree, and its label and annotation when they have room. */
 interface TreeNode {
   x: number;
   y: number;
   label: string | null;
+  /** The annotation as drawn, cut short where the room ends; null for none. */
+  note: string | null;
+  /** Where the annotation starts. */
+  noteX: number;
 }
 
 const createUntitled: PlotomicsFactory<FishplotOptions> = (el, initial) => {
@@ -649,6 +668,7 @@ const createUntitled: PlotomicsFactory<FishplotOptions> = (el, initial) => {
   let warned = "";
   // The layout, made again on a resize or on new options or data.
   let colours: string[] = [];
+  let notes: (string | null)[] = [];
   let fish: Rect = { x: 0, y: 0, width: 0, height: 0 };
   let tree: Rect | null = null;
   let nodes: TreeNode[] = [];
@@ -716,6 +736,17 @@ const createUntitled: PlotomicsFactory<FishplotOptions> = (el, initial) => {
     });
   }
 
+  /** The annotation of each clone, trimmed; null for none. */
+  function cloneNotes(): (string | null)[] {
+    const n = clones?.ids.length ?? 0;
+    const given = data.columns.annotation as ArrayLike<unknown> | undefined;
+    return Array.from({ length: n }, (_, i) => {
+      const v = given?.[i];
+      const s = v === null || v === undefined ? "" : String(v).trim();
+      return s ? s : null;
+    });
+  }
+
   function textWidth(s: string, size = sizes.label): number {
     return measureText(s, size, theme.fontFamily);
   }
@@ -738,6 +769,7 @@ const createUntitled: PlotomicsFactory<FishplotOptions> = (el, initial) => {
     tree = null;
     nodes = [];
     colours = cloneColours();
+    notes = cloneNotes();
     fish = { x: 0, y: 0, width: 0, height: 0 };
     if (!(width > 0 && height > 0)) return;
     const position = c ? opts.legendPosition : "none";
@@ -770,9 +802,12 @@ const createUntitled: PlotomicsFactory<FishplotOptions> = (el, initial) => {
     const legendColumn = legendBox?.position === "right" ? legendBox.width : 0;
     let column = legendColumn;
     if (wantTree) {
+      const share = notes.some((t) => t !== null)
+        ? TREE_SHARE_NOTES
+        : TREE_SHARE;
       const treeWidth = Math.min(
         TREE_MAX,
-        Math.max(TREE_MIN, Math.floor(width * TREE_SHARE)),
+        Math.max(TREE_MIN, Math.floor(width * share)),
       );
       column = Math.max(column, treeWidth);
       // No room for the tree: the shapes keep the width.
@@ -883,19 +918,12 @@ const createUntitled: PlotomicsFactory<FishplotOptions> = (el, initial) => {
     const rowGap = area.height / levels;
     const colGap = area.width / Math.max(1, unit.leaves);
     nodeRadius = Math.max(1.5, Math.min(7, rowGap / 4, colGap * 0.4));
-    const innerX = area.x + nodeRadius;
-    const innerW = Math.max(0, area.width - 2 * nodeRadius);
-    nodes = c.ids.map((_, i) => ({
-      x: innerX + (unit.x[i] as number) * innerW,
-      y: area.y + (unit.y[i] as number) * area.height,
-      label: null,
-    }));
     // A label goes right of its node. It has room when it ends before the
     // next node of its level and the edge of the panel, and when half the
     // gap between levels holds half a line, so it clears the edges that run
     // across between the levels.
     const lineHalf = ((ASCENT + DESCENT) * sizes.label) / 2;
-    if (rowGap / 2 < lineHalf + TREE_GAP) return;
+    const labelled = rowGap / 2 >= lineHalf + TREE_GAP;
     const byLevel = new Map<number, number[]>();
     for (let i = 0; i < c.ids.length; i += 1) {
       const d = c.depth[i] as number;
@@ -903,9 +931,64 @@ const createUntitled: PlotomicsFactory<FishplotOptions> = (el, initial) => {
       list.push(i);
       byLevel.set(d, list);
     }
+    for (const list of byLevel.values()) {
+      list.sort((a, b) => (unit.x[a] as number) - (unit.x[b] as number));
+    }
+    const innerX = area.x + nodeRadius;
+    const whole = Math.max(0, area.width - 2 * nodeRadius);
+    // With annotations, the nodes draw closer together to leave room at the
+    // right for the id and the annotation of the last node of each level,
+    // up to NOTE_SHARE of the width of the tree, and never so close that
+    // the id of a node loses the room it has before the next node of its
+    // level.
+    let reserve = 0;
+    if (labelled && notes.some((t) => t !== null)) {
+      let most = whole;
+      for (const list of byLevel.values()) {
+        for (let k = 0; k + 1 < list.length; k += 1) {
+          const i = list[k] as number;
+          const step =
+            (unit.x[list[k + 1] as number] as number) - (unit.x[i] as number);
+          const need =
+            2 * nodeRadius +
+            NODE_LABEL_GAP +
+            TREE_GAP +
+            textWidth(c.ids[i] as string);
+          // Only a label that has room with the nodes spread out keeps it.
+          if (step > 0 && step * whole >= need) {
+            most = Math.min(most, whole - need / step);
+          }
+        }
+      }
+      for (const list of byLevel.values()) {
+        const i = list[list.length - 1] as number;
+        const note = notes[i];
+        const ux = unit.x[i] as number;
+        if (!note || !(ux > 0)) continue;
+        const need =
+          nodeRadius +
+          NODE_LABEL_GAP +
+          textWidth(c.ids[i] as string) +
+          NOTE_GAP +
+          textWidth(note);
+        reserve = Math.max(
+          reserve,
+          whole - (area.width - nodeRadius - need) / ux,
+        );
+      }
+      reserve = Math.max(0, Math.min(reserve, NOTE_SHARE * area.width, most));
+    }
+    const innerW = Math.max(0, whole - reserve);
+    nodes = c.ids.map((_, i) => ({
+      x: innerX + (unit.x[i] as number) * innerW,
+      y: area.y + (unit.y[i] as number) * area.height,
+      label: null,
+      note: null,
+      noteX: 0,
+    }));
+    if (!labelled) return;
     const panelRight = area.x + area.width;
     for (const list of byLevel.values()) {
-      list.sort((a, b) => (nodes[a] as TreeNode).x - (nodes[b] as TreeNode).x);
       list.forEach((i, k) => {
         const node = nodes[i] as TreeNode;
         const text = c.ids[i] as string;
@@ -915,7 +998,19 @@ const createUntitled: PlotomicsFactory<FishplotOptions> = (el, initial) => {
           next === undefined
             ? panelRight
             : (nodes[next] as TreeNode).x - nodeRadius - TREE_GAP;
-        if (start + textWidth(text) <= limit) node.label = text;
+        const end = start + textWidth(text);
+        if (end > limit) return;
+        node.label = text;
+        // The annotation follows the id, cut short where the room ends, and
+        // left out when fewer than three of its characters would show.
+        const note = notes[i];
+        if (!note) return;
+        const x = end + NOTE_GAP;
+        const shown = fitText(note, limit - x, sizes.label, theme.fontFamily);
+        if (shown === note || shown.length >= 4) {
+          node.note = shown;
+          node.noteX = x;
+        }
       });
     }
   }
@@ -1128,6 +1223,17 @@ const createUntitled: PlotomicsFactory<FishplotOptions> = (el, initial) => {
           ),
         );
       }
+      if (n.note) {
+        const note = text(
+          n.noteX,
+          n.y + 0.35 * sizes.label,
+          n.note,
+          theme.muted,
+          "start",
+        );
+        note.setAttribute("data-clone-note", "");
+        item.appendChild(note);
+      }
       // A target a little larger than the node takes the pointer.
       const hit = document.createElementNS(SVG_NS, "circle");
       hit.setAttribute("cx", String(n.x));
@@ -1186,7 +1292,10 @@ const createUntitled: PlotomicsFactory<FishplotOptions> = (el, initial) => {
     return hit;
   }
 
-  /** The tooltip of a clone: its parent and its fraction at each time point. */
+  /**
+   * The tooltip of a clone: its parent, its annotation and its fraction at
+   * each time point.
+   */
   function cloneTip(i: number): string {
     const c = clones as Clones;
     const labels = timeLabels();
@@ -1196,6 +1305,8 @@ const createUntitled: PlotomicsFactory<FishplotOptions> = (el, initial) => {
         `<b>${esc(c.ids[i] as string)}</b>`,
       p < 0 ? "founding clone" : `parent: ${esc(c.ids[p] as string)}`,
     ];
+    const note = notes[i];
+    if (note) rows.push(esc(note));
     for (let t = 0; t < c.times; t += 1) {
       const v = c.fraction[i * c.times + t] as number;
       const shown = Number.isFinite(v)

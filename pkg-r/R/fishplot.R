@@ -7,7 +7,9 @@
 #' inside its parent, so the shapes nest the way the clones descend from
 #' each other, and between time points the heights change along a smooth
 #' curve. A clone tree beside the shapes shows which clone descends from
-#' which, and a legend names the clones.
+#' which, and a legend names the clones. A clone can carry a short text,
+#' such as the genes of its driver mutations, shown after its id in the tree
+#' and in the tooltip.
 #'
 #' Hovering a clone, in the shapes, the tree or the legend, picks out the
 #' clone and its descendants and fades the others, and the tooltip gives its
@@ -39,6 +41,12 @@
 #'   increasing. `NULL` (the default) spaces the time points evenly.
 #' @param colors Optional colour of each clone, one per row. `NULL` takes the
 #'   colours of `theme$categorical` in the order of the rows.
+#' @param annotations Optional text for each clone, such as the genes of its
+#'   driver mutations: a character vector with one entry per row, or a named
+#'   one whose names are clone ids, where a clone left out has none. `NA` or
+#'   `""` is none. The tree shows the text after the id of the clone, cut
+#'   short with an ellipsis where the room ends, and the tooltip shows all
+#'   of it.
 #' @param show_tree Draw the clone tree beside the shapes: `TRUE` (the
 #'   default) or `FALSE`. On a plot too narrow for it the tree is left out.
 #' @param shape How the heights change between time points: `"spline"`
@@ -71,7 +79,8 @@
 #' @examples
 #' # AML1, a relapsed acute myeloid leukaemia (Ding et al. 2012), with the
 #' # clones that clonevol finds in its primary tumour and its relapse: the
-#' # cell fraction of each clone in percent.
+#' # cell fraction of each clone in percent, and the genes of the driver
+#' # mutations of clones 1 and 5 in clonevol's data(aml1).
 #' fractions <- rbind(
 #'   "1" = c(primary = 100, relapse = 100),
 #'   "2" = c(51.917, 0),
@@ -81,6 +90,7 @@
 #' )
 #' fishplot(fractions,
 #'   parents = c(NA, "1", "1", "3", "4"),
+#'   annotations = c("1" = "SMC3, PTPRT", "5" = "MYO18B, ETV6"),
 #'   title = "Clonal evolution of a relapsed leukaemia",
 #'   subtitle = "AML1, primary tumour and relapse, five clones"
 #' )
@@ -98,6 +108,7 @@ fishplot <- function(fractions,
                      times = NULL,
                      time_values = NULL,
                      colors = NULL,
+                     annotations = NULL,
                      show_tree = TRUE,
                      shape = c("spline", "polygon"),
                      pad_left = 0.25,
@@ -159,6 +170,9 @@ fishplot <- function(fractions,
       ), call. = FALSE)
     }
     columns$color <- bv_colour(as.character(unname(colors)))
+  }
+  if (!is.null(annotations)) {
+    columns$annotation <- fishplot_annotations(annotations, clones)
   }
 
   if (!is.numeric(pad_left) || length(pad_left) != 1L ||
@@ -246,6 +260,51 @@ fishplot_ids <- function(clones, n) {
     ), call. = FALSE)
   }
   clones
+}
+
+#' The text of each clone, NA for none, or a clear error
+#'
+#' Takes one entry per clone in the order of the rows, or entries named by
+#' clone id.
+#' @noRd
+fishplot_annotations <- function(annotations, clones) {
+  n <- length(clones)
+  nm <- names(annotations)
+  if (!is.atomic(annotations)) {
+    stop(paste0(
+      "`annotations` has to be a vector of text: one entry per clone, or ",
+      "entries named by clone id."
+    ), call. = FALSE)
+  }
+  text <- as.character(annotations)
+  if (!is.null(nm) && all(!is.na(nm) & nm != "")) {
+    unknown <- unique(nm[!(nm %in% clones)])
+    if (length(unknown) > 0L) {
+      stop(sprintf(
+        "`annotations` names %s, not among `clones`.",
+        paste(unknown, collapse = ", ")
+      ), call. = FALSE)
+    }
+    twice <- unique(nm[duplicated(nm)])
+    if (length(twice) > 0L) {
+      stop(sprintf(
+        "`annotations` names clone(s) %s more than once.",
+        paste(twice, collapse = ", ")
+      ), call. = FALSE)
+    }
+    out <- rep(NA_character_, n)
+    out[match(nm, clones)] <- text
+  } else {
+    if (length(text) != n) {
+      stop(sprintf(paste0(
+        "`annotations` has %d entries; it has to have one per clone (%d), ",
+        "or names that are clone ids."
+      ), length(text), n), call. = FALSE)
+    }
+    out <- text
+  }
+  out[!is.na(out) & trimws(out) == ""] <- NA_character_
+  out
 }
 
 #' The row of each clone's parent, NA for the founding clone

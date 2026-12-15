@@ -105,8 +105,11 @@ const MAKERS: Record<string, (el: HTMLElement) => Promise<Plot>> = {
   },
   fishplot: async (el) => {
     const f = aml1Fishplot(await loadClones());
+    // The driver genes of the clones need more room than the tree of a
+    // card has, so the card leaves them to the demo.
+    const { annotation: _, ...columns } = f.data.columns;
     return createFishplot(el, {
-      data: f.data,
+      data: { ...f.data, columns },
       options: { ...f.options, legendPosition: "none" },
     });
   },

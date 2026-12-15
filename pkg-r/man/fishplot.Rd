@@ -11,6 +11,7 @@ fishplot(
   times = NULL,
   time_values = NULL,
   colors = NULL,
+  annotations = NULL,
   show_tree = TRUE,
   shape = c("spline", "polygon"),
   pad_left = 0.25,
@@ -56,6 +57,13 @@ increasing. \code{NULL} (the default) spaces the time points evenly.}
 
 \item{colors}{Optional colour of each clone, one per row. \code{NULL} takes the
 colours of \code{theme$categorical} in the order of the rows.}
+
+\item{annotations}{Optional text for each clone, such as the genes of its
+driver mutations: a character vector with one entry per row, or a named
+one whose names are clone ids, where a clone left out has none. \code{NA} or
+\code{""} is none. The tree shows the text after the id of the clone, cut
+short with an ellipsis where the room ends, and the tooltip shows all
+of it.}
 
 \item{show_tree}{Draw the clone tree beside the shapes: \code{TRUE} (the
 default) or \code{FALSE}. On a plot too narrow for it the tree is left out.}
@@ -113,7 +121,9 @@ its mutations, the cells of its descendants included. Each clone sits
 inside its parent, so the shapes nest the way the clones descend from
 each other, and between time points the heights change along a smooth
 curve. A clone tree beside the shapes shows which clone descends from
-which, and a legend names the clones.
+which, and a legend names the clones. A clone can carry a short text,
+such as the genes of its driver mutations, shown after its id in the tree
+and in the tooltip.
 }
 \details{
 Hovering a clone, in the shapes, the tree or the legend, picks out the
@@ -126,7 +136,8 @@ are an SVG overlay.
 \examples{
 # AML1, a relapsed acute myeloid leukaemia (Ding et al. 2012), with the
 # clones that clonevol finds in its primary tumour and its relapse: the
-# cell fraction of each clone in percent.
+# cell fraction of each clone in percent, and the genes of the driver
+# mutations of clones 1 and 5 in clonevol's data(aml1).
 fractions <- rbind(
   "1" = c(primary = 100, relapse = 100),
   "2" = c(51.917, 0),
@@ -136,6 +147,7 @@ fractions <- rbind(
 )
 fishplot(fractions,
   parents = c(NA, "1", "1", "3", "4"),
+  annotations = c("1" = "SMC3, PTPRT", "5" = "MYO18B, ETV6"),
   title = "Clonal evolution of a relapsed leukaemia",
   subtitle = "AML1, primary tumour and relapse, five clones"
 )

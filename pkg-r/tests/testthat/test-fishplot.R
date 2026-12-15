@@ -69,6 +69,57 @@ test_that("a numeric parent of NA is the founding clone, as 0 is", {
                "or 0 or NA for the founding clone; got Inf")
 })
 
+test_that("annotations go by row or by clone id", {
+  f <- aml1_fractions()
+  p <- c(NA, "1", "1", "3", "4")
+  # The genes of the driver mutations of clones 1 and 5 in clonevol's
+  # data(aml1).
+  want <- c("SMC3, PTPRT", NA, NA, NA, "MYO18B, ETV6")
+  w <- fishplot(f, parents = p, annotations = c(
+    "SMC3, PTPRT", NA, "", " ", "MYO18B, ETV6"
+  ))
+  expect_identical(w$x$data$columns$annotation, want)
+  expect_match(
+    fish_json(w),
+    '"annotation":["SMC3, PTPRT",null,null,null,"MYO18B, ETV6"]',
+    fixed = TRUE
+  )
+  w <- fishplot(f, parents = p, annotations = c(
+    "5" = "MYO18B, ETV6", "1" = "SMC3, PTPRT"
+  ))
+  expect_identical(w$x$data$columns$annotation, want)
+  # As tapply() gives them, from a gene and a cluster column.
+  genes <- tapply(
+    c("SMC3", "PTPRT", "MYO18B", "ETV6"), c("1", "1", "5", "5"),
+    paste, collapse = ", "
+  )
+  w <- fishplot(f, parents = p, annotations = genes)
+  expect_identical(w$x$data$columns$annotation, want)
+  # A factor, and none.
+  w <- fishplot(f, parents = p, annotations = factor(want))
+  expect_identical(w$x$data$columns$annotation, want)
+  expect_null(fishplot(f, parents = p)$x$data$columns$annotation)
+  # One clone.
+  one <- fishplot(rbind("1" = c(a = 100)), parents = NA,
+                  annotations = "SMC3, PTPRT")
+  expect_match(fish_json(one), '"annotation":["SMC3, PTPRT"]', fixed = TRUE)
+})
+
+test_that("annotations stop on names that are not clones and on a wrong length", {
+  f <- aml1_fractions()
+  p <- c(NA, "1", "1", "3", "4")
+  expect_error(fishplot(f, parents = p, annotations = c("9" = "ETV6")),
+               "`annotations` names 9, not among `clones`")
+  expect_error(
+    fishplot(f, parents = p, annotations = c("1" = "SMC3", "1" = "PTPRT")),
+    "`annotations` names clone\\(s\\) 1 more than once"
+  )
+  expect_error(fishplot(f, parents = p, annotations = c("SMC3", "ETV6")),
+               "`annotations` has 2 entries; it has to have one per clone \\(5\\)")
+  expect_error(fishplot(f, parents = p, annotations = list("SMC3")),
+               "`annotations` has to be a vector of text")
+})
+
 test_that("fishplot() takes ids, labels, times, colours and options", {
   f <- unname(aml1_fractions())
   w <- fishplot(f,

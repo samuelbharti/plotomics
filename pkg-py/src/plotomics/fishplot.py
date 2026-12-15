@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+from collections import Counter
 from typing import Any, Literal
 
 import numpy as np
@@ -34,6 +35,8 @@ class Fishplot(PlotomicsWidget):
     the clones descend from each other, and between time points the
     heights change along a smooth curve. A clone tree beside the shapes
     shows which clone descends from which, and a legend names the clones.
+    A clone can carry a short text, such as the genes of its driver
+    mutations, shown after its id in the tree and in the tooltip.
 
     Hovering a clone, in the shapes, the tree or the legend, picks out the
     clone and its descendants and fades the others, and the tooltip gives
@@ -74,6 +77,13 @@ class Fishplot(PlotomicsWidget):
     colors:
         Optional colour of each clone, one per row. None takes the colours
         of ``theme["categorical"]`` in the order of the rows.
+    annotations:
+        Optional text for each clone, such as the genes of its driver
+        mutations: a list with one entry per row, or a dict, or a pandas
+        ``Series`` with an index of text, keyed by clone id, where a clone
+        left out has none. None, NaN or ``""`` is none. The tree shows the
+        text after the id of the clone, cut short with an ellipsis where the
+        room ends, and the tooltip shows all of it.
     show_tree:
         Draw the clone tree beside the shapes. On a plot too narrow for it
         the tree is left out.
@@ -121,6 +131,15 @@ class Fishplot(PlotomicsWidget):
     ...     index=["1", "2", "3", "4", "5"],
     ... )
     >>> Fishplot(fractions, [None, "1", "1", "3", "4"])  # doctest: +SKIP
+
+    The genes of the driver mutations of clones 1 and 5 in clonevol's
+    ``data(aml1)``, after the id of each clone:
+
+    >>> Fishplot(
+    ...     fractions,
+    ...     [None, "1", "1", "3", "4"],
+    ...     annotations={"1": "SMC3, PTPRT", "5": "MYO18B, ETV6"},
+    ... )  # doctest: +SKIP
     """
 
     _esm = STATIC / "fishplot.js"
@@ -134,6 +153,7 @@ class Fishplot(PlotomicsWidget):
         times: Any = None,
         time_values: Any = None,
         colors: Any = None,
+        annotations: Any = None,
         show_tree: bool = True,
         shape: Literal["spline", "polygon"] = "spline",
         pad_left: float = 0.25,
@@ -181,6 +201,8 @@ class Fishplot(PlotomicsWidget):
                     f"colour per clone ({n})."
                 )
             columns["color"] = text
+        if annotations is not None:
+            columns["annotation"] = _annotations(annotations, ids)
 
         options: dict[str, Any] = {
             "showTree": _require_flag(show_tree, "show_tree"),
@@ -294,6 +316,55 @@ def _is_number(v: Any) -> bool:
     return isinstance(v, (int, float, np.integer, np.floating)) and not isinstance(
         v, (bool, np.bool_)
     )
+
+
+def _annotations(annotations: Any, ids: list[str]) -> list[str | None]:
+    """The text of each clone, None for none, or a clear error.
+
+    Takes one entry per clone in the order of the rows, or a dict or a
+    ``Series`` with an index of text keyed by clone id, as R takes a named
+    vector.
+    """
+    _reject_lazy(annotations)
+    n = len(ids)
+    keyed: dict[str, Any] | None = None
+    if isinstance(annotations, dict):
+        keyed = {str(k): v for k, v in annotations.items()}
+        keys = [str(k) for k in annotations]
+    elif hasattr(annotations, "index") and not hasattr(annotations, "columns"):
+        names = _names(annotations.index)
+        if names is not None:
+            keys = names
+            keyed = dict(zip(names, _as_list(annotations.to_numpy()), strict=True))
+    if keyed is not None:
+        unknown = [k for k in dict.fromkeys(keys) if k not in set(ids)]
+        if unknown:
+            raise ValueError(
+                f"`annotations` names {', '.join(unknown)}, not among `clones`."
+            )
+        twice = [k for k, c in Counter(keys).items() if c > 1]
+        if twice:
+            raise ValueError(
+                f"`annotations` names clone(s) {', '.join(twice)} more than once."
+            )
+        values: list[Any] = [keyed.get(i) for i in ids]
+    else:
+        if isinstance(annotations, (str, bytes)):
+            annotations = [annotations]
+        try:
+            values = list(_as_list(annotations))
+        except TypeError:
+            raise ValueError(
+                "`annotations` has to be text: one entry per clone, or a dict "
+                "keyed by clone id."
+            ) from None
+        if len(values) != n:
+            raise ValueError(
+                f"`annotations` has {len(values)} entries; it has to have one "
+                f"per clone ({n}), or keys that are clone ids."
+            )
+    text = _text_or_none(values)
+    return [None if t is None or not t.strip() else t for t in text]
 
 
 def _is_missing(v: Any) -> bool:
