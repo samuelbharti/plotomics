@@ -1,7 +1,8 @@
 Each SNV of one breast cancer at its distance to the SNV before it, on a
 log axis, coloured by its class on the pyrimidine strand. The runs of
 points far down, a few hundred base pairs from each other, are clusters of
-C>T and C>G on chromosomes 8 and 17.
+C>T and C>G on chromosomes 8 and 17. A bracket over the plot marks each
+kataegis focus, with its chromosome and size.
 
 ```{python}
 from plotomics import Rainfall

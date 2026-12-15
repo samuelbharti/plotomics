@@ -124,7 +124,8 @@ outside the renderer, where you can see them: `oncoplot_memo_sort()`,
 `violin_density()` in Python. `gistic_peaks()`, in R and Python, reads the
 peaks of a GISTIC run for the labels of the GISTIC plot, and
 `manhattan_thin()` keeps the variants of a GWAS that change the picture of
-a Manhattan plot.
+a Manhattan plot. `kataegis()` finds the kataegis foci of a tumour, which
+the rainfall plot marks.
 
 ### Worked example: a 1M-cell Xenium run
 
