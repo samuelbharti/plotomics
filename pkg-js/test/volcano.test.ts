@@ -359,6 +359,69 @@ describe("volcano forced labels", () => {
     expect(spots.slice(0, 9).some((p) => p === null)).toBe(true);
   });
 
+  it("keeps forced labels in a crowd clear of each other when it can", () => {
+    // The 20 hubs of the bulk STRING network at 1000 by 700 px in Verdana
+    // at 16 px: the label, the node and its radius, and the width of the
+    // label. Some of them find no place by every rule, and keep clear of
+    // the other labels by covering another node or crossing a leader line.
+    const hubs: [string, number, number, number, number][] = [
+      ["TP53", 376.1, 253.0, 12.0, 37.1],
+      ["EGFR", 390.9, 326.1, 10.2, 39.9],
+      ["ACTB", 460.0, 308.3, 9.9, 40.0],
+      ["MAPT", 445.9, 263.1, 9.4, 40.9],
+      ["MYC", 375.2, 263.2, 8.9, 32.1],
+      ["PIK3CA", 354.8, 338.8, 8.6, 55.6],
+      ["MAPK3", 356.6, 318.3, 8.5, 51.5],
+      ["STAT3", 351.3, 304.3, 8.5, 46.5],
+      ["HSP90AA1", 402.8, 261.8, 7.9, 79.2],
+      ["MTOR", 371.3, 284.3, 7.8, 43.5],
+      ["PIK3CD", 362.6, 340.6, 7.8, 56.9],
+      ["PTEN", 374.4, 306.2, 7.7, 38.7],
+      ["JUN", 347.6, 280.4, 7.7, 28.8],
+      ["BRCA1", 364.4, 224.2, 7.6, 50.6],
+      ["ITGB1", 441.8, 407.9, 7.5, 46.4],
+      ["STAT1", 319.5, 267.5, 7.5, 46.5],
+      ["RAC1", 427.2, 361.9, 7.5, 40.4],
+      ["BRD4", 389.5, 200.8, 7.5, 41.5],
+      ["ACTG1", 488.8, 300.8, 7.4, 50.5],
+      ["PRKACB", 359.1, 329.5, 7.3, 60.5],
+    ];
+    const items = hubs.map(([, x, y, r, width]) => ({
+      x,
+      y,
+      r,
+      width,
+      force: true,
+    }));
+    const spots = placeLabels(
+      items,
+      { left: 0, top: 0, right: 825, bottom: 616 },
+      14.9,
+      [],
+      { rings: 16, ascent: 15, descent: 3 },
+    );
+    expect(spots.every((s) => s !== null)).toBe(true);
+    type Box = NonNullable<(typeof spots)[number]>["box"];
+    const boxes = spots.map((s) => s?.box as Box);
+    for (let i = 0; i < boxes.length; i += 1) {
+      const a = boxes[i] as Box;
+      // No label covers its own node.
+      const [, x, y, r] = hubs[i] as [string, number, number, number, number];
+      const nx = Math.min(Math.max(x, a.left), a.right);
+      const ny = Math.min(Math.max(y, a.top), a.bottom);
+      expect(Math.hypot(nx - x, ny - y)).toBeGreaterThanOrEqual(r);
+      for (let j = i + 1; j < boxes.length; j += 1) {
+        const b = boxes[j] as Box;
+        const disjoint =
+          a.right <= b.left ||
+          b.right <= a.left ||
+          a.bottom <= b.top ||
+          b.bottom <= a.top;
+        expect(disjoint, `${hubs[i]?.[0]} and ${hubs[j]?.[0]}`).toBe(true);
+      }
+    }
+  });
+
   it("keeps a forced label inside the plot when it can", () => {
     const [spot] = placeLabels(
       [{ x: 190, y: 50, width: 40, force: true }],

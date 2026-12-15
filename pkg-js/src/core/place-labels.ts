@@ -65,11 +65,13 @@ export interface LabelLayoutOptions {
  * and leader lines placed before it, every labelled point and every box in
  * `taken`, such as the reset button. A label set away from its point gets a
  * leader line, which crosses no label and no other leader line. A label
- * with no free place on any ring is left out, unless it is
- * `force`d: it then takes the first place next to its point inside
- * `bounds`, over the labels there. Labels are placed in the order given,
- * so pass the most important first: when the labels do not all fit, the
- * last ones are left out.
+ * with no free place on any ring is left out, unless it is `force`d: it
+ * then tries the rings again, first letting the label cover another point
+ * and its leader line cross another leader line, then keeping clear of the
+ * other labels only, and with no place even so it takes the first place
+ * next to its point inside `bounds`, over the labels there. Labels are
+ * placed in the order given, so pass the most important first: when the
+ * labels do not all fit, the last ones are left out.
  */
 export function placeLabels(
   items: readonly LabelItem[],
@@ -140,33 +142,72 @@ export function placeLabels(
     return out;
   };
 
-  return items.map((it) => {
-    const tries = places(it);
-    let fallback: LabelSpot | null = null;
+  /**
+   * The first place of label `k` that keeps the rules of `level`: 0 keeps
+   * them all; 1 lets the label cover another point and its leader line
+   * cross another leader line; 2 keeps the label clear of the other labels
+   * only. A label never covers its own point.
+   */
+  const find = (
+    k: number,
+    tries: ReturnType<typeof places>,
+    level: number,
+  ): LabelSpot | null => {
+    const it = items[k] as LabelItem;
+    const own = points[k] as (typeof points)[number];
     for (let t = 0; t < tries.length; t += 1) {
       const p = tries[t] as (typeof tries)[number];
       const box = boxAt(p.x, p.y, it.width, p.anchor);
       if (!inside(box)) continue;
-      // A forced label with no free place takes the first place next to
-      // its point inside the bounds.
-      if (t < 8) fallback ??= { ...p, box, leader: null };
       if (placed.some((q) => overlaps(box, q, pad))) continue;
-      if (points.some((q) => circleHitsBox(q, box))) continue;
-      if (leaders.some((l) => segmentHitsBox(l, box, pad))) continue;
+      if (circleHitsBox(own, box)) continue;
+      if (level < 1 && points.some((q) => circleHitsBox(q, box))) continue;
+      if (level < 2 && leaders.some((l) => segmentHitsBox(l, box, pad))) {
+        continue;
+      }
       let leader: LabelSpot["leader"] = null;
       if (t >= 8) {
-        leader = leaderLine(it.x, it.y, Math.max(0, it.r ?? 0), box);
+        const line = leaderLine(it.x, it.y, own.r, box);
         // The line crosses no label, and no other leader line.
-        if (placed.some((q) => segmentHitsBox(leader!, q, 0))) continue;
-        if (leaders.some((l) => segmentsCross(l, leader!))) continue;
-        leaders.push(leader);
+        if (level < 2 && placed.some((q) => segmentHitsBox(line, q, 0))) {
+          continue;
+        }
+        if (level < 1 && leaders.some((l) => segmentsCross(l, line))) {
+          continue;
+        }
+        leader = line;
       }
-      placed.push(box);
       return { ...p, box, leader };
     }
-    if (!it.force || !fallback) return null;
-    placed.push(fallback.box);
-    return fallback;
+    return null;
+  };
+
+  /** The first place next to the point of label `k` inside the bounds. */
+  const nextTo = (
+    k: number,
+    tries: ReturnType<typeof places>,
+  ): LabelSpot | null => {
+    const it = items[k] as LabelItem;
+    for (let t = 0; t < Math.min(8, tries.length); t += 1) {
+      const p = tries[t] as (typeof tries)[number];
+      const box = boxAt(p.x, p.y, it.width, p.anchor);
+      if (inside(box)) return { ...p, box, leader: null };
+    }
+    return null;
+  };
+
+  return items.map((it, k) => {
+    const tries = places(it);
+    let spot = find(k, tries, 0);
+    // A forced label with no free place tries again with fewer rules, and
+    // at last takes the first place next to its point inside the bounds.
+    if (!spot && it.force) {
+      spot = find(k, tries, 1) ?? find(k, tries, 2) ?? nextTo(k, tries);
+    }
+    if (!spot) return null;
+    placed.push(spot.box);
+    if (spot.leader) leaders.push(spot.leader);
+    return spot;
   });
 }
 

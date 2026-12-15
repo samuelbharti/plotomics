@@ -132,6 +132,9 @@ be behind the tag.
   close.
 - Python reads polars and pyarrow tables, and sends missing labels and groups
   as missing, not as the text "nan" or "None".
+- Volcano and network: a label asked for by name with no free place keeps
+  clear of the other labels when it can, by covering another point or
+  crossing a leader line; it was drawn over them.
 
 ## [0.2.0] - 2026-08-14
 

@@ -50,6 +50,9 @@
 * `hic()` draws its map in every browser; it was blank.
 * `volcano()`: a p-value of 0 is drawn at the top of the plot, rows with a
   missing coordinate are left out, and labels no longer overlap.
+* `volcano()` and `network()`: a label asked for by name with no free place
+  keeps clear of the other labels when it can, by covering another point or
+  crossing a leader line; it was drawn over them.
 * `network()`: negative weights no longer stop the layout, and edge widths
   scale to 1.7 to 6 px.
 * `treemap()` draws without a value column, sums leaves only, and names its
