@@ -213,6 +213,7 @@ bv_keep_arrays <- function(widget, array_meta = character(),
 #' @noRd
 bv_binary_float64 <- list(
   embedding = "color",
+  fishplot = "fraction",
   km = "risk",
   profile = "value",
   spatial = "color",
