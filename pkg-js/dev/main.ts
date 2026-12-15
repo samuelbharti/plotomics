@@ -34,6 +34,7 @@ import {
   airwayTreemap,
   airwayVolcano,
   brainSpots,
+  brcaRainfall,
   cellClustermap,
   cellCorrelation,
   cellGraphScale,
@@ -41,6 +42,7 @@ import {
   cohortScale,
   contactMap,
   detectedGenes,
+  gwasManhattan,
   igvMyc,
   lamlCohortSegments,
   lamlCopyNumber,
@@ -51,6 +53,8 @@ import {
   lamlSpectrum,
   lamlSurvival,
   loadAirway,
+  loadBrcaSnv,
+  loadGwas,
   loadHic,
   loadLamlCn,
   loadLamlGistic,
@@ -60,6 +64,7 @@ import {
   loadSbs,
   loadVisium,
   lollipopScale,
+  manhattanScale,
   markerCorrelation,
   markerDots,
   markerViolins,
@@ -142,6 +147,8 @@ const demos: Record<string, Demo> = {
   "copy number of a cohort": async (el) =>
     createGenome(el, lamlCohortSegments(await loadLamlCn())),
   gistic: async (el) => createGenome(el, lamlGistic(await loadLamlGistic())),
+  manhattan: async (el) => createGenome(el, gwasManhattan(await loadGwas())),
+  rainfall: async (el) => createGenome(el, brcaRainfall(await loadBrcaSnv())),
 
   "volcano scale test": async (el) =>
     createVolcano(el, volcanoScale(await loadAirway())),
@@ -168,6 +175,8 @@ const demos: Record<string, Demo> = {
   "hic scale test": async (el) => createHic(el, contactMap(await loadHic(), 2)),
   "copy number scale test": async (el) =>
     createGenome(el, segmentsScale(await loadLamlCn())),
+  "manhattan scale test": async (el) =>
+    createGenome(el, manhattanScale(await loadGwas())),
   "igv offline test": (el) =>
     createIgv(el, {
       options: {

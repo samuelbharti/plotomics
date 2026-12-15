@@ -249,6 +249,43 @@ export interface LamlGistic {
   };
 }
 
+/** brca-snv.json: the SNVs of one breast cancer, in the order of the MAF. */
+export interface BrcaSnv {
+  sample: string;
+  genome: string;
+  chrom: string[];
+  pos: number[];
+  ref: string[];
+  alt: string[];
+}
+
+/** gwas-t2d.json: the study and the layout of gwas-t2d.bin. */
+export interface GwasMeta {
+  study: string;
+  trait: string;
+  samples: number;
+  genome: string;
+  /** The variants of the whole file. */
+  variants: number;
+  chromosomes: string[];
+  /** The variants of each chromosome in the extract. */
+  counts: number[];
+  /** The rsID of each variant with p < 1e-5, by its index. */
+  rsidAt: number[];
+  rsid: string[];
+}
+
+/** The GWAS extract: one entry per variant, by chromosome and position. */
+export interface Gwas {
+  meta: GwasMeta;
+  chrom: string[];
+  pos: Uint32Array;
+  /** -log10 p. */
+  nlp: Float32Array;
+  /** The rsID, empty for a variant with p of 1e-5 or more. */
+  rsid: string[];
+}
+
 const cache = new Map<string, Promise<unknown>>();
 
 /** Fetch a file of data/ next to the page once, and read it with `read`. */
@@ -277,6 +314,35 @@ export const loadVisium = () => load<Visium>("visium.json", (r) => r.json());
 export const loadLamlCn = () => load<LamlCn>("laml-cn.json", (r) => r.json());
 export const loadLamlGistic = () =>
   load<LamlGistic>("laml-gistic.json", (r) => r.json());
+export const loadBrcaSnv = () =>
+  load<BrcaSnv>("brca-snv.json", (r) => r.json());
+/** The type 2 diabetes GWAS extract of gwas-t2d.json and gwas-t2d.bin. */
+export async function loadGwas(): Promise<Gwas> {
+  const [meta, buf] = await Promise.all([
+    load<GwasMeta>("gwas-t2d.json", (r) => r.json()),
+    load("gwas-t2d.bin", (r) => r.arrayBuffer()),
+  ]);
+  return readGwas(meta, buf);
+}
+
+/** The GWAS extract from gwas-t2d.json and the bytes of gwas-t2d.bin. */
+export function readGwas(meta: GwasMeta, buf: ArrayBuffer): Gwas {
+  const n = meta.counts.reduce((a, b) => a + b, 0);
+  const pos = new Uint32Array(buf, 0, n);
+  const milli = new Uint16Array(buf, 4 * n, n);
+  const nlp = new Float32Array(n);
+  for (let i = 0; i < n; i += 1) nlp[i] = (milli[i] as number) / 1000;
+  const chrom: string[] = new Array(n);
+  let i = 0;
+  meta.counts.forEach((c, k) => {
+    for (let j = 0; j < c; j += 1) chrom[i++] = meta.chromosomes[k] as string;
+  });
+  const rsid: string[] = new Array(n).fill("");
+  meta.rsidAt.forEach((at, k) => {
+    rsid[at] = meta.rsid[k] as string;
+  });
+  return { meta, chrom, pos, nlp, rsid };
+}
 export async function loadHic(): Promise<Hic> {
   const [region, counts] = await Promise.all([
     load<HicRegion>("hic.json", (r) => r.json()),
@@ -774,6 +840,179 @@ export function lamlSurvival(l: Laml): Plot<KmOptions> {
       legendTitle: "FAB subtype",
       title: "Overall survival by FAB subtype",
       subtitle: `TCGA LAML, ${k.patients} patients, ${k.pLabel}`,
+    },
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Type 2 diabetes GWAS
+// ---------------------------------------------------------------------------
+
+/** -log10 of the genome-wide significance threshold, 5e-8. */
+const GWS = -Math.log10(5e-8);
+
+/**
+ * The lead variant of each locus: of the variants over `cut`, the one with
+ * the smallest p-value, then the next one more than `window` bp from every
+ * lead before it on its chromosome, and so on.
+ */
+export function leadVariants(
+  chrom: readonly string[],
+  pos: ArrayLike<number>,
+  nlp: ArrayLike<number>,
+  cut = GWS,
+  window = 500_000,
+): number[] {
+  const hits: number[] = [];
+  for (let i = 0; i < nlp.length; i += 1) {
+    if ((nlp[i] as number) > cut) hits.push(i);
+  }
+  hits.sort((a, b) => (nlp[b] as number) - (nlp[a] as number));
+  const leads: number[] = [];
+  for (const i of hits) {
+    const near = leads.some(
+      (j) =>
+        chrom[j] === chrom[i] &&
+        Math.abs((pos[j] as number) - (pos[i] as number)) <= window,
+    );
+    if (!near) leads.push(i);
+  }
+  return leads;
+}
+
+/** The Manhattan plot of the GWAS, its lead variants labelled by rsID. */
+export function gwasManhattan(g: Gwas): Plot<GenomeOptions> {
+  const leads = leadVariants(g.chrom, g.pos, g.nlp).filter((i) => g.rsid[i]);
+  return {
+    data: {
+      columns: {
+        chrom: g.chrom,
+        start: g.pos,
+        value: g.nlp,
+        label: g.rsid,
+      },
+      meta: {
+        labelChrom: leads.map((i) => g.chrom[i]),
+        labelPos: leads.map((i) => g.pos[i]),
+        labelText: leads.map((i) => g.rsid[i]),
+        labelValue: leads.map((i) => g.nlp[i]),
+      },
+    },
+    options: {
+      kind: "points",
+      assembly: "hg38",
+      pointSize: 3,
+      refLines: [
+        { y: GWS, label: "p = 5e-8" },
+        { y: 5, label: "p = 1e-5" },
+      ],
+      xLabel: "chromosome",
+      yLabel: "-log10 p",
+      title: "Type 2 diabetes GWAS",
+      subtitle: `GWAS Catalog ${g.meta.study}, ${count(g.meta.samples)} UK Biobank participants, ${count(g.pos.length)} of ${count(g.meta.variants)} variants on hg38`,
+    },
+  };
+}
+
+/**
+ * The variants of the GWAS drawn again to `n`: each a variant of the
+ * extract, with its position moved by about 50 kb and its -log10 p by
+ * about 5%.
+ */
+export function manhattanScale(g: Gwas, n = 1_000_000): Plot<GenomeOptions> {
+  const r = seededRandom(91);
+  const z = normals(93);
+  const m = g.pos.length;
+  const chrom: string[] = new Array(n);
+  const start = new Float64Array(n);
+  const value = new Float32Array(n);
+  for (let i = 0; i < n; i += 1) {
+    const k = Math.floor(r() * m);
+    chrom[i] = g.chrom[k] as string;
+    start[i] = Math.max(1, Math.round((g.pos[k] as number) + 5e4 * z()));
+    value[i] = Math.max(0, (g.nlp[k] as number) * (1 + 0.05 * z()));
+  }
+  return {
+    data: { columns: { chrom, start, value } },
+    options: {
+      kind: "points",
+      assembly: "hg38",
+      pointSize: 3,
+      refLines: [{ y: GWS, label: "p = 5e-8" }],
+      xLabel: "chromosome",
+      yLabel: "-log10 p",
+      title: "Manhattan scale test",
+      subtitle: `${count(n)} variants drawn from the type 2 diabetes GWAS (${g.meta.study}), moved by about 50 kb`,
+    },
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Rainfall plot of a breast cancer
+// ---------------------------------------------------------------------------
+
+/** The six classes of single base substitutions, on the pyrimidine strand. */
+export const SNV_CLASSES = ["C>A", "C>G", "C>T", "T>A", "T>C", "T>G"];
+const COMPLEMENT: Record<string, string> = { A: "T", C: "G", G: "C", T: "A" };
+
+/**
+ * The class of a substitution read on the pyrimidine strand, so that G>T
+ * reads C>A; null for anything but one base to another.
+ */
+export function snvClass(ref: string, alt: string): string | null {
+  const r = ref.toUpperCase();
+  const a = alt.toUpperCase();
+  if (!COMPLEMENT[r] || !COMPLEMENT[a] || r === a) return null;
+  return r === "C" || r === "T"
+    ? `${r}>${a}`
+    : `${COMPLEMENT[r]}>${COMPLEMENT[a]}`;
+}
+
+/**
+ * The rainfall plot of a tumour: each SNV at its distance to the SNV
+ * before it on its chromosome, on a log scale, coloured by class. The
+ * first SNV of each chromosome has none before it and is left out.
+ */
+export function brcaRainfall(b: BrcaSnv): Plot<GenomeOptions> {
+  const order = b.pos
+    .map((_, i) => i)
+    .sort(
+      (i, j) =>
+        (b.chrom[i] as string).localeCompare(b.chrom[j] as string) ||
+        (b.pos[i] as number) - (b.pos[j] as number),
+    );
+  const chrom: string[] = [];
+  const start: number[] = [];
+  const value: number[] = [];
+  const group: string[] = [];
+  const label: string[] = [];
+  order.forEach((i, k) => {
+    const prev = order[k - 1];
+    if (prev === undefined || b.chrom[prev] !== b.chrom[i]) return;
+    const d = (b.pos[i] as number) - (b.pos[prev] as number);
+    const cls = snvClass(b.ref[i] as string, b.alt[i] as string);
+    if (!(d > 0) || !cls) return;
+    chrom.push(b.chrom[i] as string);
+    start.push(b.pos[i] as number);
+    value.push(d);
+    group.push(cls);
+    label.push(`${b.ref[i]}>${b.alt[i]}`);
+  });
+  return {
+    data: {
+      columns: { chrom, start, value, group, label },
+      meta: { groups: SNV_CLASSES },
+    },
+    options: {
+      kind: "points",
+      yScale: "log",
+      assembly: "hg19",
+      pointSize: 5,
+      xLabel: "chromosome",
+      yLabel: "intermutation distance (bp)",
+      legendTitle: "substitution",
+      title: "Rainfall plot of a breast cancer",
+      subtitle: `TCGA BRCA ${b.sample}, ${count(value.length)} SNVs on hg19, coloured by substitution class`,
     },
   };
 }

@@ -1,8 +1,12 @@
 import { afterEach, describe, expect, it } from "vitest";
+import gwasMeta from "../../../docs/data/gwas-t2d.json";
 import cnFile from "../../../docs/data/laml-cn.json";
 import {
+  type GwasMeta,
   type LamlCn,
   lamlCohortSegments,
+  manhattanScale,
+  readGwas,
   segmentsScale,
 } from "../../dev/real-data.js";
 import {
@@ -15,8 +19,10 @@ import { checkTexts } from "./overlap.js";
 
 // The genome plot at the size of a cohort: the 6,470 segments of the 191
 // TCGA LAML patients, and 500,000 segments of those patients drawn again
-// with their breakpoints and means moved a little. The first draw, a hover
-// and a zoom stay quick, and no two names on the axis overlap.
+// with their breakpoints and means moved a little; and 1,000,000 points of
+// a Manhattan plot, drawn from the variants of a type 2 diabetes GWAS. The
+// first draw, a hover and a zoom stay quick, and no two names on the axis
+// overlap.
 
 let plots: GenomeInstance[] = [];
 afterEach(() => {
@@ -60,6 +66,10 @@ function firstTip(p: GenomeInstance, el: HTMLElement): string {
 }
 
 const cn = cnFile as LamlCn;
+
+/** The PNG of one canvas. */
+const canvasOf = (c: HTMLCanvasElement): Promise<Blob | null> =>
+  new Promise((resolve) => c.toBlob(resolve, "image/png"));
 
 describe("the genome plot at scale", () => {
   it("draws every segment of the TCGA LAML cohort, by patient on hover", async () => {
@@ -110,6 +120,48 @@ describe("the genome plot at scale", () => {
     expect([c.overlaps, c.outside, c.onAxis]).toEqual([[], [], []]);
     // Loose bounds for a shared CI machine; a fast desktop takes about a
     // tenth of each.
+    expect(firstMs).toBeLessThan(5000);
+    expect(hoverMs).toBeLessThan(3000);
+    expect(zoomMs).toBeLessThan(2000);
+  });
+
+  it("draws 1,000,000 points of a Manhattan plot, hovers and zooms them quickly", async () => {
+    const { default: url } = await import(
+      "../../../docs/data/gwas-t2d.bin?url"
+    );
+    const buf = await (await fetch(url)).arrayBuffer();
+    const plot = manhattanScale(readGwas(gwasMeta as GwasMeta, buf), 1_000_000);
+    expect(plot.data.columns.value).toHaveLength(1_000_000);
+    const el = box();
+    const t0 = performance.now();
+    const p = createGenome(el, plot);
+    plots.push(p);
+    const firstMs = performance.now() - t0;
+    // The points are on the WebGL canvas over the canvas of the axes.
+    const gl = el.querySelectorAll("canvas")[1] as HTMLCanvasElement;
+    expect(await drawnPixels((await canvasOf(gl)) as Blob)).toBeGreaterThan(
+      20_000,
+    );
+    const t1 = performance.now();
+    const tip = firstTip(p, el);
+    const hoverMs = performance.now() - t1;
+    expect(tip).toMatch(/^<b>chr\d+:[\d,]+<\/b>/);
+    const a = p.plotArea();
+    const r = el.getBoundingClientRect();
+    const t2 = performance.now();
+    el.querySelector("canvas")?.dispatchEvent(
+      new WheelEvent("wheel", {
+        deltaY: -500,
+        clientX: r.left + a.left + a.width / 2,
+        clientY: r.top + a.top + a.height / 2,
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+    const zoomMs = performance.now() - t2;
+    expect(p.view()[1] - p.view()[0]).toBeLessThan(3e9);
+    const c = checkTexts(el, defaultTheme.axis);
+    expect([c.overlaps, c.outside, c.onAxis]).toEqual([[], [], []]);
     expect(firstMs).toBeLessThan(5000);
     expect(hoverMs).toBeLessThan(3000);
     expect(zoomMs).toBeLessThan(2000);

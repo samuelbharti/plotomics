@@ -14,13 +14,16 @@ The docs deploy copies them to `data/` next to the landing page, `scripts/landin
 | `laml.json` | 37,014 B | the 60 most mutated genes by patient, the variants of six genes along their proteins, and overall survival by FAB subtype | TCGA LAML |
 | `laml-cn.json` | 264,641 B | the CBS segments of TCGA-AB-3009, and those of the 191 patients of the cohort, with the number of probes or markers and the segment mean of each | TCGA LAML, hg19 |
 | `laml-gistic.json` | 288,001 B | the 5,972 regions of a GISTIC 2.0 run with their G-score and -log10 q-value, and its 16 peaks with their cytoband, wide peak limits, q-value and genes | TCGA LAML, hg19 |
+| `brca-snv.json` | 41,417 B | the 1,913 SNVs of one breast cancer, TCGA-A8-A08B: the chromosome, position, reference base and alternative base of each | TCGA BRCA, hg19 |
+| `gwas-t2d.bin` | 264,282 B | the positions of 44,047 variants of a GWAS of type 2 diabetes, little-endian uint32, then their -log10 p times 1,000, rounded, little-endian uint16, by chromosome and position | GWAS Catalog GCST90468151, hg38 |
+| `gwas-t2d.json` | 14,950 B | the study, the number of variants in the file and of each chromosome in the extract, and the rsID of each variant with p < 1e-5 | GWAS Catalog GCST90468151, hg38 |
 | `sbs.json` | 3,858 B | the SNVs in each of the 96 trinucleotide contexts, for the whole cohort and for each FAB subtype, with the number of patients and SNVs in each | TCGA LAML, hg19 |
 | `visium.json` | 64,260 B | 2,688 spots in the pixels of the image, their brain region, and the expression of Hpca and Mbp | Visium mouse brain |
 | `visium-hne.jpg` | 135,582 B | the H&E image, cropped to the spots and scaled to 800 px tall | Visium mouse brain |
 | `hic.json` | 5,177 B | the region, chr17:65,280,000-70,400,000 in 512 bins of 10 kb, and the balancing weight of each bin | HFF Micro-C |
 | `hic-counts.u16` | 262,656 B | the raw contact counts of the upper triangle, row by row, little-endian uint16 | HFF Micro-C |
 
-The files add up to 2,586,123 bytes. The balanced contact of bins i and j is `count * weight[i] * weight[j]`, as cooler computes it.
+The files add up to 2,906,772 bytes. The balanced contact of bins i and j is `count * weight[i] * weight[j]`, as cooler computes it.
 
 ## Sources and terms
 
@@ -29,6 +32,10 @@ PBMC 3k is the 10x Genomics data set of 3k peripheral blood mononuclear cells fr
 airway is the Bioconductor data package `airway` (LGPL): RNA-seq of four airway smooth muscle cell lines, with and without dexamethasone, from Himes et al. 2014, PLoS ONE 9(6): e99625. `make_data.R` tests it with DESeq2, with the design `~ cell + dex`.
 
 TCGA LAML is the somatic mutation and clinical data of the TCGA acute myeloid leukaemia study (Cancer Genome Atlas Research Network, N Engl J Med 2013; 368: 2059-2074), as shipped in the R package maftools (MIT). The protein domains of the lollipops come from maftools too. The mutation spectrum in `sbs.json` counts the 2,002 SNVs of the same mutation table, which is on GRCh37. The copy number segments and the GISTIC 2.0 run in `laml-cn.json` and `laml-gistic.json` are the copy number files maftools ships for the cohort, on hg19: `TCGA.AB.3009.hg19.seg.txt`, `LAML_CBS_segments.tsv.gz`, `scores.gistic`, `all_lesions.conf_99.txt`, `amp_genes.conf_99.txt` and `del_genes.conf_99.txt`. `make_laml_cn.py` names chromosome 23 X and keeps every position and value as the files give them.
+
+TCGA BRCA is the breast cancer study of TCGA. `brca-snv.json` holds the SNVs of `brca.maf.gz`, as shipped in the R package maftools (MIT), all from the tumour TCGA-A8-A08B, on hg19, which the positions of its genes match. `make_brca_snv.py` keeps every row of variant type SNP and changes nothing.
+
+The type 2 diabetes GWAS is study GCST90468151 of the GWAS Catalog: type 2 diabetes in 394,626 UK Biobank participants of European ancestry, analysed with Quickdraws, from Loya et al. 2025, Nature Genetics 57(2): 461-468, doi:10.1038/s41588-024-02044-7. `make_gwas_t2d.py` reads its harmonised summary statistics, `GCST90468151.h.tsv.gz` (GWAS-SSF, GRCh38, 12,781,522 variants on chromosomes 1 to 22), from <https://ftp.ebi.ac.uk/pub/databases/gwas/summary_statistics/GCST90468001-GCST90469000/GCST90468151/harmonised/GCST90468151.h.tsv.gz>. The GWAS Catalog lists the summary statistics of this study under CC0 1.0 (<https://creativecommons.org/publicdomain/zero/1.0/>). The extract keeps every variant with p < 1e-3, and of the others the one with the smallest p-value in each cell of 3 Mb by 0.1 of -log10 p, as `manhattan_thin()` does with a coarser grid.
 
 hg19 is the UCSC hg19 (GRCh37) genome sequence, `hg19.2bit` from <https://hgdownload.soe.ucsc.edu/goldenPath/hg19/bigZips/>, whose README says that all the files there are freely available for public use. `make_laml_sbs.py` reads the base before and after each SNV from it; the reference base matches the mutation table at all 2,002 SNVs. Each SNV is counted on the strand where its reference base is C or T, so the change of a G or an A is read on the other strand. Nothing of the genome is committed.
 
@@ -40,7 +47,7 @@ The genome viewer demo commits no data. igv.js loads the hg38 genome and its Ref
 
 ## Rebuild
 
-The scripts are in `scripts/demo-data/`. The Python scripts take their input files and the output folder; the R script reads installed packages and takes only the output folder. The header of each script gives its peak memory, which is under 1 GB for all six.
+The scripts are in `scripts/demo-data/`. The Python scripts take their input files and the output folder; the R script reads installed packages and takes only the output folder. The header of each script gives its peak memory, which is under 1 GB for all eight.
 
 ```sh
 # PBMC 3k: pbmc.json, pbmc-panel.f32
@@ -64,6 +71,15 @@ uv run python scripts/demo-data/make_laml_sbs.py \
 #   Rscript -e 'cat(system.file("extdata", package = "maftools"))'
 # prints.
 uv run python scripts/demo-data/make_laml_cn.py <maftools_extdata> docs/data
+
+# TCGA BRCA SNVs: brca-snv.json
+# brca.maf.gz is in the same maftools folder.
+uv run python scripts/demo-data/make_brca_snv.py <brca.maf.gz> docs/data
+
+# Type 2 diabetes GWAS: gwas-t2d.bin, gwas-t2d.json
+# GCST90468151.h.tsv.gz is the 423 MB file named above.
+uv run --with pandas python scripts/demo-data/make_gwas_t2d.py \
+    <GCST90468151.h.tsv.gz> docs/data
 
 # Visium: visium.json, visium-hne.jpg
 uv run --with anndata --with pillow python scripts/demo-data/make_visium.py \

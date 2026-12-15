@@ -19,11 +19,14 @@ import type {
   PlotomicsInstance,
   PlotomicsTheme,
 } from "../../src/core/index.js";
+import brcaFile from "../../../docs/data/brca-snv.json";
 import cnFile from "../../../docs/data/laml-cn.json";
 import gisticFile from "../../../docs/data/laml-gistic.json";
 import {
+  type BrcaSnv,
   type LamlCn,
   type LamlGistic,
+  brcaRainfall,
   lamlCopyNumber,
   lamlGistic,
 } from "../../dev/real-data.js";
@@ -411,6 +414,7 @@ const o = (theme?: Theme) => ({ theme: theme ?? {} });
  */
 const cn = lamlCopyNumber(cnFile as LamlCn);
 const gistic = lamlGistic(gisticFile as LamlGistic);
+const rain = brcaRainfall(brcaFile as BrcaSnv);
 const untitled = <T extends object>(options: T) => ({
   ...options,
   title: "",
@@ -545,6 +549,15 @@ export const PLOTS: Plot[] = [
       createGenome(el, {
         data: gistic.data,
         options: { ...untitled(gistic.options), ...o(t) },
+      }),
+  },
+  {
+    name: "genome points",
+    height: 420,
+    make: (el, t) =>
+      createGenome(el, {
+        data: rain.data,
+        options: { ...untitled(rain.options), ...o(t) },
       }),
   },
 ];
