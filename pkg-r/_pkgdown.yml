@@ -54,6 +54,7 @@ articles:
   - articles/single-cell
   - articles/differential-expression
   - articles/cancer-genomics
+  - articles/network-analysis
   - articles/shiny
 
 reference:

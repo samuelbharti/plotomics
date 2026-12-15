@@ -59,6 +59,7 @@ docs = [
     "pandas>=1.5",
     "scanpy>=1.10",
     "lifelines>=0.27",
+    "networkx>=3",
 ]
 
 [project.urls]

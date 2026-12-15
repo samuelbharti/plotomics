@@ -33,6 +33,8 @@ website:
             href: articles/differential-expression.qmd
           - text: Mutations from a MAF file
             href: articles/cancer-genomics.qmd
+          - text: Gene networks
+            href: articles/network-analysis.qmd
           - text: Plots in notebooks and apps
             href: articles/apps.qmd
       - text: Reference

@@ -1,0 +1,265 @@
+---
+title: Gene networks
+---
+
+This article draws two gene networks. The first is the STRING protein
+network of the genes that respond to dexamethasone in the airway study,
+coloured by fold change, split into communities, and linked to the volcano
+plot of the same test. The second is a co-expression network of 49 marker
+genes in PBMC 3k, built from the correlation of the genes across cells.
+
+```bash
+pip install plotomics networkx
+```
+
+## Ask STRING for the network
+
+STRING (Szklarczyk et al. 2025) is a database of known and predicted
+protein-protein interactions. It scores each link from lab experiments,
+curated databases, co-expression, genomic context and text mining, and
+combines the evidence into one score from 0 to 1. The genes
+here come from the airway DESeq2 test of the
+[differential expression article](differential-expression.qmd): the 876
+genes with an adjusted p-value under 0.01 and an absolute log2 fold change
+of 1 or more.
+
+The code below asks the STRING API for their network. It is not run here,
+since it calls a web service; its answer is kept in the repository and read
+in the next section. It maps the gene symbols to STRING proteins first,
+then asks for the links between those proteins in the functional network at
+a combined score of 0.7 or more, the cutoff STRING calls high confidence.
+The address names the STRING version, so the answer stays the same after a
+new release, and `caller_identity` tells STRING who is calling. STRING asks
+for a wait of one second between calls.
+`scripts/demo-data/make_string.py` in the plotomics repository made the
+kept file this way, with one protein per gene and each pair of genes once.
+
+```python
+import io
+import time
+
+import pandas as pd
+import requests
+from example_data import airway_results
+
+STRING_API = "https://version-12-5.string-db.org/api/tsv/"
+de = airway_results()
+genes = de.loc[(de["padj"] < 0.01) & (de["log2FoldChange"].abs() >= 1), "gene"]
+
+
+def ask_string(method, **params):
+    params["caller_identity"] = "plotomics-docs"
+    answer = requests.post(STRING_API + method, data=params, timeout=300)
+    answer.raise_for_status()
+    return pd.read_csv(io.StringIO(answer.text), sep="\t")
+
+
+ids = ask_string("get_string_ids", identifiers="\r".join(genes),
+                 species=9606, limit=1, echo_query=1)
+time.sleep(1)
+links = ask_string("network", identifiers="\r".join(ids["stringId"]),
+                   species=9606, required_score=700, network_type="functional")
+```
+
+## Read the network
+
+The `example_data` module of these docs reads the kept answer: the genes
+STRING mapped, and the edges between them with their combined score.
+
+```{python}
+from example_data import airway_results, string_network
+
+de = airway_results()
+string_genes, links = string_network()
+len(string_genes), len(links)
+```
+
+```{python}
+links.head()
+```
+
+STRING maps 788 of the 876 genes, and finds 661 links at a score of 0.7 or
+more between 424 of them. The other genes have no partner at that score
+among these genes.
+
+## Fold change on the network
+
+`Network` takes a table of nodes and a table of edges. Each gene with a
+partner is a node. The `value` column of the nodes, here the log2 fold
+change, colours them on a colour bar, and `size` sets the radius of each
+node in pixels, here growing with its number of partners (its degree). The
+`weight` of each edge, the STRING score, sets its width.
+
+```{python}
+import numpy as np
+import pandas as pd
+
+edges = links.rename(columns={"score": "weight"})
+degree = pd.concat([edges["source"], edges["target"]]).value_counts()
+nodes = pd.DataFrame({"id": degree.index, "degree": degree.to_numpy()})
+nodes["value"] = de.set_index("gene")["log2FoldChange"].reindex(nodes["id"]).to_numpy()
+nodes["size"] = 2.5 + 1.2 * np.sqrt(nodes["degree"])
+hubs = sorted(nodes.loc[nodes["degree"] >= 12, "id"])
+hubs
+```
+
+```{python}
+from plotomics import Network
+
+fold = nodes[["id", "value", "size"]]
+Network(
+    fold, edges,
+    colormap="rdbu",
+    vmax=4,
+    legend_title="log2 fold change",
+    select_labels=hubs,
+    label_threshold=6,
+    title="STRING network of the dexamethasone genes",
+    subtitle="airway, 424 genes at adjusted p < 0.01 and |log2 FC| ≥ 1 with a STRING 12.5 partner at score ≥ 0.7",
+    height=620,
+)
+```
+
+`rdbu` is a diverging scale, so it centres on 0 (see `vcenter`), and
+`vmax=4` sets the range from -4 to 4: genes up in the treated cells are red
+and genes down are blue. Ten genes change more than 16-fold and take the
+end colours. Without `vmax` the range would run from -9.5 to 9.5, set by
+the largest change, and most genes would be pale.
+
+The 11 genes with 12 or more partners, named in `select_labels`, keep their
+labels at every zoom, with a line to the node when the place next to it is
+taken. The other labels show as you zoom in and there is room for them.
+Hover a gene for its fold change and degree, and scroll to zoom.
+
+## Communities
+
+The Louvain method (Blondel et al. 2008) splits a network into communities:
+groups of genes with more links among them than to the rest. networkx runs
+it, with the STRING score as the weight of each edge. Louvain visits the
+genes in a random order, so `seed` fixes the result.
+
+```{python}
+import networkx as nx
+
+graph = nx.from_pandas_edgelist(edges, "source", "target", edge_attr="weight")
+communities = nx.community.louvain_communities(graph, weight="weight", seed=1)
+communities = sorted(communities, key=len, reverse=True)
+len(communities), [len(c) for c in communities[:8]]
+```
+
+The small pieces of the network, pairs and triples of genes with no link
+to the main part, are each a community of their own. The six largest
+communities are coloured below, each named after its gene with the most
+partners, and `palette` gives the other genes grey.
+
+```{python}
+degree_of = nodes.set_index("id")["degree"]
+top_gene = [min(c, key=lambda g: (-degree_of[g], g)) for c in communities[:6]]
+community_of = {g: top for top, c in zip(top_gene, communities) for g in c}
+nodes["group"] = pd.Categorical(
+    nodes["id"].map(community_of).fillna("other"),
+    categories=[*top_gene, "other"],
+)
+
+Network(
+    nodes[["id", "size", "group"]], edges,
+    palette=["#4477AA", "#EE6677", "#228833", "#CCBB44", "#66CCEE",
+             "#AA3377", "#BFBFBF"],
+    select_labels=sorted(set(hubs) | set(top_gene)),
+    label_threshold=6,
+    legend_title="community, by its top gene",
+    title="Communities of the STRING network",
+    subtitle="airway, 424 dexamethasone genes, Louvain on the STRING scores, the six largest communities",
+    height=620,
+)
+```
+
+Hover a community in the legend to fade the others, and click it to keep
+it picked out.
+
+## Linked to the volcano
+
+[`link_plots()`](../reference/link_plots.qmd) matches the genes of the two
+plots by symbol: the volcano names its points by `label`, and the network
+names its nodes by `id` (`link_key` names another column). Drag with Shift
+held to draw a lasso around genes in the volcano, and the network keeps
+them bright while the other genes fade. Click a gene in the network to
+select it in the volcano, and click the empty canvas to clear it. Hover a
+gene in either plot to outline it in the other.
+
+```{python}
+from plotomics import Volcano, link_plots
+
+points = pd.DataFrame({
+    "x": de["log2FoldChange"],
+    "y": -np.log10(de["padj"]),
+    "label": de["gene"],
+})
+volcano = Volcano(points, fc_threshold=1, p_threshold=0.01, label_top_n=6,
+                  y_label="-log10 adjusted p-value",
+                  title="Dexamethasone against untreated",
+                  subtitle="airway, DESeq2, 16,596 genes", height=440)
+string_plot = Network(fold, edges, colormap="rdbu", vmax=4,
+                      legend_title="log2 fold change", select_labels=hubs,
+                      label_threshold=6,
+                      title="STRING network of the dexamethasone genes",
+                      subtitle="airway, 424 genes with a STRING 12.5 partner at score ≥ 0.7",
+                      height=560)
+link_plots(volcano, string_plot)
+```
+
+In a notebook, `string_plot.selected` holds the id of the gene clicked in
+the network.
+
+## Co-expression of marker genes
+
+A co-expression network links genes whose expression rises and falls
+together. Here the genes are the 49 marker genes of the PBMC 3k cell types
+from the [single-cell article](single-cell.qmd), and two genes are linked
+when the Pearson correlation of their log-normalised expression across the
+2,638 cells is 0.4 or more. Correlations over single cells run lower than
+over bulk samples, as many values are zero, so the cutoff is lower than a
+bulk study would take. Each gene is coloured by the cell type in which its
+mean expression is highest.
+
+```{python}
+from example_data import pbmc_cells, pbmc_panel
+
+panel = pbmc_panel()
+cells = pbmc_cells()
+r = panel.corr().to_numpy()
+i, j = np.triu_indices(len(r), k=1)
+keep = r[i, j] >= 0.4
+coexpression = pd.DataFrame({
+    "source": panel.columns[i[keep]],
+    "target": panel.columns[j[keep]],
+    "weight": r[i, j][keep],
+})
+len(coexpression)
+```
+
+```{python}
+type_means = panel.groupby(cells["cell_type"].to_numpy()).mean()
+markers = pd.DataFrame({
+    "id": panel.columns,
+    "group": pd.Categorical(type_means.idxmax().to_numpy(),
+                            categories=cells["cell_type"].cat.categories),
+})
+
+Network(
+    markers, coexpression,
+    legend_title="cell type of highest mean",
+    title="Co-expression of PBMC marker genes",
+    subtitle="PBMC 3k, 49 marker genes, 245 pairs with a Pearson correlation of 0.4 or more across 2,638 cells",
+    height=560,
+)
+```
+
+The markers of NK cells, of T cells and of megakaryocytes form groups of
+their own. The markers of the two kinds of monocytes and of dendritic cells
+form one large group, joined to the B cell markers by antigen presentation
+genes such as CD74 and HLA-DMA.
+
+Data: STRING 12.5 (Szklarczyk et al. 2025), CC BY 4.0; airway (Himes et
+al. 2014), via Bioconductor, tested with DESeq2; PBMC 3k, 10x Genomics,
+CC BY 4.0, as processed in the scanpy tutorial.

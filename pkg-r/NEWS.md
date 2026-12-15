@@ -24,6 +24,15 @@
   not given. Genes rank by the number of samples altered, and a gene and
   sample altered in two or more ways show one "Multi-hit" cell, as maftools
   does.
+* `network()` colours the nodes by a numeric `value` column on a colour bar,
+  with `colormap`, `vmin`, `vmax`, `vcenter` and `legend_title`, or by a
+  `color` column of their own colours. `select_labels` names nodes whose
+  labels show at every zoom, clear of each other. `network()` takes part in
+  `link_plots()`, with `link_group` and `link_key`.
+* A "Gene networks" article: the STRING network of the airway genes that
+  respond to dexamethasone, its communities from igraph, the network linked
+  to the volcano, and a co-expression network of PBMC marker genes. igraph
+  is in Suggests.
 
 ## Bug fixes
 

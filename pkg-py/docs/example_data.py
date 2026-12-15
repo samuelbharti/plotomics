@@ -14,6 +14,7 @@ another folder.
 - Visium adult mouse brain: 10x Genomics, CC BY 4.0, as processed for the
   squidpy tutorials.
 - HFF Micro-C: Krietenstein et al. 2020, from the cooltools test data.
+- STRING: version 12.5, CC BY 4.0, Szklarczyk et al. 2025.
 """
 
 from __future__ import annotations
@@ -36,6 +37,8 @@ FILES = {
     "visium_image": "visium-hne.jpg",
     "hic": "hic.json",
     "hic_counts": "hic-counts.u16",
+    "pbmc_panel": "pbmc-panel.f32",
+    "string": "string.json",
 }
 MAFTOOLS = "https://raw.githubusercontent.com/PoisonAlien/maftools/master/inst/extdata/"
 # Where scanpy keeps the files it downloads for the single-cell page.
@@ -196,6 +199,18 @@ def pbmc_neighbors() -> pd.DataFrame:
     )
 
 
+def pbmc_panel() -> pd.DataFrame:
+    """The log-normalised expression of 49 marker genes in every cell of PBMC 3k.
+
+    A cells x genes frame with the barcodes as the index.
+    """
+    p = _json("pbmc")
+    values = np.fromfile(DATA / FILES["pbmc_panel"], dtype="<f4")
+    return pd.DataFrame(
+        values.reshape(-1, len(p["panel"])), index=p["barcodes"], columns=p["panel"]
+    )
+
+
 def pbmc_shared_genes() -> dict:
     """Genes detected in at least 20 percent of the cells of each cell type.
 
@@ -233,6 +248,30 @@ def visium_mouse_brain() -> tuple[pd.DataFrame, Path, float]:
         }
     )
     return spots, DATA / FILES["visium_image"], float(v["spotDiameter"])
+
+
+def string_network() -> tuple[pd.DataFrame, pd.DataFrame]:
+    """The STRING network of the airway genes that respond to dexamethasone.
+
+    STRING version 12.5, human, the functional network at a combined score
+    of 0.7 or more, for the airway genes at an adjusted p-value under 0.01
+    with an absolute log2 fold change of 1 or more, as the STRING API
+    returned it. Returns the genes STRING mapped, with ``gene`` and
+    ``string_id``, and the edges, each pair of genes once, with ``source``,
+    ``target`` and the combined ``score`` from 0 to 1.
+    """
+    s = _json("string")
+    genes = np.asarray(s["genes"])
+    return (
+        pd.DataFrame({"gene": s["genes"], "string_id": s["stringId"]}),
+        pd.DataFrame(
+            {
+                "source": genes[s["edges"]["a"]],
+                "target": genes[s["edges"]["b"]],
+                "score": s["edges"]["score"],
+            }
+        ),
+    )
 
 
 def hic_region() -> dict:

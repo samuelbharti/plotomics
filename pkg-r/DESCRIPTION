@@ -90,7 +90,8 @@ Suggests:
     rmarkdown,
     shiny,
     testthat (>= 3.0.0),
-    survival
+    survival,
+    igraph
 VignetteBuilder: knitr
 Config/testthat/edition: 3
 URL: https://www.samuelbharti.com/plotomics/r/,

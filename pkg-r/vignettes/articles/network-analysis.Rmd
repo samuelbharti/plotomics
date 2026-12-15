@@ -1,0 +1,263 @@
+---
+title: "Gene networks"
+---
+
+```{r setup, include = FALSE}
+knitr::opts_chunk$set(collapse = TRUE, comment = "#>")
+```
+
+This article draws two gene networks. The first is the STRING protein
+network of the genes that respond to dexamethasone in the airway study,
+coloured by fold change, split into communities, and linked to the volcano
+plot of the same test. The second is a co-expression network of 49 marker
+genes in PBMC 3k, built from the correlation of the genes across cells.
+
+## Ask STRING for the network
+
+STRING (Szklarczyk et al. 2025) is a database of known and predicted
+protein-protein interactions. It scores each link from lab experiments,
+curated databases, co-expression, genomic context and text mining, and
+combines the evidence into one score from 0 to 1. The genes
+here come from the airway DESeq2 test of the
+[differential expression article](differential-expression.html): the 876
+genes with an adjusted p-value under 0.01 and an absolute log2 fold change
+of 1 or more.
+
+The code below asks the STRING API for their network. It is not run here,
+since it calls a web service; its answer is kept in the repository and read
+in the next section. It maps the gene symbols to STRING proteins first,
+then asks for the links between those proteins in the functional network at
+a combined score of 0.7 or more, the cutoff STRING calls high confidence.
+The address names the STRING version, so the answer stays the same after a
+new release, and `caller_identity` tells STRING who is calling. STRING asks
+for a wait of one second between calls.
+`scripts/demo-data/make_string.py` in the plotomics repository made the
+kept file this way, with one protein per gene and each pair of genes once.
+
+```{r string-api, eval = FALSE}
+library(httr2)
+
+string_api <- "https://version-12-5.string-db.org/api/tsv/"
+de <- airway_results()
+genes <- de$gene[de$padj < 0.01 & abs(de$log2FoldChange) >= 1]
+
+ask_string <- function(method, ...) {
+  resp <- request(paste0(string_api, method)) |>
+    req_body_form(..., caller_identity = "plotomics-docs") |>
+    req_perform()
+  read.delim(text = resp_body_string(resp))
+}
+ids <- ask_string("get_string_ids",
+  identifiers = paste(genes, collapse = "\r"),
+  species = 9606, limit = 1, echo_query = 1
+)
+Sys.sleep(1)
+links <- ask_string("network",
+  identifiers = paste(ids$stringId, collapse = "\r"),
+  species = 9606, required_score = 700, network_type = "functional"
+)
+```
+
+## Read the network
+
+[`example-data.R`](https://github.com/samuelbharti/plotomics/blob/main/pkg-r/vignettes/articles/example-data.R)
+reads the kept answer: the genes STRING mapped, and the edges between them
+with their combined score.
+
+```{r data}
+library(plotomics)
+source("example-data.R")
+
+de <- airway_results()
+string <- string_network()
+nrow(string$genes)
+nrow(string$edges)
+head(string$edges)
+```
+
+STRING maps 788 of the 876 genes, and finds 661 links at a score of 0.7 or
+more between 424 of them. The other genes have no partner at that score
+among these genes.
+
+## Fold change on the network
+
+`network()` takes a table of nodes and a table of edges. Each gene with a
+partner is a node. The `value` column of the nodes, here the log2 fold
+change, colours them on a colour bar, and `size` sets the radius of each
+node in pixels, here growing with its number of partners (its degree). The
+`weight` of each edge, the STRING score, sets its width.
+
+```{r nodes}
+edges <- data.frame(
+  source = string$edges$source,
+  target = string$edges$target,
+  weight = string$edges$score
+)
+degree <- table(c(edges$source, edges$target))
+nodes <- data.frame(id = names(degree), degree = as.vector(degree))
+nodes$value <- de$log2FoldChange[match(nodes$id, de$gene)]
+nodes$size <- 2.5 + 1.2 * sqrt(nodes$degree)
+hubs <- nodes$id[nodes$degree >= 12]
+hubs
+```
+
+```{r string}
+fold <- nodes[c("id", "value", "size")]
+network(
+  fold, edges,
+  colormap = "rdbu",
+  vmax = 4,
+  legend_title = "log2 fold change",
+  select_labels = hubs,
+  label_threshold = 6,
+  title = "STRING network of the dexamethasone genes",
+  subtitle = "airway, 424 genes at adjusted p < 0.01 and |log2 FC| ≥ 1 with a STRING 12.5 partner at score ≥ 0.7",
+  height = 620
+)
+```
+
+`rdbu` is a diverging scale, so it centres on 0 (see `vcenter`), and
+`vmax = 4` sets the range from -4 to 4: genes up in the treated cells are
+red and genes down are blue. Ten genes change more than 16-fold and take
+the end colours. Without `vmax` the range would run from -9.5 to 9.5, set
+by the largest change, and most genes would be pale.
+
+The 11 genes with 12 or more partners, named in `select_labels`, keep their
+labels at every zoom, with a line to the node when the place next to it is
+taken. The other labels show as you zoom in and there is room for them.
+Hover a gene for its fold change and degree, and scroll to zoom.
+
+## Communities
+
+The Louvain method (Blondel et al. 2008) splits a network into communities:
+groups of genes with more links among them than to the rest. igraph runs
+it, with the STRING score as the weight of each edge. Louvain visits the
+genes in a random order, so `set.seed()` fixes the result.
+
+```{r communities, message = FALSE}
+library(igraph)
+
+g <- graph_from_data_frame(edges, directed = FALSE, vertices = nodes["id"])
+set.seed(1)
+louvain <- cluster_louvain(g, weights = E(g)$weight)
+nodes$community <- membership(louvain)[nodes$id]
+length(louvain)
+head(sort(sizes(louvain), decreasing = TRUE), 8)
+```
+
+The small pieces of the network, pairs and triples of genes with no link
+to the main part, are each a community of their own. The six largest
+communities are coloured below, each named after its gene with the most
+partners, and `palette` gives the other genes grey.
+
+```{r community-network}
+largest <- names(sort(sizes(louvain), decreasing = TRUE))[1:6]
+top_gene <- vapply(largest, function(k) {
+  members <- nodes[nodes$community == k, ]
+  members$id[order(-members$degree, members$id)][1]
+}, character(1))
+nodes$group <- factor(
+  ifelse(nodes$community %in% largest,
+    top_gene[as.character(nodes$community)], "other"
+  ),
+  levels = c(top_gene, "other")
+)
+
+network(
+  nodes[c("id", "size", "group")], edges,
+  palette = c("#4477AA", "#EE6677", "#228833", "#CCBB44", "#66CCEE",
+              "#AA3377", "#BFBFBF"),
+  select_labels = union(hubs, top_gene),
+  label_threshold = 6,
+  legend_title = "community, by its top gene",
+  title = "Communities of the STRING network",
+  subtitle = "airway, 424 dexamethasone genes, Louvain on the STRING scores, the six largest communities",
+  height = 620
+)
+```
+
+Hover a community in the legend to fade the others, and click it to keep
+it picked out.
+
+## Linked to the volcano
+
+[`link_plots()`](../reference/link_plots.html) matches the genes of the two
+plots by symbol: the volcano names its points by `label`, and the network
+names its nodes by `id` (`link_key` names another column). Drag with Shift
+held to draw a lasso around genes in the volcano, and the network keeps
+them bright while the other genes fade. Click a gene in the network to
+select it in the volcano, and click the empty canvas to clear it. Hover a
+gene in either plot to outline it in the other.
+
+```{r linked}
+points <- data.frame(
+  x = de$log2FoldChange,
+  y = -log10(de$padj),
+  label = de$gene
+)
+link_plots(
+  volcano(points,
+    fc_threshold = 1, p_threshold = 0.01, label_top_n = 6,
+    y_label = "-log10 adjusted p-value",
+    title = "Dexamethasone against untreated",
+    subtitle = "airway, DESeq2, 16,596 genes", height = 440
+  ),
+  network(fold, edges,
+    colormap = "rdbu", vmax = 4, legend_title = "log2 fold change",
+    select_labels = hubs, label_threshold = 6,
+    title = "STRING network of the dexamethasone genes",
+    subtitle = "airway, 424 genes with a STRING 12.5 partner at score ≥ 0.7",
+    height = 560
+  )
+)
+```
+
+## Co-expression of marker genes
+
+A co-expression network links genes whose expression rises and falls
+together. Here the genes are the 49 marker genes of the PBMC 3k cell types
+from the [single-cell article](single-cell.html), and two genes are linked
+when the Pearson correlation of their log-normalised expression across the
+2,638 cells is 0.4 or more. Correlations over single cells run lower than
+over bulk samples, as many values are zero, so the cutoff is lower than a
+bulk study would take. Each gene is coloured by the cell type in which its
+mean expression is highest.
+
+```{r coexpression}
+panel <- pbmc_panel()
+cells <- pbmc_cells()
+r <- cor(panel)
+pairs <- which(upper.tri(r) & r >= 0.4, arr.ind = TRUE)
+coexpression <- data.frame(
+  source = rownames(r)[pairs[, 1]],
+  target = colnames(r)[pairs[, 2]],
+  weight = r[pairs]
+)
+nrow(coexpression)
+
+type_means <- rowsum(panel, cells$cell_type) /
+  as.vector(table(cells$cell_type))
+genes <- data.frame(
+  id = colnames(panel),
+  group = factor(rownames(type_means)[apply(type_means, 2, which.max)],
+    levels = levels(cells$cell_type)
+  )
+)
+
+network(
+  genes, coexpression,
+  legend_title = "cell type of highest mean",
+  title = "Co-expression of PBMC marker genes",
+  subtitle = "PBMC 3k, 49 marker genes, 245 pairs with a Pearson correlation of 0.4 or more across 2,638 cells",
+  height = 560
+)
+```
+
+The markers of NK cells, of T cells and of megakaryocytes form groups of
+their own. The markers of the two kinds of monocytes and of dendritic cells
+form one large group, joined to the B cell markers by antigen presentation
+genes such as CD74 and HLA-DMA.
+
+Data: STRING 12.5 (Szklarczyk et al. 2025), CC BY 4.0; airway (Himes et
+al. 2014), via Bioconductor, tested with DESeq2; PBMC 3k, 10x Genomics,
+CC BY 4.0, as processed in the scanpy tutorial.

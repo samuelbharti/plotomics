@@ -9,6 +9,7 @@
 # - airway: Himes et al. 2014, via Bioconductor, tested with DESeq2.
 # - TCGA LAML: the protein domains, as shipped in maftools.
 # - PBMC 3k: 10x Genomics, CC BY 4.0, as processed in the scanpy tutorial.
+# - STRING: version 12.5, CC BY 4.0, Szklarczyk et al. 2025.
 
 docs_data <- function(file) {
   dir <- Sys.getenv("PLOTOMICS_DOCS_DATA")
@@ -101,4 +102,21 @@ pbmc_panel <- function() {
                     endian = "little")
   matrix(values, ncol = length(p$panel), byrow = TRUE,
          dimnames = list(p$barcodes, p$panel))
+}
+
+# The STRING network (version 12.5, human, functional network, combined
+# score of 0.7 or more) of the airway genes at adjusted p < 0.01 with an
+# absolute log2 fold change of 1 or more, as the STRING API returned it.
+# A list of `genes`, the genes STRING mapped with their STRING ids, and
+# `edges`, each pair of genes once with the combined score from 0 to 1.
+string_network <- function() {
+  s <- read_docs_json("string.json")
+  list(
+    genes = data.frame(gene = s$genes, string_id = s$stringId),
+    edges = data.frame(
+      source = s$genes[s$edges$a + 1],
+      target = s$genes[s$edges$b + 1],
+      score = s$edges$score
+    )
+  )
 }
