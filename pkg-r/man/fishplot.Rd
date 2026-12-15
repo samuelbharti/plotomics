@@ -39,9 +39,9 @@ percent.}
 
 \item{parents}{The parent of each clone, one per row of \code{fractions}: a
 clone id from \code{clones}, with \code{NA} or \code{""} for the founding clone. A
-numeric vector gives the row of the parent, counted from 1, with 0 for
-the founding clone. There is one founding clone, and every other clone
-descends from it.}
+numeric vector gives the row of the parent, counted from 1, with 0 or
+\code{NA} for the founding clone. There is one founding clone, and every
+other clone descends from it.}
 
 \item{clones}{The id of each clone, one per row, each given once. It
 names the clone in the legend, the tree and the tooltip. Defaults to the

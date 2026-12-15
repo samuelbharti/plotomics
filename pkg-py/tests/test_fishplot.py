@@ -82,6 +82,24 @@ def test_numeric_parents_are_rows_counted_from_one():
     assert w.data["columns"]["parent"] == ["", "A", "A", "C", "D"]
 
 
+@pytest.mark.parametrize(
+    "parents",
+    [
+        [None, 1, 1, 3, 4],
+        [np.nan, 1, 1, 3, 4],
+        np.array([np.nan, 1, 1, 3, 4]),
+        pd.Series([None, 1, 1, 3, 4]),
+        pd.Series([pd.NA, 1, 1, 3, 4], dtype="Int64"),
+    ],
+)
+def test_a_missing_numeric_parent_is_the_founding_clone(parents):
+    # As NA is in R, and as 0 is: the other numbers stay rows, not ids.
+    f = aml1_frame()
+    f.index = ["A", "B", "C", "D", "E"]
+    w = Fishplot(f, parents)
+    assert w.data["columns"]["parent"] == ["", "A", "A", "C", "D"]
+
+
 def test_fishplot_takes_ids_labels_times_colours_and_options():
     w = Fishplot(
         np.array(AML1),
@@ -164,7 +182,11 @@ def test_fishplot_stops_on_clones_that_do_not_nest():
             "a number in `parents` is the row of the parent, from 1 to 5",
         ),
         ([0, 1, 1, 3, 1.5], "got 1.5"),
-        ([np.nan, 1, 1, 3, 4], "got NA"),
+        ([np.inf, 1, 1, 3, 4], "or 0 or None for the founding clone; got Inf"),
+        (
+            [None, 0, 1, 3, 4],
+            r'one founding clone, with a parent of None, "" or 0; it names 2',
+        ),
         ([0, 1, 1, 5, 4], r"clone\(s\) 4, 5 do not descend from the founding clone"),
         ([0, 1, 3, 3, 4], "clone 3 is its own parent"),
         ([0, 1, 1, 3], r"`parents` has 4 entries; it has to have one per clone \(5\)"),

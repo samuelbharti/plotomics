@@ -55,6 +55,20 @@ test_that("numeric parents are rows, 0 for the founding clone", {
   expect_identical(w$x$data$columns$parent, c("", "A", "A", "C", "D"))
 })
 
+test_that("a numeric parent of NA is the founding clone, as 0 is", {
+  f <- aml1_fractions()
+  rownames(f) <- c("A", "B", "C", "D", "E")
+  for (parents in list(c(NA, 1, 1, 3, 4), c(NA_integer_, 1L, 1L, 3L, 4L),
+                       c(NaN, 1, 1, 3, 4))) {
+    w <- fishplot(f, parents = parents)
+    expect_identical(w$x$data$columns$parent, c("", "A", "A", "C", "D"))
+  }
+  expect_error(fishplot(f, parents = c(NA, 0, 1, 3, 4)),
+               "one founding clone, with a parent of NA, \"\" or 0; it names 2")
+  expect_error(fishplot(f, parents = c(NA, 1, 1, 3, Inf)),
+               "or 0 or NA for the founding clone; got Inf")
+})
+
 test_that("fishplot() takes ids, labels, times, colours and options", {
   f <- unname(aml1_fractions())
   w <- fishplot(f,

@@ -26,9 +26,9 @@
 #'   percent.
 #' @param parents The parent of each clone, one per row of `fractions`: a
 #'   clone id from `clones`, with `NA` or `""` for the founding clone. A
-#'   numeric vector gives the row of the parent, counted from 1, with 0 for
-#'   the founding clone. There is one founding clone, and every other clone
-#'   descends from it.
+#'   numeric vector gives the row of the parent, counted from 1, with 0 or
+#'   `NA` for the founding clone. There is one founding clone, and every
+#'   other clone descends from it.
 #' @param clones The id of each clone, one per row, each given once. It
 #'   names the clone in the legend, the tree and the tooltip. Defaults to the
 #'   row names of `fractions`, else `"1"`, `"2"` and on.
@@ -264,16 +264,17 @@ fishplot_parents <- function(parents, clones) {
   }
   parents <- unname(parents)
   if (is.numeric(parents)) {
-    ok <- !is.na(parents) & parents == round(parents) & parents >= 0 &
-      parents <= n
+    # NA is the founding clone, as 0 is.
+    ok <- is.na(parents) |
+      (parents == round(parents) & parents >= 0 & parents <= n)
     if (!all(ok)) {
       stop(sprintf(paste0(
         "a number in `parents` is the row of the parent, from 1 to %d, or 0 ",
-        "for the founding clone; got %s."
+        "or NA for the founding clone; got %s."
       ), n, paste(parents[!ok], collapse = ", ")), call. = FALSE)
     }
     up <- as.integer(parents)
-    up[up == 0L] <- NA_integer_
+    up[is.na(up) | up == 0L] <- NA_integer_
   } else {
     p <- as.character(parents)
     root <- is.na(p) | p == ""

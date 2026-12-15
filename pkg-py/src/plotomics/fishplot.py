@@ -57,8 +57,8 @@ class Fishplot(PlotomicsWidget):
         The parent of each clone, one per row of ``fractions``: a clone id
         from ``clones``, with None, NaN or ``""`` for the founding clone. A
         list of whole numbers gives the row of the parent, counted from 1
-        as in R, with 0 for the founding clone. There is one founding clone,
-        and every other clone descends from it.
+        as in R, with 0, None or NaN for the founding clone. There is one
+        founding clone, and every other clone descends from it.
     clones:
         The id of each clone, one per row, each given once. It names the
         clone in the legend, the tree and the tooltip. Defaults to the
@@ -296,6 +296,13 @@ def _is_number(v: Any) -> bool:
     )
 
 
+def _is_missing(v: Any) -> bool:
+    """None, NaN or pandas' NA: a parent that is not given."""
+    if v is None or type(v).__name__ == "NAType":
+        return True
+    return _is_number(v) and math.isnan(float(v))
+
+
 def _parents(parents: Any, ids: list[str]) -> list[int]:
     """The row of each clone's parent, from 0, and -1 for the founding clone.
 
@@ -310,15 +317,15 @@ def _parents(parents: Any, ids: list[str]) -> list[int]:
         raise ValueError(
             f"`parents` has {len(values)} entries; it has to have one per clone ({n})."
         )
-    # Numbers are rows, as in R, where a missing one among them is an error.
-    numeric = all(_is_number(v) for v in values) and not all(
-        math.isnan(float(v)) for v in values
-    )
+    # Numbers are rows, as in R. A missing one among them is the founding
+    # clone, as 0 is, and as NA is in R.
+    present = [v for v in values if not _is_missing(v)]
+    numeric = bool(present) and all(_is_number(v) for v in present)
     up: list[int] = []
     if numeric:
         wrong = [
             v
-            for v in values
+            for v in present
             if not (
                 math.isfinite(float(v))
                 and float(v) == round(float(v))
@@ -328,10 +335,10 @@ def _parents(parents: Any, ids: list[str]) -> list[int]:
         if wrong:
             raise ValueError(
                 "a number in `parents` is the row of the parent, from 1 to "
-                f"{n}, or 0 for the founding clone; got "
+                f"{n}, or 0 or None for the founding clone; got "
                 f"{', '.join(_number_text(v) for v in wrong)}."
             )
-        up = [int(v) - 1 for v in values]
+        up = [-1 if _is_missing(v) else int(v) - 1 for v in values]
     else:
         text = _text_or_none(values)
         row = {i: k for k, i in enumerate(ids)}
@@ -380,6 +387,8 @@ def _number_text(v: Any) -> str:
     f = float(v)
     if math.isnan(f):
         return "NA"
+    if math.isinf(f):
+        return "Inf" if f > 0 else "-Inf"
     return str(int(f)) if math.isfinite(f) and f == round(f) else f"{f:g}"
 
 
