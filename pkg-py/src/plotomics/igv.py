@@ -115,7 +115,7 @@ class IGV(PlotomicsWidget):
         if config is not None:
             options["config"] = dict(config)
         else:
-            # None crosses as null, so the browser's "hg38" default does not
+            # None goes as null, so the browser's "hg38" default does not
             # take its place.
             options["genome"] = genome
             if locus is not None:

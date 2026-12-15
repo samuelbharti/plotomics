@@ -196,8 +196,8 @@ def test_km_leaves_out_a_censor_mark_with_a_missing_time_or_surv_as_r_does():
         "surv": [0.9, 0.8, nan, 0.6, 0.5],
         "group": ["a", "b", "c", "d", "e"],
     }
-    # Before the fix NaN reached the widget data, which is then not valid
-    # JSON, and the browser drew the mark at 0.
+    # NaN in the widget data would not be valid JSON, and the browser would
+    # draw the mark at 0.
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
         w = Km(d, censor=censor)
@@ -239,7 +239,7 @@ def test_km_leaves_out_a_row_with_a_missing_time_or_surv_as_r_does():
         "lower": [1.0, 0.8, 0.7, 0.6, 1.0, 0.7, 0.4],
         "group": ["t", "t", "t", "t", "c", "c", "c"],
     }
-    # Before the fix NaN went to the browser, which drew a slope across it.
+    # Sent to the browser, NaN would be drawn as a slope across the gap.
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
         w = Km(d)
@@ -266,8 +266,8 @@ def test_km_leaves_out_a_row_with_a_missing_time_or_surv_as_r_does():
 
 def test_km_checks_every_column_length_before_leaving_rows_out():
     nan = float("nan")
-    # Before the fix the short lower column was paired with the rows kept,
-    # 0.9 at t = 9, where it should have raised.
+    # The short lower column raises, and is not paired with the rows kept
+    # (0.9 at t = 9).
     with pytest.raises(ValueError, match="same length; got time=3, surv=3, "
                                          "lower=2"):
         Km({"time": [0, 5, 9], "surv": [1.0, nan, 0.5], "lower": [1.0, 0.9]})
@@ -283,7 +283,7 @@ def test_km_warns_about_an_infinite_time_and_a_missing_bound_as_r_does():
         "lower": [1.0, None, 0.7, 0.6],
         "upper": [1.0, 1.0, float("nan"), float("inf")],
     }
-    # Before the fix each column warned in words of its own, unlike R.
+    # Each column warns in the words R uses.
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
         Km(d)
@@ -304,7 +304,8 @@ def test_km_matches_named_group_colours_by_name():
     pd = pytest.importorskip("pandas")
     data = {"time": [0, 2, 0, 2], "surv": [1, 0.9, 1, 0.5],
             "group": ["a", "a", "b", "b"]}
-    # Before the fix a dict sent its keys as the colours.
+    # A dict gives each colour to the group it names; its keys are not
+    # colours.
     w = Km(data, group_colors={"b": "#0000FF", "a": "#FF0000"})
     assert w.data["meta"]["groupColors"] == ["#FF0000", "#0000FF"]
     w = Km(data, group_colors=pd.Series({"b": "#0000FF", "a": "#FF0000"}))
@@ -343,7 +344,7 @@ def test_km_leaves_out_categories_with_no_rows():
 
 def test_km_sends_a_missing_risk_count_as_null():
     data = {"time": [0, 1, 2], "surv": [1.0, 0.8, 0.5]}
-    # Before the fix a NaN count raised "cannot convert float NaN to integer".
+    # A NaN count does not raise "cannot convert float NaN to integer".
     w = Km(data, risk_times=[0, 1, 2], risk_counts=[[5, np.nan, np.inf]])
     assert w.data["meta"]["riskCounts"] == [5, None, None]
     assert json.dumps(w.data["meta"]["riskCounts"]) == "[5, null, null]"

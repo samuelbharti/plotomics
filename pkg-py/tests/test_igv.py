@@ -92,9 +92,9 @@ def test_igv_sends_the_options_r_sends_for_the_same_arguments():
 
 
 def test_igv_checks_its_arguments_as_r_does():
-    # Before, a config or a track that was not a dict stopped inside dict()
+    # A config or a track that is not a dict stops here, not inside dict()
     # with a message about a "dictionary update sequence", and a genome or
-    # a locus that was not a string went to the browser.
+    # a locus that is not a string does not go to the browser.
     with pytest.raises(ValueError, match="`config` needs to be a dict"):
         IGV(config="hg19")
     with pytest.raises(ValueError, match="`config` needs to be a dict"):

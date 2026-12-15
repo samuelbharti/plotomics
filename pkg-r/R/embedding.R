@@ -215,7 +215,7 @@ embedding <- function(data,
         )
       }
       # A factor is someone stating the order they want. Send the levels along
-      # so the browser assigns colors by level, not by whichever
+      # so the browser assigns colours by level, not by whichever
       # category the first row happens to hold.
       if (is.factor(color)) categories <- levels(color)
       columns$color <- as.character(color)

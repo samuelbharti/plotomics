@@ -201,7 +201,7 @@ class Volcano(PlotomicsWidget):
         json_columns: dict[str, list] = {}
         label = _column(data, "label")
         if label is not None:
-            # A missing symbol crosses as null, as from R, never as "nan".
+            # A missing symbol goes as null, never as "nan".
             json_columns["label"] = _text_or_none(label)
         chosen = _select_labels(select_labels, json_columns.get("label"))
 

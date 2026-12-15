@@ -175,10 +175,10 @@ hic <- function(mat,
     # Guard the empty-triplet trap: `max(integer(0))` is -Inf; require rows
     # before inferring `n` from the indices.
     bv_require_nonempty(length(i), "i/j/v")
-    # A contact with no row or no column index has no cell. Before this
-    # check, `max()` and the range check below met the NA and stopped with
-    # "missing value where TRUE/FALSE needed". Python stops with the same
-    # message.
+    # A contact with no row or no column index has no cell. Without this
+    # check, `max()` and the range check below would meet the NA and stop
+    # with "missing value where TRUE/FALSE needed". Python stops with the
+    # same message.
     for (name in c("i", "j")) {
       bad <- sum(!is.finite(if (name == "i") i else j))
       if (bad > 0L) {

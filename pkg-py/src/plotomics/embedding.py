@@ -259,13 +259,13 @@ class Embedding(PlotomicsWidget):
             elif values is not None:
                 # Numbers read as categories travel as JSON at full
                 # precision, so 0.1 is keyed "0.1", as from R. A missing
-                # value crosses as null and is keyed "NA".
+                # value goes as null and is keyed "NA".
                 json_columns["color"] = [
                     None if math.isnan(v) else float(v) for v in values.tolist()
                 ]
             else:
                 # Categorical: transport as a JSON string column. A missing
-                # value crosses as null, which the browser keys as "NA".
+                # value goes as null, which the browser keys as "NA".
                 json_columns["color"] = _text_or_none(color)
 
         label = _column(data, "label")

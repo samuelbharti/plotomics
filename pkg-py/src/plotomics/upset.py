@@ -204,7 +204,7 @@ class Upset(PlotomicsWidget):
         color_by = _color_by(color_by)
         legend_position = _check_legend_position(legend_position)
 
-        # A missing name crosses as null, as R sends an NA; it reads "NA".
+        # A missing name goes as null; it reads "NA".
         names = _text_or_none(sets)
         if not names:
             raise ValueError("`sets` must name at least one set.")

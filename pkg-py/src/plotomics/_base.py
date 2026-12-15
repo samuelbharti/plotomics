@@ -58,13 +58,13 @@ def _to_float32(values: Any, name: str) -> np.ndarray:
     if arr.dtype.kind in _NON_NUMERIC_KINDS:
         # pandas nullable extension dtypes (Int64/Float64/boolean) and object
         # columns of python numbers surface as kind 'O' under ``np.asarray``.
-        # Try an explicit float coercion first (a clean nullable column becomes
-        # float; NA/None become NaN) so these keep working on the happy path;
-        # only a column that is not numeric falls through to the clear error.
+        # An explicit float coercion comes first (a clean nullable column
+        # becomes float; NA/None become NaN), so these columns work; only a
+        # column that is not numeric falls through to the error.
         try:
             return np.asarray(values, dtype=np.float32)
         except (ValueError, TypeError):
-            _ensure_numeric(arr, name)  # raises the friendly, column-named error
+            _ensure_numeric(arr, name)  # raises the error that names the column
     return arr.astype(np.float32, copy=False)
 
 
@@ -128,7 +128,7 @@ def _to_transport(
     dtype = arr.dtype
     tname = dtype.name
 
-    # Non-numeric (object/string/datetime/...) cannot be packed: fail clearly.
+    # Non-numeric (object/string/datetime/...) cannot be packed, so stop here.
     if dtype.kind in _NON_NUMERIC_KINDS:
         raise ValueError(
             f"column '{name}' must be numeric; got dtype {tname}"
@@ -141,7 +141,7 @@ def _to_transport(
         return _little_endian(arr), _DTYPE_MAP[tname]
 
     # 64-bit ints (and other unsupported integers) downcast to int32, but only
-    # when every value fits -- silent truncation would corrupt the data.
+    # when every value fits: silent truncation would corrupt the data.
     if np.issubdtype(dtype, np.integer):
         info = np.iinfo(np.int32)
         lo = int(arr.min()) if arr.size else 0

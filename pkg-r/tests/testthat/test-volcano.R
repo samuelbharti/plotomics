@@ -79,7 +79,7 @@ test_that("volcano() counts only the y values it does not draw, as Python does",
     x = c(1, 2, 3, 4, 5, 6),
     y = c(Inf, Inf, NA, NaN, -Inf, 2)
   )
-  # Before the fix the message said "(NaN/Inf)" for a count without the Inf.
+  # The count leaves out Inf, so the message does not say "(NaN/Inf)".
   warned <- testthat::capture_warnings(volcano(df))
   expect_equal(warned, paste0(
     "`y` has 3 value(s) that are missing (NA or NaN) or -Inf; those rows ",
@@ -89,7 +89,7 @@ test_that("volcano() counts only the y values it does not draw, as Python does",
 
 test_that("volcano(label_top_n = Inf) labels every gene, as lollipop() does", {
   df <- data.frame(x = c(-3, -2, 2, 3), y = c(5, 4, 4, 5), label = letters[1:4])
-  # JSON has no Inf: before the fix it went as null and nothing was labelled.
+  # JSON has no Inf: sent as null, it would label nothing.
   w <- volcano(df, label_top_n = Inf)
   expect_equal(w$x$options$labelTopN, 4L)
   json <- as.character(htmlwidgets:::toJSON(w$preRenderHook(w)$x))

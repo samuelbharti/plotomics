@@ -134,7 +134,8 @@ def test_dotplot_sends_a_missing_gene_or_cluster_as_null():
 
 
 def test_dotplot_names_a_gene_or_cluster_given_twice():
-    # A repeated name left a row empty, and its dots went to the other row.
+    # A repeated name would leave a row empty and send its dots to the other
+    # row.
     with pytest.raises(ValueError) as e:
         Dotplot(make_data(), genes=["CD3D", "MS4A1", "CD3D"])
     assert str(e.value) == "`genes` has to name each gene once; repeated: CD3D."

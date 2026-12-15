@@ -185,7 +185,7 @@ class Dotplot(PlotomicsWidget):
             )
 
         buffer, schema = pack_columns({"pct": pct, "value": value})
-        # A missing gene or cluster crosses as null, as R sends an NA.
+        # A missing gene or cluster goes as null.
         json_columns: dict[str, list] = {
             "gene": _text_or_none(gene),
             "cluster": _text_or_none(cluster),

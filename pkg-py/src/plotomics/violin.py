@@ -165,7 +165,7 @@ class Violin(PlotomicsWidget):
             raise ValueError("`density` must have one column per `grid` entry.")
 
         buffer, schema = pack_columns({"grid": g})
-        # A missing feature or group crosses as null, as R sends an NA.
+        # A missing feature or group goes as null.
         json_columns: dict[str, list] = {
             "feature": _text_or_none(feature),
             "group": _text_or_none(group),

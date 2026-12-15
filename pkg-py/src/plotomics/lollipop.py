@@ -289,7 +289,7 @@ class Lollipop(PlotomicsWidget):
         # A missing class is None. R leaves NA out of the classes it counts
         # and then stops on it, so Python does the same below.
         cls = _text_or_none(cls_col) if cls_col is not None else None
-        # A missing label crosses as null, so the browser draws no text for it.
+        # A missing label goes as null, so the browser draws no text for it.
         lab = _text_or_none(lab_col) if lab_col is not None else None
 
         if classes is None and cls is not None:
@@ -307,7 +307,7 @@ class Lollipop(PlotomicsWidget):
                 )
             if class_colors is not None and _keyed_colors(class_colors, classes):
                 # Colours keyed by class go to the class of that name; the
-                # keys were sent as the colours before.
+                # keys are not taken as colours.
                 class_colors = _level_colors(
                     class_colors, classes, "`class_colors`", "class(es)"
                 )
@@ -337,8 +337,8 @@ class Lollipop(PlotomicsWidget):
             else _rows(domains, ("name", "start", "end"), "domains")
         )
         if domain_rows:
-            # A missing name crosses as null, as R sends NA, so the browser
-            # draws no name for it, where str() would write "None".
+            # A missing name goes as null, so the browser draws no name for
+            # it, where str() would write "None".
             names = _text_or_none([d["name"] for d in domain_rows])
             meta["domains"] = [
                 {

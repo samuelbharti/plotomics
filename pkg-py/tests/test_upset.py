@@ -54,7 +54,7 @@ def test_upset_accepts_boolean_membership():
 
 
 def test_upset_reads_any_membership_value_other_than_0_as_a_member():
-    # Before the fix 0.5 became 0 and 2 stayed 2, which drew no dot.
+    # 0.5 and 2 both mark a member; rounded, 0.5 would be 0 and draw no dot.
     data = {"size": [3, 2, 1]}
     m = np.array([[2, 0], [0.5, np.nan], [True, 1]], dtype=object)
     w = Upset(data, sets=["A", "B"], membership=m)
@@ -74,8 +74,8 @@ def test_upset_stops_on_sizes_below_0():
 
 
 def test_upset_sends_a_missing_set_name_as_null():
-    # Before the fix a missing name was sent as the text "None"; R sends
-    # null, which the plot reads "NA".
+    # A missing name goes as null, as R sends it, and the plot reads "NA";
+    # it does not go as the text "None".
     data, membership = make_args()
     w = Upset(data, sets=["A", None], membership=membership)
     assert w.data["meta"]["sets"] == ["A", None]

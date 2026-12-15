@@ -280,7 +280,7 @@ km <- function(data,
       # A tick without a group belongs to the only curve, as in Python.
       cg <- if (!is.null(censor[["group"]])) as.character(censor[["group"]])
       # A tick with no time or no survival has no place on the plot; sent,
-      # it was drawn at 0. Python leaves it out with the same warning.
+      # it would be drawn at 0. Python leaves it out with the same warning.
       gone <- !is.finite(ct) | !is.finite(cs)
       if (any(gone)) {
         warning(sprintf(paste0(
@@ -329,7 +329,7 @@ km <- function(data,
         m <- m[groups, , drop = FALSE]
       }
       # Row-major: the component indexes it as group * ntimes + j. A
-      # missing count crosses as null, which the table prints "NA".
+      # missing count goes as null, which the table prints "NA".
       v <- as.numeric(t(m))
       v[!is.finite(v)] <- NA
       meta$riskCounts <- I(as.integer(v))

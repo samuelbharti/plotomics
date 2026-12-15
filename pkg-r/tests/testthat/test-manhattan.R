@@ -120,7 +120,7 @@ test_that("manhattan() leaves out bad p-values and draws p = 0 at the top", {
   )
 })
 
-test_that("manhattan() gives clear errors", {
+test_that("manhattan() stops on bad input", {
   expect_error(manhattan(list(1)), "`data` has to be a data frame")
   expect_error(manhattan(t2d[0, ]), "`data` has no rows")
   expect_error(
@@ -282,7 +282,7 @@ test_that("rainfall() picks one sample and skips other variants", {
   expect_error(rainfall(vcf, sample = "x"), "`sample` needs a sample column")
 })
 
-test_that("rainfall() gives clear errors and takes class colours", {
+test_that("rainfall() stops on bad input and takes class colours", {
   cols <- c("#1f77b4", "#ff7f0e", "#2ca02c", "#d62728", "#9467bd", "#8c564b")
   w <- rainfall(brca, class_colors = cols, y_domain = c(1, 1e6))
   expect_identical(w$x$data$meta$groupColors, cols)

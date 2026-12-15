@@ -319,8 +319,8 @@ class Network(PlotomicsWidget):
         }
         edge_color = _column(edges, "color")
         if edge_color is not None:
-            # A missing colour crosses as null, as R sends NA, and the edge
-            # takes the default colour; str() would send "None" or "nan".
+            # A missing colour goes as null, and the edge takes the default
+            # colour; str() would send "None" or "nan".
             color_list = _text_or_none(edge_color)
             if len(color_list) != n_edges:
                 raise ValueError(

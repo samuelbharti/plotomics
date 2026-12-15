@@ -117,7 +117,7 @@ igv <- function(genome = "hg38",
     }
     options <- list(config = config)
   } else {
-    # `genome = NULL` stays in the list and crosses as null, so the
+    # `genome = NULL` stays in the list and goes as null, so the
     # browser's "hg38" default does not take its place.
     options <- list(genome = unname(genome))
     if (!is.null(locus)) options$locus <- unname(locus)

@@ -381,8 +381,8 @@ class Oncoplot(PlotomicsWidget):
         }
         if keyed_colors:
             # Colours keyed by class go to the class of that name; the keys
-            # were sent as the colours before. Multi-hit, which the plot
-            # adds, keeps its grey unless a colour names it.
+            # are not taken as colours. Multi-hit, which the plot adds, keeps
+            # its grey unless a colour names it.
             keyed = _keyed_colors(class_colors, classes) or {}
             if MULTI_HIT in classes:
                 keyed.setdefault(MULTI_HIT, MULTI_HIT_COLOR)

@@ -50,7 +50,7 @@ test_that("treemap() rejects duplicate node ids", {
 })
 
 test_that("treemap() puts several rows with no parent under one root", {
-  # Before the fix two roots stopped with an error.
+  # Two roots are not an error.
   two_roots <- data.frame(
     id = c("a", "b", "a1", "b1"), parent = c(NA, NA, "a", "b"),
     value = c(0, 0, 2, 3)
@@ -130,8 +130,8 @@ test_that("treemap() accepts every colormap the browser draws", {
 })
 
 test_that("treemap() checks the parent chains of 20,000 rows in under a second", {
-  # One root, 100 groups and 20,300 leaves. The check was quadratic in the
-  # number of rows and took 3.7 s here.
+  # One root, 100 groups and 20,300 leaves. A check quadratic in the number
+  # of rows takes seconds here.
   n_leaf <- 20300L
   df <- data.frame(
     id = c("root", paste0("g", 1:100), paste0("leaf", seq_len(n_leaf))),

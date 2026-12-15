@@ -211,7 +211,7 @@ class Km(PlotomicsWidget):
         if n_risk is not None:
             numeric["risk"] = _to_float64(n_risk, "n_risk")
         grp_col = _column(data, "group")
-        # A missing group crosses as null (no curve), never as a group "nan".
+        # A missing group goes as null (no curve), never as a group "nan".
         grp = _text_or_none(grp_col) if grp_col is not None else None
 
         # Every column has one value per row. This is checked before any row
@@ -402,8 +402,8 @@ class Km(PlotomicsWidget):
                     if len(set(labels)) == len(labels) and set(labels) == set(groups):
                         counts = counts[[labels.index(g) for g in groups]]
                 # Row-major: the component indexes it as group * ntimes + j.
-                # A missing count crosses as null, which the table prints
-                # "NA", as R sends NA.
+                # A missing count goes as null, which the table prints
+                # "NA".
                 meta["riskCounts"] = [
                     int(v) if np.isfinite(v) else None
                     for v in counts.reshape(-1)

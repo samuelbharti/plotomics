@@ -94,8 +94,8 @@ def test_hic_rejects_out_of_range_index():
 def test_hic_names_a_sparse_index_column_with_a_missing_value_as_r_does(
     kwargs, message
 ):
-    # Before the fix None stopped with a message that `i` was not numeric,
-    # and NaN became -2147483648, out of range.
+    # None does not stop with a message that `i` is not numeric, and NaN
+    # does not become -2147483648, out of range.
     with pytest.raises(ValueError) as err:
         HiC(**kwargs)
     assert str(err.value).startswith(message)

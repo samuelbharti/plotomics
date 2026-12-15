@@ -202,8 +202,7 @@ def test_embedding_reads_a_polars_categorical_as_text():
 def test_volcano_counts_only_the_y_values_it_does_not_draw_as_r_does():
     d = {"x": [1.0, 2.0, 3.0, 4.0, 5.0, 6.0],
          "y": [np.inf, np.inf, np.nan, None, -np.inf, 2.0]}
-    # Before the fix the two p = 0 genes were counted with the missing ones:
-    # "column 'y' contains 5 non-finite value(s) (NaN/Inf)".
+    # The two p = 0 genes are not counted with the missing ones.
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
         Volcano(d)
@@ -230,8 +229,7 @@ def test_volcano_label_top_n_inf_labels_every_gene_as_lollipop_does():
     assert Volcano(d, label_top_n=float("inf")).options["labelTopN"] == 4
     assert Volcano(d, label_top_n=-math.inf).options["labelTopN"] == 0
     assert Volcano(d, label_top_n=2).options["labelTopN"] == 2
-    # NaN goes as null, as R sends NA; before the fix it went as NaN, which
-    # is not JSON.
+    # NaN goes as null, as R sends NA; NaN itself is not JSON.
     assert Volcano(d, label_top_n=float("nan")).options["labelTopN"] is None
     assert Volcano(d, label_top_n=np.nan).options["labelTopN"] is None
 

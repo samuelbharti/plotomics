@@ -80,8 +80,8 @@ test_that("bioprofile() refuses negative values as shares", {
 })
 
 test_that("bioprofile() takes as_fraction as one TRUE or FALSE", {
-  # Before the fix as_fraction = 1 skipped the check for negative values,
-  # while the plot took 1 as true.
+  # Taken as 1, as_fraction would skip the check for negative values, while
+  # the plot reads 1 as true.
   df <- data.frame(value = c(2, -2, 1))
   for (bad in list(1, NA, c(TRUE, FALSE), "yes")) {
     expect_error(

@@ -32,7 +32,7 @@ test_that("upset() validates its input", {
 })
 
 test_that("upset() reads any membership value other than 0 as a member", {
-  # Before the fix 0.5 became 0 and 2 stayed 2, which drew no dot.
+  # 0.5 and 2 both mark a member; rounded, 0.5 would be 0 and draw no dot.
   m <- matrix(c(2, 0, 0.5, NA, TRUE, 1), nrow = 3, byrow = TRUE)
   w <- upset(data.frame(size = c(3, 2, 1)), sets = c("A", "B"), membership = m)
   expect_equal(as.integer(w$x$data$meta$membership), c(1L, 0L, 1L, 0L, 1L, 1L))
@@ -58,7 +58,7 @@ test_that("upset() sends show_counts and a missing set name", {
   m <- matrix(c(1, 0, 1, 1), nrow = 2, byrow = TRUE)
   w <- upset(data.frame(size = c(10, 3)), c("A", NA), m)
   expect_true(w$x$options$showCounts)
-  # A missing name crosses as null, which the plot reads "NA", as Python
+  # A missing name goes as null, which the plot reads "NA", as Python
   # sends it.
   json <- htmlwidgets:::toJSON(w$x)
   expect_match(json, '"sets":["A",null]', fixed = TRUE)

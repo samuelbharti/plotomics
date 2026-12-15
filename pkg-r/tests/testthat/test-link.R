@@ -92,7 +92,7 @@ test_that("by gives each plot its keys", {
   expect_null(linked[[3]]$x$data$columns$key)
 })
 
-test_that("bad link arguments stop with a clear message", {
+test_that("bad link arguments stop with an error", {
   expect_error(
     link_plots(embedding(cells), km(data.frame(time = 1:2, surv = c(1, 0.5)))),
     "argument 2 is a <km>", fixed = TRUE

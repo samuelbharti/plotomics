@@ -147,7 +147,7 @@ class Treemap(PlotomicsWidget):
         _check_choice(colormap, "colormap", _COLORMAPS)
 
         # String columns travel as JSON. Missing / NaN parents mark the root and
-        # are normalized to empty strings (the JS side treats "" / "NA" as root).
+        # are normalised to empty strings (the JS side treats "" / "NA" as root).
         id_list = [_id_str(v) for v in _as_list(ids)]
         id_set_all = set(id_list)
         parent_list = [_parent_str(v, id_set_all) for v in _as_list(parents)]
@@ -219,8 +219,8 @@ class Treemap(PlotomicsWidget):
         meta: dict[str, Any] = {}
         label = _column(data, "label")
         if label is not None:
-            # A missing label crosses as null, as R sends an NA, and the
-            # browser shows the id in its place.
+            # A missing label goes as null, and the browser shows the id in
+            # its place.
             meta["labels"] = _text_or_none(label)
 
         options: dict[str, Any] = {

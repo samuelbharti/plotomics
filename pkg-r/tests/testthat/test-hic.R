@@ -62,7 +62,7 @@ test_that("hic() rejects out-of-range sparse indices", {
 })
 
 test_that("hic() names a sparse index column with a missing value, as Python does", {
-  # Before the fix both stopped with "missing value where TRUE/FALSE
+  # Both stop with this message, not with "missing value where TRUE/FALSE
   # needed".
   msg <- function(name, n) {
     sprintf(paste0(

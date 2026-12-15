@@ -80,8 +80,8 @@ test_that("igv() sends the options Python sends for the same arguments", {
 })
 
 test_that("igv() sends the R colours of a track as hex", {
-  # The browser cannot read "grey20" or "steelblue4", and igv.js drew such
-  # a track in its default colour.
+  # The browser cannot read "grey20" or "steelblue4", and igv.js would draw
+  # such a track in its default colour.
   w <- igv(tracks = list(list(
     url = "t.bw", color = "grey20", altColor = "steelblue4",
     colorBy = "strand"
@@ -110,7 +110,7 @@ test_that("igv() sends the R colours of a track as hex", {
   expect_identical(w$x$options$config$genome, "hg38")
 
   # An entry of config$tracks that is not a track leaves the others to
-  # convert. Before, one such entry left every colour as given.
+  # convert, and does not keep every colour as given.
   w <- igv(config = list(
     genome = "hg38",
     tracks = list(list(url = "a.bw", color = "grey20"), list(), "b.bw")

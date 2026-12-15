@@ -156,8 +156,8 @@ test_that("network() sends the levels of a factor group, in order", {
   )
   edges <- data.frame(source = "a", target = "b")
   w <- network(nodes, edges)
-  # Before the fix only the text went, and the browser took the groups in
-  # the order the nodes have them, which left "Mid" out.
+  # The levels go with the text; from the text alone, the browser would
+  # take the groups in the order the nodes have them and leave "Mid" out.
   expect_equal(w$x$data$meta$nodeGroup, c("Low", "High", "Low"))
   expect_equal(w$x$data$meta$nodeGroupLevels, c("High", "Mid", "Low"))
   # Text groups state no order.
@@ -175,7 +175,8 @@ test_that("network() sends the levels of a factor group, in order", {
 test_that("network() leaves the edge colour to the theme by default", {
   nodes <- data.frame(id = c("a", "b"))
   edges <- data.frame(source = "a", target = "b")
-  # Before the fix every edge was #d6dae1, light in the dark theme too.
+  # No colour is sent, so the edges take theirs from the theme, and a dark
+  # theme does not get light edges.
   expect_null(network(nodes, edges)$x$options$defaultEdgeColor)
   w <- network(nodes, edges, default_edge_color = "#d62728")
   expect_equal(w$x$options$defaultEdgeColor, "#d62728")
@@ -199,7 +200,7 @@ test_that("network() sends a missing edge colour as null", {
 test_that("network() sends an R colour name for the edges as hex", {
   nodes <- data.frame(id = c("a", "b"))
   edges <- data.frame(source = "a", target = "b")
-  # Before the fix "grey85" went as it was, which the browser cannot read.
+  # The browser cannot read "grey85", so it goes as hex.
   w <- network(nodes, edges, default_edge_color = "grey85")
   expect_equal(w$x$options$defaultEdgeColor, "#D9D9D9")
   w <- network(nodes, edges, default_edge_color = "#d62728")

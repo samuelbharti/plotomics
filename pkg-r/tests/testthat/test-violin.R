@@ -214,8 +214,8 @@ test_that("violin() warns about a missing grid value and draws, as Python does",
   a <- make_args()
   grid <- a$grid
   grid[5] <- NA
-  # Before the fix the warning was followed by "missing value where
-  # TRUE/FALSE needed" from the ascending check.
+  # The warning comes alone, with no "missing value where TRUE/FALSE
+  # needed" from the ascending check after it.
   warned <- testthat::capture_warnings(
     w <- violin(a$data, grid = grid, density = a$density)
   )

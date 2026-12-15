@@ -225,7 +225,7 @@ lollipop <- function(variants,
         call. = FALSE
       )
     }
-    # A one-row domain table still has to serialize as a JSON array, hence
+    # A one-row domain table still has to serialise as a JSON array, hence
     # the list of lists, not a data frame.
     meta$domains <- lapply(seq_len(nrow(domains)), function(i) {
       list(name = as.character(domains$name[i]),

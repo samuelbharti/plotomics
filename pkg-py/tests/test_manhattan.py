@@ -237,7 +237,7 @@ def test_manhattan_leaves_out_bad_p_values_and_draws_p_0_at_the_top():
             Manhattan({"chr": [1], "bp": [1], "p": [None]})
 
 
-def test_manhattan_gives_clear_errors():
+def test_manhattan_stops_on_bad_input():
     with pytest.raises(ValueError, match="no column of p-values; name it with `p`"):
         Manhattan({"chrom": [1], "pos": [1], "beta": [0.1]})
     with pytest.raises(ValueError, match="`p` has to name a column of `data`"):
@@ -428,7 +428,7 @@ def test_rainfall_picks_one_sample_and_skips_other_variants():
         Rainfall(vcf, sample="x")
 
 
-def test_rainfall_gives_clear_errors_and_takes_class_colours():
+def test_rainfall_stops_on_bad_input_and_takes_class_colours():
     cols = ["#1f77b4", "#ff7f0e", "#2ca02c", "#d62728", "#9467bd", "#8c564b"]
     w = Rainfall(BRCA, class_colors=cols, y_domain=(1, 1e6))
     assert w.data["meta"]["groupColors"] == cols

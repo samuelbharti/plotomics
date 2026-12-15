@@ -76,7 +76,8 @@ test_that("dotplot() rejects a value_domain with a missing end", {
 })
 
 test_that("dotplot() names a gene or cluster given twice in the order", {
-  # A repeated name left a row empty, and its dots went to the other row.
+  # A repeated name would leave a row empty and send its dots to the other
+  # row.
   expect_error(
     dotplot(make_df(), genes = c("CD3D", "MS4A1", "CD3D")),
     "`genes` has to name each gene once; repeated: CD3D.",
