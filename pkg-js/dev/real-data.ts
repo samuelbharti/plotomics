@@ -194,6 +194,49 @@ export interface Visium {
   image: { width: number; height: number };
 }
 
+/** STRING edges as indices into the genes, with their combined score. */
+export interface StringEdges {
+  a: number[];
+  b: number[];
+  score: number[];
+}
+
+/**
+ * docs/data/string.json, written by scripts/demo-data/make_string.py: the
+ * STRING network of the airway genes that pass the cutoffs, from the API.
+ */
+export interface StringNet {
+  version: string;
+  species: number;
+  /** The least combined score of an edge, from 0 to 1000. */
+  requiredScore: number;
+  networkType: string;
+  /** The cutoffs of the genes: adjusted p below, |log2 FC| at least. */
+  padj: number;
+  lfc: number;
+  /** The genes STRING maps, with their STRING ids. */
+  genes: string[];
+  stringId: string[];
+  /** Combined scores from 0 to 1. */
+  edges: StringEdges;
+}
+
+/**
+ * docs/data/string-scale.json, written by scripts/demo-data/make_string.py:
+ * the airway genes at adjusted p < `padj` with a STRING partner, from the
+ * bulk links file.
+ */
+export interface StringScale {
+  version: string;
+  species: number;
+  requiredScore: number;
+  padj: number;
+  genes: string[];
+  lfc: number[];
+  /** Combined scores from 0 to 1000. */
+  edges: StringEdges;
+}
+
 const cache = new Map<string, Promise<unknown>>();
 
 /** Fetch a file of data/ next to the page once, and read it with `read`. */
@@ -226,6 +269,9 @@ export async function loadHic(): Promise<Hic> {
   ]);
   return { region, counts };
 }
+export const loadString = () => load<StringNet>("string.json", (r) => r.json());
+export const loadStringScale = () =>
+  load<StringScale>("string-scale.json", (r) => r.json());
 
 const count = (n: number) => n.toLocaleString("en-US");
 const PBMC = (p: Pbmc) => `PBMC 3k, ${count(p.barcodes.length)} cells`;
@@ -610,6 +656,75 @@ export function airwayClustermap(a: Airway): Plot<ClustermapOptions> {
       ],
       title: "Top dexamethasone genes by sample",
       subtitle: `airway, ${h.genes.length} genes, variance-stabilised counts, z-score of each gene`,
+    },
+  };
+}
+
+/**
+ * A STRING network of `genes` for the network component: the genes with
+ * at least one partner, coloured by `lfc`, with a node radius that grows
+ * with the number of partners and edges as wide as their score. The
+ * `hubs` genes with the most partners keep their labels at every zoom.
+ */
+function stringGraph(
+  genes: readonly string[],
+  lfc: (i: number) => number,
+  edges: StringEdges,
+  scoreScale: number,
+  hubs: number,
+): { data: PlotomicsData; hubs: string[]; nodes: number } {
+  const degree = new Int32Array(genes.length);
+  for (const i of edges.a) degree[i] = (degree[i] as number) + 1;
+  for (const i of edges.b) degree[i] = (degree[i] as number) + 1;
+  const keep = genes.map((_, i) => i).filter((i) => (degree[i] as number) > 0);
+  const name = (i: number) => genes[i] as string;
+  const top = [...keep]
+    .sort(
+      (x, y) =>
+        (degree[y] as number) - (degree[x] as number) ||
+        name(x).localeCompare(name(y)),
+    )
+    .slice(0, hubs)
+    .map(name);
+  return {
+    data: {
+      columns: {
+        id: keep.map(name),
+        value: keep.map(lfc),
+        size: keep.map((i) => 2.5 + 1.2 * Math.sqrt(degree[i] as number)),
+        source: edges.a.map(name),
+        target: edges.b.map(name),
+        weight: edges.score.map((s) => s / scoreScale),
+      },
+    },
+    hubs: top,
+    nodes: keep.length,
+  };
+}
+
+/**
+ * The STRING network of the genes that respond to dexamethasone, coloured
+ * by their log2 fold change, with the 11 genes of the most partners named.
+ */
+export function stringNetwork(s: StringNet, a: Airway): Plot<NetworkOptions> {
+  const lfc = new Map(a.volcano.gene.map((g, i) => [g, a.volcano.lfc[i]]));
+  const g = stringGraph(
+    s.genes,
+    (i) => lfc.get(s.genes[i] as string) ?? Number.NaN,
+    s.edges,
+    1,
+    11,
+  );
+  return {
+    data: g.data,
+    options: {
+      colormap: "rdbu",
+      vmax: 4,
+      legendTitle: "log2 fold change",
+      selectLabels: g.hubs,
+      labelThreshold: 6,
+      title: "STRING network of the dexamethasone genes",
+      subtitle: `airway, ${count(g.nodes)} genes at adjusted p < ${s.padj} and |log2 FC| \u2265 ${s.lfc} with a STRING ${s.version} partner at score \u2265 ${s.requiredScore / 1000}`,
     },
   };
 }
@@ -1224,6 +1339,27 @@ export function lollipopScale(
     options: {
       title: `Scale test: ${count(n)} variants along ${g.gene}`,
       subtitle: `Drawn from the ${total} TCGA LAML variants of ${g.gene}, about half of them moved along the protein`,
+    },
+  };
+}
+
+/**
+ * The STRING network of every airway gene at adjusted p < 0.05 with a
+ * partner, from the bulk links file, laid out here, with the 20 genes of
+ * the most partners named. The genes and edges are the real ones.
+ */
+export function stringScale(s: StringScale): Plot<NetworkOptions> {
+  const g = stringGraph(s.genes, (i) => s.lfc[i] as number, s.edges, 1000, 20);
+  return {
+    data: g.data,
+    options: {
+      colormap: "rdbu",
+      vmax: 3,
+      legendTitle: "log2 fold change",
+      selectLabels: g.hubs,
+      iterations: 150,
+      title: `Scale test: STRING network of ${count(g.nodes)} genes, ${count(s.edges.a.length)} edges`,
+      subtitle: `airway genes at adjusted p < ${s.padj} with a STRING ${s.version} partner at score \u2265 ${s.requiredScore / 1000}, from the bulk links file`,
     },
   };
 }

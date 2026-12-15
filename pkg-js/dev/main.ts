@@ -52,6 +52,8 @@ import {
   loadPanel,
   loadPbmc,
   loadSbs,
+  loadString,
+  loadStringScale,
   loadVisium,
   lollipopScale,
   markerCorrelation,
@@ -59,6 +61,8 @@ import {
   markerViolins,
   neighbourGraph,
   pbmcCells,
+  stringNetwork,
+  stringScale,
   typeMeans,
   volcanoScale,
 } from "./real-data.js";
@@ -98,6 +102,10 @@ const demos: Record<string, Demo> = {
   "treemap of responding genes": async (el) =>
     createTreemap(el, airwayTreemap(await loadAirway(), true)),
   network: async (el) => createNetwork(el, neighbourGraph(await loadPbmc())),
+  "network of STRING genes": async (el) => {
+    const [s, a] = await Promise.all([loadString(), loadAirway()]);
+    return createNetwork(el, stringNetwork(s, a));
+  },
   track: async (el) => {
     const m = typeMeans(await loadPbmc());
     return createStack(el, {
@@ -149,6 +157,8 @@ const demos: Record<string, Demo> = {
   },
   "network scale test": async (el) =>
     createNetwork(el, cellGraphScale(await loadPbmc())),
+  "network STRING scale test": async (el) =>
+    createNetwork(el, stringScale(await loadStringScale())),
   "oncoplot scale test": async (el) =>
     createOncoplot(el, cohortScale(await loadLaml())),
   "lollipop scale test": async (el) =>
