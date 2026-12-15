@@ -4,12 +4,16 @@ This minimal [shiny-react](https://github.com/wch/shiny-react) app renders the
 plotomics embedding (UMAP/t-SNE) viewer in a React front end that talks to an
 R Shiny server. Data goes both ways:
 
-- The R server sends a generated embedding as column-major JSON, from
-  `render_json()` to `useShinyOutput("embedding_data")`.
+- The R server sends a generated UMAP of 8,000 cells in 12 cell types as
+  column-major JSON, from `render_json()` to
+  `useShinyOutput("embedding_data")`.
 - The lasso sends the indices of the selected points back, from `onSelect` to
   `useShinyInput("embedding_selected")`.
 - The server sends the count of selected points to
   `useShinyOutput("n_selected")`.
+
+The cells are laid out like a UMAP of a cortex sample, with the generator
+of the examples on the plotomics help pages. No cell in them is real.
 
 ## The plotomics part
 
