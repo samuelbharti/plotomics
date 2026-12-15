@@ -414,8 +414,9 @@ describe("placePeakLabels", () => {
     }
   });
 
-  it("sits over the highest mark under the label, and leaves out a label with no room", () => {
-    // A tall mark next to the point lifts the label over it.
+  it("moves aside from a tall mark next to its point, and leaves out a label with no room", () => {
+    // A tall mark next to the point: the label takes the spot beside it,
+    // not the one over it, 100 px up.
     const reach = (a: number, b: number, s: 1 | -1) =>
       s === 1 ? (a < 130 && b > 110 ? 40 : 150) : 150;
     const [p] = placePeakLabels(
@@ -424,7 +425,19 @@ describe("placePeakLabels", () => {
       area,
       reach,
     );
-    expect(p?.y1).toBeLessThanOrEqual(36);
+    expect(p?.y1).toBe(136);
+    expect(p?.x1).toBeLessThanOrEqual(106);
+    // Tall marks all around: no spot within three rows of the point.
+    const wide = (a: number, b: number, s: 1 | -1) =>
+      s === 1 ? (a < 230 && b > 0 ? 40 : 150) : 150;
+    expect(
+      placePeakLabels(
+        [{ x: 100, tip: 140, side: 1, text: "x", width: 50, anchor: 138 }],
+        14,
+        area,
+        wide,
+      ),
+    ).toEqual([]);
     // No room over a mark at the top of the plot.
     const none = placePeakLabels(
       [{ x: 100, tip: 5, side: 1, text: "x", width: 50 }],
@@ -442,6 +455,28 @@ describe("placePeakLabels", () => {
         flat(150, 150),
       ),
     ).toEqual([]);
+  });
+
+  it("starts the leader at the top of the column, or at the anchor given", () => {
+    // A taller mark over the same column, from 99 to 103 px.
+    const reach = (a: number, b: number, s: 1 | -1) =>
+      s === 1 ? (a <= 103 && b >= 99 ? 40 : 150) : 150;
+    const item = { x: 100, tip: 140, side: 1 as const, text: "x", width: 50 };
+    // A bar: its leader starts at the top of what is drawn at its x.
+    const [bar] = placePeakLabels([item], 14, area, reach);
+    expect(bar?.ay).toBe(40);
+    // A point: its leader starts on the point, and the label goes beside
+    // the taller mark, not over it.
+    const [point] = placePeakLabels(
+      [{ ...item, anchor: 138.5 }],
+      14,
+      area,
+      reach,
+    );
+    expect([point?.ax, point?.ay]).toEqual([100, 138.5]);
+    expect(point?.y1).toBe(134.5);
+    const q = point as NonNullable<typeof point>;
+    expect(q.x1 + 4 <= 99 || q.x0 - 4 >= 103).toBe(true);
   });
 
   it("keeps clear of the boxes to avoid", () => {

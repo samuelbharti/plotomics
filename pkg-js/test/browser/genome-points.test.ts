@@ -16,7 +16,11 @@ import {
   createGenome,
 } from "../../src/components/genome.js";
 import { ASSEMBLIES, genomeLayout } from "../../src/core/genome.js";
-import { type PlotomicsData, defaultTheme } from "../../src/core/index.js";
+import {
+  type PlotomicsData,
+  defaultTheme,
+  textSizes,
+} from "../../src/core/index.js";
 import { checkTexts } from "./overlap.js";
 
 // The points of the genome plot: a Manhattan plot of a type 2 diabetes
@@ -234,6 +238,29 @@ function pixelAt(c: HTMLCanvasElement, x: number, y: number): string {
   return `${img.data[i]},${img.data[i + 1]},${img.data[i + 2]}`;
 }
 
+/**
+ * The page y of a value on the value axis, read from its lowest and its
+ * highest tick: each tick label sits right after its tick line.
+ */
+function valueY(el: HTMLElement): (v: number) => number {
+  const svg = el.querySelector("svg") as SVGSVGElement;
+  const top = svg.getBoundingClientRect().top;
+  const ticks: [number, number][] = [];
+  for (const t of Array.from(svg.querySelectorAll("text"))) {
+    const l = t.previousElementSibling;
+    const v = Number(t.textContent);
+    if (t.getAttribute("text-anchor") !== "end" || !l) continue;
+    if (l.tagName !== "line" || t.textContent === "" || !Number.isFinite(v)) {
+      continue;
+    }
+    const y = Number(l.getAttribute("y1"));
+    if (y === Number(l.getAttribute("y2"))) ticks.push([v, top + y]);
+  }
+  const [v0, y0] = ticks[0] as [number, number];
+  const [v1, y1] = ticks[ticks.length - 1] as [number, number];
+  return (v) => y0 + ((v - v0) * (y1 - y0)) / (v1 - v0);
+}
+
 /** Double-click the plot at page x, y. */
 function dblclickAt(el: HTMLElement, x: number, y: number) {
   canvasOf(el).dispatchEvent(
@@ -361,6 +388,69 @@ describe("createGenome points: Manhattan plot", () => {
       }
     }
     expect(labelsOf(el).length).toBeGreaterThan(0);
+  });
+
+  it("ends each leader on the point of its own variant, at 390, 400 and 1280 px wide", () => {
+    // In a narrow plot a px holds 10 Mb, and rs35906730 shares its column
+    // with rs35198068, 20 Mb along chromosome 10 and 33 units higher.
+    const m = gwasManhattan(gwas);
+    const meta = m.data.meta as Record<string, unknown[]>;
+    const rad = (m.options.pointSize ?? 3) / 2;
+    for (const [w, h] of [
+      [390, 440],
+      [400, 300],
+      [1280, 520],
+    ] as const) {
+      const el = box(w, h);
+      const p = make(el, m.data, m.options);
+      const s = (
+        el.querySelector("svg") as SVGSVGElement
+      ).getBoundingClientRect();
+      const yOf = valueY(el);
+      const rows = 3 * (Math.ceil(1.25 * textSizes(defaultTheme).label) + 4);
+      const labels = labelsOf(el);
+      expect(labels.length).toBeGreaterThanOrEqual(5);
+      for (const t of labels) {
+        const id = t.textContent ?? "";
+        const k = (meta.labelText as string[]).indexOf(id);
+        const g = at(String(meta.labelChrom[k]), Number(meta.labelPos[k]));
+        const x = pageX(p, el, g);
+        const y = yOf(Number(meta.labelValue[k]));
+        const l = t.previousElementSibling as SVGLineElement;
+        const ax = s.left + Number(l.getAttribute("x1"));
+        const ay = s.top + Number(l.getAttribute("y1"));
+        const by = s.top + Number(l.getAttribute("y2"));
+        // The leader starts at the top of the point, on the point.
+        expect([w, id, Math.abs(ax - x) < 0.75]).toEqual([w, id, true]);
+        expect([w, id, Math.abs(ay - (y - rad)) < 0.75]).toEqual([w, id, true]);
+        // The point under that end is the variant itself.
+        expect(hover(el, ax, ay + rad)).toContain(`<b>${id}</b>`);
+        // And the label is no more than three rows up from it.
+        expect([w, id, Math.abs(ay - by) <= rows]).toEqual([w, id, true]);
+      }
+      p.destroy();
+      plots = plots.filter((q) => q !== p);
+      el.remove();
+    }
+  });
+
+  it("ends the value axis a row of labels over the highest variant", () => {
+    const m = gwasManhattan(gwas);
+    const el = box(400, 300);
+    const p = make(el, m.data, m.options);
+    const a = pageArea(p, el);
+    const yOf = valueY(el);
+    // The highest variant, rs35198068 at -log10 p 40.6, and its label over
+    // it: the room over the label is under a row.
+    const room = yOf(40.593) - a.top;
+    const row = Math.ceil(1.25 * textSizes(defaultTheme).label) + 4;
+    expect(room).toBeGreaterThan(row);
+    expect(room).toBeLessThan(2 * row);
+    const top = labelsOf(el)
+      .find((t) => t.textContent === "rs35198068")
+      ?.getBoundingClientRect();
+    expect(top).toBeDefined();
+    expect((top as DOMRect).top).toBeGreaterThanOrEqual(a.top - 1);
   });
 
   it("draws the line at p = 5e-8 over a GWAS whose top variant is p = 3e-6", () => {
