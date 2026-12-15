@@ -335,7 +335,7 @@
       <h1>plotomics</h1>
       <p class="tagline">It draws interactive omics figures in R, in Python and on the web.</p>
       <p class="subtext">
-        <span>Volcano plots, heatmaps, embeddings, oncoprints, survival curves, networks and genome browsers.</span>
+        <span>Volcano plots, heatmaps, embeddings, oncoprints, survival curves, networks, Manhattan plots and genome browsers.</span>
         <span>One TypeScript core renders them with WebGL and canvas, wrapped for Shiny, Jupyter and plain web pages.</span>
       </p>
     </div>
@@ -360,7 +360,7 @@
       </p>
       <p class="lead">
         The same figure works in a Jupyter notebook, a Shiny app, the RStudio Viewer, Quarto or a
-        plain web page. <a href="#try">Try seven of the components live</a> below, or see all 18
+        plain web page. <a href="#try">Try nine of the plots live</a> below, or see all 24
         in the <a href="#gallery">gallery</a>.
       </p>
     </section>
@@ -409,26 +409,31 @@
 
     <section id="try" aria-labelledby="try-title">
       <h2 id="try-title">Try it</h2>
-      <p>These seven plots run live in the page, on real public data, with the code that the R and
+      <p>These nine plots run live in the page, on real public data, with the code that the R and
         Python packages ship. On every tab, hover over a mark to read its values. In the
-        embedding, the volcano, the network and the Hi-C map, scroll to zoom in and drag to pan
-        while zoomed. The reset button in the corner, or a double-click, brings back the whole
-        plot. In the embedding, hold Shift and drag to lasso cells, and in the network, click a
-        node to select it.</p>
+        embedding, the volcano, the network, the Manhattan plot and the Hi-C map, scroll to zoom in
+        and drag to pan while zoomed. The reset button in the corner, or a double-click, brings back
+        the whole plot; in the Manhattan plot, a double-click on a chromosome fills the plot with it
+        first. In the embedding, hold Shift and drag to lasso cells, and in the network, click a
+        node to select it. In the fish plot, hover a clone to pick out the clones that descend from it.</p>
       <div id="demo" class="demo">
         <div class="demo-tabs" role="tablist" aria-label="Live demos">
           <button type="button" role="tab" id="tab-embedding" aria-selected="true" aria-controls="demo-panel" tabindex="0"
             data-demo="embedding" data-note="PBMC 3k from 10x Genomics: 2,638 blood cells on the UMAP of the scanpy tutorial, coloured by cell type.">Embedding</button>
           <button type="button" role="tab" id="tab-volcano" aria-selected="false" aria-controls="demo-panel" tabindex="-1"
             data-demo="volcano" data-note="airway: 16,596 genes tested with DESeq2 for the response of airway smooth muscle cells to dexamethasone. The most significant genes each way are labelled.">Volcano</button>
+          <button type="button" role="tab" id="tab-network" aria-selected="false" aria-controls="demo-panel" tabindex="-1"
+            data-demo="network" data-note="airway and STRING 12.5: the 424 genes that respond to dexamethasone with a STRING partner at a score of 0.7 or more, and their 661 links, coloured by log2 fold change and sized by their number of partners.">Network</button>
           <button type="button" role="tab" id="tab-oncoplot" aria-selected="false" aria-controls="demo-panel" tabindex="-1"
             data-demo="oncoplot" data-note="TCGA LAML: the 20 most mutated genes in 200 patients with acute myeloid leukaemia, with mutation counts, gene frequencies and a FAB subtype strip.">Oncoplot</button>
           <button type="button" role="tab" id="tab-lollipop" aria-selected="false" aria-controls="demo-panel" tabindex="-1"
             data-demo="lollipop" data-note="TCGA LAML: 51 DNMT3A variants over the protein's domains, with the recurrent changes at residue R882.">Lollipop</button>
           <button type="button" role="tab" id="tab-km" aria-selected="false" aria-controls="demo-panel" tabindex="-1"
             data-demo="km" data-note="TCGA LAML: overall survival of 187 patients by FAB subtype, with the number at risk under the curves.">Kaplan-Meier</button>
-          <button type="button" role="tab" id="tab-network" aria-selected="false" aria-controls="demo-panel" tabindex="-1"
-            data-demo="network" data-note="PBMC 3k: the neighbour graph of 2,638 blood cells, 21,203 edges, placed on their UMAP and coloured by cell type.">Network</button>
+          <button type="button" role="tab" id="tab-fishplot" aria-selected="false" aria-controls="demo-panel" tabindex="-1"
+            data-demo="fishplot" data-note="AML1, a relapsed acute myeloid leukaemia (Ding et al. 2012): five clones from clonevol, from the primary tumour to the relapse, each with the genes of its driver mutations.">Fish plot</button>
+          <button type="button" role="tab" id="tab-manhattan" aria-selected="false" aria-controls="demo-panel" tabindex="-1"
+            data-demo="manhattan" data-note="A type 2 diabetes GWAS (GWAS Catalog GCST90468151): 44,047 of 12,781,522 variants of 394,626 UK Biobank participants on hg38. Double-click chromosome 10 to see the variants around rs35198068, the strongest signal.">Manhattan</button>
           <button type="button" role="tab" id="tab-hic" aria-selected="false" aria-controls="demo-panel" tabindex="-1"
             data-demo="hic" data-note="Micro-C of human fibroblasts (HFF): 5.12 Mb of chromosome 17 in 10 kb bins, balanced. Zoom in to see the domains along the diagonal.">Hi-C</button>
         </div>
