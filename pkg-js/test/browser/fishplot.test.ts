@@ -343,13 +343,31 @@ describe("fishplot of AML1", () => {
       null,
       "MYO18B, ETV6",
     ]);
-    for (const [w, h] of [
-      [900, 560],
-      [640, 480],
+    const genes: Record<string, string> = {
+      "1": "SMC3, PTPRT",
+      "5": "MYO18B, ETV6",
+    };
+    // The default fonts, and Verdana, as wide as the fonts of a Linux
+    // browser.
+    for (const [w, h, fontFamily] of [
+      [900, 560, undefined],
+      [900, 560, "Verdana"],
+      [640, 480, undefined],
+      [640, 480, "Verdana"],
     ] as const) {
       const el = container(w, h);
-      const fish = draw(el);
-      expect(notesOf(el)).toEqual({ "1": "SMC3, PTPRT", "5": "MYO18B, ETV6" });
+      const fish = draw(el, fontFamily ? { theme: { fontFamily } } : {});
+      const notes = notesOf(el);
+      // Whole on a wide plot; on a narrower one cut short with an
+      // ellipsis where the room ends.
+      if (w === 900) expect(notes).toEqual(genes);
+      expect(Object.keys(notes)).toEqual(["1", "5"]);
+      for (const [id, text] of Object.entries(notes)) {
+        const whole = genes[id] as string;
+        const cut =
+          text.endsWith("\u2026") && whole.startsWith(text.slice(0, -1));
+        expect(text === whole || cut, `${id}: ${text}`).toBe(true);
+      }
       // Every clone keeps its id, and each annotation follows its id
       // inside the plot.
       expect(idsOf(el)).toEqual(["1", "2", "3", "4", "5"]);
