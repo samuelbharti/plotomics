@@ -257,6 +257,14 @@ export interface BrcaSnv {
   pos: number[];
   ref: string[];
   alt: string[];
+  /** The kataegis foci of the SNVs, as kataegis() of the Python package finds them. */
+  kataegis?: {
+    chrom: string[];
+    start: number[];
+    end: number[];
+    size: number[];
+    snvs: number[];
+  };
 }
 
 /** gwas-t2d.json: the study and the layout of gwas-t2d.bin. */
@@ -998,10 +1006,34 @@ export function brcaRainfall(b: BrcaSnv): Plot<GenomeOptions> {
     group.push(cls);
     label.push(`${b.ref[i]}>${b.alt[i]}`);
   });
+  // The kataegis foci found by kataegis() of the Python package, the one
+  // with the most SNVs first, so its label goes first.
+  const k = b.kataegis;
+  const foci = k
+    ? k.snvs
+        .map((_, i) => i)
+        .sort((i, j) => (k.snvs[j] as number) - (k.snvs[i] as number))
+    : [];
+  const sizeText = (bp: number) =>
+    bp < 1000
+      ? `${bp.toFixed(0)} bp`
+      : bp < 1e6
+        ? `${(bp / 1e3).toFixed(1)} kb`
+        : `${(bp / 1e6).toFixed(1)} Mb`;
+  const regions = k
+    ? {
+        regionChrom: foci.map((i) => k.chrom[i] as string),
+        regionStart: foci.map((i) => k.start[i] as number),
+        regionEnd: foci.map((i) => k.end[i] as number),
+        regionText: foci.map(
+          (i) => `chr${k.chrom[i]}, ${sizeText(k.size[i] as number)}`,
+        ),
+      }
+    : {};
   return {
     data: {
       columns: { chrom, start, value, group, label },
-      meta: { groups: SNV_CLASSES },
+      meta: { groups: SNV_CLASSES, ...regions },
     },
     options: {
       kind: "points",
