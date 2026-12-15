@@ -16,8 +16,9 @@ renderGenome(expr, env = parent.frame(), quoted = FALSE)
 \item{width, height}{Element size, passed to
 \code{\link[htmlwidgets:shinyWidgetOutput]{htmlwidgets::shinyWidgetOutput()}}.}
 
-\item{expr}{An expression that generates a \code{\link[=copy_number]{copy_number()}}, \code{\link[=gistic]{gistic()}},
-\code{\link[=manhattan]{manhattan()}} or \code{\link[=rainfall]{rainfall()}} widget.}
+\item{expr}{An expression that generates a \code{\link[=copy_number]{copy_number()}},
+\code{\link[=copy_number_heatmap]{copy_number_heatmap()}}, \code{\link[=gistic]{gistic()}}, \code{\link[=manhattan]{manhattan()}} or \code{\link[=rainfall]{rainfall()}}
+widget.}
 
 \item{env}{The environment in which to evaluate \code{expr}.}
 
@@ -28,9 +29,9 @@ renderGenome(expr, env = parent.frame(), quoted = FALSE)
 \code{renderGenome()} returns a Shiny render function.
 }
 \description{
-Output and render functions that put a \code{\link[=copy_number]{copy_number()}}, \code{\link[=gistic]{gistic()}},
-\code{\link[=manhattan]{manhattan()}} or \code{\link[=rainfall]{rainfall()}} widget in a Shiny app or an interactive R
-Markdown or Quarto document.
+Output and render functions that put a \code{\link[=copy_number]{copy_number()}},
+\code{\link[=copy_number_heatmap]{copy_number_heatmap()}}, \code{\link[=gistic]{gistic()}}, \code{\link[=manhattan]{manhattan()}} or \code{\link[=rainfall]{rainfall()}}
+widget in a Shiny app or an interactive R Markdown or Quarto document.
 }
 \examples{
 if (interactive() && requireNamespace("shiny", quietly = TRUE)) {

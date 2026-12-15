@@ -1,5 +1,6 @@
-# Plots along the whole genome: copy_number() and gistic() draw on the
-# genome component, which lays the chromosomes end to end on one axis.
+# Plots along the whole genome: copy_number(), copy_number_heatmap() and
+# gistic() draw on the genome component, which lays the chromosomes end to
+# end on one axis.
 
 #' The chromosome lengths of the built-in assemblies
 #'
@@ -186,6 +187,44 @@ genome_options <- function(options, assembly, chrom_sizes, chromosomes,
   options
 }
 
+#' The columns of a table of copy number segments: those named, else
+#' those found by the names of CBS output and TCGA and GDC segment files
+#' @noRd
+genome_segment_columns <- function(segments, sample, chrom, start, end,
+                                   value, sample_candidates = TRUE) {
+  list(
+    chrom = genome_column(segments, chrom,
+      c("chrom", "chromosome", "chr", "seqnames", "seqname"),
+      "chrom", "chromosomes", "segments"
+    ),
+    start = genome_column(segments, start,
+      c("start", "locstart", "startbp", "startposition", "chromstart"),
+      "start", "start positions", "segments"
+    ),
+    end = genome_column(segments, end,
+      c("end", "locend", "endbp", "endposition", "chromend"),
+      "end", "end positions", "segments"
+    ),
+    value = genome_column(segments, value,
+      c(
+        "segmean", "segmentmean", "segcn", "log2ratio", "log2", "mean",
+        "value"
+      ),
+      "value", "segment means", "segments"
+    ),
+    sample = if (sample_candidates) {
+      genome_column(segments, sample,
+        c(
+          "sample", "id", "sampleid", "samplename", "tumorsamplebarcode",
+          "barcode"
+        ),
+        "sample", "samples", "segments",
+        required = FALSE
+      )
+    }
+  )
+}
+
 #' Copy number segments along the genome
 #'
 #' `copy_number()` draws the segments of a copy number caller, such as CBS,
@@ -333,35 +372,7 @@ copy_number <- function(segments,
     stop("`segments` has to be a data frame.", call. = FALSE)
   }
   bv_require_nonempty(nrow(segments), "segments")
-  cols <- list(
-    chrom = genome_column(segments, chrom,
-      c("chrom", "chromosome", "chr", "seqnames", "seqname"),
-      "chrom", "chromosomes", "segments"
-    ),
-    start = genome_column(segments, start,
-      c("start", "locstart", "startbp", "startposition", "chromstart"),
-      "start", "start positions", "segments"
-    ),
-    end = genome_column(segments, end,
-      c("end", "locend", "endbp", "endposition", "chromend"),
-      "end", "end positions", "segments"
-    ),
-    value = genome_column(segments, value,
-      c(
-        "segmean", "segmentmean", "segcn", "log2ratio", "log2", "mean",
-        "value"
-      ),
-      "value", "segment means", "segments"
-    ),
-    sample = genome_column(segments, sample,
-      c(
-        "sample", "id", "sampleid", "samplename", "tumorsamplebarcode",
-        "barcode"
-      ),
-      "sample", "samples", "segments",
-      required = FALSE
-    )
-  )
+  cols <- genome_segment_columns(segments, sample, chrom, start, end, value)
   chroms <- as.character(segments[[cols$chrom]])
   starts <- bv_require_numeric(segments[[cols$start]], cols$start)
   ends <- bv_require_numeric(segments[[cols$end]], cols$end)
@@ -415,6 +426,215 @@ copy_number <- function(segments,
     width = width, height = height, element_id = element_id,
     array_meta = "groups",
     array_options = c("chromosomes", "yDomain")
+  )
+}
+
+#' Copy number of a cohort as a heatmap
+#'
+#' `copy_number_heatmap()` draws the copy number segments of many samples
+#' as a heatmap: one row per sample, with the genome across, and each
+#' segment filled in its row on a diverging scale from losses through 0 to
+#' gains, with a colour bar. The chromosomes are named above the rows, in a
+#' strip of two shades, and the sample names are left of the rows when each
+#' row is tall enough for one.
+#'
+#' The wheel zooms and a drag pans, as in [copy_number()]; a double-click
+#' on a chromosome zooms to it. The tooltip gives the sample, the locus and
+#' the value of the segment under the pointer. The rows are drawn as an
+#' image of one pixel per row and column: where the rows are thinner than a
+#' pixel, or the segments narrower, a pixel takes the value farthest from 0
+#' of those on it, so a focal change stays in sight. 2,000 samples draw in
+#' well under a second.
+#'
+#' @param segments A data frame with a row per segment: its sample, its
+#'   chromosome, its start and end in base pairs and its value. The column
+#'   names of CBS output and of TCGA and GDC segment files are found
+#'   without help, as for [copy_number()].
+#' @param samples The samples to draw, in order from the top. `NULL` (the
+#'   default) draws every sample, in the order of the levels of the sample
+#'   column when it is a factor, else in the order of their first rows.
+#' @param neutral_color The colour of 0 on the diverging scale. `NULL` (the
+#'   default) takes a near white.
+#' @param x_label,y_label Axis titles, each a single string: `x_label` over
+#'   the chromosome names, `y_label` left of the rows. `NULL` draws no
+#'   `x_label`, and a `y_label` that counts the samples, such as
+#'   `"191 samples"`.
+#' @param legend_title The title of the colour bar, which also names the
+#'   value in the tooltip.
+#' @param legend_position Where the colour bar goes: `"top"` (the default),
+#'   `"right"`, `"bottom"` or `"none"`.
+#' @inheritParams copy_number
+#' @return An `htmlwidget` object.
+#' @seealso [copy_number()] for the segments of one sample along the
+#'   genome, and [karyotype()] for the segments of one sample beside its
+#'   chromosomes.
+#' @examples
+#' # The segments longer than 5 Mb with a mean past 0.5 either way of three
+#' # patients of the TCGA LAML cohort, from LAML_CBS_segments.tsv.gz in
+#' # maftools, on hg19.
+#' seg <- data.frame(
+#'   Sample = rep(c("TCGA-AB-2878", "TCGA-AB-2904", "TCGA-AB-2938"), c(7, 8, 8)),
+#'   Chromosome = c(
+#'     1, 1, 5, 8, 16, 16, 16, 1, 5, 7, 11, 11, 18, 18, 20, 1, 5, 7, 7, 17,
+#'     19, 21, 21
+#'   ),
+#'   Start = c(
+#'     3218610, 80111564, 89908905, 28805908, 46507665, 60271831, 82864309,
+#'     3218610, 105881818, 37881714, 456120, 34285077, 12290429, 64118886,
+#'     21201474, 224433022, 110926110, 106617751, 144105941, 987221,
+#'     11739580, 18998537, 40187750
+#'   ),
+#'   End = c(
+#'     79950786, 100698328, 157726274, 42933372, 53988978, 79288687,
+#'     89379936, 78644493, 180360469, 54707160, 22343121, 44818981,
+#'     26434227, 77109240, 31386157, 240534692, 162221666, 129810467,
+#'     158385118, 7253001, 19946091, 26525691, 47678295
+#'   ),
+#'   Seg.CN = c(
+#'     0.887, 0.918, -0.936, 0.840, 0.705, -0.725, -0.725, 0.766, -0.833,
+#'     -0.835, -0.873, -0.857, -0.861, -0.880, 0.802, 0.678, -0.645, -0.609,
+#'     -0.649, -0.646, 1.087, 0.536, 2.520
+#'   )
+#' )
+#' copy_number_heatmap(seg,
+#'   assembly = "hg19", legend_title = "segment mean",
+#'   title = "Large copy number changes of three AML patients",
+#'   subtitle = "TCGA LAML, CBS segments over 5 Mb past 0.5 either way, hg19"
+#' )
+#'
+#' \donttest{
+#' # Every segment of the 191 patients, read from the maftools repository.
+#' url <- paste0(
+#'   "https://raw.githubusercontent.com/PoisonAlien/maftools/master/",
+#'   "inst/extdata/LAML_CBS_segments.tsv.gz"
+#' )
+#' path <- tempfile(fileext = ".tsv.gz")
+#' ok <- tryCatch(
+#'   {
+#'     utils::download.file(url, path, mode = "wb", quiet = TRUE)
+#'     TRUE
+#'   },
+#'   error = function(e) FALSE
+#' )
+#' if (ok) {
+#'   seg <- utils::read.delim(gzfile(path))
+#'   copy_number_heatmap(seg,
+#'     assembly = "hg19", legend_title = "segment mean",
+#'     title = "Copy number of an AML cohort",
+#'     subtitle = "TCGA LAML, 6,470 CBS segments of 191 patients on hg19"
+#'   )
+#' }
+#' }
+#' @export
+copy_number_heatmap <- function(segments,
+                                sample = NULL,
+                                chrom = NULL,
+                                start = NULL,
+                                end = NULL,
+                                value = NULL,
+                                samples = NULL,
+                                assembly = c("hg38", "hg19"),
+                                chrom_sizes = NULL,
+                                chromosomes = NULL,
+                                region = NULL,
+                                gain_color = "#B2182B",
+                                loss_color = "#2166AC",
+                                neutral_color = NULL,
+                                color_limit = NULL,
+                                x_label = NULL,
+                                y_label = NULL,
+                                zoom = TRUE,
+                                legend_position = c(
+                                  "top", "right", "bottom", "none"
+                                ),
+                                legend_title = "log2 copy number ratio",
+                                theme = NULL,
+                                width = NULL,
+                                height = NULL,
+                                element_id = NULL,
+                                title = NULL,
+                                subtitle = NULL,
+                                caption = NULL) {
+  assembly <- match.arg(assembly)
+  legend_position <- match.arg(legend_position)
+  if (!is.data.frame(segments)) {
+    stop("`segments` has to be a data frame.", call. = FALSE)
+  }
+  bv_require_nonempty(nrow(segments), "segments")
+  cols <- genome_segment_columns(segments, sample, chrom, start, end, value)
+  if (is.null(cols$sample)) {
+    stop(
+      "`segments` has no column of samples; name it with `sample`.",
+      call. = FALSE
+    )
+  }
+  raw <- segments[[cols$sample]]
+  names <- as.character(raw)
+  order <- if (is.factor(raw)) {
+    levels(raw)
+  } else {
+    unique(names[!is.na(names)])
+  }
+  rows <- seq_len(nrow(segments))
+  if (!is.null(samples)) {
+    if (!(is.character(samples) || is.numeric(samples)) ||
+      !length(samples) || anyNA(samples)) {
+      stop("`samples` has to be a vector of sample names.", call. = FALSE)
+    }
+    samples <- unique(as.character(samples))
+    unknown <- setdiff(samples, names)
+    if (length(unknown)) {
+      stop(sprintf(
+        "`segments` has no sample %s.",
+        paste0("\"", utils::head(unknown, 3), "\"", collapse = ", ")
+      ), call. = FALSE)
+    }
+    order <- samples
+    rows <- which(names %in% samples)
+  }
+  chroms <- as.character(segments[[cols$chrom]])[rows]
+  starts <- bv_require_numeric(segments[[cols$start]], cols$start)[rows]
+  ends <- bv_require_numeric(segments[[cols$end]], cols$end)[rows]
+  values <- bv_require_numeric(segments[[cols$value]], cols$value)[rows]
+  bv_check_finite(values, cols$value)
+  sizes <- genome_sizes(assembly, chrom_sizes)
+  genome_check_rows(chroms, ends, sizes, "segment(s)")
+  if (is.null(y_label)) {
+    y_label <- sprintf(
+      "%s sample%s", format(length(order), big.mark = ","),
+      if (length(order) == 1L) "" else "s"
+    )
+  }
+
+  columns <- list(
+    chrom = chroms, start = starts, end = ends, value = values,
+    label = names[rows], group = names[rows]
+  )
+  options <- list(
+    kind = "matrix",
+    gainColor = bv_colour(genome_text(gain_color, "gain_color")),
+    lossColor = bv_colour(genome_text(loss_color, "loss_color"))
+  )
+  if (!is.null(neutral_color)) {
+    options$neutralColor <- bv_colour(
+      genome_text(neutral_color, "neutral_color")
+    )
+  }
+  if (!is.null(color_limit)) {
+    options$colorLimit <- genome_positive(color_limit, "color_limit")
+  }
+  options <- genome_options(
+    options, assembly, chrom_sizes, chromosomes, region, NULL,
+    x_label, y_label, zoom, legend_position, legend_title, theme
+  )
+  options <- bv_titles(options, title, subtitle, caption)
+  plotomics_widget(
+    "genome", columns,
+    meta = list(groups = order),
+    options = options,
+    width = width, height = height, element_id = element_id,
+    array_meta = "groups",
+    array_options = "chromosomes"
   )
 }
 
@@ -843,15 +1063,16 @@ gistic_genes <- function(path, type) {
 
 #' Shiny bindings for the genome plots
 #'
-#' Output and render functions that put a [copy_number()], [gistic()],
-#' [manhattan()] or [rainfall()] widget in a Shiny app or an interactive R
-#' Markdown or Quarto document.
+#' Output and render functions that put a [copy_number()],
+#' [copy_number_heatmap()], [gistic()], [manhattan()] or [rainfall()]
+#' widget in a Shiny app or an interactive R Markdown or Quarto document.
 #'
 #' @param output_id Output variable to read from.
 #' @param width,height Element size, passed to
 #'   [htmlwidgets::shinyWidgetOutput()].
-#' @param expr An expression that generates a [copy_number()], [gistic()],
-#'   [manhattan()] or [rainfall()] widget.
+#' @param expr An expression that generates a [copy_number()],
+#'   [copy_number_heatmap()], [gistic()], [manhattan()] or [rainfall()]
+#'   widget.
 #' @param env The environment in which to evaluate `expr`.
 #' @param quoted Whether `expr` is already quoted. Defaults to `FALSE`.
 #' @return `genomeOutput()` returns a Shiny output UI element;

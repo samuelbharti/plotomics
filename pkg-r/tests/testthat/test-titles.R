@@ -18,6 +18,15 @@ title_plots <- function() {
         ...
       )
     },
+    copy_number_heatmap = function(...) {
+      copy_number_heatmap(
+        data.frame(
+          sample = "TCGA-AB-2878", chrom = 5, start = 89908905,
+          end = 157726274, value = -0.94
+        ),
+        ...
+      )
+    },
     dotplot = function(...) dotplot(dots, ...),
     embedding = function(...) {
       embedding(data.frame(x = c(1, 2), y = c(2, 1)), ...)
@@ -34,6 +43,9 @@ title_plots <- function() {
     bioheatmap = function(...) bioheatmap(m, ...),
     hic = function(...) hic(matrix(c(4, 1, 1, 4), 2), ...),
     igv = function(...) igv(...),
+    karyotype = function(...) {
+      karyotype(data.frame(chrom = 21, pos = 36252869), ...)
+    },
     km = function(...) km(data.frame(time = c(0, 5), surv = c(1, 0.5)), ...),
     lollipop = function(...) {
       lollipop(data.frame(position = 10, count = 2), length = 100, ...)
@@ -86,7 +98,7 @@ title_plots <- function() {
 
 test_that("every plot function ends with title, subtitle and caption", {
   plots <- title_plots()
-  expect_length(plots, 20L)
+  expect_length(plots, 22L)
   for (name in names(plots)) {
     args <- names(formals(get(name)))
     last <- if (name == "bioprofile") {
