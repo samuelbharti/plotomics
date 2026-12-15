@@ -98,14 +98,14 @@ body:
   - type: textarea
     id: expected
     attributes:
-      label: Expected behavior
+      label: Expected behaviour
       description: What did you expect to happen?
     validations:
       required: true
   - type: textarea
     id: actual
     attributes:
-      label: Actual behavior
+      label: Actual behaviour
       description: What happened instead? Paste any browser console, R, or Python errors verbatim.
     validations:
       required: true

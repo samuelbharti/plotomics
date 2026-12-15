@@ -1,34 +1,35 @@
 # Contributing: adding a component
 
-This is the canonical recipe. **The Volcano plot is the reference
-implementation**, so mirror its structure exactly. Following this pattern is what
-keeps parallel work conflict-free: adding a component almost never edits a
-shared file.
+This is the recipe for a new component. The volcano plot is the reference
+implementation, so follow its structure. With this pattern, adding a component
+almost never edits a shared file, so several components can be built at the
+same time without merge conflicts.
 
 ## Architecture in one paragraph
 
-Every component is a **headless, imperative factory** in
+Every component is a headless, imperative factory in
 `pkg-js/src/components/<name>.ts` that knows nothing about R or
-Python. It implements the `PlotomicsFactory` / `PlotomicsInstance` contract from
-`plotomics/core`. Two tiny generated adapters expose it: an **anywidget** ESM
-entry (Python) and a **UMD/IIFE** entry (R/htmlwidgets). Build artifacts are
-synced into the `pkg-r/` and `pkg-py/` packages, which are thin wrappers.
+Python. It implements the `PlotomicsFactory` / `PlotomicsInstance` interface
+from `plotomics/core`. Two small generated adapters expose it: an anywidget ESM
+entry (Python) and a UMD/IIFE entry (R/htmlwidgets). The build output is synced
+into the `pkg-r/` and `pkg-py/` packages, which are thin wrappers.
 
 ```
 JS factory (createX)  ──► entries/anywidget/x.ts ──► dist/anywidget/x.js ──► pkg-py/src/plotomics/static/x.js
                       └─► entries/umd/x.ts       ──► dist/umd/x.js       ──► pkg-r/inst/htmlwidgets/lib/plotomics/x.js
 ```
 
-## Performance rules (non-negotiable)
+## Performance rules
 
-These components target **large datasets**. Use GPU/canvas rendering, never
-per-datum SVG/DOM for the data layer:
+These components target large datasets. The data layer renders on the GPU or a
+canvas, never with one SVG or DOM element per datum:
 
 - Points/large scatter → `regl-scatterplot` or a `regl`/WebGL layer.
 - Matrices/heatmaps → WebGL or `canvas` with tiling; never one `<rect>` per cell.
 - Networks → `sigma` v3 + `graphology` (WebGL).
 - Genome tracks → `igv.js` (it streams and tiles internally).
-- SVG is for **axes, legends, labels, guides only** (the low-cardinality overlay).
+- SVG is only for axes, legends, labels and guides (the overlay, which has few
+  elements).
 - Prefer typed arrays end to end; read numeric data from `data.columns` as
   `ArrayLike<number>` (may be a `TypedArray` or plain array, so support both).
 
@@ -74,21 +75,20 @@ per-datum SVG/DOM for the data layer:
    - Append the class to `pkg-py/src/plotomics/__init__.py` (`__all__`, sorted).
    - `pkg-py/tests/test_<name>.py`.
 
-8. **Trait/payload contract**: keep option keys **camelCase** and identical
-   across JS options, the R `options` list, and the Python `options` dict.
-   Every option in `default<Name>Options` must be reachable from both wrappers.
-   The one legitimate exception is a JS callback such as `onSelect`, which each
-   host supplies itself (see "Option parity" in
-   [docs/architecture.md](docs/architecture.md)).
+8. **Option parity**: keep option keys camelCase and identical across JS
+   options, the R `options` list, and the Python `options` dict. Every option
+   in `default<Name>Options` has to be reachable from both wrappers. The
+   exception is a JS callback such as `onSelect`, which each host supplies
+   itself (see "Option parity" in [docs/architecture.md](docs/architecture.md)).
 
-9. **Docs**: the step that gets forgotten. A component that is not in these
-   files is invisible, and the pkgdown one is a hard build failure, not an
-   omission.
+9. **Docs**: add the component to each of these files.
    - `README.md` component table.
-   - `docs/index.html` component table, and the `<meta name="description">` list.
-   - `pkg-r/_pkgdown.yml` `reference:` index. **pkgdown errors out** on a topic
-     that is documented but not indexed, including helpers like
-     `violin_density()`.
+   - `docs/index.html`: a gallery card, and the `<meta name="description">`
+     list. `docs/landing/gallery.ts` draws the image of the card, through
+     `node scripts/landing-thumbnails.mjs`.
+   - `pkg-r/_pkgdown.yml` `reference:` index. pkgdown stops with an error on a
+     topic that is documented but not indexed, helpers such as
+     `violin_density()` included.
    - `CHANGELOG.md` under `## [Unreleased]`.
    - `pkg-js/README.md` engine table, only if it needs a peer
      engine. If it does not, add its subpath to the "nothing extra" row.
