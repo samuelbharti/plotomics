@@ -85,6 +85,13 @@ reference:
   - upset
   - treemap
   - network
+- title: Whole genome
+  desc: >
+    Copy number and GISTIC scores along every chromosome, on one genome axis
+    that zooms in to 10 kb.
+  contents:
+  - copy_number
+  - gistic
 - title: Genome and chromatin
   desc: Contact matrices and a genome browser.
   contents:
@@ -107,6 +114,7 @@ reference:
     Precompute the inputs the widgets consume. The widgets draw, they do not
     estimate, so these run the statistics in R where you can see them.
   contents:
+  - gistic_peaks
   - oncoplot_memo_sort
   - upset_intersections
   - violin_density

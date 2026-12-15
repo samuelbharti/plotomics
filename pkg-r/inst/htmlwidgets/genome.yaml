@@ -1,0 +1,6 @@
+dependencies:
+  - name: plotomics-genome
+    version: 0.0.0
+    src: htmlwidgets/lib/plotomics
+    script: genome.js
+    all_files: false

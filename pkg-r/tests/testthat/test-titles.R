@@ -12,9 +12,24 @@ title_plots <- function() {
   dots$value <- c(2.4, 0.1, 0.2, 2.7)
   list(
     clustermap = function(...) clustermap(m, ...),
+    copy_number = function(...) {
+      copy_number(
+        data.frame(chrom = 5, start = 89908905, end = 157726274, value = -0.94),
+        ...
+      )
+    },
     dotplot = function(...) dotplot(dots, ...),
     embedding = function(...) {
       embedding(data.frame(x = c(1, 2), y = c(2, 1)), ...)
+    },
+    gistic = function(...) {
+      gistic(
+        data.frame(
+          Type = "Amp", Chromosome = 11, Start = 118345896, End = 118349414,
+          `-log10(q-value)` = 7.94, `G-score` = 0.189, check.names = FALSE
+        ),
+        ...
+      )
     },
     bioheatmap = function(...) bioheatmap(m, ...),
     hic = function(...) hic(matrix(c(4, 1, 1, 4), 2), ...),
@@ -54,7 +69,7 @@ title_plots <- function() {
 
 test_that("every plot function ends with title, subtitle and caption", {
   plots <- title_plots()
-  expect_length(plots, 16L)
+  expect_length(plots, 18L)
   for (name in names(plots)) {
     args <- names(formals(get(name)))
     last <- if (name == "bioprofile") {
