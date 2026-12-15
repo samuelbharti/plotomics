@@ -46,6 +46,8 @@ export {
   type FishplotOptions,
   type FishShape,
 } from "../components/fishplot.js";
+
+export {
   type ChromSizes,
   createGenome,
   defaultGenomeOptions,
