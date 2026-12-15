@@ -27,11 +27,11 @@
 #'   to count unaltered samples of the cohort too.
 #' @param classes Character vector of alteration classes, which fixes both the
 #'   legend order and the colour assignment. Defaults to the classes present,
-#'   most frequent first, with equal counts by name in code point order, as in
-#'   Python. A missing class (`NA`) stops with an error, unless `classes` holds
-#'   `NA` too: then it is a class of its own, sent as null. A gene and sample
-#'   with two or more different classes is drawn as `"Multi-hit"`, in dark grey,
-#'   which is added to the classes when it occurs.
+#'   most frequent first, with equal counts by name in code point order. A
+#'   missing class (`NA`) stops with an error, unless `classes` holds `NA` too:
+#'   then it is a class of its own, sent as null. A gene and sample with two or
+#'   more different classes is drawn as `"Multi-hit"`, in dark grey, which is
+#'   added to the classes when it occurs.
 #' @param class_colors Character vector of hex colours, one per entry of
 #'   `classes`. Colours named by class go to the class of that name, whatever
 #'   their order, and every class needs one but `"Multi-hit"`, which keeps
@@ -54,7 +54,7 @@
 #'   `samples` to be given. The levels of a strip, in legend order, are the
 #'   levels of a factor, unused ones included, the distinct numbers in
 #'   increasing order for numeric values, so 10 comes after 2, and otherwise
-#'   the distinct values in code point order, as in Python. Named `colors` go to the level
+#'   the distinct values in code point order. Named `colors` go to the level
 #'   of the same name, whatever their order, and every level needs one.
 #'   Unnamed `colors` go to the levels in that order.
 #' @param show_burden,show_frequency,show_annotations,show_legend Toggle the
@@ -83,20 +83,11 @@
 #'   bars; or `"none"`. Hovering a class in the legend fades the cells of the
 #'   other classes. A click on a class, in the legend or on a cell, keeps it
 #'   picked out until a second click on it or a click on empty space.
-#' @param theme Optional named list of theme overrides, merged over the
-#'   component defaults in the browser.
-#'   Its `padding` entry is the space in px between the edge of the widget and
-#'   the plot: one number for every side, or numbers named `top`, `right`,
-#'   `bottom` and `left` in a list or vector. A side left out keeps the default
-#'   of 10.
-#'   Its `categorical` entry is an ordered palette: the colours go to the
-#'   alteration classes in order, in place of the fixed colours of the common
-#'   classes, and names on the colours are not matched to them.
-#'   A colour given as a CSS custom property, such as
-#'   `background = "var(--bg)"`, takes the value the page gives it when the plot
-#'   draws. When the page later changes the property, the parts drawn on a
-#'   canvas keep the old colour until the plot draws again. To update them,
-#'   resize the widget or render it again.
+#' @template param-theme
+#' @templateVar theme_palette Its `categorical` entry is an ordered palette: the
+#'   colours go to the alteration classes in order, in place of the fixed
+#'   colours of the common classes, and names on the colours are not matched to
+#'   them.
 #' @param width,height Widget dimensions (any valid CSS size).
 #' @param element_id Optional explicit DOM id.
 #' @param title,subtitle,caption Optional text around the plot, each a
@@ -144,7 +135,7 @@ oncoplot <- function(alterations,
                      subtitle = NULL,
                      caption = NULL) {
   if (!is.data.frame(alterations)) {
-    stop("`alterations` must be a data frame.", call. = FALSE)
+    stop("`alterations` has to be a data frame.", call. = FALSE)
   }
   bv_check_cell_cap(max_cell_width, "max_cell_width")
   bv_check_cell_cap(max_cell_height, "max_cell_height")
@@ -160,7 +151,7 @@ oncoplot <- function(alterations,
   }
   need <- c("gene", "sample", "class")
   if (!all(need %in% names(alterations))) {
-    stop("`alterations` must contain columns `gene`, `sample` and `class`.",
+    stop("`alterations` has to have the columns `gene`, `sample` and `class`.",
       call. = FALSE
     )
   }
@@ -184,14 +175,14 @@ oncoplot <- function(alterations,
   unknown <- setdiff(unique(alt_class), classes)
   if (length(unknown) > 0L) {
     stop(sprintf(
-      "class(es) not present in `classes`: %s",
+      "Some classes in the data are not present in `classes`: %s.",
       paste(unknown, collapse = ", ")
     ), call. = FALSE)
   }
   named_colors <- !is.null(class_colors) && !is.null(names(class_colors))
   if (!is.null(class_colors) && !named_colors &&
     length(class_colors) != length(classes)) {
-    stop("`class_colors` must have one entry per class.", call. = FALSE)
+    stop("`class_colors` has to have one entry per class.", call. = FALSE)
   }
 
   # A gene and sample with two or more different classes is one cell, drawn
@@ -236,7 +227,7 @@ oncoplot <- function(alterations,
   } else {
     burden <- bv_require_numeric(burden, "burden")
     if (length(burden) != ncols) {
-      stop("`burden` must have one value per sample.", call. = FALSE)
+      stop("`burden` has to have one value per sample.", call. = FALSE)
     }
     bv_check_finite(burden, "burden")
   }
@@ -272,7 +263,7 @@ oncoplot <- function(alterations,
   if (!is.null(annotations)) {
     meta$annotations <- lapply(annotations, function(a) {
       if (is.null(a$name) || is.null(a$values)) {
-        stop("each annotation needs `name` and `values`.", call. = FALSE)
+        stop("Each annotation needs `name` and `values`.", call. = FALSE)
       }
       values <- a$values
       if (!is.null(names(values))) {
@@ -280,27 +271,27 @@ oncoplot <- function(alterations,
         dup <- unique(names(values)[duplicated(names(values))])
         if (length(dup) > 0L) {
           stop(sprintf(
-            "annotation '%s' has more than one value for sample(s): %s",
+            "Annotation '%s' has more than one value for sample(s): %s.",
             a$name, paste(utils::head(dup, 5), collapse = ", ")
           ), call. = FALSE)
         }
         missing <- setdiff(samples, names(values))
         if (length(missing) > 0L) {
           stop(sprintf(
-            "annotation '%s' has no value for sample(s): %s", a$name,
+            "Annotation '%s' has no value for sample(s): %s.", a$name,
             paste(utils::head(missing, 5), collapse = ", ")
           ), call. = FALSE)
         }
         values <- values[samples]
       } else if (!samples_given) {
         stop(sprintf(paste0(
-          "annotation '%s' needs sample names: give `values` names, or pass ",
+          "Annotation '%s' needs sample names: give `values` names, or pass ",
           "`samples` so unnamed values can be read in that order."
         ), a$name), call. = FALSE)
       }
       if (length(values) != ncols) {
         stop(sprintf(
-          "annotation '%s' must have one value per sample.", a$name
+          "Annotation '%s' has to have one value per sample.", a$name
         ), call. = FALSE)
       }
       # A factor states the level order, as a pandas Categorical does in
@@ -323,7 +314,7 @@ oncoplot <- function(alterations,
       )
       if (!is.null(a$colors)) {
         cols <- bv_level_colors(
-          a$colors, levels(f), sprintf("annotation '%s'", out$name)
+          a$colors, levels(f), sprintf("Annotation '%s'", out$name)
         )
         out$colors <- I(bv_colour(cols))
       }
@@ -372,9 +363,8 @@ oncoplot <- function(alterations,
 #'
 #' The function is exported on its own so that a caller can compute the order
 #' once and reuse it for both an interactive [oncoplot()] and a static
-#' rendering. Two implementations then cannot break ties differently. Remaining
-#' ties go by name in code point order, whatever the locale, which is the order
-#' Python's `memo_sort()` uses.
+#' rendering, so both break ties the same way. Remaining ties go by name in code
+#' point order, whatever the locale.
 #'
 #' @param alterations A data frame with columns `gene`, `sample` and `class`.
 #' @param genes Optional character vector to use instead of the derived gene
@@ -383,7 +373,7 @@ oncoplot <- function(alterations,
 #' @param samples Optional character vector of the samples to order, such as
 #'   every sample of a cohort. They are memo-sorted as the samples present
 #'   in `alterations` are, so a sample with no alteration in `genes` comes
-#'   last, by name, as Python's `memo_sort()` orders them. Without it, the
+#'   last, by name. Without it, the
 #'   samples are those present in `alterations`.
 #' @return A list with `genes` and `samples` character vectors.
 #' @examples

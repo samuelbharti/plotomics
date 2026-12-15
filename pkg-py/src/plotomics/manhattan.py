@@ -209,7 +209,7 @@ def _p_text(p: float) -> str:
 
 
 def _p_value(value: Any, name: str, *, below_one: bool) -> float:
-    """A single p-value above 0, or a clear error."""
+    """A single p-value above 0, else an error."""
     ok = not isinstance(value, (bool, np.bool_)) and isinstance(
         value, (int, float, np.integer, np.floating)
     )
@@ -384,10 +384,10 @@ class Manhattan(_GenomeWidget):
         A pandas or polars DataFrame, or a dict of columns, with a row per
         variant: its chromosome, its position in base pairs and its p-value,
         and optionally a label such as its rsID. The column names of PLINK,
-        REGENIE, BOLT-LMM and GWAS Catalog files are found without help,
-        such as ``CHR``, ``BP``, ``P`` and ``SNP``, or ``chromosome``,
-        ``base_pair_location``, ``p_value`` and ``rsid``. A row with a
-        missing position or p-value is left out, with a warning.
+        REGENIE, BOLT-LMM and GWAS Catalog files are recognised, such as
+        ``CHR``, ``BP``, ``P`` and ``SNP``, or ``chromosome``,
+        ``base_pair_location``, ``p_value`` and ``rsid``. A row with a missing
+        position or p-value is left out, with a warning.
     chrom, pos, p, label:
         The names of the columns of ``data`` that hold the chromosome, the
         position, the p-value and the label of each variant. ``None`` (the
@@ -821,12 +821,12 @@ class Rainfall(_GenomeWidget):
     ----------
     variants:
         A pandas or polars DataFrame, or a dict of columns, with a row per
-        variant, such as a MAF: its chromosome, its position, its reference
-        and its alternative base, and optionally its sample and gene. The
-        column names of MAF and VCF files are found without help, such as
-        ``Chromosome``, ``Start_Position``, ``Reference_Allele``,
-        ``Tumor_Seq_Allele2``, ``Tumor_Sample_Barcode`` and
-        ``Hugo_Symbol``, or ``CHROM``, ``POS``, ``REF`` and ``ALT``.
+        variant, such as a MAF: its chromosome, its position, its reference and
+        its alternative base, and optionally its sample and gene. The column
+        names of MAF and VCF files are recognised, such as ``Chromosome``,
+        ``Start_Position``, ``Reference_Allele``, ``Tumor_Seq_Allele2``,
+        ``Tumor_Sample_Barcode`` and ``Hugo_Symbol``, or ``CHROM``, ``POS``,
+        ``REF`` and ``ALT``.
     sample:
         The sample to draw, when ``variants`` holds several.
     chrom, pos, ref, alt, sample_column, gene:

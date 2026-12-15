@@ -1,13 +1,14 @@
 #' UpSet plot of set intersections
 #'
 #' `upset()` draws set intersections as a bar chart over a membership matrix.
-#' Venn diagrams become hard to read past four sets. UpSet replaces the areas with an explicit matrix, so it scales to
-#' dozens of sets and stays exact.
+#' A matrix of sets and intersections takes the place of the areas of a Venn
+#' diagram, so the plot stays readable for dozens of sets, where a Venn diagram
+#' is hard to read past four.
 #'
 #' Intersections are exclusive: a column counts the elements in exactly that
 #' combination of sets and in no other set. The columns therefore sum to the
 #' union, with no element counted twice, and a small `A + B` bar next to large
-#' `A` and `B` bars is evidence of mutual exclusivity, not an artefact.
+#' `A` and `B` bars shows mutual exclusivity.
 #' [upset_intersections()] computes them from a logical matrix.
 #'
 #' Each set takes a colour of its own by default, on its set-size bar, its
@@ -51,16 +52,7 @@
 #'   every bar and filled dot. With `"set"` or `"degree"`, it fills only the
 #'   marks the mode leaves without a colour of their own.
 #' @param y_label Axis label for the intersection bars.
-#' @param theme Optional named list of theme overrides.
-#'   Its `padding` entry is the space in px between the edge of the widget and
-#'   the plot: one number for every side, or numbers named `top`, `right`,
-#'   `bottom` and `left` in a list or vector. A side left out keeps the default
-#'   of 10.
-#'   A colour given as a CSS custom property, such as
-#'   `background = "var(--bg)"`, takes the value the page gives it when the plot
-#'   draws. When the page later changes the property, the parts drawn on a
-#'   canvas keep the old colour until the plot draws again. To update them,
-#'   resize the widget or render it again.
+#' @template param-theme
 #' @param width,height Widget dimensions (any valid CSS size).
 #' @param element_id Optional explicit DOM id.
 #' @param color_by How to colour the plot:
@@ -78,7 +70,7 @@
 #'   * `"degree"` colours each intersection bar by the number of sets it
 #'     joins, light to dark on a light theme and dark to light on a dark one,
 #'     with a legend titled "Number of sets". The set rows keep the bar colour.
-#'   * `"none"` draws every mark in the bar colour, as earlier releases did.
+#'   * `"none"` draws every mark in the bar colour.
 #' @param set_colors Optional colours named by set, as a named character
 #'   vector or list, such as `c(TP53 = "firebrick")`. They replace the palette
 #'   colours of those sets with `color_by = "set"`; the other modes leave the
@@ -137,18 +129,18 @@ upset <- function(data,
                   subtitle = NULL,
                   caption = NULL) {
   if (!is.data.frame(data)) {
-    stop("`data` must be a data frame.", call. = FALSE)
+    stop("`data` has to be a data frame.", call. = FALSE)
   }
   show_counts <- bv_require_flag(show_counts, "show_counts")
   color_by <- bv_upset_color_by(color_by)
   legend_position <- bv_legend_position(legend_position)
   if (is.null(data$size)) {
-    stop("`data` must contain a `size` column.", call. = FALSE)
+    stop("`data` has to have a `size` column.", call. = FALSE)
   }
   bv_require_nonempty(nrow(data), "data")
   sets <- as.character(sets)
   if (length(sets) == 0L) {
-    stop("`sets` must name at least one set.", call. = FALSE)
+    stop("`sets` has to name at least one set.", call. = FALSE)
   }
 
   size <- bv_require_numeric(data$size, "size")
@@ -157,10 +149,10 @@ upset <- function(data,
 
   m <- as.matrix(membership)
   if (nrow(m) != nrow(data)) {
-    stop("`membership` must have one row per intersection.", call. = FALSE)
+    stop("`membership` has to have one row per intersection.", call. = FALSE)
   }
   if (ncol(m) != length(sets)) {
-    stop("`membership` must have one column per set.", call. = FALSE)
+    stop("`membership` has to have one column per set.", call. = FALSE)
   }
   if (!is.logical(m) && !is.numeric(m)) {
     stop("`membership` has to be a logical or numeric matrix.", call. = FALSE)
@@ -178,7 +170,7 @@ upset <- function(data,
   )
   if (!is.null(set_sizes)) {
     if (length(set_sizes) != length(sets)) {
-      stop("`set_sizes` must have one entry per set.", call. = FALSE)
+      stop("`set_sizes` has to have one entry per set.", call. = FALSE)
     }
     set_sizes <- bv_require_numeric(set_sizes, "set_sizes")
     bv_upset_nonnegative(set_sizes, "set_sizes")
@@ -253,7 +245,7 @@ upset_intersections <- function(m, max_n = 40, max_sets = NULL) {
   }
   m <- as.matrix(m)
   if (is.null(colnames(m))) {
-    stop("`m` must have column names naming the sets.", call. = FALSE)
+    stop("`m` has to have column names naming the sets.", call. = FALSE)
   }
   storage.mode(m) <- "logical"
   m[is.na(m)] <- FALSE
@@ -359,7 +351,7 @@ bv_upset_set_colors <- function(x, sets) {
   unknown <- setdiff(keys, sets[!is.na(sets)])
   if (length(unknown) > 0L) {
     stop(sprintf(
-      "`set_colors` names no set: %s",
+      "`set_colors` names no set: %s.",
       paste(utils::head(unknown, 5), collapse = ", ")
     ), call. = FALSE)
   }
@@ -419,7 +411,7 @@ bv_upset_highlight <- function(x, sets, m) {
   unknown <- setdiff(unlist(lapply(out, `[[`, "sets")), named)
   if (length(unknown) > 0L) {
     stop(sprintf(
-      "`highlight` names no set: %s",
+      "`highlight` names no set: %s.",
       paste(utils::head(unknown, 5), collapse = ", ")
     ), call. = FALSE)
   }
@@ -429,7 +421,7 @@ bv_upset_highlight <- function(x, sets, m) {
   if (any(absent)) {
     shown <- vapply(out[absent], function(h) paste(h$sets, collapse = " + "), "")
     warning(sprintf(
-      "`highlight` names no intersection in the data: %s",
+      "`highlight` names no intersection in the data: %s.",
       paste(utils::head(shown, 5), collapse = ", ")
     ), call. = FALSE)
   }

@@ -57,11 +57,11 @@ class Fishplot(PlotomicsWidget):
         clonal deconvolution of the variant allele frequencies estimates,
         as a percent.
     parents:
-        The parent of each clone, one per row of ``fractions``: a clone id
-        from ``clones``, with None, NaN or ``""`` for the founding clone. A
-        list of whole numbers gives the row of the parent, counted from 1
-        as in R, with 0, None or NaN for the founding clone. There is one
-        founding clone, and every other clone descends from it.
+        The parent of each clone, one per row of ``fractions``: a clone id from
+        ``clones``, with None, NaN or ``""`` for the founding clone. A list of
+        whole numbers gives the row of the parent, counted from 1, with 0, None
+        or NaN for the founding clone. There is one founding clone, and every
+        other clone descends from it.
     clones:
         The id of each clone, one per row, each given once. It names the
         clone in the legend, the tree and the tooltip. Defaults to the
@@ -105,13 +105,20 @@ class Fishplot(PlotomicsWidget):
     time_label:
         Optional title under the time point labels.
     theme:
-        Optional theme overrides, forwarded to the JS renderer.
-        Its ``padding`` entry is the space in px between the edge of the widget
-        and the plot: one number for every side, or a dict with any of the keys
-        ``top``, ``right``, ``bottom`` and ``left``. A side left out keeps the
-        default of 10.
-        Its ``categorical`` entry is an ordered palette: the colours go to
-        the clones in the order of the rows.
+        Optional dict of theme overrides, such as colours and fonts, merged
+        over the defaults of the plot in the browser. ``None`` uses the default
+        theme. Its ``padding`` entry is the space in px between the edge of the
+        widget and the plot: one number for every side, or a dict with any of
+        the keys ``top``, ``right``, ``bottom`` and ``left``. A side left out
+        keeps the default of 10.
+        Its ``categorical`` entry is an ordered palette: a list of colours that
+        go to the clones in the order of the rows. Colours are not matched by
+        name.
+        A colour given as a CSS custom property, such as
+        ``"background": "var(--bg)"``, takes the value the page gives it when
+        the plot draws. When the page later changes the property, the parts
+        drawn on a canvas keep the old colour until the plot draws again. To
+        update them, resize the widget or display it again.
     height:
         Initial widget height in CSS pixels.
     title, subtitle, caption:
@@ -290,7 +297,7 @@ def _names(index: Any) -> list[str] | None:
 
 
 def _ids(clones: Any, n: int) -> list[str]:
-    """Clone ids, one per clone and each once, or a clear error."""
+    """Clone ids, one per clone and each once, else an error."""
     ids = _text_or_none(clones)
     if len(ids) != n:
         raise ValueError(
@@ -319,7 +326,7 @@ def _is_number(v: Any) -> bool:
 
 
 def _annotations(annotations: Any, ids: list[str]) -> list[str | None]:
-    """The text of each clone, None for none, or a clear error.
+    """The text of each clone, None for none, else an error.
 
     Takes one entry per clone in the order of the rows, or a dict or a
     ``Series`` with an index of text keyed by clone id, as R takes a named
@@ -405,7 +412,7 @@ def _parents(parents: Any, ids: list[str]) -> list[int]:
         ]
         if wrong:
             raise ValueError(
-                "a number in `parents` is the row of the parent, from 1 to "
+                "A number in `parents` is the row of the parent, from 1 to "
                 f"{n}, or 0 or None for the founding clone; got "
                 f"{', '.join(_number_text(v) for v in wrong)}."
             )
@@ -425,7 +432,7 @@ def _parents(parents: Any, ids: list[str]) -> list[int]:
                     unknown.append(p)
         if unknown:
             raise ValueError(
-                f"the parent(s) {', '.join(unknown)} are not among `clones`."
+                f"The parent(s) {', '.join(unknown)} are not among `clones`."
             )
     roots = sum(1 for p in up if p < 0)
     if roots != 1:
@@ -435,7 +442,7 @@ def _parents(parents: Any, ids: list[str]) -> list[int]:
         )
     for k, p in enumerate(up):
         if p == k:
-            raise ValueError(f"clone {ids[k]} is its own parent.")
+            raise ValueError(f"Clone {ids[k]} is its own parent.")
     lost = []
     for k in range(n):
         at = k
@@ -447,7 +454,7 @@ def _parents(parents: Any, ids: list[str]) -> list[int]:
             lost.append(ids[k])
     if lost:
         raise ValueError(
-            f"clone(s) {', '.join(lost)} do not descend from the founding "
+            f"Clone(s) {', '.join(lost)} do not descend from the founding "
             "clone: their parents go round in a cycle."
         )
     return up
@@ -484,7 +491,7 @@ def _check_nesting(
         t = int(over[0])
         kids = [ids[k] for k, q in enumerate(up) if q == p]
         raise ValueError(
-            f"at time point {times[t]} the children of clone {ids[p]} "
+            f"At time point {times[t]} the children of clone {ids[p]} "
             f"({', '.join(kids)}) add up to {_percent(sums[p, t])}%, more "
             f"than its {_percent(m[p, t])}%. A clone's fraction holds the "
             "cells of its descendants, so its children fit inside it."
@@ -523,7 +530,7 @@ def _pad_left(value: Any) -> float:
 
 
 def _text(value: Any, name: str) -> str:
-    """A single string, or a clear error."""
+    """A single string, else an error."""
     if not isinstance(value, str):
         raise ValueError(f"`{name}` has to be a single string.")
     return value

@@ -15,8 +15,8 @@ test_that("volcano() builds an htmlwidget with the expected payload", {
 })
 
 test_that("volcano() validates its input", {
-  expect_error(volcano(list(x = 1, y = 2)), "must be a data frame")
-  expect_error(volcano(data.frame(a = 1, b = 2)), "must contain columns")
+  expect_error(volcano(list(x = 1, y = 2)), "has to be a data frame")
+  expect_error(volcano(data.frame(a = 1, b = 2)), "has to have the columns")
 })
 
 test_that("volcano() omits the label column when absent", {
@@ -26,7 +26,7 @@ test_that("volcano() omits the label column when absent", {
 
 test_that("volcano() rejects a factor/character numeric column", {
   df <- data.frame(x = factor(c("1", "2")), y = c(1, 2))
-  expect_error(volcano(df), "`x` must be numeric, not a factor/character")
+  expect_error(volcano(df), "`x` has to be numeric; got a factor")
 })
 
 test_that("volcano() warns (not errors) on missing or infinite values", {
@@ -36,7 +36,7 @@ test_that("volcano() warns (not errors) on missing or infinite values", {
 
 test_that("volcano() rejects empty input", {
   df <- data.frame(x = numeric(0), y = numeric(0))
-  expect_error(volcano(df), "`data` has no rows/cells")
+  expect_error(volcano(df), "`data` has to hold at least one row")
 })
 
 test_that("volcano() forwards colors, threshold-lines and theme options", {
@@ -79,7 +79,7 @@ test_that("volcano() counts only the y values it does not draw, as Python does",
     x = c(1, 2, 3, 4, 5, 6),
     y = c(Inf, Inf, NA, NaN, -Inf, 2)
   )
-  # Before the fix the message said "(NaN/Inf)" for a count without the Inf.
+  # The count leaves out Inf, so the message does not say "(NaN/Inf)".
   warned <- testthat::capture_warnings(volcano(df))
   expect_equal(warned, paste0(
     "`y` has 3 value(s) that are missing (NA or NaN) or -Inf; those rows ",
@@ -89,7 +89,7 @@ test_that("volcano() counts only the y values it does not draw, as Python does",
 
 test_that("volcano(label_top_n = Inf) labels every gene, as lollipop() does", {
   df <- data.frame(x = c(-3, -2, 2, 3), y = c(5, 4, 4, 5), label = letters[1:4])
-  # JSON has no Inf: before the fix it went as null and nothing was labelled.
+  # JSON has no Inf: sent as null, it would label nothing.
   w <- volcano(df, label_top_n = Inf)
   expect_equal(w$x$options$labelTopN, 4L)
   json <- as.character(htmlwidgets:::toJSON(w$preRenderHook(w)$x))

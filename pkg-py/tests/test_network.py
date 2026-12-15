@@ -77,7 +77,7 @@ def test_network_accepts_numpy_id_arrays():
 
 
 def test_network_rejects_duplicate_node_id():
-    with pytest.raises(ValueError, match="duplicate node id"):
+    with pytest.raises(ValueError, match="`nodes` has duplicate ids"):
         Network({"id": ["a", "a"]}, {"source": ["a"], "target": ["a"]})
 
 
@@ -130,7 +130,7 @@ def test_network_per_edge_color_column():
 
 
 def test_network_rejects_mismatched_color_length():
-    with pytest.raises(ValueError, match="`color` must match"):
+    with pytest.raises(ValueError, match="`color` has to have one entry per edge"):
         Network(
             {"id": ["a", "b", "c"]},
             {"source": ["a", "b"], "target": ["b", "c"], "color": ["#f00"]},
@@ -138,8 +138,8 @@ def test_network_rejects_mismatched_color_length():
 
 
 def test_network_selected_trait_accepts_node_id_and_none():
-    # The `selected` trait now holds a clicked node id (str) or None, not only a
-    # list of point indices, so a network node click can populate it.
+    # The `selected` trait holds a clicked node id (str) or None, not only a
+    # list of point indices, so a network node click can fill it.
     w = Network({"id": ["a", "b"]}, {"source": ["a"], "target": ["b"]})
     w.selected = "a"
     assert w.selected == "a"
@@ -181,8 +181,8 @@ def test_network_sends_the_categories_of_a_categorical_group_in_order():
     )
     edges = {"source": ["a"], "target": ["b"]}
     w = Network(nodes, edges)
-    # Before the fix only the text went, and the browser took the groups in
-    # the order the nodes have them, which left "Mid" out.
+    # The levels go with the text; from the text alone, the browser would
+    # take the groups in the order the nodes have them and leave "Mid" out.
     assert w.data["meta"]["nodeGroup"] == ["Low", "High", "Low"]
     assert w.data["meta"]["nodeGroupLevels"] == ["High", "Mid", "Low"]
     # Text groups state no order.
@@ -193,7 +193,8 @@ def test_network_sends_the_categories_of_a_categorical_group_in_order():
 def test_network_leaves_the_edge_colour_to_the_theme_by_default():
     nodes = {"id": ["a", "b"]}
     edges = {"source": ["a"], "target": ["b"]}
-    # Before the fix every edge was #d6dae1, light in the dark theme too.
+    # No colour is sent, so the edges take theirs from the theme, and a dark
+    # theme does not get light edges.
     assert "defaultEdgeColor" not in Network(nodes, edges).options
     w = Network(nodes, edges, default_edge_color="#d62728")
     assert w.options["defaultEdgeColor"] == "#d62728"
@@ -209,8 +210,8 @@ def test_network_sends_a_missing_edge_colour_as_null():
             "color": pd.Series(["#d62728", None, pd.NA, "#1f77b4"], dtype="string"),
         }
     )
-    # Before the fix a missing colour went as the text "None", "nan" or
-    # "<NA>", which the browser drew black; null takes the default colour.
+    # A missing colour goes as null and takes the default colour; as the
+    # text "None", "nan" or "<NA>", the browser would draw it black.
     assert Network(nodes, edges).data["columns"]["color"] == [
         "#d62728",
         None,
@@ -278,7 +279,7 @@ def test_network_sends_a_value_and_a_colour_per_node():
     assert names == {"value"}
     values = np.frombuffer(w.buffer, dtype="<f4")
     assert values[0] == 1.5 and np.isnan(values[1]) and values[2] == -2.0
-    # A missing colour crosses as null; the node takes the colour of its value.
+    # A missing colour goes as null; the node takes the colour of its value.
     assert w.data["meta"]["nodeColor"] == ["#ff0000", None, "steelblue"]
     assert w.options["colormap"] == "rdbu"
     assert w.options["vmax"] == 3.0
@@ -369,7 +370,7 @@ def test_network_size_by_checks_its_column_and_the_range():
 def test_network_checks_its_colour_options():
     nodes = {"id": ["a", "b"]}
     edges = {"source": ["a"], "target": ["b"]}
-    with pytest.raises(ValueError, match="`colormap` must be one of"):
+    with pytest.raises(ValueError, match="`colormap` has to be one of"):
         Network(nodes, edges, colormap="magma")
     with pytest.raises(ValueError, match="`vmin` has to be a single finite"):
         Network(nodes, edges, vmin=float("nan"))

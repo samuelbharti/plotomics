@@ -64,16 +64,10 @@
 #'   tree, each a single string; `""` draws none.
 #' @param time_label Optional title under the time point labels, a single
 #'   string.
-#' @param theme Optional named list of theme overrides (colors, fonts, ...),
-#'   merged over the component defaults in the browser. `NULL` uses the
-#'   default theme.
-#'   Its `padding` entry is the space in px between the edge of the widget
-#'   and the plot: one number for every side, or numbers named `top`,
-#'   `right`, `bottom` and `left` in a list or vector. A side left out keeps
-#'   the default of 10.
-#'   Its `categorical` entry is an ordered palette: the colours go to the
-#'   clones in the order of the rows, and names on the colours are not
-#'   matched to them.
+#' @template param-theme
+#' @templateVar theme_palette Its `categorical` entry is an ordered palette: the
+#'   colours go to the clones in the order of the rows, and names on the colours
+#'   are not matched to them.
 #' @inheritParams hic
 #' @return An `htmlwidget` object.
 #' @examples
@@ -204,7 +198,7 @@ fishplot <- function(fractions,
   )
 }
 
-#' The cell fractions as a numeric matrix, or a clear error
+#' The cell fractions as a numeric matrix, else an error
 #' @noRd
 fishplot_matrix <- function(fractions) {
   if (is.data.frame(fractions)) {
@@ -241,7 +235,7 @@ fishplot_matrix <- function(fractions) {
   fractions
 }
 
-#' Clone ids, one per clone and each once, or a clear error
+#' Clone ids, one per clone and each once, else an error
 #' @noRd
 fishplot_ids <- function(clones, n) {
   if (length(clones) != n) {
@@ -264,7 +258,7 @@ fishplot_ids <- function(clones, n) {
   clones
 }
 
-#' The text of each clone, NA for none, or a clear error
+#' The text of each clone, NA for none, else an error
 #'
 #' Takes one entry per clone in the order of the rows, or entries named by
 #' clone id.
@@ -330,7 +324,7 @@ fishplot_parents <- function(parents, clones) {
       (parents == round(parents) & parents >= 0 & parents <= n)
     if (!all(ok)) {
       stop(sprintf(paste0(
-        "a number in `parents` is the row of the parent, from 1 to %d, or 0 ",
+        "A number in `parents` is the row of the parent, from 1 to %d, or 0 ",
         "or NA for the founding clone; got %s."
       ), n, paste(parents[!ok], collapse = ", ")), call. = FALSE)
     }
@@ -343,7 +337,7 @@ fishplot_parents <- function(parents, clones) {
     unknown <- unique(p[!root & is.na(up)])
     if (length(unknown) > 0L) {
       stop(sprintf(
-        "the parent(s) %s are not among `clones`.",
+        "The parent(s) %s are not among `clones`.",
         paste(unknown, collapse = ", ")
       ), call. = FALSE)
     }
@@ -359,7 +353,7 @@ fishplot_parents <- function(parents, clones) {
   self <- which(!is.na(up) & up == seq_len(n))
   if (length(self) > 0L) {
     stop(sprintf(
-      "clone %s is its own parent.", clones[self[[1]]]
+      "Clone %s is its own parent.", clones[self[[1]]]
     ), call. = FALSE)
   }
   # Walk up from every clone at once: after n steps each chain that reaches
@@ -372,7 +366,7 @@ fishplot_parents <- function(parents, clones) {
   lost <- which(!is.na(at))
   if (length(lost) > 0L) {
     stop(sprintf(paste0(
-      "clone(s) %s do not descend from the founding clone: their parents ",
+      "Clone(s) %s do not descend from the founding clone: their parents ",
       "go round in a cycle."
     ), paste(clones[lost], collapse = ", ")), call. = FALSE)
   }
@@ -397,7 +391,7 @@ fishplot_check_nesting <- function(m, up, clones, times) {
   t <- hit[["col"]]
   kids <- clones[which(!is.na(up) & up == p)]
   stop(sprintf(paste0(
-    "at time point %s the children of clone %s (%s) add up to %s%%, more ",
+    "At time point %s the children of clone %s (%s) add up to %s%%, more ",
     "than its %s%%. A clone's fraction holds the cells of its ",
     "descendants, so its children fit inside it."
   ), times[[t]], clones[[p]], paste(kids, collapse = ", "),
@@ -405,7 +399,7 @@ fishplot_check_nesting <- function(m, up, clones, times) {
   call. = FALSE)
 }
 
-#' A single string, or a clear error
+#' A single string, else an error
 #' @noRd
 fishplot_text <- function(x, name) {
   if (!is.character(x) || length(x) != 1L || is.na(x)) {

@@ -22,7 +22,7 @@ def test_profile_packs_values_in_order():
 
 
 def test_profile_sends_large_values_exactly():
-    # Before the fix float32 turned 248,956,422 into 248,956,416.
+    # float32 would turn 248,956,422 into 248,956,416.
     w = Profile({"value": [248_956_422, 0.1]})
     spec = w.schema["columns"][0]
     values = np.frombuffer(w.buffer, dtype=spec["dtype"], count=spec["length"])
@@ -96,7 +96,7 @@ def test_profile_refuses_negative_values_as_shares():
         "`as_fraction` needs every `value` to be 0 or more; "
         "found 1 negative value(s)."
     )
-    # A tiny negative value counts too, as in R.
+    # A small negative value counts too.
     with pytest.raises(ValueError, match=r"found 1 negative value\(s\)\."):
         Profile({"value": [-1e-50, 2]}, as_fraction=True)
     # Without as_fraction the bars of negative values go down from 0.
@@ -106,12 +106,12 @@ def test_profile_refuses_negative_values_as_shares():
 
 
 def test_profile_takes_as_fraction_as_one_true_or_false():
-    # Before the fix as_fraction=1 passed as true, and R skipped the check
-    # for negative values on it. Both now want one True or False.
+    # as_fraction=1 is not taken as true: R and Python both want one True
+    # or False.
     d = make_data()
     for bad in (1, 0, None, "yes", [True]):
         with pytest.raises(
-            ValueError, match="`as_fraction` must be a single true or false value."
+            ValueError, match="`as_fraction` has to be a single true or false value."
         ):
             Profile(d, as_fraction=bad)
     w = Profile(d, as_fraction=np.True_)
@@ -125,9 +125,9 @@ def test_profile_validates_its_input():
         Profile({"group": ["C>A"]})
     with pytest.raises(ValueError, match="at least one row"):
         Profile({"value": []})
-    with pytest.raises(ValueError, match=r"must be in \(0, 1\]"):
+    with pytest.raises(ValueError, match=r"has to be in \(0, 1\]"):
         Profile(d, bar_width=0)
-    with pytest.raises(ValueError, match=r"must be in \(0, 1\]"):
+    with pytest.raises(ValueError, match=r"has to be in \(0, 1\]"):
         Profile(d, bar_width=1.5)
     with pytest.raises(ValueError, match="not present in `groups`"):
         Profile(d, groups=["C>A"])

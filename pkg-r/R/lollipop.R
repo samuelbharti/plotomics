@@ -3,10 +3,10 @@
 #' `lollipop()` draws the variants along a protein over its domain architecture.
 #' A backbone spans the sequence with domain rectangles on it, each mutation
 #' stem has a head whose area is proportional to recurrence, and an optional
-#' post-translational modification track runs below. The figure is there to show
-#' how hotspots inside a functional domain differ from truncating variants
-#' scattered across one. Variants at one residue stack on one stem, most
-#' recurrent at the bottom, so the top of a stem is the residue's total.
+#' post-translational modification track runs below. A hotspot inside a
+#' functional domain stands out from truncating variants scattered across one.
+#' Variants at one residue stack on one stem, most recurrent at the bottom, so
+#' the top of a stem is the residue's total.
 #'
 #' Stems and domains are drawn on a canvas, so a protein with thousands of
 #' variants stays responsive. Labels, axis and legend are a vector overlay.
@@ -33,7 +33,7 @@
 #'   and the tooltip over a site names its type and residue.
 #' @param classes Character vector fixing the legend order and colour
 #'   assignment. Defaults to the classes present, most frequent first, with
-#'   equal counts by name in code point order, as in Python.
+#'   equal counts by name in code point order.
 #' @param class_colors,domain_colors Character vectors of hex colours. Colours
 #'   named by class go to the class of that name, whatever their order, and
 #'   every class needs one; unnamed colours go to the classes in order. `NULL`
@@ -56,29 +56,20 @@
 #' @param min_head_radius,max_head_radius Range of the stem head radius, in
 #'   pixels. The head area, not the radius, is proportional to recurrence, so
 #'   the two values bound the mapping and do not set a size. Raise
-#'   `max_head_radius` when one hotspot dwarfs the rest and you want the
-#'   difference to read at a glance. A head with a quarter of the top count
-#'   or more is drawn at least large enough to hold its count in the font of
-#'   the page, up to twice `max_head_radius`. Where the heads crowd, the
-#'   others are drawn smaller, down to half of these radii; a head with no
-#'   room even so is left out, and its stem is drawn in its class colour.
+#'   `max_head_radius` when one hotspot dwarfs the rest and the difference has
+#'   to read at a glance. A head with a quarter of the top count or more is
+#'   drawn at least large enough to hold its count in the font of the page, up
+#'   to twice `max_head_radius`. Where the heads crowd, the others are drawn
+#'   smaller, down to half of these radii; a head with no room even so is left
+#'   out, and its stem is drawn in its class colour.
 #' @param y_label Axis title for the recurrence axis. It also names the count
 #'   in the tooltip: "12 samples" with the default, and "frequency: 0.3" for
 #'   `y_label = "frequency"`.
 #' @param backbone_color,stem_color Hex colours for the protein backbone
 #'   rectangle and the mutation stems.
-#' @param theme Optional named list of theme overrides. Its `categorical`
-#'   palette colours the variant classes only, and never the domains (see
-#'   `domain_colors`).
-#'   Its `padding` entry is the space in px between the edge of the widget and
-#'   the plot: one number for every side, or numbers named `top`, `right`,
-#'   `bottom` and `left` in a list or vector. A side left out keeps the default
-#'   of 10.
-#'   A colour given as a CSS custom property, such as
-#'   `background = "var(--bg)"`, takes the value the page gives it when the plot
-#'   draws. When the page later changes the property, the parts drawn on a
-#'   canvas keep the old colour until the plot draws again. To update them,
-#'   resize the widget or render it again.
+#' @template param-theme
+#' @templateVar theme_palette Its `categorical` palette colours the variant
+#'   classes only, and never the domains (see `domain_colors`).
 #' @param width,height Widget dimensions (any valid CSS size).
 #' @param element_id Optional explicit DOM id.
 #' @param label_layout Where the variant labels go. `"above"`, the default,
@@ -148,17 +139,17 @@ lollipop <- function(variants,
                      subtitle = NULL,
                      caption = NULL) {
   if (!is.data.frame(variants)) {
-    stop("`variants` must be a data frame.", call. = FALSE)
+    stop("`variants` has to be a data frame.", call. = FALSE)
   }
   if (!all(c("position", "count") %in% names(variants))) {
-    stop("`variants` must contain columns `position` and `count`.",
+    stop("`variants` has to have the columns `position` and `count`.",
       call. = FALSE
     )
   }
   bv_require_nonempty(nrow(variants), "variants")
   if (!is.numeric(length) || base::length(length) != 1L ||
       !is.finite(length) || length < 1) {
-    stop("`length` must be a single positive protein length.", call. = FALSE)
+    stop("`length` has to be a single positive protein length.", call. = FALSE)
   }
   bv_lollipop_choice(label_layout, "label_layout", c("above", "beside"))
   bv_lollipop_choice(y_scale, "y_scale", c("linear", "sqrt", "log"))
@@ -177,10 +168,10 @@ lollipop <- function(variants,
   bv_check_finite(position, "position")
   bv_check_finite(count, "count")
   if (any(count < 0, na.rm = TRUE)) {
-    stop("`count` must be zero or more.", call. = FALSE)
+    stop("`count` has to be zero or more.", call. = FALSE)
   }
   if (any(position < 1 | position > length, na.rm = TRUE)) {
-    stop("`position` must fall within 1..length.", call. = FALSE)
+    stop("`position` has to fall within 1..length.", call. = FALSE)
   }
 
   cls <- if (!is.null(variants$class)) as.character(variants$class) else NULL
@@ -194,7 +185,7 @@ lollipop <- function(variants,
     unknown <- setdiff(unique(cls), classes)
     if (base::length(unknown) > 0L) {
       stop(sprintf(
-        "class(es) not present in `classes`: %s",
+        "Some classes in the data are not present in `classes`: %s.",
         paste(unknown, collapse = ", ")
       ), call. = FALSE)
     }
@@ -205,7 +196,7 @@ lollipop <- function(variants,
       )
     } else if (!is.null(class_colors) &&
           base::length(class_colors) != base::length(classes)) {
-      stop("`class_colors` must have one entry per class.", call. = FALSE)
+      stop("`class_colors` has to have one entry per class.", call. = FALSE)
     }
   }
 
@@ -226,15 +217,15 @@ lollipop <- function(variants,
     # DataFrame. A plain list has names but no rows, and would stop later in
     # seq_len().
     if (is.null(nrow(domains))) {
-      stop("`domains` must be a data frame with columns `name`, `start` ",
+      stop("`domains` has to be a data frame with columns `name`, `start` ",
            "and `end`, one row per domain.", call. = FALSE)
     }
     if (!all(c("name", "start", "end") %in% names(domains))) {
-      stop("`domains` must contain columns `name`, `start` and `end`.",
+      stop("`domains` has to have the columns `name`, `start` and `end`.",
         call. = FALSE
       )
     }
-    # A one-row domain table still has to serialize as a JSON array, hence
+    # A one-row domain table still has to serialise as a JSON array, hence
     # the list of lists, not a data frame.
     meta$domains <- lapply(seq_len(nrow(domains)), function(i) {
       list(name = as.character(domains$name[i]),
@@ -247,11 +238,13 @@ lollipop <- function(variants,
   }
   if (!is.null(ptms)) {
     if (is.null(nrow(ptms))) {
-      stop("`ptms` must be a data frame with columns `position` and `type`, ",
+      stop("`ptms` has to be a data frame with columns `position` and `type`, ",
            "one row per site.", call. = FALSE)
     }
     if (!all(c("position", "type") %in% names(ptms))) {
-      stop("`ptms` must contain columns `position` and `type`.", call. = FALSE)
+      stop("`ptms` has to have the columns `position` and `type`.",
+        call. = FALSE
+      )
     }
     meta$ptms <- lapply(seq_len(nrow(ptms)), function(i) {
       list(position = as.numeric(ptms$position[i]),

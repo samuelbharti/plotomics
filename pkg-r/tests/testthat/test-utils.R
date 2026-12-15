@@ -73,7 +73,7 @@ test_that("the theme padding goes to the browser as a number or an object", {
 test_that("a bad theme padding is an error, the one Python raises", {
   df <- data.frame(x = 1:2, y = 1:2)
   msg <- paste0(
-    "`theme$padding` must be a number of 0 or more, or a named list of ",
+    "`theme$padding` has to be a number of 0 or more, or a named list of ",
     "them with names from top, right, bottom and left."
   )
   bad <- list(
@@ -101,8 +101,8 @@ test_that("the hook leaves the payload users inspect unchanged", {
 test_that("a named palette goes to the browser as its colours in order", {
   df <- data.frame(x = 1:3, y = 1:3, color = c("T", "B", "NK"))
   pal <- c(T = "#ff0000", B = "#0000ff", NK = "#00aa00")
-  # Before the fix it went as an object, which the browser does not read as
-  # a palette, so the plot drew its default colours.
+  # The palette goes as an array; as an object, the browser would not read
+  # it as a palette and would draw its default colours.
   json <- rendered_json(embedding(df, theme = list(categorical = pal)))
   expect_match(json, '"categorical":["#ff0000","#0000ff","#00aa00"]',
                fixed = TRUE)
@@ -164,8 +164,7 @@ test_that("each plot has one default height, as in Shiny and Python", {
 })
 
 test_that("the warning about missing or infinite values says what it counts", {
-  # Before the fix 30 NA read "`x` has 30 non-finite value(s) (NaN/Inf).",
-  # and Python said "column 'x' contains ...". Both now say the same.
+  # R and Python give the same warning, and it says what it counts.
   df <- data.frame(x = c(rep(NA, 30), 1, 2), y = seq_len(32))
   warned <- testthat::capture_warnings(embedding(df))
   expect_equal(warned, paste0(
@@ -183,8 +182,8 @@ test_that("the warning about missing or infinite values says what it counts", {
 
 test_that("the warning names the argument the user passed, as Python does", {
   text <- "value(s) that are missing (NA or NaN) or infinite (Inf or -Inf)."
-  # Before the fix oncoplot() did not warn about a missing burden, which
-  # Python does, and spatial() did not warn about a numeric colour.
+  # oncoplot() warns about a missing burden, as Python does, and spatial()
+  # warns about a numeric colour.
   alterations <- data.frame(
     gene = c("TP53", "KRAS"), sample = c("s1", "s2"), class = "Missense"
   )
@@ -213,8 +212,8 @@ test_that("the warning names the argument the user passed, as Python does", {
 })
 
 test_that("bv_colour() sends an R colour name CSS lacks as hex", {
-  # The browser cannot read "grey20" or "steelblue4", and left out what
-  # took them.
+  # The browser cannot read "grey20" or "steelblue4", and would leave out
+  # what takes them.
   expect_equal(bv_colour("grey20"), "#333333")
   expect_equal(bv_colour("steelblue4"), "#36648B")
   expect_equal(bv_colour("Firebrick3"), "#CD2626")

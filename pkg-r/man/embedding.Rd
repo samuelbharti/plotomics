@@ -39,8 +39,8 @@ embedding(
 \item{data}{A data frame with numeric columns \code{x} and \code{y} (the embedding
 coordinates). An optional \code{color} column sets the colours: a character or
 factor column is categorical (discrete legend), and a numeric column is
-continuous (sequential colormap and colorbar). A factor \code{color} fixes the
-legend order and the color assignment to its levels, and keeps unused
+continuous (sequential colormap and colour bar). A factor \code{color} fixes the
+legend order and the colour assignment to its levels, and keeps unused
 levels in the legend, the way \code{drop = FALSE} does in ggplot2. Character
 categories are sorted in natural order ("cluster 2" before "cluster 10"). A
 missing \code{color} is drawn grey and keyed "NA", and a row with a missing \code{x}
@@ -56,9 +56,9 @@ the camera and clamps it to one pixel on a widely scaled plot. Set
 \code{point_scale_mode = "constant"} to draw points at exactly this size.}
 
 \item{point_scale_mode}{How \code{point_size} responds to zoom. \code{"asinh"} and
-\code{"linear"} shrink points as you zoom out, which keeps a dense embedding
-readable, but both floor at one pixel once the camera scale drops below
-\code{1 / point_size}. \code{"constant"} sizes points in literal pixels.}
+\code{"linear"} shrink points as the view zooms out, which keeps a dense
+embedding readable, but both floor at one pixel once the camera scale drops
+below \code{1 / point_size}. \code{"constant"} sizes points in literal pixels.}
 
 \item{opacity}{Point opacity in \verb{[0, 1]}.}
 
@@ -66,7 +66,7 @@ readable, but both floor at one pixel once the camera scale drops below
 type, and \code{"categorical"} or \code{"continuous"} forces one of the two.
 \code{"continuous"} needs a numeric \code{color}.}
 
-\item{colormap}{Color ramp for continuous coloring: \code{"viridis"}, \code{"rdbu"},
+\item{colormap}{Colour ramp for continuous colouring: \code{"viridis"}, \code{"rdbu"},
 \code{"ltc"} (an earthy teal to sand to rust sequential ramp) or \code{"ltcdiv"}
 (its diverging counterpart, neutral cream at the midpoint).}
 
@@ -102,7 +102,7 @@ the canvas border does not clip the outermost points.}
 \item{show_axes}{Draw the axis frame and ticks. Embeddings usually hide their
 axes.}
 
-\item{show_legend}{Draw the legend (discrete swatches or a colorbar).}
+\item{show_legend}{Draw the legend (discrete swatches or a colour bar).}
 
 \item{bounded_view}{Keep pan and zoom inside the data: zooming out stops at
 the view that shows all of it, a pan stops at its edges, and zooming in
@@ -111,18 +111,18 @@ way, a double-click or the reset button in the top right corner of the plot
 goes back to the view of all the data. A double-click also clears the lasso
 selection.}
 
-\item{theme}{Optional named list of theme overrides (colors, fonts, ...),
-merged over the component defaults in the browser. \code{NULL} uses the default
-theme.
-Its \code{padding} entry is the space in px between the edge of the widget and
-the plot: one number for every side, or numbers named \code{top}, \code{right},
-\code{bottom} and \code{left} in a list or vector. A side left out keeps the default
-of 10.
-Its \code{categorical} entry is an ordered palette: the colours go to the
-categories in order, and names on the colours are not matched to them.
-It can also name a built-in palette, as for \code{\link[=km]{km()}}. The default gives up
-to six categories the six hues of Paul Tol's bright scheme, and more
-categories the 20-, 28- or 100-colour palette; a missing value is grey.
+\item{theme}{Optional named list of theme overrides, such as colours and
+fonts, merged over the defaults of the plot in the browser. \code{NULL} uses the
+default theme. Its \code{padding} entry is the space in px between the edge of
+the widget and the plot: one number for every side, or numbers named
+\code{top}, \code{right}, \code{bottom} and \code{left} in a list or vector. A side left out
+keeps the default of 10.
+Its \code{categorical} entry is an ordered palette: the
+colours go to the categories in order, and names on the colours are not
+matched to them. It can also name a built-in palette, as for \code{\link[=km]{km()}}. The
+default gives up to six categories the six hues of Paul Tol's bright
+scheme, and more categories the 20-, 28- or 100-colour palette; a missing
+value is grey.
 A colour given as a CSS custom property, such as
 \code{background = "var(--bg)"}, takes the value the page gives it when the plot
 draws. When the page later changes the property, the parts drawn on a

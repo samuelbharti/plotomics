@@ -94,8 +94,17 @@ class Track(PlotomicsWidget):
     legend_title:
         Optional title of the legend, a single string.
     theme:
-        Optional dict of theme overrides (colours, fonts, ``padding``),
-        merged over the defaults in the browser.
+        Optional dict of theme overrides, such as colours and fonts, merged
+        over the defaults of the plot in the browser. ``None`` uses the default
+        theme. Its ``padding`` entry is the space in px between the edge of the
+        widget and the plot: one number for every side, or a dict with any of
+        the keys ``top``, ``right``, ``bottom`` and ``left``. A side left out
+        keeps the default of 10.
+        A colour given as a CSS custom property, such as
+        ``"background": "var(--bg)"``, takes the value the page gives it when
+        the plot draws. When the page later changes the property, the parts
+        drawn on a canvas keep the old colour until the plot draws again. To
+        update them, resize the widget or display it again.
     height:
         Height of the widget in CSS px. 240 by default.
     title, subtitle, caption:
@@ -218,7 +227,7 @@ class Track(PlotomicsWidget):
 
 
 def _numbers(values: Any, name: str) -> np.ndarray:
-    """``values`` as float64, a missing value as NaN, or a clear error.
+    """``values`` as float64, a missing value as NaN, else an error.
 
     float64 keeps every genome coordinate exact, which float32 rounds past
     16,777,216.
@@ -267,14 +276,14 @@ def _index_labels(values: Any) -> list[str | None] | None:
 
 
 def _text(value: Any, name: str) -> str:
-    """A single string, or a clear error."""
+    """A single string, else an error."""
     if not isinstance(value, str):
         raise ValueError(f"`{name}` has to be a single string.")
     return value
 
 
 def _range(value: Any, name: str) -> list[float]:
-    """Two finite numbers, the low one first, or a clear error."""
+    """Two finite numbers, the low one first, else an error."""
     message = f"`{name}` has to be two finite numbers, the low one first."
     if isinstance(value, (str, bytes)):
         raise ValueError(message)

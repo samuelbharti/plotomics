@@ -35,12 +35,12 @@ manhattan(
 )
 }
 \arguments{
-\item{data}{A data frame with a row per variant: its chromosome, its
-position in base pairs and its p-value, and optionally a label such as
-its rsID. The column names of PLINK, REGENIE, BOLT-LMM and GWAS Catalog
-files are found without help, such as \code{CHR}, \code{BP}, \code{P} and \code{SNP}, or
-\code{chromosome}, \code{base_pair_location}, \code{p_value} and \code{rsid}. A row with
-a missing position or p-value is left out, with a warning.}
+\item{data}{A data frame with a row per variant: its chromosome, its position
+in base pairs and its p-value, and optionally a label such as its rsID. The
+column names of PLINK, REGENIE, BOLT-LMM and GWAS Catalog files are
+recognised, such as \code{CHR}, \code{BP}, \code{P} and \code{SNP}, or \code{chromosome},
+\code{base_pair_location}, \code{p_value} and \code{rsid}. A row with a missing position
+or p-value is left out, with a warning.}
 
 \item{chrom, pos, p, label}{The names of the columns of \code{data} that hold the
 chromosome, the position, the p-value and the label of each variant.
@@ -90,13 +90,12 @@ names the value in the tooltip.}
 \item{zoom}{Zoom with the wheel and pan by drag: \code{TRUE} (the default) or
 \code{FALSE}.}
 
-\item{theme}{Optional named list of theme overrides (colors, fonts, ...),
-merged over the component defaults in the browser. \code{NULL} uses the default
-theme.
-Its \code{padding} entry is the space in px between the edge of the widget and
-the plot: one number for every side, or numbers named \code{top}, \code{right},
-\code{bottom} and \code{left} in a list or vector. A side left out keeps the default
-of 10.
+\item{theme}{Optional named list of theme overrides, such as colours and
+fonts, merged over the defaults of the plot in the browser. \code{NULL} uses the
+default theme. Its \code{padding} entry is the space in px between the edge of
+the widget and the plot: one number for every side, or numbers named
+\code{top}, \code{right}, \code{bottom} and \code{left} in a list or vector. A side left out
+keeps the default of 10.
 A colour given as a CSS custom property, such as
 \code{background = "var(--bg)"}, takes the value the page gives it when the plot
 draws. When the page later changes the property, the parts drawn on a

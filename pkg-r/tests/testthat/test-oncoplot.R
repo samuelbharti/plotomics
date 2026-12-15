@@ -56,7 +56,7 @@ test_that("memo sort puts the top gene's carriers first", {
   expect_equal(ord$samples[4], "S4")
 })
 
-test_that("explicit orders are respected rather than re-sorted", {
+test_that("explicit orders are kept, not re-sorted", {
   w <- oncoplot(alt_fixture(),
     genes = c("GATA3", "PIK3CA", "TP53"),
     samples = c("S4", "S3", "S2", "S1")
@@ -79,8 +79,8 @@ test_that("annotations are encoded as levels plus 0-based codes", {
 })
 
 test_that("oncoplot() validates its input", {
-  expect_error(oncoplot(list(gene = 1)), "must be a data frame")
-  expect_error(oncoplot(data.frame(a = 1, b = 2)), "must contain columns")
+  expect_error(oncoplot(list(gene = 1)), "has to be a data frame")
+  expect_error(oncoplot(data.frame(a = 1, b = 2)), "has to have the columns")
   expect_error(
     oncoplot(alt_fixture(), classes = c("Missense")),
     "not present in .classes."
@@ -217,8 +217,8 @@ test_that("a row with a missing gene or sample adds no column or row", {
   )
   w <- oncoplot(alt)
   meta <- w$x$data$meta
-  # Before the fix S2 was a column and KRAS an empty row, and TP53, altered
-  # in both real samples, read 66.7%.
+  # S2 is no column and KRAS no empty row, so TP53, altered in both real
+  # samples, does not read 66.7%.
   expect_equal(meta$genes, "TP53")
   expect_equal(meta$samples, c("S1", "S3"))
   expect_equal(meta$classes, "Missense")
@@ -237,7 +237,7 @@ test_that("a row with a missing gene or sample adds no column or row", {
   # Every row missing a gene or sample leaves nothing to draw.
   expect_error(
     oncoplot(data.frame(gene = NA, sample = "S1", class = "m")),
-    "`alterations` has no rows/cells"
+    "`alterations` has to hold at least one row"
   )
 })
 
@@ -255,8 +255,8 @@ test_that("annotation colours follow the factor levels and the colour names", {
     ))
     w$x$data$meta$annotations[[1]]
   }
-  # Before the fix the levels were High, Low, Medium and the colours were
-  # taken in the order given, so High drew green.
+  # The levels keep the order of the factor, and each named colour goes to
+  # its level, so High is not drawn green.
   a <- strip(risk, cols)
   expect_equal(as.character(a$levels), c("Low", "Medium", "High"))
   expect_equal(as.integer(a$codes), c(0L, 2L, 1L))
@@ -276,7 +276,7 @@ test_that("annotation colours follow the factor levels and the colour names", {
   expect_equal(as.character(a$colors), c("#111111", "#222222", "#333333"))
   expect_error(
     strip(risk, c(Low = "#00AA00")),
-    "annotation 'Risk' has no colour for level(s): Medium, High",
+    "Annotation 'Risk' has no colour for level(s): Medium, High.",
     fixed = TRUE
   )
 })

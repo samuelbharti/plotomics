@@ -99,7 +99,7 @@ def test_dotplot_validates_its_input():
         Dotplot(d, genes=["CD3D"])
     with pytest.raises(ValueError, match="not present in `clusters`"):
         Dotplot(d, clusters=["T"])
-    with pytest.raises(ValueError, match="length 2"):
+    with pytest.raises(ValueError, match="has to have two values"):
         Dotplot(d, value_domain=(0.0, 1.0, 2.0))
 
 
@@ -118,7 +118,7 @@ def test_dotplot_takes_a_missing_pct_and_value():
 
 
 def test_dotplot_rejects_an_unknown_colormap():
-    with pytest.raises(ValueError, match="must be one of"):
+    with pytest.raises(ValueError, match="has to be one of"):
         Dotplot(make_data(), colormap="magma")
 
 
@@ -134,7 +134,8 @@ def test_dotplot_sends_a_missing_gene_or_cluster_as_null():
 
 
 def test_dotplot_names_a_gene_or_cluster_given_twice():
-    # A repeated name left a row empty, and its dots went to the other row.
+    # A repeated name would leave a row empty and send its dots to the other
+    # row.
     with pytest.raises(ValueError) as e:
         Dotplot(make_data(), genes=["CD3D", "MS4A1", "CD3D"])
     assert str(e.value) == "`genes` has to name each gene once; repeated: CD3D."

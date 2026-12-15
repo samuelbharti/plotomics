@@ -3,9 +3,9 @@
 #' `bioprofile()` draws an ordered bar profile whose categories collapse into
 #' coloured header blocks. It was built for the 96-context mutational signature
 #' plot, where the bars are the trinucleotide contexts and the six blocks are
-#' the substitution classes. That layout is conventional enough that readers
-#' parse it without a legend. The widget works for any ordered categorical
-#' profile that groups into runs, hence the generic name.
+#' the substitution classes. This layout is the standard one and reads without a
+#' legend. The widget works for any ordered categorical profile that groups into
+#' runs, hence the generic name.
 #'
 #' Bars are drawn on a canvas, so a few thousand bins (a binned copy-number
 #' profile, a coverage track) work as well as 96 contexts.
@@ -35,18 +35,10 @@
 #'   A group name too long for its block is cut with an ellipsis, and hovering
 #'   a block shows its group, its number of bars and their total.
 #' @param y_label Axis label.
-#' @param theme Optional named list of theme overrides.
-#'   Its `padding` entry is the space in px between the edge of the widget and
-#'   the plot: one number for every side, or numbers named `top`, `right`,
-#'   `bottom` and `left` in a list or vector. A side left out keeps the default
-#'   of 10.
-#'   Its `categorical` entry is an ordered palette: the colours go to the groups
-#'   in order, and names on the colours are not matched to them.
-#'   A colour given as a CSS custom property, such as
-#'   `background = "var(--bg)"`, takes the value the page gives it when the plot
-#'   draws. When the page later changes the property, the parts drawn on a
-#'   canvas keep the old colour until the plot draws again. To update them,
-#'   resize the widget or render it again.
+#' @template param-theme
+#' @templateVar theme_palette Its `categorical` entry is an ordered palette: the
+#'   colours go to the groups in order, and names on the colours are not matched
+#'   to them.
 #' @param width,height Widget dimensions (any valid CSS size).
 #' @param element_id Optional explicit DOM id.
 #' @param subtitle,caption Optional text around the plot, each a single
@@ -80,19 +72,19 @@ bioprofile <- function(data,
                        subtitle = NULL,
                        caption = NULL) {
   if (!is.data.frame(data)) {
-    stop("`data` must be a data frame.", call. = FALSE)
+    stop("`data` has to be a data frame.", call. = FALSE)
   }
   if (is.null(data$value)) {
-    stop("`data` must contain a `value` column.", call. = FALSE)
+    stop("`data` has to have a `value` column.", call. = FALSE)
   }
   bv_require_nonempty(nrow(data), "data")
   if (bar_width <= 0 || bar_width > 1) {
-    stop("`bar_width` must be in (0, 1].", call. = FALSE)
+    stop("`bar_width` has to be in (0, 1].", call. = FALSE)
   }
   # One TRUE or FALSE, so the check below and the plot read it alike.
   if (!is.logical(as_fraction) || length(as_fraction) != 1L ||
     is.na(as_fraction)) {
-    stop("`as_fraction` must be a single true or false value.", call. = FALSE)
+    stop("`as_fraction` has to be a single true or false value.", call. = FALSE)
   }
 
   value <- bv_require_numeric(data$value, "value")
@@ -120,14 +112,14 @@ bioprofile <- function(data,
     unknown <- setdiff(unique(grp), groups)
     if (length(unknown) > 0L) {
       stop(sprintf(
-        "group(s) not present in `groups`: %s",
+        "Some groups in the data are not present in `groups`: %s.",
         paste(unknown, collapse = ", ")
       ), call. = FALSE)
     }
     meta$groups <- I(groups)
     if (!is.null(group_colors)) {
       if (length(group_colors) != length(groups)) {
-        stop("`group_colors` must have one entry per group.", call. = FALSE)
+        stop("`group_colors` has to have one entry per group.", call. = FALSE)
       }
       meta$groupColors <- I(bv_colour(as.character(group_colors)))
     }

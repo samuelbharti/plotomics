@@ -40,6 +40,6 @@ def test_bounded_view_false_is_sent_as_a_plain_bool(name, value):
 )
 def test_bounded_view_rejects_anything_but_one_bool(name, value):
     with pytest.raises(
-        ValueError, match="`bounded_view` must be a single true or false value"
+        ValueError, match="`bounded_view` has to be a single true or false value"
     ):
         MAKERS[name](bounded_view=value)

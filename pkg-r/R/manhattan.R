@@ -129,12 +129,12 @@ gwas_leads <- function(chrom, pos, nlp, cut, window) {
 #' tooltip gives the label, the locus and the -log10 p of the variant under
 #' the pointer.
 #'
-#' @param data A data frame with a row per variant: its chromosome, its
-#'   position in base pairs and its p-value, and optionally a label such as
-#'   its rsID. The column names of PLINK, REGENIE, BOLT-LMM and GWAS Catalog
-#'   files are found without help, such as `CHR`, `BP`, `P` and `SNP`, or
-#'   `chromosome`, `base_pair_location`, `p_value` and `rsid`. A row with
-#'   a missing position or p-value is left out, with a warning.
+#' @param data A data frame with a row per variant: its chromosome, its position
+#'   in base pairs and its p-value, and optionally a label such as its rsID. The
+#'   column names of PLINK, REGENIE, BOLT-LMM and GWAS Catalog files are
+#'   recognised, such as `CHR`, `BP`, `P` and `SNP`, or `chromosome`,
+#'   `base_pair_location`, `p_value` and `rsid`. A row with a missing position
+#'   or p-value is left out, with a warning.
 #' @param chrom,pos,p,label The names of the columns of `data` that hold the
 #'   chromosome, the position, the p-value and the label of each variant.
 #'   `NULL` (the default) finds them by name.
@@ -687,10 +687,10 @@ kataegis <- function(variants,
 #'
 #' @param variants A data frame with a row per variant, such as a MAF: its
 #'   chromosome, its position, its reference and its alternative base, and
-#'   optionally its sample and gene. The column names of MAF and VCF files
-#'   are found without help, such as `Chromosome`, `Start_Position`,
-#'   `Reference_Allele`, `Tumor_Seq_Allele2`, `Tumor_Sample_Barcode` and
-#'   `Hugo_Symbol`, or `CHROM`, `POS`, `REF` and `ALT`.
+#'   optionally its sample and gene. The column names of MAF and VCF files are
+#'   recognised, such as `Chromosome`, `Start_Position`, `Reference_Allele`,
+#'   `Tumor_Seq_Allele2`, `Tumor_Sample_Barcode` and `Hugo_Symbol`, or `CHROM`,
+#'   `POS`, `REF` and `ALT`.
 #' @param sample The sample to draw, when `variants` holds several.
 #' @param chrom,pos,ref,alt,sample_column,gene The names of the columns of
 #'   `variants` that hold the chromosome, the position, the reference base,

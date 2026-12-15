@@ -19,10 +19,10 @@ kataegis(
 \arguments{
 \item{variants}{A data frame with a row per variant, such as a MAF: its
 chromosome, its position, its reference and its alternative base, and
-optionally its sample and gene. The column names of MAF and VCF files
-are found without help, such as \code{Chromosome}, \code{Start_Position},
-\code{Reference_Allele}, \code{Tumor_Seq_Allele2}, \code{Tumor_Sample_Barcode} and
-\code{Hugo_Symbol}, or \code{CHROM}, \code{POS}, \code{REF} and \code{ALT}.}
+optionally its sample and gene. The column names of MAF and VCF files are
+recognised, such as \code{Chromosome}, \code{Start_Position}, \code{Reference_Allele},
+\code{Tumor_Seq_Allele2}, \code{Tumor_Sample_Barcode} and \code{Hugo_Symbol}, or \code{CHROM},
+\code{POS}, \code{REF} and \code{ALT}.}
 
 \item{sample}{The sample to read, when \code{variants} holds several.}
 

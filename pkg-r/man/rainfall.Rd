@@ -38,10 +38,10 @@ rainfall(
 \arguments{
 \item{variants}{A data frame with a row per variant, such as a MAF: its
 chromosome, its position, its reference and its alternative base, and
-optionally its sample and gene. The column names of MAF and VCF files
-are found without help, such as \code{Chromosome}, \code{Start_Position},
-\code{Reference_Allele}, \code{Tumor_Seq_Allele2}, \code{Tumor_Sample_Barcode} and
-\code{Hugo_Symbol}, or \code{CHROM}, \code{POS}, \code{REF} and \code{ALT}.}
+optionally its sample and gene. The column names of MAF and VCF files are
+recognised, such as \code{Chromosome}, \code{Start_Position}, \code{Reference_Allele},
+\code{Tumor_Seq_Allele2}, \code{Tumor_Sample_Barcode} and \code{Hugo_Symbol}, or \code{CHROM},
+\code{POS}, \code{REF} and \code{ALT}.}
 
 \item{sample}{The sample to draw, when \code{variants} holds several.}
 
@@ -91,13 +91,12 @@ names the distance in the tooltip.}
 \item{kataegis}{Whether to mark the kataegis foci, as \code{\link[=kataegis]{kataegis()}} finds
 them with its defaults.}
 
-\item{theme}{Optional named list of theme overrides (colors, fonts, ...),
-merged over the component defaults in the browser. \code{NULL} uses the default
-theme.
-Its \code{padding} entry is the space in px between the edge of the widget and
-the plot: one number for every side, or numbers named \code{top}, \code{right},
-\code{bottom} and \code{left} in a list or vector. A side left out keeps the default
-of 10.
+\item{theme}{Optional named list of theme overrides, such as colours and
+fonts, merged over the defaults of the plot in the browser. \code{NULL} uses the
+default theme. Its \code{padding} entry is the space in px between the edge of
+the widget and the plot: one number for every side, or numbers named
+\code{top}, \code{right}, \code{bottom} and \code{left} in a list or vector. A side left out
+keeps the default of 10.
 A colour given as a CSS custom property, such as
 \code{background = "var(--bg)"}, takes the value the page gives it when the plot
 draws. When the page later changes the property, the parts drawn on a

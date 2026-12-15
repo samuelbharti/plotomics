@@ -37,7 +37,7 @@ class IGV(PlotomicsWidget):
         genome, so igv.js starts with no reference loaded, as ``genome: null``
         does in JavaScript. For an assembly igv.js does not know, pass a
         ``config`` with a ``reference``. Tracks need a genome, so ``None``
-        with ``tracks`` and no ``config`` raises an error, as in R.
+        with ``tracks`` and no ``config`` raises an error.
     locus:
         Optional initial locus, e.g. ``"chr8:127,736,588-127,739,371"``, or a
         gene symbol.
@@ -93,15 +93,15 @@ class IGV(PlotomicsWidget):
     ) -> None:
         # The checks and their messages are the ones R's igv() has.
         if config is not None and not isinstance(config, Mapping):
-            raise ValueError("`config` needs to be a dict (an igv.js browser config).")
+            raise ValueError("`config` has to be a dict (an igv.js browser config).")
         if tracks is not None and not _is_track_list(tracks):
             raise ValueError(
-                "`tracks` needs to be a list of igv.js track configurations."
+                "`tracks` has to be a list of igv.js track configurations."
             )
         if genome is not None and not isinstance(genome, str):
-            raise ValueError("`genome` needs to be one string, or None for no genome.")
+            raise ValueError("`genome` has to be one string, or None for no genome.")
         if locus is not None and not isinstance(locus, str):
-            raise ValueError("`locus` needs to be one string.")
+            raise ValueError("`locus` has to be one string.")
         # igv.js places tracks on a genome; with none it never finishes
         # loading.
         if config is None and genome is None and tracks:
@@ -115,7 +115,7 @@ class IGV(PlotomicsWidget):
         if config is not None:
             options["config"] = dict(config)
         else:
-            # None crosses as null, so the browser's "hg38" default does not
+            # None goes as null, so the browser's "hg38" default does not
             # take its place.
             options["genome"] = genome
             if locus is not None:

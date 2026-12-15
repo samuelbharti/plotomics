@@ -61,13 +61,13 @@ karyotype_bands <- function(cytobands) {
 #' strip under the pointer. The ticks of one pixel in one colour draw once,
 #' so 100,000 variants draw in a fraction of a second.
 #'
-#' @param variants A data frame with a row per variant, such as a MAF file
-#'   or a table of chromosomes and positions; `NULL` (the default) for
-#'   none. The columns of a MAF are found without help: `Chromosome`,
-#'   `Start_Position`, `Variant_Classification` for the class,
-#'   `Hugo_Symbol` and `HGVSp_Short` or `Protein_Change` for the tooltip,
-#'   and `Tumor_Sample_Barcode` for the sample. A chromosome may be named
-#'   `"7"` or `"chr7"`, and 23 and 24 stand for X and Y.
+#' @param variants A data frame with a row per variant, such as a MAF file or a
+#'   table of chromosomes and positions; `NULL` (the default) for none. The
+#'   columns of a MAF are recognised: `Chromosome`, `Start_Position`,
+#'   `Variant_Classification` for the class, `Hugo_Symbol` and `HGVSp_Short` or
+#'   `Protein_Change` for the tooltip, and `Tumor_Sample_Barcode` for the
+#'   sample. A chromosome may be named `"7"` or `"chr7"`, and 23 and 24 stand
+#'   for X and Y.
 #' @param segments A data frame of copy number segments, as for
 #'   [copy_number()]: chromosome, start, end and value, and optionally the
 #'   sample; `NULL` (the default) for none.

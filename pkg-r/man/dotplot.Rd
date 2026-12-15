@@ -63,11 +63,12 @@ comparing two dot plots side by side.}
 
 \item{show_grid, show_legend}{Toggle the gridlines and the legends.}
 
-\item{theme}{Optional named list of theme overrides.
-Its \code{padding} entry is the space in px between the edge of the widget and
-the plot: one number for every side, or numbers named \code{top}, \code{right},
-\code{bottom} and \code{left} in a list or vector. A side left out keeps the default
-of 10.
+\item{theme}{Optional named list of theme overrides, such as colours and
+fonts, merged over the defaults of the plot in the browser. \code{NULL} uses the
+default theme. Its \code{padding} entry is the space in px between the edge of
+the widget and the plot: one number for every side, or numbers named
+\code{top}, \code{right}, \code{bottom} and \code{left} in a list or vector. A side left out
+keeps the default of 10.
 A colour given as a CSS custom property, such as
 \code{background = "var(--bg)"}, takes the value the page gives it when the plot
 draws. When the page later changes the property, the parts drawn on a
@@ -96,17 +97,17 @@ An \code{htmlwidget} object.
 \description{
 \code{dotplot()} draws features down the rows and groups across the columns. Each
 cell is a dot: its size is the fraction of the group that expresses the gene,
-and its colour is the expression level. The dot uses two channels because
-colour alone cannot separate "high in a few cells" from "moderate in all of
-them", and that difference usually decides whether a gene is a marker.
+and its colour is the expression level. With the two channels, a gene high in
+a few cells and a gene moderate in all of them look different, which colour
+alone cannot show.
 }
 \details{
 Dot area, not radius, is proportional to the percentage. A radius scaled
-linearly would quadruple the ink for a doubled percentage, and that is the
-classic way a dot plot overstates its strongest cells.
+linearly would quadruple the ink for a doubled percentage and overstate the
+strongest cells.
 
-Rows and columns are drawn in the order given. Sorting genes by the group
-they best mark is an analysis decision, so the component does not do it.
+Rows and columns are drawn in the order given. The component does not sort
+genes by the group they mark best: that order is a choice of the analysis.
 }
 \examples{
 df <- expand.grid(gene = c("CD3D", "MS4A1"), cluster = c("T", "B"),

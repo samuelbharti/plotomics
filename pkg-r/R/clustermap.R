@@ -1,13 +1,13 @@
 #' Clustered heatmap with dendrograms
 #'
 #' `clustermap()` draws a hierarchically clustered expression heatmap, in the
-#' style of `seaborn.clustermap` and Morpheus. The matrix is drawn on a GPU or
-#' canvas data layer, so large matrices stay smooth, and the dendrograms, tick
-#' labels and colorbar are vector overlays. Agglomerative clustering reorders
-#' the rows and columns, so structure appears as blocks along the diagonal. A
-#' matrix with more rows or columns than the plot has pixels is pooled for
-#' drawing: each pixel shows the mean of the cells under it, so a lone outlier
-#' row still shows, fainter the more rows share its pixel.
+#' style of `seaborn.clustermap` and Morpheus. The matrix is drawn on a canvas,
+#' so large matrices stay interactive, and the dendrograms, tick labels and
+#' colour bar are vector overlays. Agglomerative clustering reorders the rows
+#' and columns, so structure appears as blocks along the diagonal. A matrix with
+#' more rows or columns than the plot has pixels is pooled for drawing: each
+#' pixel shows the mean of the cells under it, so a lone outlier row still
+#' shows, fainter the more rows share its pixel.
 #'
 #' Clustering builds a full distance matrix, so its time and memory grow with
 #' the square of the number of rows or columns, and it runs in the browser
@@ -30,7 +30,7 @@
 #'   `"ward"` is Ward's method as `hclust(method = "ward.D2")` and scipy
 #'   compute it, and it assumes the euclidean metric (a warning says so for
 #'   correlation).
-#' @param colormap Color ramp: sequential `"viridis"` or `"ltc"` (an earthy
+#' @param colormap Colour ramp: sequential `"viridis"` or `"ltc"` (an earthy
 #'   teal to sand to rust ramp), or diverging `"rdbu"` or `"ltcdiv"` (its
 #'   counterpart, neutral cream at the midpoint), whose range is symmetric
 #'   about zero. `NULL` (the default) uses `"rdbu"` when `z_score` is `TRUE`,
@@ -43,7 +43,7 @@
 #' @param center The value that takes the middle colour of a diverging
 #'   colormap, and of z-scores, a single finite number. `NULL` uses 0. A
 #'   sequential colormap ignores it.
-#' @param z_score Standardize each row to mean 0 and sd 1 before coloring.
+#' @param z_score Standardise each row to mean 0 and sd 1 before colouring.
 #' @param cluster_rows,cluster_cols Cluster and reorder the rows or the columns.
 #'   Ignored for an axis that has a precomputed `row_linkage` or `col_linkage`.
 #' @param show_row_dendrogram,show_col_dendrogram Draw the row or column
@@ -51,19 +51,8 @@
 #' @param show_labels Draw the row and column tick labels. When the cells are
 #'   smaller than the text, every 2nd, 3rd or 4th label is drawn, and when
 #'   they are smaller still, none.
-#' @param legend_title Colorbar legend title.
-#' @param theme Optional named list of theme overrides (colors, fonts, ...),
-#'   merged over the component defaults in the browser. `NULL` uses the default
-#'   theme.
-#'   Its `padding` entry is the space in px between the edge of the widget and
-#'   the plot: one number for every side, or numbers named `top`, `right`,
-#'   `bottom` and `left` in a list or vector. A side left out keeps the default
-#'   of 10.
-#'   A colour given as a CSS custom property, such as
-#'   `background = "var(--bg)"`, takes the value the page gives it when the plot
-#'   draws. When the page later changes the property, the parts drawn on a
-#'   canvas keep the old colour until the plot draws again. To update them,
-#'   resize the widget or render it again.
+#' @param legend_title Colour bar legend title.
+#' @template param-theme
 #' @param row_linkage,col_linkage Optional precomputed leaf order or dendrogram,
 #'   which skips clustering on that axis. An `hclust` object, such as
 #'   `stats::hclust(dist(mat))` for the rows, draws its dendrogram. Otherwise
@@ -185,11 +174,11 @@ clustermap <- function(mat,
                        caption = NULL) {
   if (!is.matrix(mat)) {
     mat <- tryCatch(as.matrix(mat), error = function(e) {
-      stop("`mat` must be a matrix (or coercible to one).", call. = FALSE)
+      stop("`mat` has to be a matrix (or coercible to one).", call. = FALSE)
     })
   }
   if (!is.numeric(mat)) {
-    stop("`mat` must be a numeric matrix.", call. = FALSE)
+    stop("`mat` has to be a numeric matrix.", call. = FALSE)
   }
   metric <- match.arg(metric)
   linkage <- match.arg(linkage)
@@ -218,7 +207,7 @@ clustermap <- function(mat,
 
   nr <- nrow(mat)
   nc <- ncol(mat)
-  bv_require_nonempty(nr * nc, "mat")
+  bv_require_nonempty(nr * nc, "mat", "row and one column")
 
   # Row-major flatten: t() then as.vector() walks columns of the transpose,
   # i.e. row 1 (all cols), row 2, ... which is the layout the JS core expects.
@@ -300,7 +289,7 @@ clustermap <- function(mat,
   )
   if (length(unknown) > 0L) {
     stop(sprintf(
-      "`annotation_colors` names no annotation: %s",
+      "`annotation_colors` names no annotation: %s.",
       paste(utils::head(unknown, 5), collapse = ", ")
     ), call. = FALSE)
   }
@@ -407,7 +396,7 @@ clustermap_split <- function(split, n, names, axis, arg, cluster, linkage) {
     missing <- setdiff(names, names(split))
     if (length(missing) > 0L) {
       stop(sprintf(
-        "`%s` has no label for %s(s): %s", arg, axis,
+        "`%s` has no label for %s(s): %s.", arg, axis,
         paste(utils::head(missing, 5), collapse = ", ")
       ), call. = FALSE)
     }
@@ -473,7 +462,7 @@ clustermap_annotations <- function(ann, n, names, axis, arg, colors) {
     missing <- setdiff(names, rownames(ann))
     if (length(missing) > 0L) {
       stop(sprintf(
-        "`%s` has no row for %s(s): %s", arg, axis,
+        "`%s` has no row for %s(s): %s.", arg, axis,
         paste(utils::head(missing, 5), collapse = ", ")
       ), call. = FALSE)
     }

@@ -80,13 +80,13 @@ test_that("bioprofile() refuses negative values as shares", {
 })
 
 test_that("bioprofile() takes as_fraction as one TRUE or FALSE", {
-  # Before the fix as_fraction = 1 skipped the check for negative values,
-  # while the plot took 1 as true.
+  # Taken as 1, as_fraction would skip the check for negative values, while
+  # the plot reads 1 as true.
   df <- data.frame(value = c(2, -2, 1))
   for (bad in list(1, NA, c(TRUE, FALSE), "yes")) {
     expect_error(
       bioprofile(df, as_fraction = bad),
-      "`as_fraction` must be a single true or false value.",
+      "`as_fraction` has to be a single true or false value.",
       fixed = TRUE
     )
   }
@@ -95,8 +95,8 @@ test_that("bioprofile() takes as_fraction as one TRUE or FALSE", {
 
 test_that("bioprofile() validates its input", {
   df <- profile_fixture()
-  expect_error(bioprofile(list(value = 1)), "must be a data frame")
-  expect_error(bioprofile(data.frame(a = 1)), "must contain a .value. column")
+  expect_error(bioprofile(list(value = 1)), "has to be a data frame")
+  expect_error(bioprofile(data.frame(a = 1)), "has to have a .value. column")
   expect_error(bioprofile(df, bar_width = 0), "in \\(0, 1\\]")
   expect_error(bioprofile(df, bar_width = 1.5), "in \\(0, 1\\]")
   expect_error(bioprofile(df, groups = c("C>A")), "not present in .groups.")

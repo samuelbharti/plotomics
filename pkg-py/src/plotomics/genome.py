@@ -104,7 +104,7 @@ def _names(data: Any) -> list[str]:
     if names is None:
         names = getattr(data, "columns", None)
     if names is None:
-        raise ValueError("expected a pandas DataFrame or a dict of named columns.")
+        raise ValueError("Expected a pandas DataFrame or a dict of named columns.")
     return [str(k) for k in names]
 
 
@@ -226,7 +226,7 @@ def _check_rows(
 
 
 def _positive(value: Any, name: str) -> float:
-    """A single number above 0, or a clear error."""
+    """A single number above 0, else an error."""
     if isinstance(value, (bool, np.bool_)) or not isinstance(
         value, (int, float, np.integer, np.floating)
     ):
@@ -322,13 +322,13 @@ class CopyNumber(_GenomeWidget):
     ----------
     segments:
         A pandas or polars DataFrame, or a dict of columns, with a row per
-        segment: its chromosome, its start and end in base pairs and its
-        value, and optionally its sample. The column names of CBS output
-        and of TCGA and GDC segment files are found without help, such as
-        ``Chromosome``, ``Start``, ``End``, ``Segment_Mean`` and ``Sample``,
-        or ``chrom``, ``loc.start``, ``loc.end``, ``seg.mean`` and ``ID``. A
-        chromosome may be named ``"7"`` or ``"chr7"``, and 23 and 24 stand
-        for X and Y. A row with a missing position or value is left out.
+        segment: its chromosome, its start and end in base pairs and its value,
+        and optionally its sample. The column names of CBS output and of TCGA
+        and GDC segment files are recognised, such as ``Chromosome``,
+        ``Start``, ``End``, ``Segment_Mean`` and ``Sample``, or ``chrom``,
+        ``loc.start``, ``loc.end``, ``seg.mean`` and ``ID``. A chromosome may
+        be named ``"7"`` or ``"chr7"``, and 23 and 24 stand for X and Y. A row
+        with a missing position or value is left out.
     sample, chrom, start, end, value:
         The names of the columns of ``segments`` that hold the sample, the
         chromosome, the start, the end and the value of each segment.
@@ -381,8 +381,17 @@ class CopyNumber(_GenomeWidget):
         Optional legend title, a single string. ``None`` titles the colour
         bar with ``y_label``.
     theme:
-        Optional dict of theme overrides (colours, fonts, ``padding``),
-        merged over the defaults in the browser.
+        Optional dict of theme overrides, such as colours and fonts, merged
+        over the defaults of the plot in the browser. ``None`` uses the default
+        theme. Its ``padding`` entry is the space in px between the edge of the
+        widget and the plot: one number for every side, or a dict with any of
+        the keys ``top``, ``right``, ``bottom`` and ``left``. A side left out
+        keeps the default of 10.
+        A colour given as a CSS custom property, such as
+        ``"background": "var(--bg)"``, takes the value the page gives it when
+        the plot draws. When the page later changes the property, the parts
+        drawn on a canvas keep the old colour until the plot draws again. To
+        update them, resize the widget or display it again.
     height:
         Height of the widget in CSS px. 420 by default.
     title, subtitle, caption:
@@ -549,9 +558,9 @@ class CopyNumberHeatmap(_GenomeWidget):
     ----------
     segments:
         A pandas or polars DataFrame, or a dict of columns, with a row per
-        segment: its sample, its chromosome, its start and end in base
-        pairs and its value. The column names of CBS output and of TCGA and
-        GDC segment files are found without help, as for `CopyNumber`.
+        segment: its sample, its chromosome, its start and end in base pairs
+        and its value. The column names of CBS output and of TCGA and GDC
+        segment files are recognised, as for `CopyNumber`.
     sample, chrom, start, end, value:
         The names of the columns of ``segments`` that hold the sample, the
         chromosome, the start, the end and the value of each segment.
@@ -597,8 +606,17 @@ class CopyNumberHeatmap(_GenomeWidget):
         The title of the colour bar, which also names the value in the
         tooltip.
     theme:
-        Optional dict of theme overrides (colours, fonts, ``padding``),
-        merged over the defaults in the browser.
+        Optional dict of theme overrides, such as colours and fonts, merged
+        over the defaults of the plot in the browser. ``None`` uses the default
+        theme. Its ``padding`` entry is the space in px between the edge of the
+        widget and the plot: one number for every side, or a dict with any of
+        the keys ``top``, ``right``, ``bottom`` and ``left``. A side left out
+        keeps the default of 10.
+        A colour given as a CSS custom property, such as
+        ``"background": "var(--bg)"``, takes the value the page gives it when
+        the plot draws. When the page later changes the property, the parts
+        drawn on a canvas keep the old colour until the plot draws again. To
+        update them, resize the widget or display it again.
     height:
         Height of the widget in CSS px. 420 by default.
     title, subtitle, caption:

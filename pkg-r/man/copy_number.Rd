@@ -38,13 +38,12 @@ copy_number(
 }
 \arguments{
 \item{segments}{A data frame with a row per segment: its chromosome, its
-start and end in base pairs and its value, and optionally its sample.
-The column names of CBS output and of TCGA and GDC segment files are
-found without help, such as \code{Chromosome}, \code{Start}, \code{End},
-\code{Segment_Mean} and \code{Sample}, or \code{chrom}, \code{loc.start}, \code{loc.end},
-\code{seg.mean} and \code{ID}. A chromosome may be named \code{"7"} or \code{"chr7"}, and
-23 and 24 stand for X and Y. A row with a missing position or value is
-left out.}
+start and end in base pairs and its value, and optionally its sample. The
+column names of CBS output and of TCGA and GDC segment files are
+recognised, such as \code{Chromosome}, \code{Start}, \code{End}, \code{Segment_Mean} and
+\code{Sample}, or \code{chrom}, \code{loc.start}, \code{loc.end}, \code{seg.mean} and \code{ID}. A
+chromosome may be named \code{"7"} or \code{"chr7"}, and 23 and 24 stand for X and Y.
+A row with a missing position or value is left out.}
 
 \item{sample, chrom, start, end, value}{The names of the columns of
 \code{segments} that hold the sample, the chromosome, the start, the end and
@@ -98,13 +97,12 @@ names the value in the tooltip and titles the colour bar.}
 \item{legend_title}{Optional legend title, a single string. \code{NULL} titles
 the colour bar with \code{y_label}.}
 
-\item{theme}{Optional named list of theme overrides (colors, fonts, ...),
-merged over the component defaults in the browser. \code{NULL} uses the default
-theme.
-Its \code{padding} entry is the space in px between the edge of the widget and
-the plot: one number for every side, or numbers named \code{top}, \code{right},
-\code{bottom} and \code{left} in a list or vector. A side left out keeps the default
-of 10.
+\item{theme}{Optional named list of theme overrides, such as colours and
+fonts, merged over the defaults of the plot in the browser. \code{NULL} uses the
+default theme. Its \code{padding} entry is the space in px between the edge of
+the widget and the plot: one number for every side, or numbers named
+\code{top}, \code{right}, \code{bottom} and \code{left} in a list or vector. A side left out
+keeps the default of 10.
 A colour given as a CSS custom property, such as
 \code{background = "var(--bg)"}, takes the value the page gives it when the plot
 draws. When the page later changes the property, the parts drawn on a

@@ -43,15 +43,15 @@ class Embedding(PlotomicsWidget):
         colours: a string or categorical column gets a discrete legend, and a
         numeric column a continuous colormap. Text categories are sorted in
         natural order ("cluster 2" before "cluster 10"). A pandas
-        ``Categorical`` color column fixes the legend order and the color
+        ``Categorical`` ``color`` column fixes the legend order and the colour
         assignment to its categories, and keeps unused ones in the legend. A
-        missing color is drawn grey and keyed "NA", and a row with a missing
-        ``x`` or ``y`` is not drawn. An optional ``label`` column supplies
-        per-point tooltip text.
+        missing ``color`` is drawn grey and keyed "NA", and a row with a
+        missing ``x`` or ``y`` is not drawn. An optional ``label`` column
+        supplies per-point tooltip text.
     point_scale_mode:
         How ``point_size`` responds to zoom. ``"asinh"`` and ``"linear"``
-        shrink points as you zoom out, which keeps a dense embedding readable,
-        but both floor at one pixel once the camera scale drops below
+        shrink points as the view zooms out, which keeps a dense embedding
+        readable, but both floor at one pixel once the camera scale drops below
         ``1 / point_size``. ``"constant"`` sizes points in literal pixels.
     point_size:
         Point diameter in px. ``None``, the default, sizes the points by how
@@ -65,7 +65,7 @@ class Embedding(PlotomicsWidget):
         the ``color`` column. ``"categorical"`` or ``"continuous"`` forces one
         of the two. ``"continuous"`` needs a numeric ``color``.
     colormap:
-        Color ramp for continuous coloring: ``"viridis"``, ``"rdbu"``,
+        Colour ramp for continuous colouring: ``"viridis"``, ``"rdbu"``,
         ``"ltc"`` (an earthy teal to sand to rust sequential ramp) or
         ``"ltcdiv"`` (its diverging counterpart, neutral cream at the midpoint).
     vmin, vmax:
@@ -98,7 +98,7 @@ class Embedding(PlotomicsWidget):
     show_axes:
         Draw the axis frame and ticks. Embeddings usually hide their axes.
     show_legend:
-        Draw the legend (discrete swatches or a colorbar).
+        Draw the legend (discrete swatches or a colour bar).
     mouse_mode:
         What a plain drag does: ``"panZoom"`` (the default) pans and zooms, and
         ``"lasso"`` draws a selection.
@@ -110,14 +110,15 @@ class Embedding(PlotomicsWidget):
         goes back to the view of all the data. A double-click also clears the
         lasso selection.
     theme:
-        Optional theme overrides, forwarded to the JS renderer.
-        Its ``padding`` entry is the space in px between the edge of the widget
-        and the plot: one number for every side, or a dict with any of the keys
-        ``top``, ``right``, ``bottom`` and ``left``. A side left out keeps the
-        default of 10.
+        Optional dict of theme overrides, such as colours and fonts, merged
+        over the defaults of the plot in the browser. ``None`` uses the default
+        theme. Its ``padding`` entry is the space in px between the edge of the
+        widget and the plot: one number for every side, or a dict with any of
+        the keys ``top``, ``right``, ``bottom`` and ``left``. A side left out
+        keeps the default of 10.
         Its ``categorical`` entry is an ordered palette: a list of colours that
-        go to the categories in order. Colours are not matched by name. It
-        can also name a built-in palette, as for :class:`~plotomics.Km`. The
+        go to the categories in order. Colours are not matched by name. It can
+        also name a built-in palette, as for :class:`~plotomics.Km`. The
         default gives up to six categories the six hues of Paul Tol's bright
         scheme, and more categories the 20-, 28- or 100-colour palette; a
         missing value is grey.
@@ -206,7 +207,7 @@ class Embedding(PlotomicsWidget):
         x = _column(data, "x")
         y = _column(data, "y")
         if x is None or y is None:
-            raise ValueError("`data` must provide `x` and `y` columns.")
+            raise ValueError("`data` has to have the columns `x` and `y`.")
         _check_choice(mouse_mode, "mouse_mode", ("panZoom", "lasso"))
         _check_choice(
             point_scale_mode, "point_scale_mode", ("asinh", "linear", "constant")
@@ -231,7 +232,7 @@ class Embedding(PlotomicsWidget):
         x_arr = _to_float32(x, "x")
         y_arr = _to_float32(y, "y")
         if x_arr.size == 0:
-            raise ValueError("`data` must contain at least one row.")
+            raise ValueError("`data` has to hold at least one row.")
 
         numeric: dict[str, Any] = {"x": x_arr, "y": y_arr}
         json_columns: dict[str, list] = {}
@@ -258,13 +259,13 @@ class Embedding(PlotomicsWidget):
             elif values is not None:
                 # Numbers read as categories travel as JSON at full
                 # precision, so 0.1 is keyed "0.1", as from R. A missing
-                # value crosses as null and is keyed "NA".
+                # value goes as null and is keyed "NA".
                 json_columns["color"] = [
                     None if math.isnan(v) else float(v) for v in values.tolist()
                 ]
             else:
                 # Categorical: transport as a JSON string column. A missing
-                # value crosses as null, which the browser keys as "NA".
+                # value goes as null, which the browser keys as "NA".
                 json_columns["color"] = _text_or_none(color)
 
         label = _column(data, "label")

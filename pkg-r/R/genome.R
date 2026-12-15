@@ -125,7 +125,7 @@ genome_column <- function(data, given, candidates, arg, what, data_arg,
   NULL
 }
 
-#' A single string, or a clear error
+#' A single string, else an error
 #' @noRd
 genome_text <- function(x, name) {
   if (!is.character(x) || length(x) != 1L || is.na(x)) {
@@ -134,7 +134,7 @@ genome_text <- function(x, name) {
   x
 }
 
-#' A single number above 0, or a clear error
+#' A single number above 0, else an error
 #' @noRd
 genome_positive <- function(x, name) {
   if (!is.numeric(x) || length(x) != 1L || !is.finite(x) || x <= 0) {
@@ -245,13 +245,12 @@ genome_segment_columns <- function(segments, sample, chrom, start, end,
 #' where they pile up, so 500,000 segments draw in well under a second.
 #'
 #' @param segments A data frame with a row per segment: its chromosome, its
-#'   start and end in base pairs and its value, and optionally its sample.
-#'   The column names of CBS output and of TCGA and GDC segment files are
-#'   found without help, such as `Chromosome`, `Start`, `End`,
-#'   `Segment_Mean` and `Sample`, or `chrom`, `loc.start`, `loc.end`,
-#'   `seg.mean` and `ID`. A chromosome may be named `"7"` or `"chr7"`, and
-#'   23 and 24 stand for X and Y. A row with a missing position or value is
-#'   left out.
+#'   start and end in base pairs and its value, and optionally its sample. The
+#'   column names of CBS output and of TCGA and GDC segment files are
+#'   recognised, such as `Chromosome`, `Start`, `End`, `Segment_Mean` and
+#'   `Sample`, or `chrom`, `loc.start`, `loc.end`, `seg.mean` and `ID`. A
+#'   chromosome may be named `"7"` or `"chr7"`, and 23 and 24 stand for X and Y.
+#'   A row with a missing position or value is left out.
 #' @param sample,chrom,start,end,value The names of the columns of
 #'   `segments` that hold the sample, the chromosome, the start, the end and
 #'   the value of each segment. `NULL` (the default) finds them by name.
@@ -447,9 +446,9 @@ copy_number <- function(segments,
 #' well under a second.
 #'
 #' @param segments A data frame with a row per segment: its sample, its
-#'   chromosome, its start and end in base pairs and its value. The column
-#'   names of CBS output and of TCGA and GDC segment files are found
-#'   without help, as for [copy_number()].
+#'   chromosome, its start and end in base pairs and its value. The column names
+#'   of CBS output and of TCGA and GDC segment files are recognised, as for
+#'   [copy_number()].
 #' @param samples The samples to draw, in order from the top. `NULL` (the
 #'   default) draws every sample, in the order of the levels of the sample
 #'   column when it is a factor, else in the order of their first rows.

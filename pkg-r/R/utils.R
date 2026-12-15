@@ -522,7 +522,7 @@ bv_padding <- function(padding) {
     return(lapply(sides, as.numeric))
   }
   stop(
-    "`theme$padding` must be a number of 0 or more, or a named list of ",
+    "`theme$padding` has to be a number of 0 or more, or a named list of ",
     "them with names from top, right, bottom and left.",
     call. = FALSE
   )
@@ -573,7 +573,7 @@ bv_level_colors <- function(colors, levels, what, noun = "level(s)") {
   missing <- setdiff(levels, nms)
   if (length(missing) > 0L) {
     stop(sprintf(
-      "%s has no colour for %s: %s", what, noun,
+      "%s has no colour for %s: %s.", what, noun,
       paste(utils::head(missing, 5), collapse = ", ")
     ), call. = FALSE)
   }

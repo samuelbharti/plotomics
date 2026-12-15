@@ -100,7 +100,7 @@ class LinkedPlots:
     """Plots in one link group, as :func:`link_plots` returns them.
 
     Iterate over it, index it or take ``widgets`` to place the plots in a
-    layout of your own. Displayed in a notebook, it shows the plots one
+    custom layout. Displayed in a notebook, it shows the plots one
     under the other.
     """
 

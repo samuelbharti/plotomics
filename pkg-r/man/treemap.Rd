@@ -40,7 +40,7 @@ group whose tiles are so small that these borders would cover more than a
 third of it, the tiles are drawn edge to edge, so a group of thousands of
 tiles shows its colour, not the background.}
 
-\item{color_by}{Color the tiles by \code{"parent"} (their top-level group) or by
+\item{color_by}{Colour the tiles by \code{"parent"} (their top-level group) or by
 \code{"value"} (a sequential or diverging ramp). With \code{"parent"}, the header
 strip of a group right under the root takes the group's palette colour,
 and the groups and tiles inside take tints of it, mixed toward the
@@ -55,16 +55,15 @@ diverging ramp has its midpoint halfway between the two.}
 \item{label_min_size}{Minimum tile side (px) before a label is drawn, at
 the default font size. It grows with \code{theme$fontSize}.}
 
-\item{theme}{Optional named list of theme overrides (colors, fonts, ...),
-merged over the component defaults in the browser. \code{NULL} uses the default
-theme.
-Its \code{padding} entry is the space in px between the edge of the widget and
-the plot: one number for every side, or numbers named \code{top}, \code{right},
-\code{bottom} and \code{left} in a list or vector. A side left out keeps the default
-of 10.
-Its \code{categorical} entry is an ordered palette: the colours go to the
-top-level branches in the order of their rows in \code{data}, whatever their
-size, and names on the colours are not matched to them.
+\item{theme}{Optional named list of theme overrides, such as colours and
+fonts, merged over the defaults of the plot in the browser. \code{NULL} uses the
+default theme. Its \code{padding} entry is the space in px between the edge of
+the widget and the plot: one number for every side, or numbers named
+\code{top}, \code{right}, \code{bottom} and \code{left} in a list or vector. A side left out
+keeps the default of 10.
+Its \code{categorical} entry is an ordered palette: the
+colours go to the top-level branches in the order of their rows in \code{data},
+whatever their size, and names on the colours are not matched to them.
 A colour given as a CSS custom property, such as
 \code{background = "var(--bg)"}, takes the value the page gives it when the plot
 draws. When the page later changes the property, the parts drawn on a

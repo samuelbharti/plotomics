@@ -29,16 +29,16 @@ class Dotplot(PlotomicsWidget):
     """Dot plot with features down the rows and groups across the columns.
 
     Dot size is the fraction of the group that expresses the gene, and dot
-    colour is the expression level. The dot uses two channels because colour
-    alone cannot separate "high in a few cells" from "moderate in all of them",
-    and that difference usually decides whether a gene is a marker.
+    colour is the expression level. With the two channels, a gene high in a few
+    cells and a gene moderate in all of them look different, which colour alone
+    cannot show.
 
     Dot area, not radius, is proportional to the percentage. A radius scaled
-    linearly would quadruple the ink for a doubled percentage, and that is the
-    classic way a dot plot overstates its strongest cells.
+    linearly would quadruple the ink for a doubled percentage and overstate the
+    strongest cells.
 
-    Rows and columns are drawn in the order given. Sorting genes by the group
-    they best mark is an analysis decision, so the component does not do it.
+    Rows and columns are drawn in the order given. The component does not sort
+    genes by the group they mark best: that order is a choice of the analysis.
 
     Parameters
     ----------
@@ -77,11 +77,12 @@ class Dotplot(PlotomicsWidget):
     show_grid, show_legend:
         Toggle the gridlines and the legends.
     theme:
-        Optional theme overrides, forwarded to the JS renderer.
-        Its ``padding`` entry is the space in px between the edge of the widget
-        and the plot: one number for every side, or a dict with any of the keys
-        ``top``, ``right``, ``bottom`` and ``left``. A side left out keeps the
-        default of 10.
+        Optional dict of theme overrides, such as colours and fonts, merged
+        over the defaults of the plot in the browser. ``None`` uses the default
+        theme. Its ``padding`` entry is the space in px between the edge of the
+        widget and the plot: one number for every side, or a dict with any of
+        the keys ``top``, ``right``, ``bottom`` and ``left``. A side left out
+        keeps the default of 10.
         A colour given as a CSS custom property, such as
         ``"background": "var(--bg)"``, takes the value the page gives it when
         the plot draws. When the page later changes the property, the parts
@@ -151,15 +152,17 @@ class Dotplot(PlotomicsWidget):
             if col is None
         ]
         if missing:
-            raise ValueError("`data` is missing column(s): " + ", ".join(missing))
+            raise ValueError(
+                "`data` is missing column(s): " + ", ".join(missing) + "."
+            )
 
         _check_choice(colormap, "colormap", ("viridis", "rdbu", "ltc", "ltcdiv"))
         pct = _to_float32(pct_col, "pct")
         value = _to_float32(value_col, "value")
         if pct.size == 0:
-            raise ValueError("`data` must contain at least one row.")
+            raise ValueError("`data` has to hold at least one row.")
         if np.any(pct < 0) or np.any(pct > 100):
-            raise ValueError("`pct` must be a percentage in [0, 100].")
+            raise ValueError("`pct` has to be a percentage in [0, 100].")
 
         radius = _positive_cap(max_radius, "max_radius")
         if radius is None:
@@ -184,7 +187,7 @@ class Dotplot(PlotomicsWidget):
             )
 
         buffer, schema = pack_columns({"pct": pct, "value": value})
-        # A missing gene or cluster crosses as null, as R sends an NA.
+        # A missing gene or cluster goes as null.
         json_columns: dict[str, list] = {
             "gene": _text_or_none(gene),
             "cluster": _text_or_none(cluster),
@@ -221,7 +224,9 @@ class Dotplot(PlotomicsWidget):
             unknown = _not_in(col, order)
             if unknown:
                 raise ValueError(
-                    f"value(s) not present in `{key}`: " + _na_text(unknown[:5])
+                    f"Some {key} in the data are not present in `{key}`: "
+                    + _na_text(unknown[:5])
+                    + "."
                 )
             meta[key] = order
 
@@ -235,10 +240,10 @@ class Dotplot(PlotomicsWidget):
         }
         if value_domain is not None:
             if len(value_domain) != 2:
-                raise ValueError("`value_domain` must be length 2.")
+                raise ValueError("`value_domain` has to have two values.")
             if not np.all(np.isfinite(np.asarray(value_domain, dtype=float))):
                 raise ValueError(
-                    "`value_domain` must be two finite numbers; for a column "
+                    "`value_domain` has to be two finite numbers; for a column "
                     "with missing values, use np.nanmin and np.nanmax."
                 )
             options["valueDomain"] = [float(v) for v in value_domain]

@@ -133,7 +133,7 @@ def test_clustermap_rejects_empty_matrix():
 
 
 def test_clustermap_rejects_non_numeric_matrix():
-    with pytest.raises(ValueError, match="must be numeric"):
+    with pytest.raises(ValueError, match="has to be numeric"):
         Clustermap(np.array([["a", "b"], ["c", "d"]]))
 
 
@@ -146,7 +146,7 @@ def test_clustermap_rejects_merges_missing_keys():
 
 
 def test_clustermap_rejects_non_integer_order():
-    with pytest.raises(ValueError, match="integer leaf indices"):
+    with pytest.raises(ValueError, match="leaf order has to hold integers"):
         Clustermap(np.random.randn(3, 3), row_linkage=[0.5, 1, 2])
 
 
@@ -328,7 +328,7 @@ def test_clustermap_matches_split_labels_to_row_names():
     assert w.options["rowSplit"]["values"] == list(lab.values())
     with pytest.raises(ValueError) as e:
         Clustermap(mat, row_labels=rows, row_split={"x": "a", "y": "b"})
-    assert str(e.value) == "`row_split` has no label for row(s): g1, g2, g3, g4, g5"
+    assert str(e.value) == "`row_split` has no label for row(s): g1, g2, g3, g4, g5."
 
 
 def test_clustermap_split_reads_pandas_categories_and_index():
@@ -498,7 +498,7 @@ def test_clustermap_matches_annotation_rows_by_name_else_in_order():
     cases = [
         (
             {"col_annotations": pd.DataFrame({"a": range(5)}, index=list("vwxyz"))},
-            "`col_annotations` has no row for column(s): s1, s2, s3, s4, s5",
+            "`col_annotations` has no row for column(s): s1, s2, s3, s4, s5.",
         ),
         (
             {"row_annotations": pd.DataFrame({"a": range(3)})},
@@ -549,10 +549,10 @@ def test_clustermap_takes_annotation_colours_by_name():
     assert ann[0]["colors"] == ["#123456", "grey"]
     assert ann[1]["colors"] == ["white", "black"]
     cases = [
-        ({"kind": "red"}, "`annotation_colors` names no annotation: kind"),
+        ({"kind": "red"}, "`annotation_colors` names no annotation: kind."),
         (
             {"batch": {"a": "red"}},
-            "`annotation_colors` for 'batch' has no colour for level(s): b",
+            "`annotation_colors` for 'batch' has no colour for level(s): b.",
         ),
         (
             {"depth": "red"},

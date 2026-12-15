@@ -26,14 +26,14 @@ from ._base import (
 class Upset(PlotomicsWidget):
     """Set intersections as a bar chart over a membership matrix.
 
-    Venn diagrams become hard to read past four sets. UpSet replaces the areas with an explicit matrix, so it scales to
-    dozens of sets and stays exact.
+    A matrix of sets and intersections takes the place of the areas of a Venn
+    diagram, so the plot stays readable for dozens of sets, where a Venn
+    diagram is hard to read past four.
 
     Intersections are exclusive: a column counts the elements in exactly that
     combination of sets and in no other set. The columns therefore sum to the
     union, with no element counted twice, and a small ``A + B`` bar next to
-    large ``A`` and ``B`` bars is evidence of mutual exclusivity, not an
-    artefact.
+    large ``A`` and ``B`` bars shows mutual exclusivity.
 
     Each set takes a colour of its own by default, on its set-size bar, its
     dots and the bar of the intersection that holds it alone; see
@@ -54,8 +54,8 @@ class Upset(PlotomicsWidget):
         draws the first ones that fit and says "first k of n intersections"
         in the corner.
     sets:
-        Set names, top to bottom. A missing name (None or NaN) is sent as
-        null, as R sends an NA, and reads "NA".
+        Set names, top to bottom. A missing name (None or NaN) is sent as null
+        and reads "NA".
     membership:
         Boolean or numeric array shaped (intersections, sets): True, or any
         number other than 0, marks a member, and a missing value does not.
@@ -89,11 +89,12 @@ class Upset(PlotomicsWidget):
     y_label:
         Axis label for the intersection bars.
     theme:
-        Optional theme overrides, forwarded to the JS renderer.
-        Its ``padding`` entry is the space in px between the edge of the widget
-        and the plot: one number for every side, or a dict with any of the keys
-        ``top``, ``right``, ``bottom`` and ``left``. A side left out keeps the
-        default of 10.
+        Optional dict of theme overrides, such as colours and fonts, merged
+        over the defaults of the plot in the browser. ``None`` uses the default
+        theme. Its ``padding`` entry is the space in px between the edge of the
+        widget and the plot: one number for every side, or a dict with any of
+        the keys ``top``, ``right``, ``bottom`` and ``left``. A side left out
+        keeps the default of 10.
         A colour given as a CSS custom property, such as
         ``"background": "var(--bg)"``, takes the value the page gives it when
         the plot draws. When the page later changes the property, the parts
@@ -116,7 +117,7 @@ class Upset(PlotomicsWidget):
         each intersection bar by the number of sets it joins, light to dark on
         a light theme and dark to light on a dark one, with a legend titled
         "Number of sets". The set rows keep the bar colour. ``"none"`` draws
-        every mark in the bar colour, as earlier releases did.
+        every mark in the bar colour.
     set_colors:
         Optional colours keyed by set name, such as
         ``{"TP53": "firebrick"}``. They replace the palette colours of those
@@ -193,26 +194,26 @@ class Upset(PlotomicsWidget):
     ) -> None:
         col = _column(data, "size")
         if col is None:
-            raise ValueError("`data` must provide a `size` column.")
+            raise ValueError("`data` has to have a `size` column.")
         # float64, so a count past 2**24 arrives exact, as it does from R.
         size = _to_float64(col, "size")
         if size.size == 0:
-            raise ValueError("`data` must contain at least one row.")
+            raise ValueError("`data` has to hold at least one row.")
         _nonnegative(size, "size")
         show_counts = _require_flag(show_counts, "show_counts")
         color_by = _color_by(color_by)
         legend_position = _check_legend_position(legend_position)
 
-        # A missing name crosses as null, as R sends an NA; it reads "NA".
+        # A missing name goes as null; it reads "NA".
         names = _text_or_none(sets)
         if not names:
-            raise ValueError("`sets` must name at least one set.")
+            raise ValueError("`sets` has to name at least one set.")
 
         m = _membership(membership)
         if m.shape[0] != size.size:
-            raise ValueError("`membership` must have one row per intersection.")
+            raise ValueError("`membership` has to have one row per intersection.")
         if m.shape[1] != len(names):
-            raise ValueError("`membership` must have one column per set.")
+            raise ValueError("`membership` has to have one column per set.")
         colours = _set_colors(set_colors, names)
         marked = _highlight(highlight, names, m)
 
@@ -226,7 +227,7 @@ class Upset(PlotomicsWidget):
         if set_sizes is not None:
             set_arr = _to_float64(np.asarray(set_sizes).reshape(-1), "set_sizes")
             if set_arr.size != len(names):
-                raise ValueError("`set_sizes` must have one entry per set.")
+                raise ValueError("`set_sizes` has to have one entry per set.")
             _nonnegative(set_arr, "set_sizes")
             meta["setSizes"] = [float(v) for v in set_arr]
         if total is not None:
@@ -298,7 +299,7 @@ def _set_colors(value: Any, names: list[str | None]) -> dict[str, str] | None:
     known = {n for n in names if n is not None}
     unknown = [k for k in value if k not in known]
     if unknown:
-        raise ValueError("`set_colors` names no set: " + ", ".join(unknown[:5]))
+        raise ValueError("`set_colors` names no set: " + ", ".join(unknown[:5]) + ".")
     return {str(k): str(v) for k, v in value.items()} or None
 
 
@@ -352,12 +353,14 @@ def _highlight(
     named = ["NA" if n is None else n for n in names]
     unknown = list(dict.fromkeys(s for h in out for s in h["sets"] if s not in named))
     if unknown:
-        raise ValueError("`highlight` names no set: " + ", ".join(unknown[:5]))
+        raise ValueError("`highlight` names no set: " + ", ".join(unknown[:5]) + ".")
     rows = {frozenset(named[k] for k in np.flatnonzero(row)) for row in membership}
     absent = [" + ".join(h["sets"]) for h in out if frozenset(h["sets"]) not in rows]
     if absent:
         warnings.warn(
-            "`highlight` names no intersection in the data: " + ", ".join(absent[:5]),
+            "`highlight` names no intersection in the data: "
+            + ", ".join(absent[:5])
+            + ".",
             stacklevel=3,
         )
     return out
@@ -391,10 +394,10 @@ def upset_intersections(
 ) -> dict[str, Any]:
     """Exclusive set intersections from a membership table.
 
-    Counts the elements that belong to exactly each combination of sets seen
-    in ``m``, as R's ``upset_intersections()`` does, in the same order: the
-    largest intersection first, and equal sizes by their membership read as
-    0/1 text, so ``"01"`` (only the second set) comes before ``"10"``.
+    Counts the elements that belong to exactly each combination of sets seen in
+    ``m``, in this order: the largest intersection first, and equal sizes by
+    their membership read as 0/1 text, so ``"01"`` (only the second set) comes
+    before ``"10"``.
     Elements in no set are left out, since they have no column to sit in.
 
     Parameters
@@ -445,7 +448,7 @@ def upset_intersections(
         )
     if isinstance(m, np.ndarray):
         raise ValueError(
-            "`m` must have column names naming the sets: pass a pandas "
+            "`m` has to have column names naming the sets: pass a pandas "
             "DataFrame or a dict of columns, not a plain numpy array."
         )
     _reject_lazy(m)
@@ -454,12 +457,12 @@ def upset_intersections(
         names = m.keys() if isinstance(m, Mapping) else getattr(m, "columns", None)
     names = list(names) if names is not None else []
     if not names:
-        raise ValueError("`m` must have column names naming the sets.")
+        raise ValueError("`m` has to have column names naming the sets.")
 
     cols = [_in_set(m[name], str(name)) for name in names]
     sizes = {c.size for c in cols}
     if len(sizes) > 1:
-        raise ValueError("every column of `m` must have the same length.")
+        raise ValueError("All columns of `m` have to be the same length.")
     mat = np.column_stack(cols)
     sets = [str(name) for name in names]
     total = int(mat.shape[0])
@@ -533,7 +536,7 @@ def _in_set(values: Any, name: str) -> np.ndarray:
             num = np.asarray(values, dtype=np.float64)
     except (TypeError, ValueError):
         raise ValueError(
-            f"column '{name}' of `m` must be logical or 0/1."
+            f"Column '{name}' of `m` has to be logical or 0/1."
         ) from None
     num = num.reshape(-1)
     return np.where(np.isnan(num), False, num != 0)

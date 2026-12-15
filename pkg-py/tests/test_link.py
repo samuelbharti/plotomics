@@ -139,7 +139,7 @@ def test_a_plot_without_link_arguments_sends_no_link_options():
         assert w._link_out is None and w._link_in is None
 
 
-def test_bad_link_arguments_stop_with_a_clear_message():
+def test_bad_link_arguments_stop_with_an_error():
     tree = Treemap({"id": ["a", "b"], "parent": [None, "a"]})
     with pytest.raises(TypeError, match="argument 2 is a Treemap"):
         link_plots(Embedding(CELLS), tree)

@@ -26,11 +26,11 @@ _COLORMAPS = ("viridis", "rdbu", "ltc", "ltcdiv")
 class HiC(PlotomicsWidget):
     """GPU-accelerated Hi-C chromatin contact map.
 
-    The contact matrix is normalized to an 8-bit texture and drawn as one WebGL
+    The contact matrix is normalised to an 8-bit texture and drawn as one WebGL
     quad, and the fragment shader applies the colormap, so panning and zooming
-    stay smooth on very large matrices. A precomputed level-of-detail pyramid
-    keeps interaction fast when zoomed out. Genomic coordinate ticks and the
-    colorbar are vector overlays. No tile server is needed.
+    stay interactive on very large matrices. A precomputed level-of-detail
+    pyramid keeps interaction fast when zoomed out. Genomic coordinate ticks
+    and the colour bar are vector overlays. No tile server is needed.
 
     Parameters
     ----------
@@ -84,7 +84,7 @@ class HiC(PlotomicsWidget):
         transform, or when ``vmin`` is 0 or more, values at or below it are
         drawn as background. With the linear transform and a negative
         ``vmin`` (for example observed/expected log2 ratios), values below it
-        take the lowest color. ``None`` picks it: 0 on the linear scale, the
+        take the lowest colour. ``None`` picks it: 0 on the linear scale, the
         smallest positive value on the log scale, and for a diverging colormap
         the mirror of ``vmax`` about the middle.
     symmetric:
@@ -96,11 +96,12 @@ class HiC(PlotomicsWidget):
         Title of the colour bar, a single string. ``None`` writes
         "contacts (log)" with the log transform and "contacts" otherwise.
     theme:
-        Optional theme overrides, forwarded to the JS renderer.
-        Its ``padding`` entry is the space in px between the edge of the widget
-        and the plot: one number for every side, or a dict with any of the keys
-        ``top``, ``right``, ``bottom`` and ``left``. A side left out keeps the
-        default of 10.
+        Optional dict of theme overrides, such as colours and fonts, merged
+        over the defaults of the plot in the browser. ``None`` uses the default
+        theme. Its ``padding`` entry is the space in px between the edge of the
+        widget and the plot: one number for every side, or a dict with any of
+        the keys ``top``, ``right``, ``bottom`` and ``left``. A side left out
+        keeps the default of 10.
         A colour given as a CSS custom property, such as
         ``"background": "var(--bg)"``, takes the value the page gives it when
         the plot draws. When the page later changes the property, the parts
@@ -163,7 +164,7 @@ class HiC(PlotomicsWidget):
         **kwargs: Any,
     ) -> None:
         if transform not in ("log", "linear"):
-            raise ValueError("`transform` must be 'log' or 'linear'.")
+            raise ValueError("`transform` has to be 'log' or 'linear'.")
         _check_choice(colormap, "colormap", _COLORMAPS)
         bin_size = _number(
             bin_size, "bin_size", "a single positive number", lambda v: v > 0
@@ -188,15 +189,15 @@ class HiC(PlotomicsWidget):
         # background.
         if vmax is not None:
             if vmax <= (0.0 if vmin is None else vmin):
-                raise ValueError("`vmax` must be greater than `vmin`.")
+                raise ValueError("`vmax` has to be greater than `vmin`.")
             if transform == "log" and vmax <= 0:
                 raise ValueError(
-                    "`vmax` must be greater than 0 with the log transform."
+                    "`vmax` has to be greater than 0 with the log transform."
                 )
         if isinstance(symmetric, np.ndarray) and symmetric.ndim == 0:
             symmetric = symmetric.item()
         if not isinstance(symmetric, (bool, np.bool_)):
-            raise ValueError("`symmetric` must be a single true or false value.")
+            raise ValueError("`symmetric` has to be a single true or false value.")
 
         columns: dict[str, Any] = {}
 
@@ -228,16 +229,18 @@ class HiC(PlotomicsWidget):
             i_arr = _numeric(i, "i", np.int32)
             j_arr = _numeric(j, "j", np.int32)
             v_arr = _numeric(v, "v", np.float32)
-            # Empty triplet: fail clearly instead of building an n=0 matrix.
+            # Empty triplet: stop here instead of building an n=0 matrix.
             if i_arr.size == 0:
                 raise ValueError(
-                    "sparse `i`/`j`/`v` triplet is empty; provide at least one "
-                    "contact."
+                    "`matrix` has to hold at least one contact."
+                    if from_sparse
+                    else "The sparse triplet `i`, `j`, `v` has to hold at least "
+                    "one contact."
                 )
             if not (i_arr.size == j_arr.size == v_arr.size):
                 raise ValueError(
-                    "`i`, `j` and `v` must have the same length; "
-                    f"got i={i_arr.size}, j={j_arr.size}, v={v_arr.size}"
+                    "All columns have to be the same length; got "
+                    f"`i` ({i_arr.size}), `j` ({j_arr.size}), `v` ({v_arr.size})."
                 )
             if not from_sparse and min(int(i_arr.min()), int(j_arr.min())) == 1:
                 warnings.warn(
@@ -251,22 +254,24 @@ class HiC(PlotomicsWidget):
                 n = int(max(int(i_arr.max()), int(j_arr.max())) + 1)
             n = int(n)
             if n <= 0:
-                raise ValueError("`n` must be a positive number of bins.")
+                raise ValueError("`n` has to be a positive number of bins.")
             if int(i_arr.min()) < 0 or int(j_arr.min()) < 0 or \
                     int(i_arr.max()) >= n or int(j_arr.max()) >= n:
                 raise ValueError(
-                    f"sparse indices `i`/`j` must be in [0, {n}); got "
+                    f"The indices `i` and `j` have to be in [0, {n}); got "
                     f"i in [{int(i_arr.min())}, {int(i_arr.max())}], "
-                    f"j in [{int(j_arr.min())}, {int(j_arr.max())}]"
+                    f"j in [{int(j_arr.min())}, {int(j_arr.max())}]."
                 )
             columns = {"i": i_arr, "j": j_arr, "v": v_arr}
         elif matrix is not None:
             arr = _numeric(matrix, "matrix", np.float32)
             if arr.ndim != 2 or arr.shape[0] != arr.shape[1]:
-                raise ValueError("`matrix` must be a square 2-D array.")
+                raise ValueError("`matrix` has to be a square 2-D array.")
             n = int(arr.shape[0])
             if n == 0:
-                raise ValueError("`matrix` must contain at least one row and one column.")
+                raise ValueError(
+                    "`matrix` has to hold at least one row and one column."
+                )
             # Row-major (C order) flatten, the order the JS `values` column has.
             columns = {"values": np.ascontiguousarray(arr).reshape(-1)}
         else:
@@ -323,7 +328,7 @@ def _number(
     """``value`` as a float, or None when it is None (the argument is unset).
 
     NaN, an infinite value, text, a bool, a sequence, or a value ``ok``
-    refuses raises ``ValueError("`name` must be what.")``, as R does.
+    refuses raises ``ValueError("`name` has to be what.")``, as R does.
     """
     # A 0-d array holds one value, as a NumPy scalar does.
     if isinstance(value, np.ndarray) and value.ndim == 0:
@@ -337,7 +342,7 @@ def _number(
         except (TypeError, ValueError, OverflowError):
             number = math.nan
     if not math.isfinite(number) or (ok is not None and not ok(number)):
-        raise ValueError(f"`{name}` must be {what}.")
+        raise ValueError(f"`{name}` has to be {what}.")
     return number
 
 
@@ -346,7 +351,7 @@ def _numeric(values: Any, name: str, dtype: Any) -> np.ndarray:
     try:
         return np.asarray(values, dtype=dtype)
     except (ValueError, TypeError):
-        raise ValueError(f"`{name}` must be numeric.") from None
+        raise ValueError(f"`{name}` has to be numeric.") from None
 
 
 def _sparse_triplet(matrix: Any) -> tuple[Any, Any, Any, int] | None:
