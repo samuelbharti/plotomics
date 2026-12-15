@@ -1,0 +1,24 @@
+The chromosomes of hg19 as ideograms, with the somatic variants of one AML
+patient as ticks coloured by their class and its copy number segments as
+blocks beside them. Hover a band, a tick or a block to read it.
+
+```{python}
+from plotomics import Karyotype
+from example_data import laml_maf, laml_sample_segments
+
+maf = laml_maf()
+seg = laml_sample_segments()
+n = (maf["Tumor_Sample_Barcode"] == "TCGA-AB-3009").sum()
+Karyotype(
+    maf,
+    seg,
+    sample="TCGA-AB-3009",
+    assembly="hg19",
+    color_limit=1,
+    title="Variants and copy number of TCGA-AB-3009",
+    subtitle=f"TCGA LAML on hg19: {n} somatic variants by class, {len(seg)} CBS segments",
+)
+```
+
+Data: the variants of TCGA LAML and the CBS segments of TCGA-AB-3009, as
+shipped in maftools.

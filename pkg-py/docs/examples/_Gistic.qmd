@@ -1,0 +1,20 @@
+The G-scores of a GISTIC 2.0 run on the TCGA LAML cohort: amplified
+regions above the axis and deleted regions below it. Each peak has a label
+with its cytoband, and with its genes when it holds one or two named genes.
+
+```{python}
+from plotomics import Gistic, gistic_peaks
+from example_data import laml_gistic
+
+files = laml_gistic()
+peaks = gistic_peaks(files["lesions"], files["amp_genes"], files["del_genes"])
+Gistic(
+    files["scores"],
+    peaks=peaks,
+    assembly="hg19",
+    title="GISTIC peaks of copy number change in AML",
+    subtitle="TCGA LAML, G-scores of 5,972 regions on hg19, 4 amplification and 12 deletion peaks",
+)
+```
+
+Data: the GISTIC 2.0 run of TCGA LAML, as shipped in maftools.

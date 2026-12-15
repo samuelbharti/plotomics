@@ -60,6 +60,43 @@ be behind the tag.
   them, in a fish plot with the genes of their driver mutations, next to the
   variant allele frequencies of the primary tumour and the relapse. The AML1
   data, from the R package clonevol (GPL-3), is in `docs/data/`.
+- Genome-wide plots: `copy_number()` and `gistic()` in R, `CopyNumber` and
+  `Gistic` in Python, and `createGenome()` in JavaScript. One axis holds every
+  chromosome of hg38 or hg19, or of another genome from its chromosome sizes.
+  The wheel zooms in down to 10 kb, a drag pans, and a double-click fills the
+  plot with one chromosome. The copy number plot draws the segments of one
+  sample or of a cohort, coloured by value or by sample. The GISTIC plot draws
+  the G-scores of amplifications above the axis and of deletions below it,
+  fades the regions at or over the q-value cutoff, and labels each peak with
+  its cytoband and genes, clear of the bars and of each other.
+  `gistic_peaks()` reads the peaks from the files GISTIC writes. A new
+  article, "Plots along the whole genome", draws the copy number and the
+  GISTIC run of TCGA LAML.
+- Manhattan and rainfall plots: `manhattan()` and `rainfall()` in R,
+  `Manhattan` and `Rainfall` in Python, on the genome axis. The genome plot
+  in JavaScript has a third kind, `"points"`, drawn with WebGL, and a log
+  value axis (`yScale: "log"`). The Manhattan plot draws the -log10 p of
+  each variant of a GWAS in two alternating colours by chromosome, with
+  dashed lines at p = 5e-8 and 1e-5 and the rsID of the lead variant of
+  each locus, clear of the points and of each other; the 12.8 million
+  variants of a whole GWAS draw in under a second. `manhattan_thin()`, in R
+  and Python, keeps the variants of a GWAS that change the picture. The
+  rainfall plot draws each SNV of one tumour at its distance to the SNV
+  before it, on a log axis, coloured by its class on the pyrimidine strand.
+  The article "Plots along the whole genome" has a section on each.
+- Karyotype and copy number heatmap: `karyotype()` in R, `Karyotype` in
+  Python and `createKaryotype()` in JavaScript draw the chromosomes as
+  ideograms, with the Giemsa bands of hg38 or hg19 (from the cytoband tables
+  of maftools) or of another genome. Beside them go a tick at each variant,
+  coloured by its class, a block over each copy number segment, coloured by
+  its value, and a strip of the number of variants in each megabase. The
+  chromosomes stand upright in rows or lie flat one under the other, and
+  100,000 variants draw in about 0.1 s. `copy_number_heatmap()` in R and
+  `CopyNumberHeatmap` in Python draw the segments of a cohort on the genome
+  axis as a heatmap, one row per sample: the genome plot in JavaScript has
+  a fourth kind, `"matrix"`. A pixel over several segments takes the value
+  farthest from 0, and 2,000 samples draw in well under a second. The
+  article "Plots along the whole genome" has a section on each.
 
 ### Changed
 

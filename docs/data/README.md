@@ -12,6 +12,12 @@ The docs deploy copies them to `data/` next to the landing page, `scripts/landin
 | `pbmc-panel.f32` | 517,048 B | the 49-gene panel for every cell, cells by genes, little-endian float32 | PBMC 3k |
 | `airway.json` | 583,297 B | the DESeq2 result of every tested gene, and the z-scores of the 40 top genes in each sample | airway |
 | `laml.json` | 37,013 B | the 60 most mutated genes by patient, the variants of six genes along their proteins, and overall survival by FAB subtype | TCGA LAML |
+| `laml-cn.json` | 264,641 B | the CBS segments of TCGA-AB-3009, and those of the 191 patients of the cohort, with the number of probes or markers and the segment mean of each | TCGA LAML, hg19 |
+| `laml-gistic.json` | 288,001 B | the 5,972 regions of a GISTIC 2.0 run with their G-score and -log10 q-value, and its 16 peaks with their cytoband, wide peak limits, q-value and genes | TCGA LAML, hg19 |
+| `laml-variants.json` | 90,579 B | the 2,207 somatic variants of the 193 patients of the cohort: the chromosome, position, gene, class, patient and protein change of each | TCGA LAML, hg19 |
+| `brca-snv.json` | 41,417 B | the 1,913 SNVs of one breast cancer, TCGA-A8-A08B: the chromosome, position, reference base and alternative base of each | TCGA BRCA, hg19 |
+| `gwas-t2d.bin` | 264,282 B | the positions of 44,047 variants of a GWAS of type 2 diabetes, little-endian uint32, then their -log10 p times 1,000, rounded, little-endian uint16, by chromosome and position | GWAS Catalog GCST90468151, hg38 |
+| `gwas-t2d.json` | 14,950 B | the study, the number of variants in the file and of each chromosome in the extract, and the rsID of each variant with p < 1e-5 | GWAS Catalog GCST90468151, hg38 |
 | `sbs.json` | 3,858 B | the SNVs in each of the 96 trinucleotide contexts, for the whole cohort and for each FAB subtype, with the number of patients and SNVs in each | TCGA LAML, hg19 |
 | `aml1-clones.json` | 10,009 B | the five clones of AML1, the parent and colour of each, and its cell fraction in the primary tumour and at relapse in percent; and the 378 variants, with their cluster, gene, driver flag and variant allele frequency in each sample in percent | AML1 |
 | `visium.json` | 64,260 B | 2,688 spots in the pixels of the image, their brain region, and the expression of Hpca and Mbp | Visium mouse brain |
@@ -21,7 +27,7 @@ The docs deploy copies them to `data/` next to the landing page, `scripts/landin
 | `string.json` | 33,819 B | the 876 airway genes at adjusted p < 0.01 with an absolute log2 fold change of 1 or more: the 788 that STRING maps, their STRING ids, and the 661 links between them at a combined score of 0.7 or more | STRING, airway |
 | `string-scale.json` | 247,988 B | the 3,731 airway genes at adjusted p < 0.05 that map to STRING, their log2 fold change, and the 14,182 links between them at a combined score of 700 or more, on the 0 to 1000 scale of the bulk files | STRING, airway |
 
-The files add up to 2,315,286 bytes. The balanced contact of bins i and j is `count * weight[i] * weight[j]`, as cooler computes it. In both STRING files the links name the genes by their index in `genes`, from 0, and each pair of genes appears once.
+The files add up to 3,289,165 bytes. The balanced contact of bins i and j is `count * weight[i] * weight[j]`, as cooler computes it. In both STRING files the links name the genes by their index in `genes`, from 0, and each pair of genes appears once.
 
 ## Sources and terms
 
@@ -29,7 +35,11 @@ PBMC 3k is the 10x Genomics data set of 3k peripheral blood mononuclear cells fr
 
 airway is the Bioconductor data package `airway` (LGPL): RNA-seq of four airway smooth muscle cell lines, with and without dexamethasone, from Himes et al. 2014, PLoS ONE 9(6): e99625. `make_data.R` tests it with DESeq2, with the design `~ cell + dex`.
 
-TCGA LAML is the somatic mutation and clinical data of the TCGA acute myeloid leukaemia study (Cancer Genome Atlas Research Network, N Engl J Med 2013; 368: 2059-2074), as shipped in the R package maftools (MIT). The protein domains of the lollipops come from maftools too. The mutation spectrum in `sbs.json` counts the 2,002 SNVs of the same mutation table, which is on GRCh37.
+TCGA LAML is the somatic mutation and clinical data of the TCGA acute myeloid leukaemia study (Cancer Genome Atlas Research Network, N Engl J Med 2013; 368: 2059-2074), as shipped in the R package maftools (MIT). The protein domains of the lollipops come from maftools too. The mutation spectrum in `sbs.json` counts the 2,002 SNVs of the same mutation table, which is on GRCh37. The copy number segments and the GISTIC 2.0 run in `laml-cn.json` and `laml-gistic.json` are the copy number files maftools ships for the cohort, on hg19: `TCGA.AB.3009.hg19.seg.txt`, `LAML_CBS_segments.tsv.gz`, `scores.gistic`, `all_lesions.conf_99.txt`, `amp_genes.conf_99.txt` and `del_genes.conf_99.txt`. `make_laml_cn.py` names chromosome 23 X and keeps every position and value as the files give them. `laml-variants.json` holds every row of `tcga_laml.maf.gz`; `make_laml_variants.py` keeps the chromosome as the file gives it, 23 for X. The bands of the karyotype in `pkg-js/src/core/cytobands.ts` are the cytoband tables `hg19_cytobands.tsv.gz` and `hg38_cytobands.tsv.gz` that maftools ships, written by `scripts/make_cytobands.py`.
+
+TCGA BRCA is the breast cancer study of TCGA. `brca-snv.json` holds the SNVs of `brca.maf.gz`, as shipped in the R package maftools (MIT), all from the tumour TCGA-A8-A08B, on hg19, which the positions of its genes match. `make_brca_snv.py` keeps every row of variant type SNP and changes nothing.
+
+The type 2 diabetes GWAS is study GCST90468151 of the GWAS Catalog: type 2 diabetes in 394,626 UK Biobank participants of European ancestry, analysed with Quickdraws, from Loya et al. 2025, Nature Genetics 57(2): 461-468, doi:10.1038/s41588-024-02044-7. `make_gwas_t2d.py` reads its harmonised summary statistics, `GCST90468151.h.tsv.gz` (GWAS-SSF, GRCh38, 12,781,522 variants on chromosomes 1 to 22), from <https://ftp.ebi.ac.uk/pub/databases/gwas/summary_statistics/GCST90468001-GCST90469000/GCST90468151/harmonised/GCST90468151.h.tsv.gz>. The GWAS Catalog lists the summary statistics of this study under CC0 1.0 (<https://creativecommons.org/publicdomain/zero/1.0/>). The extract keeps every variant with p < 1e-3, and of the others the one with the smallest p-value in each cell of 3 Mb by 0.1 of -log10 p, as `manhattan_thin()` does with a coarser grid.
 
 AML1 is a relapsed acute myeloid leukaemia from Ding et al. 2012, Nature 481(7382): 506-510, doi:10.1038/nature10738, sampled at diagnosis and at relapse, as shipped in the R package clonevol (GPL-3) as `data(aml1)`: Dang HX, White BS, Foltz SM et al., ClonEvol: clonal ordering and visualization in cancer sequencing, Annals of Oncology 28(12): 3076-3082, 2017, doi:10.1093/annonc/mdx517. clonevol is at <https://github.com/hdng/clonevol>, version 0.99.11. `aml1-clones.json` is modified from `data(aml1)`: `make_clonevol.R` runs clonevol's `generateFishplotInputs()` on the clonal models that `data(aml1)` holds and keeps the first model, and keeps five columns of the variant table (`cluster`, `gene`, `is.driver`, `P.vaf` and `R.vaf`).
 
@@ -45,7 +55,7 @@ The genome viewer demo commits no data. igv.js loads the hg38 genome and its Ref
 
 ## Rebuild
 
-The scripts are in `scripts/demo-data/`. The Python scripts take their input files and the output folder; the R scripts read installed packages and take only the output folder. The header of each script gives its peak memory, which is under 1 GB for all six.
+The scripts are in `scripts/demo-data/`. The Python scripts take their input files and the output folder; the R scripts read installed packages and take only the output folder. The header of each script gives its peak memory, which is under 1 GB for all eleven.
 
 ```sh
 # PBMC 3k: pbmc.json, pbmc-panel.f32
@@ -68,6 +78,24 @@ Rscript scripts/demo-data/make_clonevol.R docs/data
 # prints; hg19.2bit is the UCSC file named above.
 uv run python scripts/demo-data/make_laml_sbs.py \
     <tcga_laml.maf.gz> <tcga_laml_annot.tsv> <hg19.2bit> docs/data
+
+# TCGA LAML copy number: laml-cn.json, laml-gistic.json
+# The maftools folder is the one that
+#   Rscript -e 'cat(system.file("extdata", package = "maftools"))'
+# prints.
+uv run python scripts/demo-data/make_laml_cn.py <maftools_extdata> docs/data
+
+# TCGA LAML variants: laml-variants.json
+uv run python scripts/demo-data/make_laml_variants.py <maftools_extdata> docs/data
+
+# TCGA BRCA SNVs: brca-snv.json
+# brca.maf.gz is in the same maftools folder.
+uv run python scripts/demo-data/make_brca_snv.py <brca.maf.gz> docs/data
+
+# Type 2 diabetes GWAS: gwas-t2d.bin, gwas-t2d.json
+# GCST90468151.h.tsv.gz is the 423 MB file named above.
+uv run --with pandas python scripts/demo-data/make_gwas_t2d.py \
+    <GCST90468151.h.tsv.gz> docs/data
 
 # Visium: visium.json, visium-hne.jpg
 uv run --with anndata --with pillow python scripts/demo-data/make_visium.py \

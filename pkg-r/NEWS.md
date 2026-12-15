@@ -1,5 +1,28 @@
 # plotomics (development version)
 
+## New features
+
+* `copy_number()` draws copy number segments along the whole genome, for one
+  sample or a cohort, coloured by value or by sample. `gistic()` draws the
+  G-scores of a GISTIC run, amplifications above the axis and deletions below
+  it, with a label on each peak; `gistic_peaks()` reads the peaks and their
+  genes from the files GISTIC writes. Both plots share one genome axis, for
+  hg38, hg19 or the chromosome sizes of another genome, that zooms down to
+  10 kb. `genomeOutput()` and `renderGenome()` are their Shiny bindings.
+* `manhattan()` draws the p-values of a GWAS along the genome, with lines
+  at p = 5e-8 and 1e-5 and the rsID of the lead variant of each locus, and
+  `manhattan_thin()` keeps the variants of a GWAS that change the picture.
+  `rainfall()` draws each SNV of one tumour at its distance to the SNV
+  before it, on a log axis, coloured by its substitution class. Both draw
+  their points with WebGL.
+* `karyotype()` draws the chromosomes as ideograms with their Giemsa bands,
+  with the variants and the copy number segments of a sample beside them
+  and a strip of the number of variants per Mb. `karyotypeOutput()` and
+  `renderKaryotype()` are its Shiny bindings. `copy_number_heatmap()` draws
+  the segments of a cohort on the genome axis as a heatmap, one row per
+  sample.
+* A new article, "Plots along the whole genome", on the website.
+
 ## Changes
 
 * Chart text takes its size from `theme$fontSize`. At the default of 12,

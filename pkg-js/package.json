@@ -35,6 +35,10 @@
       "types": "./dist/lib/components/fishplot.d.ts",
       "import": "./dist/lib/components/fishplot.js"
     },
+    "./genome": {
+      "types": "./dist/lib/components/genome.d.ts",
+      "import": "./dist/lib/components/genome.js"
+    },
     "./heatmap": {
       "types": "./dist/lib/components/heatmap.d.ts",
       "import": "./dist/lib/components/heatmap.js"
@@ -50,6 +54,10 @@
     "./dotplot": {
       "types": "./dist/lib/components/dotplot.d.ts",
       "import": "./dist/lib/components/dotplot.js"
+    },
+    "./karyotype": {
+      "types": "./dist/lib/components/karyotype.d.ts",
+      "import": "./dist/lib/components/karyotype.js"
     },
     "./km": {
       "types": "./dist/lib/components/km.d.ts",

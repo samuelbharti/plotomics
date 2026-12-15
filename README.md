@@ -109,6 +109,8 @@ size, but the number is neither a benchmark nor a ceiling.
 | UpSet plot | UpSet: intersection bars over a membership matrix | canvas 2-D + SVG; exclusive intersections computed in R or Python | dozens of sets |
 | Gene treemap | Treemap of gene sets and pathway composition | canvas 2-D + `d3-hierarchy` (squarified layout) | 60k leaves |
 | Network graph | Force-directed PPI, co-expression and regulatory graphs | `sigma` v3 (WebGL) + `graphology` + `graphology-layout-forceatlas2` | 5k nodes |
+| Genome-wide plot | Copy number segments, alone or as a heatmap with one row per sample, GISTIC G-scores, GWAS p-values (Manhattan plot) and the distances between the mutations of a tumour (rainfall plot) along every chromosome, with labelled peaks; zooms from the whole genome down to 10 kb | canvas 2-D, one mark per pixel column past one mark per pixel; the heatmap as an `ImageData` of one pixel per row and column; points on `regl` (WebGL); + SVG axes and labels | 500k segments, 12.8M points, 2,000 samples |
+| Karyotype | Chromosome ideograms with their Giemsa bands, and beside them variant ticks coloured by class, copy number segments and the number of variants per Mb | canvas 2-D, the ticks of one pixel in one colour drawn once, + SVG names, axes and legends | 100k variants |
 | Hi-C contact matrix | Hi-C / Micro-C contact maps | `regl` (WebGL) with a level-of-detail pyramid, no tile server | 1024 × 1024 ≈ 1M bins |
 | Signal track | Bars, a line or an area along the columns of a matrix or a genome range: library size, a score per gene, read coverage | canvas 2-D, one minimum and maximum per pixel column, + SVG axes | 1M points, 5,000 bars |
 | Genome viewer (igv.js) | Track browser: BAM, BigWig, VCF, BED, refGene | `igv.js`, streams and tiles internally | whole genome, server-streamed |
@@ -121,7 +123,10 @@ Three components ship data helpers that run the statistics in the wrapper,
 outside the renderer, where you can see them: `oncoplot_memo_sort()`,
 `upset_intersections()` and `violin_density()` in R, and
 `plotomics.oncoplot.memo_sort()`, `upset_intersections()` and
-`violin_density()` in Python.
+`violin_density()` in Python. `gistic_peaks()`, in R and Python, reads the
+peaks of a GISTIC run for the labels of the GISTIC plot, and
+`manhattan_thin()` keeps the variants of a GWAS that change the picture of
+a Manhattan plot.
 
 ### Worked example: a 1M-cell Xenium run
 

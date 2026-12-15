@@ -1,0 +1,19 @@
+The p-values of a GWAS of type 2 diabetes along the genome, at their
+-log10 p, the chromosomes in two alternating blues. The dashed lines mark
+p = 5e-8 and p = 1e-5, and the lead variant of each locus past 5e-8 has its
+rsID.
+
+```{python}
+from plotomics import Manhattan
+from example_data import gwas_t2d
+
+gwas = gwas_t2d()
+Manhattan(
+    gwas,
+    title="Type 2 diabetes GWAS",
+    subtitle=f"GWAS Catalog GCST90468151, 394,626 UK Biobank participants, {len(gwas):,} of 12,781,522 variants on hg38",
+)
+```
+
+Data: GWAS Catalog GCST90468151 (Loya et al. 2025), CC0 1.0, thinned with
+the rule of `manhattan_thin`.

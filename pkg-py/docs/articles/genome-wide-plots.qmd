@@ -1,0 +1,335 @@
+---
+title: Plots along the whole genome
+---
+
+The plots of this article lay the chromosomes end to end on one genome
+axis, chromosome 1 on the left. The wheel zooms in, down to 10 kb, and a
+drag pans. A double-click on a chromosome fills the plot with it, and a
+second double-click shows the whole genome again. Once the view holds less
+than one chromosome, the tick labels name the chromosome and the position
+in Mb. The last section, the karyotype, draws each chromosome on its own.
+
+The data are the copy number segments and a GISTIC 2.0 run of TCGA LAML,
+the acute myeloid leukaemia cohort shipped in maftools, on hg19; a GWAS of
+type 2 diabetes on hg38; and the mutations of one breast cancer of TCGA
+BRCA, also shipped in maftools, on hg19.
+
+```bash
+pip install plotomics pandas
+```
+
+## Copy number segments
+
+A segmentation such as CBS splits the genome of each sample into segments
+of constant copy number and writes one row per segment: the sample, the
+chromosome, the start, the end and the segment mean. `CopyNumber` finds
+these columns under the names segment files give them, as in the SEG files
+of TCGA or the output of DNAcopy. Name other columns with `sample`,
+`chrom`, `start`, `end` and `value`.
+
+The file below holds the CBS segments of the whole cohort, one patient
+after the other. Read your own the same way, with its path in place of the
+URL.
+
+```{python}
+import pandas as pd
+
+MAFTOOLS = "https://raw.githubusercontent.com/PoisonAlien/maftools/master/inst/extdata/"
+seg = pd.read_csv(MAFTOOLS + "LAML_CBS_segments.tsv.gz", sep="\t")
+seg.head()
+```
+
+### One patient
+
+Segments above zero are gains and draw in red, those below zero are losses
+and draw in blue, and the colour bar on top gives the scale. The full
+colours start at `color_limit`, by default the 98th percentile of the
+absolute segment means. This patient has gains on 1p and 8p, a loss on the
+long arm of chromosome 5 from 89.9 to 157.7 Mb, and a loss on 16q.
+
+```{python}
+from plotomics import CopyNumber
+
+one = seg[seg["Sample"] == "TCGA-AB-2878"]
+CopyNumber(
+    one,
+    assembly="hg19",
+    y_label="segment mean",
+    title="Copy number of TCGA-AB-2878",
+    subtitle=f"TCGA LAML, {len(one)} CBS segments of one patient on hg19",
+)
+```
+
+Hover a segment to read its sample, its locus and its segment mean.
+
+### The cohort
+
+With more than one sample, the segments of all of them draw over each
+other, and the tooltip names the sample of the segment under the pointer.
+`color_by="sample"` gives each sample its own colour instead, which reads
+well for a few samples.
+
+```{python}
+CopyNumber(
+    seg,
+    assembly="hg19",
+    segment_width=2,
+    y_label="segment mean",
+    title="Copy number of an AML cohort",
+    subtitle=f"TCGA LAML, {len(seg):,} CBS segments of {seg['Sample'].nunique()} patients on hg19",
+)
+```
+
+The axis has the chromosomes of the assembly, 1 to 22, X and Y, with X
+and Y left out when no segment sits on them. Keep a set of chromosomes with
+`chromosomes`, start on one region with `region`, and give the lengths of
+another genome with `chrom_sizes`.
+
+### A heatmap of the cohort
+
+Drawn over each other, the segments of 191 patients hide each other.
+`CopyNumberHeatmap` gives each sample a row of its own, with the genome
+across, and fills each segment of the sample in its row in the colour of
+its value. Where a row is thinner than a pixel, or a segment narrower, the
+pixel takes the value farthest from 0 of those on it, so a short change
+stays in sight. The rows follow the order of the samples in the table;
+`samples` gives another order, and keeps only the samples it names.
+
+```{python}
+from plotomics import CopyNumberHeatmap
+
+CopyNumberHeatmap(
+    seg,
+    assembly="hg19",
+    legend_title="segment mean",
+    title="Copy number of an AML cohort",
+    subtitle=f"TCGA LAML, {len(seg):,} CBS segments of {seg['Sample'].nunique()} patients on hg19, one row each",
+)
+```
+
+In ten patients, segment means under -0.3 cover more than half of
+chromosome 5 from 90 Mb to its end: the loss of 5q is a blue block in their
+rows. Hover a row to read its sample, the locus of the segment under the
+pointer and its segment mean. The chromosome names are over the rows, and
+the wheel, a drag and a double-click zoom and pan as in the plots above.
+Each row has its sample name at its left when the rows are tall enough for
+one.
+
+## GISTIC peaks
+
+GISTIC 2.0 looks across a cohort for regions gained or lost more often than
+chance. It gives each region a G-score, which takes in both how often and
+how strongly the region changes, and a q-value. Its `scores.gistic` file
+holds one row per region, its `all_lesions.conf_99.txt` file one row per
+peak, and its `amp_genes.conf_99.txt` and `del_genes.conf_99.txt` files the
+genes of each peak.
+
+[`gistic_peaks()`](../reference/gistic_peaks.qmd) reads the peaks and
+their genes, from paths or URLs. The label of each peak is its cytoband,
+followed by its genes when it holds at most `label_genes` named genes, two
+by default.
+
+```{python}
+from plotomics import gistic_peaks
+
+peaks = gistic_peaks(
+    MAFTOOLS + "all_lesions.conf_99.txt",
+    amp_genes=MAFTOOLS + "amp_genes.conf_99.txt",
+    del_genes=MAFTOOLS + "del_genes.conf_99.txt",
+)
+pd.DataFrame(peaks)[["type", "cytoband", "chrom", "start", "end", "q_value", "label"]]
+```
+
+`Gistic` draws the G-score of each amplified region as a bar above the
+axis and of each deleted region below it. Regions with a q-value under
+`q_cutoff`, 0.25 here, are in full colour and the others faded, and a
+dashed line on each side marks the lowest G-score that reaches the cutoff.
+Each peak has its label on its highest bar, clear of the bars and of the
+other labels. A label with no free place is left out of the view; zoom in
+and the labels are placed again for the peaks in view.
+
+```{python}
+from plotomics import Gistic
+
+scores = pd.read_csv(MAFTOOLS + "scores.gistic", sep="\t")
+n_amp = peaks["type"].count("Amp")
+Gistic(
+    scores,
+    peaks=peaks,
+    assembly="hg19",
+    title="GISTIC peaks of copy number change in AML",
+    subtitle=(
+        f"TCGA LAML, G-scores of {len(scores):,} regions on hg19, "
+        f"{n_amp} amplification and {len(peaks['type']) - n_amp} deletion peaks"
+    ),
+)
+```
+
+Hover a bar to read its locus and its G-score, negative for a deletion.
+
+## Manhattan plot of a GWAS
+
+A genome-wide association study tests millions of variants and writes one
+row per variant: its chromosome, its position, its p-value and often its
+rsID. `Manhattan` finds these columns under the names that PLINK, REGENIE,
+BOLT-LMM and GWAS Catalog files give them. Name other columns with `chrom`,
+`pos`, `p` and `label`.
+
+The summary statistics of a GWAS of type 2 diabetes in 394,626 UK Biobank
+participants, study GCST90468151 of the GWAS Catalog, hold 12,781,522
+variants on hg38. A copy in the plotomics repository keeps 44,047 of them,
+thinned as `manhattan_thin` does, and the `example_data` module of these
+docs reads it with the columns of the GWAS Catalog file.
+
+```{python}
+from example_data import gwas_t2d
+
+gwas = gwas_t2d()
+gwas.head()
+```
+
+Each variant is a point at its -log10 p, so the strongest associations
+stand highest, and the chromosomes alternate between two blues. The dashed
+lines mark genome-wide significance, p = 5e-8, and the suggestive
+p = 1e-5. The lead variant of each locus under `label_p`, 5e-8 by default,
+has its rsID; variants within `label_window`, 500 kb, of a stronger one
+count as its locus. The strongest, rs35198068 at p = 2.55e-41, sits in
+TCF7L2 on chromosome 10.
+
+```{python}
+from plotomics import Manhattan
+
+Manhattan(
+    gwas,
+    title="Type 2 diabetes GWAS",
+    subtitle=f"GWAS Catalog GCST90468151, 394,626 UK Biobank participants, {len(gwas):,} of 12,781,522 variants on hg38",
+)
+```
+
+Hover a point to read its rsID, its locus and its -log10 p. The points are
+drawn with WebGL: the 12.8 million variants of the whole study draw in the
+browser in under a second on a desktop graphics card.
+
+### Thinning a whole GWAS
+
+The widget holds every row it draws, and the page of the whole study would
+weigh over 100 MB. Most of those rows are weak variants that lie on top of
+each other. `manhattan_thin` keeps every variant with p < 1e-3, and of the
+others only the one with the smallest p-value in each cell of a grid,
+1 Mb along each chromosome by 0.1 of -log10 p. The picture stays the same.
+On this study it keeps 91,696 of the 12,781,522 variants.
+
+```{python}
+#| eval: false
+from plotomics import manhattan_thin
+
+full = pd.read_csv(
+    "GCST90468151.h.tsv.gz",
+    sep="\t",
+    usecols=["chromosome", "base_pair_location", "p_value", "rsid"],
+)
+Manhattan(manhattan_thin(full), title="Type 2 diabetes GWAS")
+```
+
+## Rainfall plot of a tumour
+
+A rainfall plot puts each single base substitution of one tumour at its
+distance to the substitution before it on the same chromosome, on a log
+axis. Mutations spread over the genome sit high, around a megabase from
+each other. Clusters fall low: a run of points a few hundred base pairs
+from each other is a cluster of mutations such as kataegis.
+
+`Rainfall` reads a MAF or a VCF-like table and keeps the single base
+substitutions of one sample; name it with `sample` when the table holds
+several. Each point takes the colour of its class on the pyrimidine strand,
+C>A, C>G, C>T, T>A, T>C or T>G, in the colours `Profile` gives the same
+classes. The file below holds the SNVs of one breast cancer of TCGA BRCA.
+
+```{python}
+from plotomics import Rainfall
+
+maf = pd.read_csv(MAFTOOLS + "brca.maf.gz", sep="\t")
+Rainfall(
+    maf,
+    assembly="hg19",
+    title="Rainfall plot of a breast cancer",
+    subtitle=f"TCGA BRCA TCGA-A8-A08B, {len(maf):,} SNVs on hg19, coloured by substitution class",
+)
+```
+
+Half of the SNVs of this tumour are C>T. The runs of low points on
+chromosomes 8, 12 and 17 are clusters; the longest, 22 SNVs in 6.4 kb at
+124.1 Mb on chromosome 8, holds 21 C>T. Hover a point to read its gene and
+its change, its locus, its distance and its class.
+
+## Karyotype
+
+A karyotype draws each chromosome on its own, as an ideogram with its
+Giemsa bands and its centromere, to scale and with an axis in Mb.
+`Karyotype` puts marks beside the ideograms: a tick at each variant,
+coloured by its class, and a block over each copy number segment, coloured
+by its value. The bands of hg19 and hg38 come with the package, from the
+cytoband tables of maftools; give the bands of another genome with
+`cytobands`.
+
+`Karyotype` reads a MAF as it is. It finds the chromosome, the position,
+the variant class, the gene, the protein change and the sample. TCGA files
+number X as 23, as this MAF does, and the karyotype puts those variants on
+X. When both tables have a sample column, `sample` picks one patient from
+each.
+
+```{python}
+from plotomics import Karyotype
+
+laml = pd.read_csv(MAFTOOLS + "tcga_laml.maf.gz", sep="\t", comment="#")
+seg_3009 = pd.read_csv(MAFTOOLS + "TCGA.AB.3009.hg19.seg.txt", sep="\t")
+n_3009 = (laml["Tumor_Sample_Barcode"] == "TCGA-AB-3009").sum()
+Karyotype(
+    laml,
+    seg_3009,
+    sample="TCGA-AB-3009",
+    assembly="hg19",
+    color_limit=1,
+    title="Variants and copy number of TCGA-AB-3009",
+    subtitle=f"TCGA LAML on hg19: {n_3009} somatic variants by class, {len(seg_3009)} CBS segments",
+)
+```
+
+The chromosomes stand upright side by side, the short arm at the top, in as
+many rows as their names need. The segments run left of each ideogram and
+the ticks right of it. Of the 42 variants of this patient, 25 are missense,
+8 silent and 5 frameshift insertions, among them RUNX1 on chromosome 21 and
+WT1 on chromosome 11. Most of chromosome Y, from 2.7 to 59.0 Mb, sits in
+two segments with means of -0.44 and -0.39, which draw in blue. Hover a
+band, a tick or a block to read it.
+
+### The variants of a cohort
+
+Without `sample`, every variant of the table draws. `layout="stacked"` lays
+the chromosomes flat, one under the other, the short arm at the left, and
+`density=True` adds a strip of the number of variants in each megabase,
+from pale to dark.
+
+```{python}
+Karyotype(
+    laml,
+    assembly="hg19",
+    layout="stacked",
+    density=True,
+    title="Somatic variants of an AML cohort",
+    subtitle=f"TCGA LAML on hg19: {len(laml):,} variants of {laml['Tumor_Sample_Barcode'].nunique()} patients by class, and their number per Mb",
+)
+```
+
+The darkest steps of the strip are the genes mutated in many patients: 56
+variants fall on chromosome 2 from 25 to 26 Mb, 54 of them in DNMT3A; 54 on
+chromosome 13 from 28 to 29 Mb, 52 of them in FLT3; and 34 on chromosome 5
+from 170 to 171 Mb, all in NPM1. The ticks of one pixel in one colour draw
+once, so 100,000 variants draw in about 0.1 s on a desktop.
+
+Data: TCGA LAML, with its CBS segments, its GISTIC 2.0 run and the segments
+of TCGA-AB-3009, and the SNVs of TCGA-A8-A08B of TCGA BRCA, as shipped in
+maftools. The cytobands of hg19 and hg38 come from the cytoband tables
+shipped in maftools. The GWAS of type 2 diabetes is study GCST90468151 of
+the GWAS Catalog (Loya et al. 2025, Nature Genetics), released under CC0
+1.0.

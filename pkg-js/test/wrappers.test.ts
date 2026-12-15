@@ -21,8 +21,8 @@ const umd = names("pkg-js/src/entries/umd", ".ts");
 
 describe("the components of each language", () => {
   it("are built for both wrappers", () => {
-    // Eighteen components, and the stack that lines them up.
-    expect(umd.length).toBe(19);
+    // Twenty components, and the stack that lines them up.
+    expect(umd.length).toBe(21);
     expect(names("pkg-js/src/entries/anywidget", ".ts")).toEqual(umd);
   });
 

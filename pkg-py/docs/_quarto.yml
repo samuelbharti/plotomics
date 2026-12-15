@@ -31,10 +31,12 @@ website:
             href: articles/single-cell.qmd
           - text: Differential expression results
             href: articles/differential-expression.qmd
-          - text: Mutations from a MAF file
-            href: articles/cancer-genomics.qmd
           - text: Gene networks
             href: articles/network-analysis.qmd
+          - text: Mutations from a MAF file
+            href: articles/cancer-genomics.qmd
+          - text: Plots along the whole genome
+            href: articles/genome-wide-plots.qmd
           - text: Clonal evolution
             href: articles/clonal-evolution.qmd
           - text: Plots in notebooks and apps
@@ -101,6 +103,19 @@ quartodoc:
         - Upset
         - Treemap
         - Network
+    - title: Whole genome
+      desc: >
+        Copy number, GISTIC scores, GWAS p-values and the distances between
+        mutations along every chromosome, on one genome axis that zooms in to
+        10 kb; and the chromosomes as ideograms, with variants and copy number
+        on them.
+      contents:
+        - CopyNumber
+        - CopyNumberHeatmap
+        - Gistic
+        - Manhattan
+        - Rainfall
+        - Karyotype
     - title: Genome and chromatin
       desc: Contact matrices and a genome browser.
       contents:
@@ -125,6 +140,8 @@ quartodoc:
         estimate, so these run the statistics in Python where you can see
         them.
       contents:
+        - gistic_peaks
+        - manhattan_thin
         - oncoplot.memo_sort
         - upset_intersections
         - violin_density

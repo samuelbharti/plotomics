@@ -1,0 +1,19 @@
+The extract of a GWAS of type 2 diabetes, thinned again with a coarse grid
+for a small page: every variant with p < 1e-5, and of the others the one
+with the smallest p-value in each cell of 10 Mb by 0.5 of -log10 p. The
+peaks and their labels stay as they were; the cloud under them is sparser.
+
+```{python}
+from plotomics import Manhattan, manhattan_thin
+from example_data import gwas_t2d
+
+gwas = gwas_t2d()
+kept = manhattan_thin(gwas, keep_p=1e-5, bin_size=10_000_000, step=0.5)
+Manhattan(
+    kept,
+    title="Type 2 diabetes GWAS, thinned",
+    subtitle=f"GCST90468151, {len(kept):,} of the {len(gwas):,} variants of the extract on hg38",
+)
+```
+
+Data: GWAS Catalog GCST90468151 (Loya et al. 2025), CC0 1.0.

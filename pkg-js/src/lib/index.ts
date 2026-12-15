@@ -46,6 +46,15 @@ export {
   type FishplotOptions,
   type FishShape,
 } from "../components/fishplot.js";
+  type ChromSizes,
+  createGenome,
+  defaultGenomeOptions,
+  type GenomeColorBy,
+  type GenomeInstance,
+  type GenomeKind,
+  type GenomeOptions,
+  type GenomeRefLine,
+} from "../components/genome.js";
 
 export {
   createHeatmap,
@@ -87,6 +96,14 @@ export {
   type DotplotOptions,
   type DotplotLayout,
 } from "../components/dotplot.js";
+
+export {
+  type BandStain,
+  createKaryotype,
+  type Cytobands,
+  defaultKaryotypeOptions,
+  type KaryotypeOptions,
+} from "../components/karyotype.js";
 
 export {
   createKm,

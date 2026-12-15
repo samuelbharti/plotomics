@@ -39,8 +39,12 @@ body:
         - UpSet
         - Treemap
         - Network
+        - Genome axis (copy number, GISTIC, Manhattan, rainfall, copy number heatmap)
+        - Karyotype
         - Hi-C
         - IGV
+        - Track
+        - Stack
         - Not component-specific / core
     validations:
       required: true

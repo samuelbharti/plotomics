@@ -15,10 +15,13 @@ from .network import Network
 from .clustermap import Clustermap
 from .dotplot import Dotplot
 from .fishplot import Fishplot
+from .genome import CopyNumber, CopyNumberHeatmap, Gistic, gistic_peaks
 from .hic import HiC
 from .igv import IGV
+from .karyotype import Karyotype
 from .km import Km
 from .lollipop import Lollipop
+from .manhattan import Manhattan, Rainfall, manhattan_thin
 from .oncoplot import Oncoplot
 from .profile import Profile
 from .spatial import Spatial
@@ -39,12 +42,20 @@ __all__ = [
     "Clustermap",
     "Dotplot",
     "Fishplot",
+    "CopyNumber",
+    "CopyNumberHeatmap",
+    "Gistic",
+    "gistic_peaks",
     "HiC",
     "IGV",
+    "Karyotype",
     "Km",
     "Lollipop",
+    "Manhattan",
+    "manhattan_thin",
     "Oncoplot",
     "Profile",
+    "Rainfall",
     "Spatial",
     "Treemap",
     "Upset",
