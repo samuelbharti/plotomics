@@ -322,3 +322,61 @@ test_that("network() takes a link group and a link key", {
     network(nodes, edges, link_key = "symbol"), "which `data` does not have"
   )
 })
+
+test_that("size_by sizes the nodes by area and sends a key of round values", {
+  nodes <- data.frame(id = c("a", "b", "c", "d"), partners = c(1, 37, NA, 19))
+  edges <- data.frame(source = "a", target = "b")
+  w <- network(nodes, edges, size_by = "partners")
+  size <- w$x$data$columns$size
+  expect_equal(size[c(1, 2)], c(3, 12))
+  expect_true(is.na(size[3]))
+  # Half way in value is half way in area.
+  expect_equal(size[4]^2, (9 + 144) / 2)
+  key <- w$x$options$sizeKey
+  expect_equal(key$title, "partners")
+  expect_equal(unlist(key$values), c(10, 20, 30))
+  expect_equal(unlist(key$radii), sqrt(9 + 135 * (c(10, 20, 30) - 1) / 36))
+  # The key goes as arrays, one value too.
+  json <- as.character(htmlwidgets:::toJSON(w$x$options))
+  expect_match(json, '"values":\\[10,20,30\\]')
+  one <- network(data.frame(id = c("a", "b"), k = c(4, 4)), edges,
+    size_by = "k", size_range = c(2, 6), size_title = "links"
+  )
+  expect_equal(one$x$data$columns$size, rep(sqrt((4 + 36) / 2), 2))
+  expect_match(as.character(htmlwidgets:::toJSON(one$x$options)),
+    '"sizeKey":\\{"title":"links","values":\\[4\\],"radii":\\['
+  )
+  # Plain sizes in px send no key.
+  plain <- network(data.frame(id = c("a", "b"), size = c(4, 8)), edges)
+  expect_null(plain$x$options$sizeKey)
+})
+
+test_that("the round values of the size key match JavaScript's", {
+  expect_equal(bv_size_breaks(1, 37), c(10, 20, 30))
+  expect_equal(bv_size_breaks(0, 1), c(0, 0.2, 0.4, 0.6, 0.8, 1))
+  expect_equal(bv_size_breaks(3, 1200), c(200, 400, 600, 800, 1000, 1200))
+  expect_equal(bv_size_breaks(5, 5), 5)
+})
+
+test_that("size_by checks its column and the range", {
+  nodes <- data.frame(id = c("a", "b"), k = c(1, Inf), size = c(3, 4))
+  edges <- data.frame(source = "a", target = "b")
+  expect_error(network(nodes, edges, size_by = "deg"),
+    "`size_by` has to name a column of `nodes`"
+  )
+  expect_error(network(nodes, edges, size_by = "k"),
+    "Give `size_by` or a `size` column of `nodes`, not both"
+  )
+  nodes$size <- NULL
+  expect_error(network(nodes, edges, size_by = "k", size_range = c(0, 4)),
+    "`size_range` has to be two numbers above 0"
+  )
+  expect_error(network(nodes, edges, size_by = "k", size_title = NA),
+    "`size_title` has to be a single string"
+  )
+  expect_warning(
+    w <- network(nodes, edges, size_by = "k"),
+    "`k` has 1 infinite value\\(s\\); those nodes take `default_node_size`"
+  )
+  expect_true(is.na(w$x$data$columns$size[2]))
+})

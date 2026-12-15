@@ -4,6 +4,7 @@ import numpy as np
 import pytest
 
 from plotomics import Network
+from plotomics.network import _size_breaks
 
 
 def test_network_builds_traits_from_dicts():
@@ -295,6 +296,74 @@ def test_network_warns_on_an_infinite_value_only():
     ]
     values = np.frombuffer(w.buffer, dtype="<f4")
     assert np.isposinf(values[0]) and np.isnan(values[1]) and np.isneginf(values[2])
+
+
+def _packed(w, name):
+    """The values of one packed float32 column of a widget."""
+    spec = next(c for c in w.schema["columns"] if c["name"] == name)
+    return np.frombuffer(
+        w.buffer, dtype="<f4", count=spec["length"], offset=spec["byteOffset"]
+    )
+
+
+def test_network_size_by_sizes_nodes_by_area_with_a_key():
+    nodes = {"id": ["a", "b", "c", "d"], "partners": [1.0, 37.0, None, 19.0]}
+    edges = {"source": ["a"], "target": ["b"]}
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        w = Network(nodes, edges, size_by="partners")
+    size = _packed(w, "size")
+    np.testing.assert_allclose(size[[0, 1]], [3, 12], rtol=1e-6)
+    assert np.isnan(size[2])
+    # Half way in value is half way in area.
+    assert size[3] ** 2 == pytest.approx((9 + 144) / 2, rel=1e-6)
+    key = w.options["sizeKey"]
+    assert key["title"] == "partners"
+    assert key["values"] == [10, 20, 30]
+    expected = np.sqrt(9 + 135 * (np.array([10, 20, 30]) - 1) / 36)
+    np.testing.assert_allclose(key["radii"], expected)
+    one = Network(
+        {"id": ["a", "b"], "k": [4, 4]},
+        edges,
+        size_by="k",
+        size_range=(2, 6),
+        size_title="links",
+    )
+    np.testing.assert_allclose(_packed(one, "size"), [np.sqrt(20)] * 2, rtol=1e-6)
+    assert one.options["sizeKey"]["title"] == "links"
+    assert one.options["sizeKey"]["values"] == [4]
+    # Plain sizes in px send no key.
+    plain = Network({"id": ["a", "b"], "size": [4.0, 8.0]}, edges)
+    assert "sizeKey" not in plain.options
+
+
+def test_network_size_key_round_values_match_r_and_javascript():
+    assert _size_breaks(1, 37) == [10, 20, 30]
+    assert _size_breaks(0, 1) == [0, 0.2, 0.4, 0.6, 0.8, 1]
+    assert _size_breaks(3, 1200) == [200, 400, 600, 800, 1000, 1200]
+    assert _size_breaks(5, 5) == [5]
+
+
+def test_network_size_by_checks_its_column_and_the_range():
+    nodes = {"id": ["a", "b"], "k": [1.0, np.inf], "size": [3.0, 4.0]}
+    edges = {"source": ["a"], "target": ["b"]}
+    with pytest.raises(ValueError, match="`size_by` has to name a column"):
+        Network(nodes, edges, size_by="deg")
+    with pytest.raises(ValueError, match="Give `size_by` or a `size` column"):
+        Network(nodes, edges, size_by="k")
+    del nodes["size"]
+    with pytest.raises(ValueError, match="`size_range` has to be two numbers"):
+        Network(nodes, edges, size_by="k", size_range=(0, 4))
+    with pytest.raises(ValueError, match="`size_range` has to be two numbers"):
+        Network(nodes, edges, size_by="k", size_range="big")
+    with pytest.raises(ValueError, match="`size_title` has to be a single string"):
+        Network(nodes, edges, size_by="k", size_title=3)
+    with pytest.warns(UserWarning) as caught:
+        w = Network(nodes, edges, size_by="k")
+    assert [str(c.message) for c in caught] == [
+        "`k` has 1 infinite value(s); those nodes take `default_node_size`."
+    ]
+    assert np.isnan(_packed(w, "size")[1])
 
 
 def test_network_checks_its_colour_options():

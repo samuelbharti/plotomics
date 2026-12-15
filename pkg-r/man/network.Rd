@@ -27,6 +27,9 @@ network(
   vcenter = NULL,
   legend_title = NULL,
   select_labels = NULL,
+  size_by = NULL,
+  size_range = c(3, 12),
+  size_title = NULL,
   link_group = NULL,
   link_key = NULL,
   legend_position = "right",
@@ -137,6 +140,24 @@ always show, such as the hubs of a gene network: at any zoom and
 whatever \code{label_threshold}, while the node is on screen. Each label sits
 next to its node, or a little away from it with a leader line, clear of
 the other labels. Meant for a few dozen nodes.}
+
+\item{size_by}{Optional name of a numeric column of \code{nodes} that sets the
+size of each node, such as its number of partners, with a key of the
+sizes where \code{legend_position} puts the legend: under the colour bar or
+the legend at the right, or beside it above or under the graph. The
+area of a node grows linearly with the value: the lowest value gets the
+smaller radius of \code{size_range} and the highest the larger. The key names
+round values between them. A missing value takes \code{default_node_size},
+and an infinite one too, with a warning. Give \code{size_by} or a \code{size}
+column, not both.}
+
+\item{size_range}{The radius in px of the node with the lowest and of the
+node with the highest \code{size_by} value, at the view of the whole graph:
+two numbers above 0, 3 and 12 by default. Nodes grow as the view zooms
+in.}
+
+\item{size_title}{Title of the size key: a single string. \code{NULL} (the
+default) takes the name of the \code{size_by} column.}
 
 \item{link_group}{Name of a link group: a selection or hover in this plot
 then shows in the other plots of the group, as \code{\link[=link_plots]{link_plots()}} describes.

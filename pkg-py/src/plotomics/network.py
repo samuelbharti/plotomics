@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import warnings
 from collections import Counter
 from typing import Any, Literal
@@ -19,6 +20,7 @@ from ._base import (
     _text_or_none,
     _titles,
     _to_float32,
+    _to_float64,
     pack_columns,
 )
 from .embedding import _optional_number
@@ -147,6 +149,24 @@ class Network(PlotomicsWidget):
         while the node is on screen. Each label sits next to its node, or a
         little away from it with a leader line, clear of the other labels.
         Meant for a few dozen nodes.
+    size_by:
+        Optional name of a numeric column of ``nodes`` that sets the size of
+        each node, such as its number of partners, with a key of the sizes
+        where ``legend_position`` puts the legend: under the colour bar or
+        the legend at the right, or beside it above or under the graph. The
+        area of a node grows linearly with the value: the lowest value gets
+        the smaller radius of ``size_range`` and the highest the larger. The
+        key names round values between them. A missing value takes
+        ``default_node_size``, and an infinite one too, with a warning. Give
+        ``size_by`` or a ``size`` column, not both.
+    size_range:
+        The radius in px of the node with the lowest and of the node with the
+        highest ``size_by`` value, at the view of the whole graph: two
+        numbers above 0, 3 and 12 by default. Nodes grow as the view zooms
+        in.
+    size_title:
+        Title of the size key: a single string. ``None`` (the default) takes
+        the name of the ``size_by`` column.
     link_group:
         Name of a link group: a selection or hover in this plot then shows in
         the other plots of the group, as :func:`~plotomics.link_plots`
@@ -227,6 +247,9 @@ class Network(PlotomicsWidget):
         vcenter: float | None = None,
         legend_title: str | None = None,
         select_labels: Any = None,
+        size_by: str | None = None,
+        size_range: Any = (3, 12),
+        size_title: str | None = None,
         link_group: str | None = None,
         link_key: str | None = None,
         legend_position: str = "right",
@@ -323,7 +346,11 @@ class Network(PlotomicsWidget):
             numeric["x"] = _validate_len(_to_float32(x, "x"), n_nodes, "x")
             numeric["y"] = _validate_len(_to_float32(y, "y"), n_nodes, "y")
         size = _column(nodes, "size")
-        if size is not None:
+        size_key = None
+        if size_by is not None:
+            radii, size_key = _size_by(nodes, size_by, size_range, size_title)
+            numeric["size"] = _validate_len(radii, n_nodes, size_by)
+        elif size is not None:
             numeric["size"] = _validate_len(_to_float32(size, "size"), n_nodes, "size")
         weight = _column(edges, "weight")
         if weight is not None:
@@ -348,7 +375,10 @@ class Network(PlotomicsWidget):
                 )
 
         if numeric:
-            buffer, schema = pack_columns(numeric, equal_length=False, quiet=("value",))
+            # A node with no `size_by` value has a NaN radius and takes the
+            # default size; `_size_by` has warned for an infinite one.
+            quiet = ("value", "size") if size_by is not None else ("value",)
+            buffer, schema = pack_columns(numeric, equal_length=False, quiet=quiet)
         else:
             buffer, schema = b"", {"columns": []}
 
@@ -391,6 +421,8 @@ class Network(PlotomicsWidget):
         chosen = _node_labels(select_labels, id_list)
         if chosen is not None:
             options["selectLabels"] = chosen
+        if size_key is not None:
+            options["sizeKey"] = size_key
         if group_name is not None:
             options["linkGroup"] = group_name
         if keys is not None:
@@ -410,6 +442,84 @@ class Network(PlotomicsWidget):
             _height=height,
             **kwargs,
         )
+
+
+def _size_by(
+    nodes: Any, size_by: Any, size_range: Any, size_title: Any
+) -> tuple[np.ndarray, dict[str, Any] | None]:
+    """Node radii and a size key for the ``size_by`` column, as R finds them.
+
+    The area of a node grows linearly with its value, from a radius of
+    ``size_range[0]`` at the lowest value to ``size_range[1]`` at the
+    highest, as ``nodeSizeScale()`` in JavaScript finds them. A missing or
+    infinite value gets a NaN radius, which takes ``default_node_size``.
+    """
+    column = _column(nodes, size_by) if isinstance(size_by, str) else None
+    if column is None:
+        raise ValueError("`size_by` has to name a column of `nodes`.")
+    if _column(nodes, "size") is not None:
+        raise ValueError("Give `size_by` or a `size` column of `nodes`, not both.")
+    message = "`size_range` has to be two numbers above 0."
+    try:
+        bounds = [float(r) for r in size_range]
+    except (TypeError, ValueError):
+        raise ValueError(message) from None
+    if len(bounds) != 2 or not all(np.isfinite(r) and r > 0 for r in bounds):
+        raise ValueError(message)
+    if size_title is not None and not isinstance(size_title, str):
+        raise ValueError("`size_title` has to be a single string, or None.")
+    v = _to_float64(column, size_by)
+    n_inf = int(np.count_nonzero(np.isinf(v)))
+    if n_inf:
+        warnings.warn(
+            f"`{size_by}` has {n_inf} infinite value(s); those nodes take "
+            "`default_node_size`.",
+            stacklevel=3,
+        )
+    ok = np.isfinite(v)
+    radii = np.full(v.shape, np.nan, dtype=np.float32)
+    if not ok.any():
+        return radii, None
+    lo = float(v[ok].min())
+    hi = float(v[ok].max())
+    r0, r1 = bounds
+
+    def radius(x: np.ndarray) -> np.ndarray:
+        if hi > lo:
+            return np.sqrt(r0**2 + (r1**2 - r0**2) * (x - lo) / (hi - lo))
+        return np.full(np.shape(x), np.sqrt((r0**2 + r1**2) / 2))
+
+    radii[ok] = radius(v[ok])
+    breaks = _size_breaks(lo, hi)
+    return radii, {
+        "title": size_by if size_title is None else size_title,
+        "values": breaks,
+        "radii": [float(r) for r in radius(np.asarray(breaks, dtype=np.float64))],
+    }
+
+
+def _size_breaks(lo: float, hi: float, count: int = 4) -> list[float]:
+    """Round values for a size key, as ``sizeBreaks()`` in JavaScript finds them.
+
+    About four values of a step of 1, 2 or 5 times a power of ten, from
+    ``lo`` to ``hi``; ``lo`` alone when ``hi`` is not above it.
+    """
+    if not hi > lo:
+        return [lo]
+    raw = (hi - lo) / count
+    power = 10 ** math.floor(math.log10(raw))
+    e = raw / power
+    if e >= math.sqrt(50):
+        step = power * 10
+    elif e >= math.sqrt(10):
+        step = power * 5
+    elif e >= math.sqrt(2):
+        step = power * 2
+    else:
+        step = power * 1
+    first = math.ceil(lo / step - 1e-9)
+    last = math.floor(hi / step + 1e-9)
+    return [float(f"{k * step:.12g}") for k in range(first, last + 1)]
 
 
 def _node_labels(select_labels: Any, ids: list[str]) -> list[str] | None:

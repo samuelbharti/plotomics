@@ -103,6 +103,21 @@
 #'   whatever `label_threshold`, while the node is on screen. Each label sits
 #'   next to its node, or a little away from it with a leader line, clear of
 #'   the other labels. Meant for a few dozen nodes.
+#' @param size_by Optional name of a numeric column of `nodes` that sets the
+#'   size of each node, such as its number of partners, with a key of the
+#'   sizes where `legend_position` puts the legend: under the colour bar or
+#'   the legend at the right, or beside it above or under the graph. The
+#'   area of a node grows linearly with the value: the lowest value gets the
+#'   smaller radius of `size_range` and the highest the larger. The key names
+#'   round values between them. A missing value takes `default_node_size`,
+#'   and an infinite one too, with a warning. Give `size_by` or a `size`
+#'   column, not both.
+#' @param size_range The radius in px of the node with the lowest and of the
+#'   node with the highest `size_by` value, at the view of the whole graph:
+#'   two numbers above 0, 3 and 12 by default. Nodes grow as the view zooms
+#'   in.
+#' @param size_title Title of the size key: a single string. `NULL` (the
+#'   default) takes the name of the `size_by` column.
 #' @param link_group Name of a link group: a selection or hover in this plot
 #'   then shows in the other plots of the group, as [link_plots()] describes.
 #'   A click on a node selects it, and a click on the empty canvas clears the
@@ -156,6 +171,9 @@ network <- function(nodes,
                     vcenter = NULL,
                     legend_title = NULL,
                     select_labels = NULL,
+                    size_by = NULL,
+                    size_range = c(3, 12),
+                    size_title = NULL,
                     link_group = NULL,
                     link_key = NULL,
                     legend_position = "right",
@@ -236,7 +254,12 @@ network <- function(nodes,
     columns$x <- x
     columns$y <- y
   }
-  if (!is.null(nodes[["size"]])) {
+  size_key <- NULL
+  if (!is.null(size_by)) {
+    sized <- bv_network_size_by(nodes, size_by, size_range, size_title)
+    columns$size <- sized$radii
+    size_key <- sized$key
+  } else if (!is.null(nodes[["size"]])) {
     size <- bv_require_numeric(nodes[["size"]], "size")
     bv_check_finite(size, "size")
     columns$size <- size
@@ -302,6 +325,7 @@ network <- function(nodes,
   options$legendTitle <- legend_title
   select_labels <- bv_network_labels(select_labels, id)
   if (!is.null(select_labels)) options$selectLabels <- select_labels
+  if (!is.null(size_key)) options$sizeKey <- size_key
   if (!is.null(keys)) options$linkKey <- "key"
   options$linkGroup <- bv_link_group(link_group)
   if (!is.null(default_edge_color)) {
@@ -324,6 +348,105 @@ network <- function(nodes,
     array_meta = c("nodeLabels", "nodeGroup", "nodeGroupLevels", "nodeColor"),
     array_options = c("palette", "selectLabels")
   )
+}
+
+#' Node radii and a size key for the `size_by` column
+#'
+#' The area of a node grows linearly with its value, from a radius of
+#' `size_range[1]` at the lowest value to `size_range[2]` at the highest, as
+#' `nodeSizeScale()` in JavaScript and Python's `size_by` find them.
+#'
+#' @param nodes The nodes data frame.
+#' @param size_by,size_range,size_title The arguments of [network()].
+#' @return A list of `radii`, one per node (`NA` for a missing value), and
+#'   `key`, the list the browser reads as `sizeKey`.
+#' @keywords internal
+#' @noRd
+bv_network_size_by <- function(nodes, size_by, size_range, size_title) {
+  if (!is.character(size_by) || length(size_by) != 1L || is.na(size_by) ||
+    !(size_by %in% names(nodes))) {
+    stop("`size_by` has to name a column of `nodes`.", call. = FALSE)
+  }
+  if (!is.null(nodes[["size"]])) {
+    stop("Give `size_by` or a `size` column of `nodes`, not both.",
+      call. = FALSE
+    )
+  }
+  if (!is.numeric(size_range) || length(size_range) != 2L ||
+    !all(is.finite(size_range)) || any(size_range <= 0)) {
+    stop("`size_range` has to be two numbers above 0.", call. = FALSE)
+  }
+  if (!is.null(size_title) &&
+    (!is.character(size_title) || length(size_title) != 1L ||
+      is.na(size_title))) {
+    stop("`size_title` has to be a single string, or NULL.", call. = FALSE)
+  }
+  v <- bv_require_numeric(nodes[[size_by]], size_by)
+  n_inf <- sum(is.infinite(v))
+  if (n_inf > 0L) {
+    warning(sprintf(paste0(
+      "`%s` has %d infinite value(s); those nodes take ",
+      "`default_node_size`."
+    ), size_by, n_inf), call. = FALSE)
+  }
+  ok <- is.finite(v)
+  radii <- rep(NA_real_, length(v))
+  title <- if (is.null(size_title)) size_by else size_title
+  if (!any(ok)) {
+    return(list(radii = radii, key = NULL))
+  }
+  lo <- min(v[ok])
+  hi <- max(v[ok])
+  r0 <- size_range[[1]]
+  r1 <- size_range[[2]]
+  radius <- function(x) {
+    if (hi > lo) {
+      sqrt(r0^2 + (r1^2 - r0^2) * (x - lo) / (hi - lo))
+    } else {
+      rep(sqrt((r0^2 + r1^2) / 2), length(x))
+    }
+  }
+  radii[ok] <- radius(v[ok])
+  breaks <- bv_size_breaks(lo, hi)
+  list(
+    radii = radii,
+    key = list(
+      title = title,
+      values = as.list(breaks),
+      radii = as.list(radius(breaks))
+    )
+  )
+}
+
+#' Round values for a size key
+#'
+#' About four values of a step of 1, 2 or 5 times a power of ten, from `lo`
+#' to `hi`, as `sizeBreaks()` in JavaScript finds them; `lo` alone when
+#' `hi` is not above it.
+#'
+#' @param lo,hi The lowest and highest value.
+#' @param count The number of values to aim for.
+#' @return A numeric vector.
+#' @keywords internal
+#' @noRd
+bv_size_breaks <- function(lo, hi, count = 4) {
+  if (!(hi > lo)) {
+    return(lo)
+  }
+  raw <- (hi - lo) / count
+  power <- 10^floor(log10(raw))
+  e <- raw / power
+  step <- power * if (e >= sqrt(50)) {
+    10
+  } else if (e >= sqrt(10)) {
+    5
+  } else if (e >= sqrt(2)) {
+    2
+  } else {
+    1
+  }
+  k <- seq(ceiling(lo / step - 1e-9), floor(hi / step + 1e-9))
+  signif(k * step, 12)
 }
 
 #' Check the nodes `select_labels` names
