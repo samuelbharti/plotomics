@@ -13,6 +13,11 @@
  * - `"bars"`: a bar over each stretch from 0 to its value, above the axis
  *   for a positive value and below it for a negative one, in `gainColor`
  *   and `lossColor`.
+ * - `"points"`: a dot at each position at its value, as the variants of a
+ *   GWAS on a Manhattan plot or the mutations of a rainfall plot. The dots
+ *   take the two `chromColors` by turns from one chromosome to the next,
+ *   or a colour per group. With `yScale: "log"` the value axis is a log
+ *   scale, for values such as the distance between two mutations.
  *
  * The chromosomes are those of the assembly (`assembly`, hg19 or hg38) or
  * of `chromSizes`, in bands of two shades, with their names under the
@@ -26,7 +31,9 @@
  * The marks are drawn on a canvas. Past one mark per pixel, the bars of
  * each pixel column draw as one, from 0 to the largest value on each side,
  * and segments that land on the same pixels in the same colour draw once,
- * so the cost follows the pixels, not the rows. The axes, the names, the
+ * so the cost follows the pixels, not the rows. Points are drawn with
+ * WebGL, so millions of them pan and zoom at once; without WebGL they are
+ * drawn on the canvas. The axes, the names, the
  * labels and the legend are an SVG overlay. The tooltip names the row
  * under the pointer: its label, its locus and its value.
  *
@@ -46,6 +53,8 @@
  *   draw it faded, such as the regions of a GISTIC run under and over its
  *   q-value cutoff
  * - `meta.groups`       `string[]`  the group order
+ * - `meta.groupColors`  `string[]`  one colour per group, in that order;
+ *   left out, the groups take `theme.categorical`
  * - `meta.labelChrom`, `meta.labelPos`, `meta.labelText`,
  *   `meta.labelValue`: labels to point at places of the genome, such as
  *   the genes of GISTIC peaks: the chromosome and position of each, its
@@ -97,6 +106,9 @@ import {
 } from "../core/index.js";
 import { placeAxisTitle } from "../core/axis.js";
 import { guardDestroy, uniqueId } from "../core/dom.js";
+import { releaseRegl } from "../core/gl.js";
+import createREGL from "regl";
+import type { Buffer as GLBuffer, DrawCommand, Regl, Texture2D } from "regl";
 import type { PlotArea } from "../core/stack.js";
 
 export type { ChromSizes } from "../core/genome.js";
@@ -125,9 +137,9 @@ import {
 import { type TitleOptions, titleGaps, withTitles } from "../core/titles.js";
 
 /** How a genome plot draws its rows. */
-export type GenomeKind = "segments" | "bars";
+export type GenomeKind = "segments" | "bars" | "points";
 /** What colours the marks of a genome plot. */
-export type GenomeColorBy = "value" | "sign" | "group";
+export type GenomeColorBy = "value" | "sign" | "group" | "chromosome";
 
 /** A horizontal line across a genome plot at a value, with a label. */
 export interface GenomeRefLine {
@@ -138,7 +150,10 @@ export interface GenomeRefLine {
 }
 
 export interface GenomeOptions extends TitleOptions {
-  /** "segments" (the default) or "bars"; see the module documentation. */
+  /**
+   * "segments" (the default), "bars" or "points"; see the module
+   * documentation.
+   */
   kind: GenomeKind;
   /**
    * The genome: "hg38" (the default) or "hg19". Positions past the end of
@@ -154,8 +169,8 @@ export interface GenomeOptions extends TitleOptions {
   chromSizes: ChromSizes | null;
   /**
    * The chromosomes drawn, in this order, such as the autosomes only.
-   * null (the default) draws every chromosome of the genome, except Y and
-   * the mitochondrial chromosome when no row is on them.
+   * null (the default) draws every chromosome of the genome, except X, Y
+   * and the mitochondrial chromosome when no row is on them.
    */
   chromosomes: string[] | null;
   /**
@@ -168,7 +183,10 @@ export interface GenomeOptions extends TitleOptions {
    * What colours the marks: "value" (the default for segments), a
    * diverging scale around 0 with a colour bar; "sign" (the default for
    * bars), `gainColor` above 0 and `lossColor` below it; "group", a colour
-   * per group from `theme.categorical`, with a legend.
+   * per group from `meta.groupColors` or `theme.categorical`, with a
+   * legend (the default for points with groups); "chromosome", the two
+   * `chromColors` by turns from one chromosome to the next (the default
+   * for points without groups).
    */
   colorBy: GenomeColorBy | null;
   /** The colour of gains: values above 0. */
@@ -205,6 +223,17 @@ export interface GenomeOptions extends TitleOptions {
   refLines: GenomeRefLine[];
   /** The thickness of a segment, in px. */
   segmentWidth: number;
+  /** The diameter of a point, in px. */
+  pointSize: number;
+  /** The two colours of `colorBy: "chromosome"`, taken by turns. */
+  chromColors: [string, string];
+  /**
+   * "linear" (the default) or "log", a log scale of the values, for
+   * values above 0 such as the distance between two mutations. On a log
+   * scale, rows at 0 or below are left out, and `yDomain` and the `y` of
+   * `refLines` are values, not their logs.
+   */
+  yScale: "linear" | "log";
   /** Zoom with the wheel and pan by drag. */
   zoom: boolean;
   /** Where the legend goes: "top" (the default), "right", "bottom" or "none". */
@@ -243,6 +272,9 @@ export const defaultGenomeOptions: GenomeOptions = {
   yLabel: "",
   refLines: [],
   segmentWidth: 3,
+  pointSize: 4,
+  chromColors: ["#2B5B8C", "#88AEDC"],
+  yScale: "linear",
   zoom: true,
   legendPosition: "top",
   legendTitle: "",
@@ -260,6 +292,57 @@ const BAND_OPACITY = 0.55;
 const LABEL_GAP = 4;
 /** The fewest marks for which hovering a group fades the others: none past this. */
 const EMPHASIS_MAX = 200_000;
+
+// Points on the GPU. A genome coordinate reaches 3.1e9, past what a float32
+// holds to the base, so each point comes in two parts: `hi`, its coordinate
+// in units of 65,536 bp, and `lo`, the rest. Both are exact in float32, and
+// so is their distance to the view's start in the same two parts.
+const POINT_VERT = `
+precision highp float;
+attribute float hi;
+attribute float lo;
+attribute float y;
+attribute float key;
+uniform float vHi;
+uniform float vLo;
+uniform float per;
+uniform float left;
+uniform float top;
+uniform float rectH;
+uniform vec2 box;
+uniform vec2 dom;
+uniform float size;
+uniform float ratio;
+varying float vKey;
+void main() {
+  float x = left + ((hi - vHi) * 65536.0 + (lo - vLo)) * per;
+  float t = (clamp(y, dom.x, dom.y) - dom.x) / (dom.y - dom.x);
+  float py = top + rectH - t * rectH;
+  gl_Position = vec4(x / box.x * 2.0 - 1.0, 1.0 - py / box.y * 2.0, 0.0, 1.0);
+  gl_PointSize = size * ratio;
+  vKey = key;
+}
+`;
+const POINT_FRAG = `
+#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
+precision mediump float;
+#endif
+uniform sampler2D pal;
+uniform float edge;
+uniform float faded;
+varying float vKey;
+void main() {
+  float r = length(gl_PointCoord - 0.5) * 2.0;
+  float a = 1.0 - smoothstep(1.0 - 2.0 * edge, 1.0, r);
+  if (a <= 0.0) discard;
+  float f = vKey > 999.5 ? 1.0 : 0.0;
+  float k = vKey - f * 1000.0;
+  vec4 c = texture2D(pal, vec2((k + 0.5) / 256.0, 0.5));
+  gl_FragColor = vec4(c.rgb, a * mix(1.0, faded, f));
+}
+`;
 
 // ---------------------------------------------------------------------------
 // Pure helpers (unit-tested without a DOM; see test/genome.test.ts)
@@ -286,19 +369,55 @@ export function numbers(
  * power of ten. 1 with no value above 0.
  */
 export function fittedLimit(values: ArrayLike<number>, q = 0.98): number {
-  const a: number[] = [];
+  const a = new Float64Array(values.length);
+  let m = 0;
+  let top = 0;
   for (let i = 0; i < values.length; i += 1) {
     const v = Math.abs(values[i] as number);
-    if (Number.isFinite(v)) a.push(v);
+    if (!Number.isFinite(v)) continue;
+    a[m] = v;
+    m += 1;
+    if (v > top) top = v;
   }
-  if (!a.length) return 1;
-  a.sort((x, y) => x - y);
-  const at = a[Math.min(a.length - 1, Math.floor(q * (a.length - 1) + 0.5))];
-  if (!(at && at > 0)) {
-    const top = a[a.length - 1] as number;
-    return top > 0 ? niceCeil(top) : 1;
-  }
+  if (!m) return 1;
+  const at = kthSmallest(a, m, Math.min(m - 1, Math.floor(q * (m - 1) + 0.5)));
+  if (!(at > 0)) return top > 0 ? niceCeil(top) : 1;
   return niceCeil(at);
+}
+
+/**
+ * The `k`-th smallest of the first `m` values of `a`, counted from 0, by
+ * quickselect: in linear time, where a sort of millions of values takes
+ * seconds. The values of `a` change order.
+ */
+function kthSmallest(a: Float64Array, m: number, k: number): number {
+  let lo = 0;
+  let hi = m - 1;
+  while (hi > lo) {
+    // The median of the first, middle and last value as the pivot.
+    const x = a[lo] as number;
+    const y = a[(lo + hi) >> 1] as number;
+    const z = a[hi] as number;
+    const pivot =
+      x < y ? (y < z ? y : x < z ? z : x) : x < z ? x : y < z ? z : y;
+    let i = lo;
+    let j = hi;
+    while (i <= j) {
+      while ((a[i] as number) < pivot) i += 1;
+      while ((a[j] as number) > pivot) j -= 1;
+      if (i <= j) {
+        const s = a[i] as number;
+        a[i] = a[j] as number;
+        a[j] = s;
+        i += 1;
+        j -= 1;
+      }
+    }
+    if (k <= j) hi = j;
+    else if (k >= i) lo = i;
+    else return a[k] as number;
+  }
+  return a[k] as number;
 }
 
 /** `v` rounded up to 1, 1.5, 2, 2.5, 3, 4, 5, 6, 8 or 10 times a power of ten. */
@@ -352,6 +471,61 @@ export function withRoom(
   if (!(span > 0) || !(free > 0.25 * length)) return [lo, hi];
   const perPx = span / free;
   return [lo - bottom * perPx, hi + top * perPx];
+}
+
+/**
+ * The range of a log scale over `values`, as powers of ten: from the
+ * power at or under the lowest to the power at or over the highest. Only
+ * finite values count; [0, 1] with none.
+ */
+export function logRange(values: ArrayLike<number>): [number, number] {
+  let lo = Number.POSITIVE_INFINITY;
+  let hi = Number.NEGATIVE_INFINITY;
+  for (let i = 0; i < values.length; i += 1) {
+    const v = values[i] as number;
+    if (!Number.isFinite(v)) continue;
+    if (v < lo) lo = v;
+    if (v > hi) hi = v;
+  }
+  if (!(hi >= lo)) return [0, 1];
+  // + 0 turns -0 into 0.
+  const a = Math.floor(lo + 1e-9) + 0;
+  const b = Math.ceil(hi - 1e-9) + 0;
+  return b > a ? [a, b] : [a, a + 1];
+}
+
+/**
+ * The label of 10 to the power `k`: "1", "10" and "100", then "1k" to
+ * "100k", "1M" to "100M" and "1G" up, and "0.1", "0.01" and so on under 1.
+ */
+export function logTickLabel(k: number): string {
+  const e = Math.round(k);
+  if (e < 0) return String(Number((10 ** e).toPrecision(1)));
+  if (e < 3) return String(10 ** e);
+  if (e < 6) return `${10 ** (e - 3)}k`;
+  if (e < 9) return `${10 ** (e - 6)}M`;
+  return `${10 ** (e - 9)}G`;
+}
+
+/**
+ * The ticks of a log axis `length` px long from `lo` to `hi`, as powers
+ * of ten: every power, or every second, third or fifth, so that the gap
+ * between two ticks is at least `gap` px.
+ */
+export function logTicks(
+  lo: number,
+  hi: number,
+  length: number,
+  gap: number,
+): number[] {
+  const a = Math.ceil(lo - 1e-9) + 0;
+  const b = Math.floor(hi + 1e-9) + 0;
+  if (b < a) return [];
+  const per = length / Math.max(1e-9, hi - lo);
+  const every = [1, 2, 3, 5, 10, 20].find((m) => m * per >= gap) ?? 20;
+  const out: number[] = [];
+  for (let e = a; e <= b; e += 1) if (e % every === 0) out.push(e);
+  return out.length ? out : [a];
 }
 
 /**
@@ -551,7 +725,10 @@ interface GenomeModel {
   g1: Float64Array;
   /** The chromosome of each mark, an index of the layout. */
   chrom: Uint16Array;
+  /** The value of each mark on the value axis: its log on a log scale. */
   val: Float64Array;
+  /** The value of each mark as given, on a log scale; null otherwise. */
+  raw: Float64Array | null;
   /** The group of each mark, -1 for none; null without groups. */
   group: Int32Array | null;
   groups: string[];
@@ -577,8 +754,8 @@ function groupsOf(col: ArrayLike<unknown> | undefined, given: unknown) {
 
 /**
  * The genome drawn for `data`: `chromosomes` when given, else every
- * chromosome of the genome, without Y and the mitochondrial chromosome
- * when no row is on them.
+ * chromosome of the genome, without X, Y and the mitochondrial
+ * chromosome when no row is on them.
  */
 function layoutFor(data: PlotomicsData, opts: GenomeOptions): GenomeLayout {
   const sizes = pickChromosomes(
@@ -587,7 +764,7 @@ function layoutFor(data: PlotomicsData, opts: GenomeOptions): GenomeLayout {
   );
   const full = genomeLayout(sizes);
   if (opts.chromosomes?.length) return full;
-  const optional = ["Y", "M"].filter((k) => full.index.has(k));
+  const optional = ["X", "Y", "M"].filter((k) => full.index.has(k));
   if (!optional.length) return full;
   const col = data.columns.chrom as ArrayLike<unknown> | undefined;
   const used = new Set<string>();
@@ -607,7 +784,11 @@ function layoutFor(data: PlotomicsData, opts: GenomeOptions): GenomeLayout {
   return genomeLayout(pickChromosomes(sizes, keep));
 }
 
-function buildModel(data: PlotomicsData, layout: GenomeLayout): GenomeModel {
+function buildModel(
+  data: PlotomicsData,
+  layout: GenomeLayout,
+  log = false,
+): GenomeModel {
   const chromCol = (data.columns.chrom ?? []) as ArrayLike<unknown>;
   const total = chromCol.length;
   const start = numbers(data.columns.start as ArrayLike<unknown>);
@@ -629,6 +810,7 @@ function buildModel(data: PlotomicsData, layout: GenomeLayout): GenomeModel {
     const s = start[i] as number;
     const v = value[i] as number;
     if (!Number.isFinite(s) || !Number.isFinite(v)) continue;
+    if (log && !(v > 0)) continue;
     const name = chromCol[i];
     let c = cache.get(name);
     if (c === undefined) {
@@ -644,6 +826,7 @@ function buildModel(data: PlotomicsData, layout: GenomeLayout): GenomeModel {
   const g1 = new Float64Array(n);
   const chrom = new Uint16Array(n);
   const val = new Float64Array(n);
+  const raw = log ? new Float64Array(n) : null;
   const group = hasGroups ? new Int32Array(n) : null;
   const strong = hi ? new Uint8Array(n) : null;
   for (let s = 0; s < n; s += 1) {
@@ -655,7 +838,8 @@ function buildModel(data: PlotomicsData, layout: GenomeLayout): GenomeModel {
     chrom[s] = c;
     g0[s] = genomePosition(layout, c, a);
     g1[s] = genomePosition(layout, c, b);
-    val[s] = value[i] as number;
+    val[s] = log ? Math.log10(value[i] as number) : (value[i] as number);
+    if (raw) raw[s] = value[i] as number;
     if (group && groupCol) {
       const g = groupCol[i];
       group[s] = g == null ? -1 : (groupIndex.get(String(g)) ?? -1);
@@ -675,8 +859,9 @@ function buildModel(data: PlotomicsData, layout: GenomeLayout): GenomeModel {
       const c = chromIndex(layout, lc[k]);
       const p = Number(lp[k]);
       const text = lt[k] == null ? "" : String(lt[k]);
-      const v = lv ? Number(lv[k]) : 0;
+      let v = lv ? Number(lv[k]) : 0;
       if (c < 0 || !Number.isFinite(p) || !text) continue;
+      if (log) v = v > 0 ? Math.log10(v) : Number.NaN;
       labels.push({
         g: genomePosition(layout, c, p),
         value: Number.isFinite(v) ? v : 0,
@@ -684,7 +869,7 @@ function buildModel(data: PlotomicsData, layout: GenomeLayout): GenomeModel {
       });
     }
   }
-  return { n, row, g0, g1, chrom, val, group, groups, strong, labels };
+  return { n, row, g0, g1, chrom, val, raw, group, groups, strong, labels };
 }
 
 // ---------------------------------------------------------------------------
@@ -729,7 +914,7 @@ const createUntitled: PlotomicsFactory<GenomeOptions, GenomeInstance> = (
   let sizes = textSizes(theme);
   let data: PlotomicsData = initial.data ?? { columns: {} };
   let layout = layoutFor(data, opts);
-  let model = buildModel(data, layout);
+  let model = buildModel(data, layout, opts.yScale === "log");
   let home: [number, number] = [0, Math.max(1, layout.total)];
   let view: [number, number] = regionRange(layout, opts.region) ?? [...home];
   let limit = 1;
@@ -770,8 +955,12 @@ const createUntitled: PlotomicsFactory<GenomeOptions, GenomeInstance> = (
   );
   const emphasis = createEmphasis(() => draw());
 
-  const colorBy = (): GenomeColorBy =>
-    opts.colorBy ?? (opts.kind === "bars" ? "sign" : "value");
+  function colorBy(): GenomeColorBy {
+    if (opts.colorBy) return opts.colorBy;
+    if (opts.kind === "bars") return "sign";
+    if (opts.kind === "points") return model.group ? "group" : "chromosome";
+    return "value";
+  }
   const zoomed = () => view[0] > home[0] + 1 || view[1] < home[1] - 1;
   const canZoom = () => opts.zoom && model.n > 0 && layout.total > 0;
 
@@ -780,7 +969,8 @@ const createUntitled: PlotomicsFactory<GenomeOptions, GenomeInstance> = (
       opts.colorLimit != null && opts.colorLimit > 0
         ? opts.colorLimit
         : fittedLimit(model.val);
-    values = valueRange(model.val);
+    values =
+      opts.yScale === "log" ? logRange(model.val) : valueRange(model.val);
   }
   fitValues();
 
@@ -791,13 +981,26 @@ const createUntitled: PlotomicsFactory<GenomeOptions, GenomeInstance> = (
     margin.left + ((g - view[0]) / (view[1] - view[0])) * rectW();
   const labelH = () => Math.ceil(1.25 * sizes.label);
   /** The values shown: those given, else the data's with room for labels. */
+  /** `yDomain` on the value axis: its logs on a log scale. */
+  function givenDomain(): [number, number] | null {
+    if (!isRange(opts.yDomain)) return null;
+    if (opts.yScale !== "log") return opts.yDomain;
+    const [a, b] = opts.yDomain;
+    return a > 0 && b > 0 ? [Math.log10(a), Math.log10(b)] : null;
+  }
   function valueDomain(): [number, number] {
-    if (isRange(opts.yDomain)) return opts.yDomain;
-    if (!model.labels.length) return values;
+    const given = givenDomain();
+    if (given) return given;
+    // Room for a whole point at either end.
+    const edge =
+      opts.kind === "points" ? Math.max(0.5, opts.pointSize / 2) + 1 : 0;
+    if (!model.labels.length) {
+      return edge ? withRoom(values, rectH(), edge, edge) : values;
+    }
     const up = model.labels.some((l) => l.value >= 0);
     const down = model.labels.some((l) => l.value < 0);
     const room = 2 * (labelH() + LABEL_GAP) + LABEL_GAP;
-    return withRoom(values, rectH(), up ? room : 0, down ? room : 0);
+    return withRoom(values, rectH(), up ? room : edge, down ? room : edge);
   }
   const yOf = (v: number) => {
     const [d0, d1] = valueDomain();
@@ -806,8 +1009,13 @@ const createUntitled: PlotomicsFactory<GenomeOptions, GenomeInstance> = (
   };
 
   // ---- colours ----
-  const groupColors = () =>
-    categoricalColors(theme.categorical, model.groups.length);
+  function groupColors(): string[] {
+    const given = data.meta?.groupColors;
+    if (Array.isArray(given) && given.length >= model.groups.length) {
+      return given.map((c) => String(c));
+    }
+    return categoricalColors(theme.categorical, model.groups.length);
+  }
   /** The colours of the diverging scale, low to high. */
   let steps: string[] = [];
   function fitColours() {
@@ -836,6 +1044,8 @@ const createUntitled: PlotomicsFactory<GenomeOptions, GenomeInstance> = (
       }
       case "sign":
         return v >= 0 ? 0 : 1;
+      case "chromosome":
+        return (model.chrom[s] as number) % 2;
       default: {
         const t = 0.5 + v / (2 * limit);
         return Math.max(0, Math.min(BINS - 1, Math.round(t * (BINS - 1))));
@@ -848,6 +1058,11 @@ const createUntitled: PlotomicsFactory<GenomeOptions, GenomeInstance> = (
         return [...groupColors(), theme.muted];
       case "sign":
         return [opts.gainColor, opts.lossColor];
+      case "chromosome":
+        return [
+          opts.chromColors?.[0] ?? "#2B5B8C",
+          opts.chromColors?.[1] ?? "#88AEDC",
+        ];
       default:
         return steps;
     }
@@ -897,9 +1112,14 @@ const createUntitled: PlotomicsFactory<GenomeOptions, GenomeInstance> = (
   function valueTicks() {
     const [d0, d1] = valueDomain();
     // Ticks inside the data's range, not in the room kept for labels.
-    const lo = isRange(opts.yDomain) ? d0 : Math.max(d0, values[0]);
-    const hi = isRange(opts.yDomain) ? d1 : Math.min(d1, values[1]);
+    const given = givenDomain() !== null;
+    const lo = given ? d0 : Math.max(d0, values[0]);
+    const hi = given ? d1 : Math.min(d1, values[1]);
     const len = (rectH() * (hi - lo)) / (d1 - d0);
+    if (opts.yScale === "log") {
+      const ticks = logTicks(lo, hi, len, 1.8 * sizes.label);
+      return { ticks, labels: ticks.map(logTickLabel) };
+    }
     const t = fitDomainTicks(lo, hi, len, {
       maxCount: 5,
       minGapPx: 1.8 * sizes.label,
@@ -913,10 +1133,16 @@ const createUntitled: PlotomicsFactory<GenomeOptions, GenomeInstance> = (
     const c1 = chromAt(layout, view[1] - 1);
     return c1 - c0 + 1 > 3;
   }
+  /** The reference lines, with `y` on the value axis. */
   function refLines(): GenomeRefLine[] {
-    return (opts.refLines ?? []).filter(
-      (r) => r && Number.isFinite(Number(r.y)),
-    );
+    const log = opts.yScale === "log";
+    const out: GenomeRefLine[] = [];
+    for (const r of opts.refLines ?? []) {
+      const y = r ? Number(r.y) : Number.NaN;
+      if (!Number.isFinite(y) || (log && !(y > 0))) continue;
+      out.push({ ...r, y: log ? Math.log10(y) : y });
+    }
+    return out;
   }
 
   /** The baseline of the y title, turned a quarter turn. */
@@ -993,6 +1219,7 @@ const createUntitled: PlotomicsFactory<GenomeOptions, GenomeInstance> = (
       layer.setAttribute("width", String(width));
       layer.setAttribute("height", String(height));
     }
+    sizeGL();
   }
 
   // ---- drawing ----
@@ -1013,6 +1240,7 @@ const createUntitled: PlotomicsFactory<GenomeOptions, GenomeInstance> = (
     ctx.setTransform(k, 0, 0, k, 0, 0);
     ctx.clearRect(0, 0, width, height);
     hits = null;
+    pointCols = null;
     resetButton.place(
       { left: margin.left, top: margin.top, width: rectW(), height: rectH() },
       theme,
@@ -1027,10 +1255,13 @@ const createUntitled: PlotomicsFactory<GenomeOptions, GenomeInstance> = (
     ctx.clip();
     drawBands(ctx);
     drawGrid(ctx);
+    const points = opts.kind === "points";
     if (model.n > 0) {
       if (opts.kind === "bars") drawBars(ctx);
+      else if (points) drawPoints(ctx);
       else drawSegments(ctx);
     }
+    if (!points || model.n === 0) clearGL();
     ctx.restore();
     drawOverlay();
     drawHover();
@@ -1207,6 +1438,344 @@ const createUntitled: PlotomicsFactory<GenomeOptions, GenomeInstance> = (
       add(key, x0, x0 + 1, base, colEdge[slot] as number);
     }
     fillPaths(ctx, paths, colours);
+  }
+
+  // ---- points: on the GPU, or on the canvas without WebGL ----
+  let glCanvas: HTMLCanvasElement | null = null;
+  let regl: Regl | null = null;
+  let glBroken = false;
+  let drawGL: DrawCommand | null = null;
+  let bufHi: GLBuffer | null = null;
+  let bufLo: GLBuffer | null = null;
+  let bufY: GLBuffer | null = null;
+  let bufKey: GLBuffer | null = null;
+  let palTex: Texture2D | null = null;
+  /** The model whose positions and values the buffers hold. */
+  let glModel: GenomeModel | null = null;
+  /** What the colour keys in the buffer were made from. */
+  let glKeys = "";
+  /** What the next draw call hands the shaders. */
+  const gl = {
+    vHi: 0,
+    vLo: 0,
+    per: 1,
+    left: 0,
+    top: 0,
+    rectH: 1,
+    box: [1, 1] as [number, number],
+    dom: [0, 1] as [number, number],
+    size: 4,
+    ratio: 1,
+    scissor: { x: 0, y: 0, width: 1, height: 1 },
+  };
+
+  function sizeGL() {
+    if (!glCanvas) return;
+    glCanvas.style.width = canvas.style.width;
+    glCanvas.style.height = canvas.style.height;
+    glCanvas.width = canvas.width;
+    glCanvas.height = canvas.height;
+  }
+
+  /** The WebGL context of the points, made on first use; false without WebGL. */
+  function ensureGL(): boolean {
+    if (regl) return true;
+    if (glBroken) return false;
+    const c = document.createElement("canvas");
+    c.style.cssText =
+      "position:absolute;left:0;top:0;display:block;pointer-events:none;";
+    try {
+      regl = createREGL({
+        canvas: c,
+        attributes: { antialias: true, preserveDrawingBuffer: true },
+      });
+    } catch {
+      regl = null;
+    }
+    if (!regl) {
+      glBroken = true;
+      return false;
+    }
+    glCanvas = c;
+    canvas.after(c);
+    sizeGL();
+    palTex = regl.texture({
+      width: 256,
+      height: 1,
+      format: "rgba",
+      min: "nearest",
+      mag: "nearest",
+    });
+    drawGL = regl({
+      vert: POINT_VERT,
+      frag: POINT_FRAG,
+      attributes: {
+        hi: () => bufHi as GLBuffer,
+        lo: () => bufLo as GLBuffer,
+        y: () => bufY as GLBuffer,
+        key: () => bufKey as GLBuffer,
+      },
+      uniforms: {
+        vHi: () => gl.vHi,
+        vLo: () => gl.vLo,
+        per: () => gl.per,
+        left: () => gl.left,
+        top: () => gl.top,
+        rectH: () => gl.rectH,
+        box: () => gl.box,
+        dom: () => gl.dom,
+        size: () => gl.size,
+        ratio: () => gl.ratio,
+        edge: () => 1 / Math.max(1, gl.size * gl.ratio),
+        faded: FADED_OPACITY,
+        pal: () => palTex as Texture2D,
+      },
+      count: () => (glModel ? glModel.n : 0),
+      primitive: "points",
+      depth: { enable: false },
+      blend: {
+        enable: true,
+        func: {
+          srcRGB: "src alpha",
+          srcAlpha: "one",
+          dstRGB: "one minus src alpha",
+          dstAlpha: "one minus src alpha",
+        },
+      },
+      scissor: { enable: true, box: () => gl.scissor },
+    });
+    return true;
+  }
+
+  function fill(r: Regl, b: GLBuffer | null, d: Float32Array): GLBuffer {
+    if (b) {
+      b({ data: d });
+      return b;
+    }
+    return r.buffer({ data: d });
+  }
+
+  /** Hand the positions and values of the points to the GPU. */
+  function uploadPoints(r: Regl) {
+    const n = model.n;
+    const hi = new Float32Array(n);
+    const lo = new Float32Array(n);
+    const y = new Float32Array(n);
+    for (let s = 0; s < n; s += 1) {
+      const g = model.g0[s] as number;
+      const h = Math.floor(g / 65536);
+      hi[s] = h;
+      lo[s] = g - h * 65536;
+      y[s] = model.val[s] as number;
+    }
+    bufHi = fill(r, bufHi, hi);
+    bufLo = fill(r, bufLo, lo);
+    bufY = fill(r, bufY, y);
+    glModel = model;
+    glKeys = "";
+  }
+
+  /** The colour key of each point, 1000 more when it is faded. */
+  function uploadKeys(r: Regl) {
+    const stamp = `${colorBy()}|${active() ?? ""}|${limit}`;
+    if (stamp === glKeys && bufKey) return;
+    const k = new Float32Array(model.n);
+    for (let s = 0; s < model.n; s += 1) {
+      k[s] = colourKey(s) + (fadedOf(s) ? 1000 : 0);
+    }
+    bufKey = fill(r, bufKey, k);
+    glKeys = stamp;
+  }
+
+  function uploadPalette() {
+    if (!palTex) return;
+    const bytes = new Uint8Array(256 * 4);
+    palette()
+      .slice(0, 256)
+      .forEach((c, k) => {
+        const b = colourBytes(c, el) ?? [128, 128, 128, 255];
+        bytes.set([b[0], b[1], b[2], 255], 4 * k);
+      });
+    palTex({
+      width: 256,
+      height: 1,
+      format: "rgba",
+      data: bytes,
+      min: "nearest",
+      mag: "nearest",
+    });
+  }
+
+  function clearGL() {
+    if (!regl) return;
+    regl.poll();
+    regl.clear({ color: [0, 0, 0, 0], depth: 1 });
+  }
+
+  /** The points on the GPU; false when there is no WebGL. */
+  function drawPointsGL(): boolean {
+    if (!ensureGL()) return false;
+    const r = regl as Regl;
+    if (glModel !== model) uploadPoints(r);
+    uploadKeys(r);
+    uploadPalette();
+    const k = canvas.width / Math.max(1, width);
+    const h = Math.floor(view[0] / 65536);
+    gl.vHi = h;
+    gl.vLo = view[0] - h * 65536;
+    gl.per = rectW() / (view[1] - view[0]);
+    gl.left = margin.left;
+    gl.top = margin.top;
+    gl.rectH = rectH();
+    gl.box = [Math.max(1, width), Math.max(1, height)];
+    gl.dom = valueDomain();
+    gl.size = Math.max(1, opts.pointSize);
+    gl.ratio = k;
+    gl.scissor = {
+      x: Math.floor(margin.left * k),
+      y: Math.floor((height - margin.top - rectH()) * k),
+      width: Math.ceil(rectW() * k),
+      height: Math.ceil(rectH() * k),
+    };
+    clearGL();
+    if (model.n > 0) drawGL?.();
+    return true;
+  }
+
+  /** The points on the canvas, one per pixel and colour. */
+  function drawPointsCanvas(ctx: CanvasRenderingContext2D) {
+    const colours = palette();
+    const m = colours.length;
+    const paths: (Path2D | null)[] = new Array(2 * m).fill(null);
+    const W = Math.ceil(rectW()) + 1;
+    const H = Math.ceil(rectH()) + 1;
+    const stamp = new Uint16Array(W * H);
+    const rad = Math.max(0.5, opts.pointSize / 2);
+    const L = margin.left;
+    const T = margin.top;
+    const [v0, v1] = view;
+    const per = rectW() / (v1 - v0);
+    for (let s = 0; s < model.n; s += 1) {
+      const g = model.g0[s] as number;
+      if (g < v0 || g > v1) continue;
+      const x = L + (g - v0) * per;
+      const y = yOf(model.val[s] as number);
+      const key = colourKey(s) + (fadedOf(s) ? m : 0);
+      const px =
+        Math.max(0, Math.min(W - 1, Math.round(x - L))) * H +
+        Math.max(0, Math.min(H - 1, Math.round(y - T)));
+      if (stamp[px] === key + 1) continue;
+      stamp[px] = key + 1;
+      let path = paths[key];
+      if (!path) {
+        path = new Path2D();
+        paths[key] = path;
+      }
+      path.moveTo(x + rad, y);
+      path.arc(x, y, rad, 0, 2 * Math.PI);
+    }
+    fillPaths(ctx, paths, colours);
+  }
+
+  /** The top and the bottom of the points in each pixel column, for labels. */
+  function pointReach() {
+    const W = up.length;
+    const rad = Math.max(0.5, opts.pointSize / 2);
+    const T = margin.top;
+    const H = rectH();
+    const [v0, v1] = view;
+    const per = rectW() / (v1 - v0);
+    const [d0, d1] = valueDomain();
+    const ky = H / (d1 - d0);
+    for (let s = 0; s < model.n; s += 1) {
+      const g = model.g0[s] as number;
+      if (g < v0 || g > v1) continue;
+      const c = Math.min(W - 1, Math.max(0, Math.floor((g - v0) * per)));
+      let v = model.val[s] as number;
+      if (v < d0) v = d0;
+      else if (v > d1) v = d1;
+      const y = T + H - (v - d0) * ky;
+      const c0 = Math.max(0, Math.floor(c - rad));
+      const c1 = Math.min(W - 1, Math.ceil(c + rad));
+      for (let col = c0; col <= c1; col += 1) {
+        if (y - rad < (up[col] as number)) up[col] = y - rad;
+        if (y + rad > (down[col] as number)) down[col] = y + rad;
+      }
+    }
+  }
+
+  function drawPoints(ctx: CanvasRenderingContext2D) {
+    if (model.labels.length) pointReach();
+    if (!drawPointsGL()) drawPointsCanvas(ctx);
+  }
+
+  /**
+   * The points in view by pixel column, for hover: those of column `c` are
+   * `idx[start[c]]` to `idx[start[c + 1] - 1]`. Built on hover.
+   */
+  let pointCols: { start: Int32Array; idx: Int32Array } | null = null;
+  function buildPointCols() {
+    const W = Math.max(1, Math.ceil(rectW()));
+    const [v0, v1] = view;
+    const per = rectW() / (v1 - v0);
+    const start = new Int32Array(W + 1);
+    const colOf = (g: number) =>
+      Math.min(W - 1, Math.max(0, Math.floor((g - v0) * per)));
+    for (let s = 0; s < model.n; s += 1) {
+      const g = model.g0[s] as number;
+      if (g < v0 || g > v1) continue;
+      const c = colOf(g) + 1;
+      start[c] = (start[c] as number) + 1;
+    }
+    for (let c = 0; c < W; c += 1) {
+      start[c + 1] = (start[c + 1] as number) + (start[c] as number);
+    }
+    const idx = new Int32Array(start[W] as number);
+    const at = start.slice(0, W);
+    for (let s = 0; s < model.n; s += 1) {
+      const g = model.g0[s] as number;
+      if (g < v0 || g > v1) continue;
+      const c = colOf(g);
+      idx[at[c] as number] = s;
+      at[c] = (at[c] as number) + 1;
+    }
+    return { start, idx };
+  }
+
+  /** The point nearest the pointer, within a few px; -1 for none. */
+  function pointAt(x: number, y: number): number {
+    if (!pointCols) pointCols = buildPointCols();
+    const { start, idx } = pointCols;
+    const W = start.length - 1;
+    const reach = Math.max(4, opts.pointSize / 2 + 2);
+    const L = margin.left;
+    const T = margin.top;
+    const H = rectH();
+    const [v0, v1] = view;
+    const per = rectW() / (v1 - v0);
+    const [d0, d1] = valueDomain();
+    const ky = H / (d1 - d0);
+    const c0 = Math.max(0, Math.floor(x - L - reach));
+    const c1 = Math.min(W - 1, Math.floor(x - L + reach));
+    let best = -1;
+    let bestD = reach * reach;
+    for (let c = c0; c <= c1; c += 1) {
+      for (let j = start[c] as number; j < (start[c + 1] as number); j += 1) {
+        const s = idx[j] as number;
+        const px = L + ((model.g0[s] as number) - v0) * per;
+        let v = model.val[s] as number;
+        if (v < d0) v = d0;
+        else if (v > d1) v = d1;
+        const py = T + H - (v - d0) * ky;
+        const d = (px - x) * (px - x) + (py - y) * (py - y);
+        // Of points as near, the one drawn last, on top, wins.
+        if (d <= bestD) {
+          bestD = d;
+          best = s;
+        }
+      }
+    }
+    return best;
   }
 
   // ---- overlay: axes, names, labels, titles, legend ----
@@ -1583,6 +2152,7 @@ const createUntitled: PlotomicsFactory<GenomeOptions, GenomeInstance> = (
     ) {
       return -1;
     }
+    if (opts.kind === "points") return pointAt(x, y);
     if (!hits) hits = buildHits();
     const W = Math.max(1, Math.ceil(width));
     const H = Math.max(1, Math.ceil(height));
@@ -1615,6 +2185,18 @@ const createUntitled: PlotomicsFactory<GenomeOptions, GenomeInstance> = (
     const x0 = Math.max(margin.left, xOf(model.g0[s] as number));
     const x1 = Math.min(margin.left + rectW(), xOf(model.g1[s] as number));
     const y = yOf(model.val[s] as number);
+    if (opts.kind === "points") {
+      const c = document.createElementNS(SVG_NS, "circle");
+      c.setAttribute("cx", String(xOf(model.g0[s] as number)));
+      c.setAttribute("cy", String(y));
+      c.setAttribute("r", String(Math.max(1, opts.pointSize / 2) + 2));
+      c.setAttribute("fill", "none");
+      c.setAttribute("stroke", theme.foreground);
+      c.setAttribute("stroke-width", "1.5");
+      hoverLayer.appendChild(c);
+      hideUnreadableColours(el, theme, hoverLayer);
+      return;
+    }
     const r = document.createElementNS(SVG_NS, "rect");
     if (opts.kind === "bars") {
       const base = yOf(0);
@@ -1652,7 +2234,8 @@ const createUntitled: PlotomicsFactory<GenomeOptions, GenomeInstance> = (
     }
     lines.push(escapeHTML(locus));
     const vLabel = opts.yLabel || "value";
-    lines.push(`${escapeHTML(vLabel)}: ${formatValue(model.val[s] as number)}`);
+    const v = model.raw ? model.raw[s] : model.val[s];
+    lines.push(`${escapeHTML(vLabel)}: ${formatValue(v as number)}`);
     if (model.group) {
       const g = model.group[s] as number;
       const gname = g >= 0 ? (model.groups[g] ?? "") : "NA";
@@ -1803,7 +2386,7 @@ const createUntitled: PlotomicsFactory<GenomeOptions, GenomeInstance> = (
 
   function applyData() {
     layout = layoutFor(data, opts);
-    model = buildModel(data, layout);
+    model = buildModel(data, layout, opts.yScale === "log");
     home = [0, Math.max(1, layout.total)];
     view = clampView(regionRange(layout, opts.region) ?? [...home]);
     fitValues();
@@ -1834,7 +2417,8 @@ const createUntitled: PlotomicsFactory<GenomeOptions, GenomeInstance> = (
         opts.assembly !== prev.assembly ||
         opts.chromSizes !== prev.chromSizes ||
         opts.chromosomes !== prev.chromosomes ||
-        opts.region !== prev.region
+        opts.region !== prev.region ||
+        opts.yScale !== prev.yScale
       ) {
         applyData();
       } else if (opts.colorLimit !== prev.colorLimit) {
@@ -1872,6 +2456,11 @@ const createUntitled: PlotomicsFactory<GenomeOptions, GenomeInstance> = (
       img.setAttribute("preserveAspectRatio", "none");
       img.setAttribute("href", canvas.toDataURL("image/png"));
       out.insertBefore(img, out.firstChild);
+      if (glCanvas && opts.kind === "points") {
+        const dots = img.cloneNode() as SVGImageElement;
+        dots.setAttribute("href", glCanvas.toDataURL("image/png"));
+        img.after(dots);
+      }
       return serializeSVG(
         padSVG(out, width, height, plot.padding, theme.background, el),
       );
@@ -1885,11 +2474,18 @@ const createUntitled: PlotomicsFactory<GenomeOptions, GenomeInstance> = (
         padding: plot.padding,
         background: theme.background,
         element: el,
-        layers: [{ canvas, x: 0, y: 0, width, height }],
+        layers: [
+          { canvas, x: 0, y: 0, width, height },
+          ...(glCanvas && opts.kind === "points"
+            ? [{ canvas: glCanvas, x: 0, y: 0, width, height }]
+            : []),
+        ],
         overlay: svg,
       });
     },
     destroy() {
+      releaseRegl(regl);
+      regl = null;
       releaseContainer(el);
       canvas.removeEventListener("wheel", onWheel);
       canvas.removeEventListener("mousedown", onDown);

@@ -2,6 +2,9 @@ import { describe, expect, it } from "vitest";
 import {
   divergingSteps,
   fittedLimit,
+  logRange,
+  logTickLabel,
+  logTicks,
   niceCeil,
   numbers,
   placePeakLabels,
@@ -254,6 +257,35 @@ describe("genome plot helpers", () => {
     expect(fittedLimit([0, 0, Number.NaN])).toBe(1);
   });
 
+  it("fittedLimit finds the same percentile as a sort, with ties and in order", () => {
+    const bySort = (v: number[], q: number) => {
+      const a = v.map(Math.abs).sort((x, y) => x - y);
+      return a[Math.floor(q * (a.length - 1) + 0.5)] as number;
+    };
+    let seed = 7;
+    const rand = () => {
+      seed = (seed * 16807) % 2147483647;
+      return seed / 2147483647;
+    };
+    for (const n of [1, 2, 3, 10, 101, 5000]) {
+      const sets = [
+        Array.from({ length: n }, () => rand() * 8 - 4),
+        Array.from({ length: n }, () => Math.round(rand() * 3)),
+        Array.from({ length: n }, (_, i) => i / n),
+        Array.from({ length: n }, (_, i) => (n - i) / n),
+      ];
+      for (const v of sets) {
+        for (const q of [0, 0.5, 0.98, 1]) {
+          const want = bySort(v, q);
+          const top = Math.max(...v.map(Math.abs));
+          const expected =
+            want > 0 ? niceCeil(want) : top > 0 ? niceCeil(top) : 1;
+          expect(fittedLimit(v, q)).toBe(expected);
+        }
+      }
+    }
+  });
+
   it("valueRange has 0 in it and ends on round ticks", () => {
     expect(valueRange([0.2, 1.7])).toEqual([0, 2]);
     const [lo, hi] = valueRange([-5.82, 2.52]);
@@ -375,5 +407,43 @@ describe("placePeakLabels", () => {
     const q = p as NonNullable<typeof p>;
     const clear = q.x1 + 4 <= 170 || q.x0 >= 234 || q.y1 + 4 <= 120;
     expect(clear).toBe(true);
+  });
+});
+
+describe("the log scale of the genome plot", () => {
+  it("logRange runs from the power of ten under the least to the one over the most", () => {
+    // log10 of 3, 450 and 2,000,000
+    const v = [Math.log10(3), Math.log10(450), Math.log10(2e6)];
+    expect(logRange(v)).toEqual([0, 7]);
+    expect(logRange([2, 3])).toEqual([2, 3]);
+    expect(logRange([2, Number.NaN, Number.POSITIVE_INFINITY])).toEqual([2, 3]);
+    expect(logRange([])).toEqual([0, 1]);
+    expect(logRange([-1.5, -0.2])).toEqual([-2, 0]);
+  });
+
+  it("logTickLabel writes powers of ten short", () => {
+    const k = [-2, -1, 0, 1, 2, 3, 4, 5, 6, 8, 9, 10];
+    expect(k.map(logTickLabel)).toEqual([
+      "0.01",
+      "0.1",
+      "1",
+      "10",
+      "100",
+      "1k",
+      "10k",
+      "100k",
+      "1M",
+      "100M",
+      "1G",
+      "10G",
+    ]);
+  });
+
+  it("logTicks keeps every power while they fit, then every second or more", () => {
+    expect(logTicks(0, 8, 400, 30)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8]);
+    expect(logTicks(0, 8, 160, 30)).toEqual([0, 2, 4, 6, 8]);
+    expect(logTicks(0, 9, 90, 30)).toEqual([0, 3, 6, 9]);
+    expect(logTicks(0.5, 3.5, 300, 30)).toEqual([1, 2, 3]);
+    expect(logTicks(0.2, 0.8, 300, 30)).toEqual([]);
   });
 });
