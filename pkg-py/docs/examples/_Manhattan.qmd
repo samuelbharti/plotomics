@@ -16,4 +16,4 @@ Manhattan(
 ```
 
 Data: GWAS Catalog GCST90468151 (Loya et al. 2025), CC0 1.0, thinned with
-the rule of `manhattan_thin`.
+the rule of `manhattan_thin` on a 3 Mb grid.

@@ -18,7 +18,7 @@ STRING (Szklarczyk et al. 2025) is a database of known and predicted
 protein-protein interactions. It scores each link from lab experiments,
 curated databases, co-expression, genomic context and text mining, and
 combines the evidence into one score from 0 to 1. The genes
-here come from the airway DESeq2 test of the
+here come from the DESeq2 test of the airway study in the
 [differential expression article](differential-expression.html): the 876
 genes with an adjusted p-value under 0.01 and an absolute log2 fold change
 of 1 or more.
@@ -32,7 +32,7 @@ The address names the STRING version, so the answer stays the same after a
 new release, and `caller_identity` tells STRING who is calling. STRING asks
 for a wait of one second between calls.
 `scripts/demo-data/make_string.py` in the plotomics repository made the
-kept file this way, with one protein per gene and each pair of genes once.
+saved file this way, with one protein per gene and each pair of genes once.
 
 ```{r string-api, eval = FALSE}
 library(httr2)
@@ -61,7 +61,7 @@ links <- ask_string("network",
 ## Read the network
 
 [`example-data.R`](https://github.com/samuelbharti/plotomics/blob/main/pkg-r/vignettes/articles/example-data.R)
-reads the kept answer: the genes STRING mapped, and the edges between them
+reads the saved answer: the genes STRING mapped, and the edges between them
 with their combined score.
 
 ```{r data}

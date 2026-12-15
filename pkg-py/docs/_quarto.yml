@@ -136,9 +136,8 @@ quartodoc:
         - Track
     - title: Data helpers
       desc: >
-        Precompute the inputs the widgets take. The widgets draw, they do not
-        estimate, so these run the statistics in Python where you can see
-        them.
+        Precompute the inputs the widgets take. The widgets only draw; these
+        helpers run the statistics in Python, where you can see them.
       contents:
         - gistic_peaks
         - kataegis
@@ -148,7 +147,7 @@ quartodoc:
         - violin_density
     - title: Widget basics
       desc: >
-        What every plot has in common: the selection it sends back, the
+        The parts every plot shares: the selection it sends back, the
         export, and the binary transport of numeric columns.
       contents:
         - PlotomicsWidget

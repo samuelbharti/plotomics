@@ -7,16 +7,17 @@ knitr::opts_chunk$set(collapse = TRUE, comment = "#>")
 ```
 
 The plots of this article lay the chromosomes end to end on one genome
-axis, chromosome 1 on the left. The wheel zooms in, down to 10 kb, and a
-drag pans. A double-click on a chromosome fills the plot with it, and a
+axis, chromosome 1 on the left. The wheel zooms in, down to 10 kb, a drag
+pans, and a tooltip gives the locus and the values of the mark under the
+pointer. A double-click on a chromosome fills the plot with it, and a
 second double-click shows the whole genome again. Once the view holds less
 than one chromosome, the tick labels name the chromosome and the position
 in Mb. The last section, the karyotype, draws each chromosome on its own.
 
 The data are the copy number segments and a GISTIC 2.0 run of TCGA LAML,
 the acute myeloid leukaemia cohort shipped in maftools, on hg19; a GWAS of
-type 2 diabetes on hg38; and the mutations of one breast cancer of TCGA
-BRCA, also shipped in maftools, on hg19.
+type 2 diabetes on hg38; and the mutations of one TCGA BRCA breast
+cancer, also shipped in maftools, on hg19.
 
 ## Copy number segments
 
@@ -44,12 +45,11 @@ head(seg)
 
 ### One patient
 
-Segments above zero are gains and draw in red, those below zero are losses
-and draw in blue, and the colour bar on top gives the scale. The full
-colours start at `color_limit`, by default the 98th percentile of the
-absolute segment means. This patient has gains on 1p and
-8p, a loss on the long arm of chromosome 5 from 89.9 to 157.7 Mb, and a
-loss on 16q.
+Segments above zero are gains and are drawn in red, those below zero are
+losses and are drawn in blue, and the colour bar on top gives the scale. The
+full colours start at `color_limit`, by default the 98th percentile of the
+absolute segment means. This patient has gains on 1p and 8p, a loss on the
+long arm of chromosome 5 from 89.9 to 157.7 Mb, and a loss on 16q.
 
 ```{r one-patient}
 one <- seg[seg$Sample == "TCGA-AB-2878", ]
@@ -63,11 +63,9 @@ copy_number(
 )
 ```
 
-Hover a segment to read its sample, its locus and its segment mean.
-
 ### The cohort
 
-With more than one sample, the segments of all of them draw over each
+With more than one sample, the segments of all samples are drawn over each
 other, and the tooltip names the sample of the segment under the pointer.
 `color_by = "sample"` gives each sample its own colour
 instead, which reads well for a few samples.
@@ -94,7 +92,7 @@ another genome with `chrom_sizes`.
 
 Drawn over each other, the segments of 191 patients hide each other.
 `copy_number_heatmap()` gives each sample a row of its own, with the genome
-across, and fills each segment of the sample in its row in the colour of
+across, and fills each segment in the row of its sample with the colour of
 its value. Where a row is thinner than a pixel, or a segment narrower, the
 pixel takes the value farthest from 0 of those on it, so a short change
 stays in sight. The rows follow the order of the samples in the table;
@@ -115,11 +113,10 @@ copy_number_heatmap(
 
 In ten patients, segment means under -0.3 cover more than half of
 chromosome 5 from 90 Mb to its end: the loss of 5q is a blue block in their
-rows. Hover a row to read its sample, the locus of the segment under the
-pointer and its segment mean. The chromosome names are over the rows, and
-the wheel, a drag and a double-click zoom and pan as in the plots above.
-Each row has its sample name at its left when the rows are tall enough for
-one.
+rows. The chromosome names are over the rows, and the wheel, a drag and a
+double-click zoom and pan as in the plots above. Each row has its sample
+name at its left when the rows are tall enough for one, and the tooltip
+names the sample of the row under the pointer.
 
 ## GISTIC peaks
 
@@ -166,8 +163,8 @@ gistic(
 )
 ```
 
-Hover a bar to read its locus, its G-score as the file gives it, positive
-for an amplification and for a deletion, and its q-value.
+The tooltip gives the G-score as the file has it, positive for a deletion
+as well as for an amplification, and the q-value.
 
 ## Manhattan plot of a GWAS
 
@@ -180,7 +177,7 @@ with `chrom`, `pos`, `p` and `label`.
 The summary statistics of a GWAS of type 2 diabetes in 394,626 UK Biobank
 participants, study GCST90468151 of the GWAS Catalog, hold 12,781,522
 variants on hg38. A copy in the plotomics repository keeps 44,047 of them,
-thinned as `manhattan_thin()` does, which
+thinned by the rule of `manhattan_thin()` (below) on a 3 Mb grid, which
 [`example-data.R`](https://github.com/samuelbharti/plotomics/blob/main/pkg-r/vignettes/articles/example-data.R)
 reads with the columns of the GWAS Catalog file.
 
@@ -216,12 +213,12 @@ browser in under a second on a desktop graphics card.
 ### Thinning a whole GWAS
 
 The widget holds every row it draws, and the page of the whole study would
-weigh over 150 MB. Most of those rows are weak variants that lie on top of
+weigh about 320 MB. Most of those rows are weak variants that lie on top of
 each other. `manhattan_thin()` keeps every variant with p < 1e-3, and of
 the others only the one with the smallest p-value in each cell of a grid,
 1 Mb along each chromosome by 0.1 of -log10 p. The picture stays the same.
 On this study it keeps 91,696 of the 12,781,522 variants, and the page
-weighs 2.4 MB.
+weighs 2.3 MB.
 
 ```{r thin, eval = FALSE}
 full <- data.table::fread(
@@ -246,7 +243,7 @@ from each other is a cluster of mutations such as kataegis.
 substitutions of one sample; name it with `sample` when the table holds
 several. Each point takes the colour of its class on the pyrimidine strand,
 C>A, C>G, C>T, T>A, T>C or T>G, in the colours `profile()` gives the same
-classes. The file below holds the SNVs of one breast cancer of TCGA BRCA.
+classes. The file below holds the SNVs of one TCGA BRCA breast cancer.
 
 ```{r rainfall}
 maf_file <- tempfile(fileext = ".maf.gz")
@@ -266,8 +263,8 @@ rainfall(
 
 Half of the SNVs of this tumour are C>T. The runs of low points on
 chromosomes 8, 12 and 17 are clusters; the longest, 22 SNVs in 6.4 kb at
-124.1 Mb on chromosome 8, holds 21 C>T. Hover a point to read its gene and
-its change, its locus, its distance and its class.
+124.1 Mb on chromosome 8, holds 21 C>T. The tooltip of a point also names
+its gene and its change.
 
 ### Kataegis foci
 
@@ -332,15 +329,14 @@ many rows as their names need. The segments run left of each ideogram and
 the ticks right of it. Of the 42 variants of this patient, 25 are missense,
 8 silent and 5 frameshift insertions, among them RUNX1 on chromosome 21 and
 WT1 on chromosome 11. Most of chromosome Y, from 2.7 to 59.0 Mb, sits in
-two segments with means of -0.44 and -0.39, which draw in blue. Hover a
-band, a tick or a block to read it.
+two segments with means of -0.44 and -0.39, drawn in blue.
 
 ### The variants of a cohort
 
-Without `sample`, every variant of the table draws. `layout = "stacked"`
-lays the chromosomes flat, one under the other, the short arm at the left,
-and `density = TRUE` adds a strip of the number of variants in each
-megabase, from pale to dark.
+Without `sample`, the karyotype draws every variant of the table.
+`layout = "stacked"` lays the chromosomes flat, one under the other, the
+short arm at the left, and `density = TRUE` adds a strip of the number of
+variants in each megabase, from pale to dark.
 
 ```{r cohort-karyotype}
 karyotype(
@@ -360,8 +356,8 @@ karyotype(
 The darkest steps of the strip are the genes mutated in many patients: 56
 variants fall on chromosome 2 from 25 to 26 Mb, 54 of them in DNMT3A; 54 on
 chromosome 13 from 28 to 29 Mb, 52 of them in FLT3; and 34 on chromosome 5
-from 170 to 171 Mb, all in NPM1. The ticks of one pixel in one colour draw
-once, so 100,000 variants draw in about 0.1 s on a desktop.
+from 170 to 171 Mb, all in NPM1. Ticks on the same pixel in the same
+colour are drawn once, so 100,000 variants draw in about 0.1 s on a desktop.
 
 The article [Mutations from a MAF file](cancer-genomics.html) draws
 the mutations of the same cohort as an oncoplot, a lollipop plot and
@@ -370,8 +366,8 @@ survival curves, and the article
 another acute myeloid leukaemia from diagnosis to relapse.
 
 Data: TCGA LAML, with its CBS segments, its GISTIC 2.0 run and the segments
-of TCGA-AB-3009, and the SNVs of TCGA-A8-A08B of TCGA BRCA, as shipped in
-maftools. The cytobands of hg19 and hg38 come from the cytoband tables
-shipped in maftools. The GWAS of type 2 diabetes is study GCST90468151 of
-the GWAS Catalog (Loya et al. 2025, Nature Genetics), released under CC0
-1.0.
+of TCGA-AB-3009, and the SNVs of the TCGA BRCA sample TCGA-A8-A08B, as
+shipped in maftools. The cytobands of hg19 and hg38 come from the cytoband
+tables shipped in maftools. The GWAS of type 2 diabetes is study
+GCST90468151 of the GWAS Catalog (Loya et al. 2025, Nature Genetics),
+released under CC0 1.0.

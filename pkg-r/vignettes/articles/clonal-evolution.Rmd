@@ -9,8 +9,8 @@ knitr::opts_chunk$set(collapse = TRUE, comment = "#>")
 This article follows the clones of one tumour from diagnosis to relapse.
 It starts from the variant allele frequencies (VAF) of its somatic
 mutations in two samples, where mutations that move together form
-clusters, and draws the clones those clusters found in a fish plot, with
-the clone tree beside it.
+clusters, and draws the clones that those clusters define in a fish plot,
+with the clone tree beside it.
 
 The case is AML1, an acute myeloid leukaemia sampled at diagnosis (the
 primary tumour) and at relapse, and sequenced with whole genomes and deep
@@ -56,7 +56,7 @@ model <- f$all[[1]]
 ## Read the clones
 
 [`example-data.R`](https://github.com/samuelbharti/plotomics/blob/main/pkg-r/vignettes/articles/example-data.R)
-reads the kept model: the clones with their parents and colours, the cell
+reads the saved model: the clones with their parents and colours, the cell
 fraction of each clone in each sample, and the variants.
 
 ```{r data}

@@ -5,8 +5,8 @@ title: Clonal evolution
 This article follows the clones of one tumour from diagnosis to relapse.
 It starts from the variant allele frequencies (VAF) of its somatic
 mutations in two samples, where mutations that move together form
-clusters, and draws the clones those clusters found in a fish plot, with
-the clone tree beside it.
+clusters, and draws the clones that those clusters define in a fish plot,
+with the clone tree beside it.
 
 The case is AML1, an acute myeloid leukaemia sampled at diagnosis (the
 primary tumour) and at relapse, and sequenced with whole genomes and deep
@@ -55,7 +55,7 @@ model <- f$all[[1]]
 
 ## Read the clones
 
-The `example_data` module of these docs reads the kept model: the clones
+The `example_data` module of these docs reads the saved model: the clones
 with their parents and colours, the cell fraction of each clone in each
 sample, and the variants.
 

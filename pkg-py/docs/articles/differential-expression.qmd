@@ -78,10 +78,10 @@ Volcano(
 ## Heatmap of the top genes
 
 The heatmap needs expression across the samples, not the test results. In
-R, DESeq2's `vst()` gives variance-stabilised counts; here those of the 40
-genes with the smallest adjusted p-values come z-scored by gene, with the
-sample table. The sample table goes in as column annotations, so each
-column shows its donor and its treatment.
+R, DESeq2's `vst()` gives variance-stabilised counts. `airway_top_genes()`
+returns those of the 40 genes with the smallest adjusted p-values,
+z-scored by gene, and the table of the samples. The sample table goes in
+as column annotations, so each column shows its donor and its treatment.
 
 ```{python}
 from example_data import airway_top_genes
