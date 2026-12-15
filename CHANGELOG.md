@@ -97,6 +97,12 @@ be behind the tag.
   a fourth kind, `"matrix"`. A pixel over several segments takes the value
   farthest from 0, and 2,000 samples draw in well under a second. The
   article "Plots along the whole genome" has a section on each.
+- The landing page has live demos of the STRING network of the airway
+  genes, coloured by log2 fold change and sized by the number of partners,
+  of the Manhattan plot of a type 2 diabetes GWAS and of the fish plot of
+  AML1. Its gallery has a card for each plot along the genome: copy
+  number, copy number heatmap, GISTIC, Manhattan, rainfall and karyotype.
+  Each workflow article links to the articles a reader would go to next.
 
 ### Changed
 

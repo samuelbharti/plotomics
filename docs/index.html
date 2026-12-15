@@ -482,8 +482,9 @@
             <path d="M22 14V6m10 8V6m10 8V6M22 58v-8m10 8v-8m10 8v-8M14 22H6m8 10H6m8 10H6M58 22h-8m8 10h-8m8 10h-8"/>
             <g fill="#2761e3" stroke="none"><circle cx="24" cy="38" r="2.6"/><circle cx="29" cy="29" r="2.6"/><circle cx="35" cy="33" r="2.6"/><circle cx="40" cy="24" r="2.6"/><circle cx="31" cy="41" r="2.6"/></g>
           </svg>
-          <p><strong>Rendering runs on the GPU.</strong> The scatter plots, the expression heatmap and the Hi-C
-            map draw with WebGL through regl-scatterplot and regl, and the network through sigma. The
+          <p><strong>Rendering runs on the GPU.</strong> The scatter plots, the expression heatmap, the Hi-C
+            map and the points of the Manhattan and rainfall plots draw with WebGL through regl-scatterplot
+            and regl, and the network through sigma. The
             other plots draw on a 2D canvas. No component makes one DOM node per data point.
             <a href="https://github.com/samuelbharti/plotomics/blob/main/docs/architecture.md#rendering-strategy-per-component">See the engine of each component</a>.</p>
         </div>
@@ -610,7 +611,7 @@ createVolcano(el, { data: { columns: { x, y } } });</code></pre>
   <section id="gallery" class="band" aria-labelledby="gallery-title">
     <div class="wrap wide">
       <h2 id="gallery-title">Gallery</h2>
-      <p>The gallery shows all 18 components, grouped as in the R reference. Each image is the
+      <p>The gallery shows all 24 plots, grouped as in the R reference. Each image is the
         component's own export of a real public data set, and the links under it open its reference page
         in each language. The data sources are listed under the gallery.</p>
 
@@ -822,50 +823,74 @@ createVolcano(el, { data: { columns: { x, y } } });</code></pre>
         <h3>Whole genome</h3>
         <div class="cards">
           <article class="card">
-            <img src="gallery/genome.webp" width="800" height="600" loading="lazy" decoding="async" alt="GISTIC G-scores of TCGA LAML along chromosomes 1 to 22 and X, amplifications in red above the axis and deletions in blue below it, with dashed q-value lines and peak labels such as 1p33 CYP4Z1, CYP4X1, 5q31.2 and 17q11.2." />
+            <img src="gallery/copy-number.webp" width="800" height="600" loading="lazy" decoding="async" alt="Copy number of the AML patient TCGA-AB-3009 along chromosomes 1 to 22 and X on hg19: its 818 CBS segments as short marks coloured by log2 copy number ratio, red above 0 and blue below it, most of them within 1 of 0." />
             <div class="card-body">
-              <h4>Genome-wide plot</h4>
-              <p>Copy number segments and GISTIC peaks along every chromosome, on one axis that zooms from the whole genome to 10 kb.</p>
+              <h4>Copy number plot</h4>
+              <p>The copy number segments of one sample or of a cohort along every chromosome, on one axis that zooms from the whole genome to 10 kb.</p>
               <p class="refs">
                 <a href="https://www.samuelbharti.com/plotomics/r/reference/copy_number.html">R <code>copy_number()</code></a>
                 <a href="https://www.samuelbharti.com/plotomics/py/plotomics.html#CopyNumber">Python <code>CopyNumber</code></a>
                 <a href="https://www.samuelbharti.com/plotomics/js/variables/plotomics.createGenome.html">JS <code>createGenome</code></a>
               </p>
+            </div>
+          </article>
+          <article class="card">
+            <img src="gallery/copy-number-heatmap.webp" width="800" height="600" loading="lazy" decoding="async" alt="Heatmap of the copy number of 191 AML patients from TCGA, one row per patient along chromosomes 1 to 22 and X on hg19, mostly near 0 in light grey, with a group of blue losses on chromosome 5." />
+            <div class="card-body">
+              <h4>Copy number heatmap</h4>
+              <p>The segments of a cohort on the same genome axis, one row per sample, drawn as one image.</p>
+              <p class="refs">
+                <a href="https://www.samuelbharti.com/plotomics/r/reference/copy_number_heatmap.html">R <code>copy_number_heatmap()</code></a>
+                <a href="https://www.samuelbharti.com/plotomics/py/plotomics.html#CopyNumberHeatmap">Python <code>CopyNumberHeatmap</code></a>
+                <a href="https://www.samuelbharti.com/plotomics/js/variables/plotomics.createGenome.html">JS <code>createGenome</code></a>
+              </p>
+            </div>
+          </article>
+          <article class="card">
+            <img src="gallery/gistic.webp" width="800" height="600" loading="lazy" decoding="async" alt="GISTIC G-scores of TCGA LAML along chromosomes 1 to 22 and X, amplifications in red above the axis and deletions in blue below it, with dashed q-value lines and peak labels such as 1p33 CYP4Z1, CYP4X1, 5q31.2 and 17q11.2." />
+            <div class="card-body">
+              <h4>GISTIC plot</h4>
+              <p>G-scores of amplifications above the axis and of deletions below it, with each peak named by its cytoband and genes.</p>
               <p class="refs">
                 <a href="https://www.samuelbharti.com/plotomics/r/reference/gistic.html">R <code>gistic()</code></a>
                 <a href="https://www.samuelbharti.com/plotomics/py/plotomics.html#Gistic">Python <code>Gistic</code></a>
+                <a href="https://www.samuelbharti.com/plotomics/js/variables/plotomics.createGenome.html">JS <code>createGenome</code></a>
               </p>
             </div>
           </article>
           <article class="card">
             <img src="gallery/manhattan.webp" width="800" height="600" loading="lazy" decoding="async" alt="Manhattan plot of a type 2 diabetes GWAS: the -log10 p of 44,047 variants along chromosomes 1 to 22 in alternating dark and light blue, a dashed line at p = 5e-8, and the rsIDs of lead variants, the highest rs35198068 on chromosome 10 at about 40." />
             <div class="card-body">
-              <h4>Manhattan and rainfall plots</h4>
-              <p>GWAS p-values and the distances between the mutations of a tumour, as points drawn with WebGL on the same genome axis.</p>
+              <h4>Manhattan plot</h4>
+              <p>The p-values of a GWAS along the genome, as points drawn with WebGL, with the lead variant of each locus named.</p>
               <p class="refs">
                 <a href="https://www.samuelbharti.com/plotomics/r/reference/manhattan.html">R <code>manhattan()</code></a>
                 <a href="https://www.samuelbharti.com/plotomics/py/plotomics.html#Manhattan">Python <code>Manhattan</code></a>
                 <a href="https://www.samuelbharti.com/plotomics/js/variables/plotomics.createGenome.html">JS <code>createGenome</code></a>
               </p>
+            </div>
+          </article>
+          <article class="card">
+            <img src="gallery/rainfall.webp" width="800" height="600" loading="lazy" decoding="async" alt="Rainfall plot of the breast cancer TCGA-A8-A08B: 1,890 SNVs along chromosomes 1 to 22 and X at their distance to the SNV before them, on a log axis from 1 bp to 100 Mb, coloured by substitution class, with columns of closely spaced SNVs, mostly C&gt;T, falling below 100 bp on chromosomes 8 and 17." />
+            <div class="card-body">
+              <h4>Rainfall plot</h4>
+              <p>Each mutation of a tumour at its distance to the one before it, on a log axis, coloured by substitution class.</p>
               <p class="refs">
                 <a href="https://www.samuelbharti.com/plotomics/r/reference/rainfall.html">R <code>rainfall()</code></a>
                 <a href="https://www.samuelbharti.com/plotomics/py/plotomics.html#Rainfall">Python <code>Rainfall</code></a>
+                <a href="https://www.samuelbharti.com/plotomics/js/variables/plotomics.createGenome.html">JS <code>createGenome</code></a>
               </p>
             </div>
           </article>
           <article class="card">
             <img src="gallery/karyotype.webp" width="800" height="600" loading="lazy" decoding="async" alt="Karyotype of the AML patient TCGA-AB-3009 on hg19: chromosomes 1 to 22, X and Y as banded ideograms in two rows, with ticks at its 42 somatic variants coloured by class and its copy number segments beside each ideogram, most of chromosome Y in blue." />
             <div class="card-body">
-              <h4>Karyotype and copy number heatmap</h4>
-              <p>Ideograms with the variants and the copy number of a sample beside them, and the copy number of a cohort as one row per sample on the genome axis.</p>
+              <h4>Karyotype</h4>
+              <p>Chromosome ideograms with their Giemsa bands, and the variants and the copy number of a sample beside them.</p>
               <p class="refs">
                 <a href="https://www.samuelbharti.com/plotomics/r/reference/karyotype.html">R <code>karyotype()</code></a>
                 <a href="https://www.samuelbharti.com/plotomics/py/plotomics.html#Karyotype">Python <code>Karyotype</code></a>
                 <a href="https://www.samuelbharti.com/plotomics/js/variables/plotomics.createKaryotype.html">JS <code>createKaryotype</code></a>
-              </p>
-              <p class="refs">
-                <a href="https://www.samuelbharti.com/plotomics/r/reference/copy_number_heatmap.html">R <code>copy_number_heatmap()</code></a>
-                <a href="https://www.samuelbharti.com/plotomics/py/plotomics.html#CopyNumberHeatmap">Python <code>CopyNumberHeatmap</code></a>
               </p>
             </div>
           </article>
@@ -926,12 +951,13 @@ createVolcano(el, { data: { columns: { x, y } } });</code></pre>
       </div>
 
       <p class="credits">Data: PBMC 3k and the Visium mouse brain from 10x Genomics (CC BY 4.0), as processed
-        for scanpy and squidpy; airway (Himes et al. 2014) from Bioconductor, with the STRING 12.5 network of
-        its genes (Szklarczyk et al. 2025, CC BY 4.0); TCGA LAML as shipped in
-        maftools, with its copy number segments, its GISTIC run and the hg19 cytobands of maftools, and with SNV contexts from the UCSC hg19 genome; a type 2 diabetes GWAS
-        (GWAS Catalog GCST90468151, Loya et al. 2025, CC0 1.0); AML1 (Ding et al. 2012) as shipped in
-        clonevol (GPL-3); HFF Micro-C (Krietenstein et al. 2020) from
-        the cooltools test data; CTCF ChIP-seq from ENCODE (ENCFF761RHS); hg38 and RefSeq genes from igv.org.
+        for scanpy and squidpy; airway (Himes et al. 2014) from Bioconductor (LGPL), with the STRING 12.5
+        network of its genes (Szklarczyk et al. 2025, CC BY 4.0); TCGA LAML and TCGA BRCA as shipped in
+        maftools (MIT), with the copy number segments, the GISTIC run and the hg19 cytobands that maftools
+        ships, and with SNV contexts from the UCSC hg19 genome; a type 2 diabetes GWAS (GWAS Catalog
+        GCST90468151, Loya et al. 2025, CC0 1.0); AML1 (Ding et al. 2012) as shipped in clonevol (GPL-3);
+        HFF Micro-C (Krietenstein et al. 2020) from the cooltools test data, under the 4DN data use policy;
+        CTCF ChIP-seq from ENCODE (ENCFF761RHS); hg38 and RefSeq genes from igv.org.
         <a href="https://github.com/samuelbharti/plotomics/blob/main/docs/data/README.md">Sources and terms</a>.</p>
     </div>
   </section>

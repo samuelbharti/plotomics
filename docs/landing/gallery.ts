@@ -12,10 +12,13 @@ import {
   airwayTreemap,
   airwayVolcano,
   brainSpots,
+  brcaRainfall,
   contactMap,
   detectedGenes,
   gwasManhattan,
   igvMyc,
+  lamlCnHeatmap,
+  lamlCopyNumber,
   lamlGistic,
   lamlKaryotype,
   lamlLollipop,
@@ -23,6 +26,7 @@ import {
   lamlSpectra,
   lamlSurvival,
   loadAirway,
+  loadBrcaSnv,
   loadClones,
   loadGwas,
   loadHic,
@@ -130,8 +134,19 @@ const MAKERS: Record<string, (el: HTMLElement) => Promise<Plot>> = {
     const [s, a] = await Promise.all([loadString(), loadAirway()]);
     return createNetwork(el, stringNetwork(s, a));
   },
-  genome: async (el) => createGenome(el, lamlGistic(await loadLamlGistic())),
+  "copy-number": async (el) =>
+    createGenome(el, lamlCopyNumber(await loadLamlCn())),
+  "copy-number-heatmap": async (el) =>
+    createGenome(el, lamlCnHeatmap(await loadLamlCn())),
+  gistic: async (el) => createGenome(el, lamlGistic(await loadLamlGistic())),
   manhattan: async (el) => createGenome(el, gwasManhattan(await loadGwas())),
+  rainfall: async (el) => {
+    const r = brcaRainfall(await loadBrcaSnv());
+    // A subtitle of one line leaves the axis title room to show whole.
+    const n = r.data.columns.chrom?.length ?? 0;
+    const subtitle = `TCGA BRCA TCGA-A8-A08B: ${n.toLocaleString("en-US")} SNVs on hg19`;
+    return createGenome(el, { ...r, options: { ...r.options, subtitle } });
+  },
   karyotype: async (el) => {
     const k = lamlKaryotype(await loadLamlVariants(), await loadLamlCn());
     // A subtitle of one line leaves the ideograms more of the 300 px.
