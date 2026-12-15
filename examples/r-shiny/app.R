@@ -23,7 +23,7 @@ if (requireNamespace("plotomics", quietly = TRUE)) {
 # pkg-r/man-roxygen, and from generate_network() below. They are shaped like
 # real omics data, but no gene, cell or sample in them is real.
 for (.f in list.files(file.path("..", "..", "pkg-r", "man-roxygen"),
-                      pattern = "[.]R$", full.names = TRUE)) {
+                      pattern = "^ex-.*[.]R$", full.names = TRUE)) {
   source(.f)
 }
 
