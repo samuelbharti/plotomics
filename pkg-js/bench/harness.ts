@@ -171,7 +171,7 @@ const round = (v: number) => Math.round(v * 100) / 100;
 
 /**
  * The time from `make` to the end of the first frame with the marks drawn
- * and the GPU done. With `minVertices`, the frame must hold a draw call of
+ * and the GPU done. With `minVertices`, the frame has to hold a draw call of
  * at least that many vertices, such as the points of an embedding.
  */
 export async function firstDraw<T>(
