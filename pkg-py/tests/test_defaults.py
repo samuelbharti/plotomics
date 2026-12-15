@@ -12,6 +12,7 @@ HEIGHTS = {
     "Heatmap": 480,
     "HiC": 480,
     "IGV": 480,
+    "Karyotype": 560,
     "Km": 520,
     "Lollipop": 440,
     "Network": 480,

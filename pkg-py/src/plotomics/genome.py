@@ -1,7 +1,7 @@
 """Plots along the whole genome: copy number segments and GISTIC scores.
 
-``CopyNumber`` and ``Gistic`` draw on the genome component, which lays the
-chromosomes end to end on one axis. ``gistic_peaks`` reads the peaks of a
+``CopyNumber``, ``CopyNumberHeatmap`` and ``Gistic`` draw on the genome
+component, which lays the chromosomes end to end on one axis. ``gistic_peaks`` reads the peaks of a
 GISTIC run for the labels of ``Gistic``.
 """
 
@@ -119,7 +119,12 @@ def _find(
 ) -> str | None:
     """The column named by ``given``, else the first whose name, in lower
     case and without punctuation, is one of ``candidates``."""
-    names = _names(data)
+    try:
+        names = _names(data)
+    except ValueError:
+        raise ValueError(
+            f"`{data_arg}` has to be a DataFrame or a dict of columns."
+        ) from None
     if given is not None:
         if not isinstance(given, str) or given not in names:
             raise ValueError(f"`{arg}` has to name a column of `{data_arg}`.")
@@ -516,6 +521,227 @@ class CopyNumber(_GenomeWidget):
             buffer=buffer,
             schema=schema,
             data={"columns": columns, "meta": meta},
+            options=_titles(options, title, subtitle, caption),
+            _height=height,
+            **kwargs,
+        )
+
+
+class CopyNumberHeatmap(_GenomeWidget):
+    """Copy number of a cohort as a heatmap.
+
+    Draws the copy number segments of many samples as a heatmap: one row
+    per sample, with the genome across, and each segment filled in its row
+    on a diverging scale from losses through 0 to gains, with a colour bar.
+    The chromosomes are named above the rows, in a strip of two shades, and
+    the sample names are left of the rows when each row is tall enough for
+    one.
+
+    The wheel zooms and a drag pans, as in `CopyNumber`; a double-click on
+    a chromosome zooms to it. The tooltip gives the sample, the locus and
+    the value of the segment under the pointer. The rows are drawn as an
+    image of one pixel per row and column: where the rows are thinner than
+    a pixel, or the segments narrower, a pixel takes the value farthest
+    from 0 of those on it, so a focal change stays in sight. 2,000 samples
+    draw in well under a second.
+
+    Parameters
+    ----------
+    segments:
+        A pandas or polars DataFrame, or a dict of columns, with a row per
+        segment: its sample, its chromosome, its start and end in base
+        pairs and its value. The column names of CBS output and of TCGA and
+        GDC segment files are found without help, as for `CopyNumber`.
+    sample, chrom, start, end, value:
+        The names of the columns of ``segments`` that hold the sample, the
+        chromosome, the start, the end and the value of each segment.
+        ``None`` (the default) finds them by name.
+    samples:
+        The samples to draw, in order from the top. ``None`` (the default)
+        draws every sample, in the order of the categories of the sample
+        column when it is categorical, else in the order of their first
+        rows.
+    assembly:
+        The genome of the positions: ``"hg38"`` (the default) or ``"hg19"``.
+    chrom_sizes:
+        The chromosomes of another genome, as for `CopyNumber`.
+    chromosomes:
+        The chromosomes to draw, in order, such as ``range(1, 23)`` for the
+        autosomes. ``None`` (the default) draws every chromosome of the
+        genome, and X and Y only when a segment is on them.
+    region:
+        The part of the genome to show first: a chromosome, such as
+        ``"chr7"``, or a locus, such as ``"chr7:50,000,000-60,000,000"``.
+        ``None`` (the default) shows the whole genome.
+    gain_color, loss_color:
+        The colours of gains (values above 0) and losses (below 0).
+    neutral_color:
+        The colour of 0 on the diverging scale. ``None`` (the default) takes
+        a near white.
+    color_limit:
+        The value that takes the full gain colour, and its negative the full
+        loss colour. ``None`` (the default) takes the 98th percentile of the
+        absolute values, rounded up.
+    x_label, y_label:
+        Axis titles, each a single string: ``x_label`` over the chromosome
+        names, ``y_label`` left of the rows. ``None`` draws no ``x_label``,
+        and a ``y_label`` that counts the samples, such as
+        ``"191 samples"``.
+    zoom:
+        Zoom with the wheel and pan by drag: ``True`` (the default) or
+        ``False``.
+    legend_position:
+        Where the colour bar goes: ``"top"`` (the default), ``"right"``,
+        ``"bottom"`` or ``"none"``.
+    legend_title:
+        The title of the colour bar, which also names the value in the
+        tooltip.
+    theme:
+        Optional dict of theme overrides (colours, fonts, ``padding``),
+        merged over the defaults in the browser.
+    height:
+        Height of the widget in CSS px. 420 by default.
+    title, subtitle, caption:
+        Optional text around the plot, each a single string, as for every
+        plot. ``None``, the default, draws none.
+
+    Examples
+    --------
+    >>> from plotomics import CopyNumberHeatmap
+    >>> # Segments longer than 5 Mb with a mean past 0.5 either way of three
+    >>> # patients of TCGA LAML, from LAML_CBS_segments.tsv.gz in maftools.
+    >>> seg = {
+    ...     "Sample": ["TCGA-AB-2878"] * 2 + ["TCGA-AB-2904"] * 2
+    ...     + ["TCGA-AB-2938"] * 2,
+    ...     "Chromosome": [5, 8, 5, 20, 5, 19],
+    ...     "Start": [89908905, 28805908, 105881818, 21201474, 110926110, 11739580],
+    ...     "End": [157726274, 42933372, 180360469, 31386157, 162221666, 19946091],
+    ...     "Seg.CN": [-0.936, 0.840, -0.833, 0.802, -0.645, 1.087],
+    ... }
+    >>> w = CopyNumberHeatmap(seg, assembly="hg19", legend_title="segment mean",
+    ...                       title="Large copy number changes of three patients")
+    """
+
+    def __init__(
+        self,
+        segments: Any,
+        *,
+        sample: str | None = None,
+        chrom: str | None = None,
+        start: str | None = None,
+        end: str | None = None,
+        value: str | None = None,
+        samples: Any = None,
+        assembly: Literal["hg38", "hg19"] = "hg38",
+        chrom_sizes: Any = None,
+        chromosomes: Any = None,
+        region: str | None = None,
+        gain_color: str = "#B2182B",
+        loss_color: str = "#2166AC",
+        neutral_color: str | None = None,
+        color_limit: float | None = None,
+        x_label: str | None = None,
+        y_label: str | None = None,
+        zoom: bool = True,
+        legend_position: Literal["top", "right", "bottom", "none"] = "top",
+        legend_title: str | None = "log2 copy number ratio",
+        theme: dict | None = None,
+        height: int = 420,
+        title: str | None = None,
+        subtitle: str | None = None,
+        caption: str | None = None,
+        **kwargs: Any,
+    ) -> None:
+        _check_choice(assembly, "assembly", _ASSEMBLY_NAMES)
+        _check_choice(legend_position, "legend_position", _LEGEND_POSITIONS)
+        given = {
+            "chrom": chrom,
+            "start": start,
+            "end": end,
+            "value": value,
+            "sample": sample,
+        }
+        cols = {
+            k: _find(
+                segments, given[k], _SEGMENT_COLUMNS[k], k, _SEGMENT_WHAT[k], "segments"
+            )
+            for k in _SEGMENT_COLUMNS
+        }
+        raw = _column(segments, cols["sample"])
+        names = _text_or_none(raw)
+        n = len(names)
+        if n == 0:
+            raise ValueError("`segments` has to hold at least one row.")
+        order = _category_levels(raw) or list(
+            dict.fromkeys(v for v in names if v is not None)
+        )
+        rows = np.arange(n)
+        if samples is not None:
+            if isinstance(samples, (str, bytes)):
+                samples = [samples]
+            picked = _text_or_none(list(samples))
+            if not picked or any(s is None for s in picked):
+                raise ValueError("`samples` has to be a list of sample names.")
+            picked = list(dict.fromkeys(picked))
+            known = set(names)
+            unknown = [s for s in picked if s not in known]
+            if unknown:
+                raise ValueError(
+                    "`segments` has no sample "
+                    + ", ".join(f'"{s}"' for s in unknown[:3])
+                    + "."
+                )
+            order = picked
+            wanted = set(picked)
+            rows = np.flatnonzero(np.asarray([s in wanted for s in names]))
+        chroms_all = _chrom_text(_column(segments, cols["chrom"]))
+        chroms = [chroms_all[i] for i in rows.tolist()]
+        starts = _numbers(_column(segments, cols["start"]), cols["start"])[rows]
+        ends = _numbers(_column(segments, cols["end"]), cols["end"])[rows]
+        values = _numbers(_column(segments, cols["value"]), cols["value"])[rows]
+        _check_rows(chroms, ends, _sizes(assembly, chrom_sizes), "segment(s)")
+        if y_label is None:
+            y_label = f"{len(order):,} sample{'' if len(order) == 1 else 's'}"
+        row_names = [names[i] for i in rows.tolist()]
+        options: dict[str, Any] = {
+            "kind": "matrix",
+            "gainColor": _text(gain_color, "gain_color"),
+            "lossColor": _text(loss_color, "loss_color"),
+        }
+        if neutral_color is not None:
+            options["neutralColor"] = _text(neutral_color, "neutral_color")
+        if color_limit is not None:
+            options["colorLimit"] = _positive(color_limit, "color_limit")
+        options = self._shared_options(
+            options,
+            assembly=assembly,
+            chrom_sizes=chrom_sizes,
+            chromosomes=chromosomes,
+            region=region,
+            y_domain=None,
+            x_label=x_label,
+            y_label=y_label,
+            zoom=zoom,
+            legend_position=legend_position,
+            legend_title=legend_title,
+            theme=theme,
+        )
+        buffer, schema = pack_columns(
+            {
+                "start": starts,
+                "end": ends,
+                "value": values.astype(np.float32),
+            },
+            names={"start": cols["start"], "end": cols["end"], "value": cols["value"]},
+            quiet=("start", "end"),
+        )
+        super().__init__(
+            buffer=buffer,
+            schema=schema,
+            data={
+                "columns": {"chrom": chroms, "label": row_names, "group": row_names},
+                "meta": {"groups": order},
+            },
             options=_titles(options, title, subtitle, caption),
             _height=height,
             **kwargs,

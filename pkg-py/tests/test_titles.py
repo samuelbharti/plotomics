@@ -25,6 +25,16 @@ def _plots():
             {"chrom": [5], "start": [89908905], "end": [157726274], "value": [-0.94]},
             **k,
         ),
+        "CopyNumberHeatmap": lambda **k: plotomics.CopyNumberHeatmap(
+            {
+                "sample": ["TCGA-AB-2878"],
+                "chrom": [5],
+                "start": [89908905],
+                "end": [157726274],
+                "value": [-0.94],
+            },
+            **k,
+        ),
         "Dotplot": lambda **k: plotomics.Dotplot(
             pd.DataFrame(
                 {
@@ -53,6 +63,9 @@ def _plots():
         "Heatmap": lambda **k: plotomics.Heatmap(m, **k),
         "HiC": lambda **k: plotomics.HiC(np.array([[4.0, 1.0], [1.0, 4.0]]), **k),
         "IGV": lambda **k: plotomics.IGV(**k),
+        "Karyotype": lambda **k: plotomics.Karyotype(
+            {"chrom": ["21"], "pos": [36252869]}, **k
+        ),
         "Km": lambda **k: plotomics.Km({"time": [0, 5], "surv": [1, 0.5]}, **k),
         "Lollipop": lambda **k: plotomics.Lollipop(
             {"position": [10], "count": [2]}, length=100, **k
@@ -109,7 +122,7 @@ def _plots():
 
 def test_every_plot_takes_the_three_texts():
     plots = _plots()
-    assert len(plots) == 20
+    assert len(plots) == 22
     for name in plots:
         params = inspect.signature(getattr(plotomics, name).__init__).parameters
         for key in TEXTS:
