@@ -8,7 +8,8 @@
 //   node bench/full-gwas.mjs path/to/GCST90468151.h.tsv.gz
 //
 // The file: https://ftp.ebi.ac.uk/pub/databases/gwas/summary_statistics/GCST90468001-GCST90469000/GCST90468151/harmonised/GCST90468151.h.tsv.gz
-// Peak memory: about 0.5 GB in Node and 2 to 3 GB in the browser.
+// Peak memory: about 4.1 GB for Node and the browser together, measured
+// with 5 runs after the warm-up.
 import { createReadStream, readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import os from "node:os";
