@@ -41,6 +41,13 @@ export {
 } from "../components/embedding.js";
 
 export {
+  createFishplot,
+  defaultFishplotOptions,
+  type FishplotOptions,
+  type FishShape,
+} from "../components/fishplot.js";
+
+export {
   createHeatmap,
   defaultHeatmapOptions,
   type HeatmapOptions,
