@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "plotomics"
-version = "0.3.0"
+version = "0.3.1.dev0"
 description = "GPU-accelerated, interactive bioinformatics plots (volcano, heatmaps, dot plot, violin, embedding, spatial, oncoprint, lollipop, Kaplan-Meier, signature profile, UpSet, treemap, network, copy number, copy number heatmap, GISTIC, Manhattan, rainfall, karyotype, Hi-C, genome viewer), drawn by a shared JavaScript core."
 readme = "README.md"
 requires-python = ">=3.10"

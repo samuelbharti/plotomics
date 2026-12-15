@@ -1,6 +1,6 @@
 {
   "name": "plotomics",
-  "version": "0.3.0",
+  "version": "0.3.1-dev.0",
   "description": "GPU-accelerated, interactive bioinformatics plots: headless factories for volcano plots, heatmaps, embeddings, oncoprints, genome-wide plots, a genome browser and more, from one TypeScript core.",
   "license": "MIT",
   "type": "module",
