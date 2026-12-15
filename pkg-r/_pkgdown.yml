@@ -88,11 +88,14 @@ reference:
   - network
 - title: Whole genome
   desc: >
-    Copy number and GISTIC scores along every chromosome, on one genome axis
-    that zooms in to 10 kb.
+    Copy number, GISTIC scores, GWAS p-values and the distances between
+    mutations along every chromosome, on one genome axis that zooms in to
+    10 kb.
   contents:
   - copy_number
   - gistic
+  - manhattan
+  - rainfall
 - title: Genome and chromatin
   desc: Contact matrices and a genome browser.
   contents:
@@ -116,6 +119,7 @@ reference:
     estimate, so these run the statistics in R where you can see them.
   contents:
   - gistic_peaks
+  - manhattan_thin
   - oncoplot_memo_sort
   - upset_intersections
   - violin_density

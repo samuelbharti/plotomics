@@ -70,11 +70,13 @@ genome_sizes <- function(assembly, chrom_sizes = NULL) {
 #' @noRd
 genome_check_rows <- function(chrom, end, sizes, what) {
   keys <- genome_key(sizes$names)
-  key <- genome_key(chrom)
+  # Each distinct name is looked up once: millions of rows hold a few dozen.
+  names <- unique(chrom)
+  key <- genome_key(names)
   # TCGA files number X and Y as 23 and 24.
   if ("X" %in% keys && !"23" %in% keys) key[!is.na(key) & key == "23"] <- "X"
   if ("Y" %in% keys && !"24" %in% keys) key[!is.na(key) & key == "24"] <- "Y"
-  at <- match(key, keys)
+  at <- match(key, keys)[match(chrom, names)]
   if (anyNA(at)) {
     missing <- unique(as.character(chrom[is.na(at)]))
     warning(sprintf(
@@ -223,7 +225,7 @@ genome_options <- function(options, assembly, chrom_sizes, chromosomes,
 #'   `assembly`. `NULL` (the default) uses `assembly`.
 #' @param chromosomes The chromosomes to draw, in order, such as `1:22` for
 #'   the autosomes. `NULL` (the default) draws every chromosome of the
-#'   genome, and Y only when a segment is on it.
+#'   genome, and X and Y only when a segment is on them.
 #' @param region The part of the genome to show first: a chromosome, such
 #'   as `"chr7"`, or a locus, such as `"chr7:50,000,000-60,000,000"`. `NULL`
 #'   (the default) shows the whole genome.
@@ -841,14 +843,15 @@ gistic_genes <- function(path, type) {
 
 #' Shiny bindings for the genome plots
 #'
-#' Output and render functions that put a [copy_number()] or [gistic()]
-#' widget in a Shiny app or an interactive R Markdown or Quarto document.
+#' Output and render functions that put a [copy_number()], [gistic()],
+#' [manhattan()] or [rainfall()] widget in a Shiny app or an interactive R
+#' Markdown or Quarto document.
 #'
 #' @param output_id Output variable to read from.
 #' @param width,height Element size, passed to
 #'   [htmlwidgets::shinyWidgetOutput()].
-#' @param expr An expression that generates a [copy_number()] or [gistic()]
-#'   widget.
+#' @param expr An expression that generates a [copy_number()], [gistic()],
+#'   [manhattan()] or [rainfall()] widget.
 #' @param env The environment in which to evaluate `expr`.
 #' @param quoted Whether `expr` is already quoted. Defaults to `FALSE`.
 #' @return `genomeOutput()` returns a Shiny output UI element;

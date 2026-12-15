@@ -61,7 +61,7 @@ of names and lengths, in the order to draw them. It takes the place of
 
 \item{chromosomes}{The chromosomes to draw, in order, such as \code{1:22} for
 the autosomes. \code{NULL} (the default) draws every chromosome of the
-genome, and Y only when a segment is on it.}
+genome, and X and Y only when a segment is on them.}
 
 \item{region}{The part of the genome to show first: a chromosome, such
 as \code{"chr7"}, or a locus, such as \code{"chr7:50,000,000-60,000,000"}. \code{NULL}
