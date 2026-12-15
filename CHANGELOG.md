@@ -32,11 +32,13 @@ be behind the tag.
   clone and its descendants, and the tooltip gives its cell fraction at each
   time point. The R and Python wrappers check that the children of each
   clone fit inside it at every time point, and that one founding clone heads
-  the tree.
+  the tree. A clone can carry a short text, such as the genes of its driver
+  mutations (`annotations` in R and Python, `columns.annotation` in
+  JavaScript), shown after its id in the tree and in the tooltip.
 - A "Clonal evolution" article for R and Python: the clones of AML1, a
   relapsed acute myeloid leukaemia (Ding et al. 2012), as clonevol infers
-  them, in a fish plot, next to the variant allele frequencies of the
-  primary tumour and the relapse. The AML1 data, from the R package clonevol
+  them, in a fish plot with the genes of their driver mutations, next to the
+  variant allele frequencies of the primary tumour and the relapse. The AML1 data, from the R package clonevol
   (GPL-3), is in `docs/data/`.
 
 ### Changed

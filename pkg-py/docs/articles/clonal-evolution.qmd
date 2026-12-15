@@ -125,7 +125,18 @@ after cluster 1, holds the driver mutations in ETV6 and MYO18B.
 `Fishplot` takes the cell fractions as a DataFrame, one row per clone and
 one column per time point, and the parent of each clone, missing for the
 founding clone. The index names the clones and the columns name the time
-points.
+points. `annotations` gives each clone a short text, here the genes of its
+driver mutations: those of the variants that the `driver` column marks,
+keyed by the cluster that founds the clone.
+
+```{python}
+drivers = (
+    variants[variants["driver"]]
+    .groupby("cluster", sort=False)["gene"]
+    .agg(", ".join)
+)
+drivers
+```
 
 ```{python}
 from plotomics import Fishplot
@@ -134,6 +145,7 @@ Fishplot(
     fractions,
     clones["parent"],
     colors=list(clones["color"]),
+    annotations=drivers,
     time_label="sample",
     title="Clonal evolution of a relapsed leukaemia",
     subtitle="AML1, acute myeloid leukaemia (Ding et al. 2012): 5 clones from clonevol",
@@ -146,15 +158,17 @@ at relapse. Clone 3 and its descendants grow from 37 percent to 97, and
 clone 5, at 0 percent in the primary tumour, fills 93 percent of the
 relapse. Left of the primary tumour the clones come in, the founding clone
 first and each level of descendants a little later; `pad_left` sets that
-room, and 0 starts them at full height.
+room, and 0 starts them at full height. The tree names the driver genes
+after clones 1 and 5; the variants of clusters 2, 3 and 4 hold no driver
+mutation.
 
 The plot knows only the two samples. Between them the heights follow a
 smooth curve, which shows the change and not when it happened. With the
 dates of the samples, `time_values` places them along the axis by time.
 
 Hover a clone in the shapes, the tree or the legend to pick it out with
-its descendants and read its cell fraction in each sample. A click keeps
-it picked out until a second click.
+its descendants and read its driver genes and its cell fraction in each
+sample. A click keeps it picked out until a second click.
 
 ## Fractions that do not nest
 

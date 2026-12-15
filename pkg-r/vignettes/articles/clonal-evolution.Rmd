@@ -115,13 +115,22 @@ after cluster 1, holds the driver mutations in ETV6 and MYO18B.
 `fishplot()` takes the cell fractions as a matrix, one row per clone and
 one column per time point, and the parent of each clone, with `NA` for the
 founding clone. The row names name the clones and the column names the
-time points.
+time points. `annotations` gives each clone a short text, here the genes
+of its driver mutations: those of the variants that the `driver` column
+marks, named by the cluster that founds the clone.
 
 ```{r fishplot}
+drivers <- with(
+  aml1$variants[aml1$variants$driver, ],
+  tapply(gene, cluster, paste, collapse = ", ")
+)
+drivers
+
 fishplot(
   aml1$fractions,
   parents = aml1$clones$parent,
   colors = aml1$clones$color,
+  annotations = drivers,
   time_label = "sample",
   title = "Clonal evolution of a relapsed leukaemia",
   subtitle = "AML1, acute myeloid leukaemia (Ding et al. 2012): 5 clones from clonevol"
@@ -134,15 +143,17 @@ at relapse. Clone 3 and its descendants grow from 37 percent to 97, and
 clone 5, at 0 percent in the primary tumour, fills 93 percent of the
 relapse. Left of the primary tumour the clones come in, the founding clone
 first and each level of descendants a little later; `pad_left` sets that
-room, and 0 starts them at full height.
+room, and 0 starts them at full height. The tree names the driver genes
+after clones 1 and 5; the variants of clusters 2, 3 and 4 hold no driver
+mutation.
 
 The plot knows only the two samples. Between them the heights follow a
 smooth curve, which shows the change and not when it happened. With the
 dates of the samples, `time_values` places them along the axis by time.
 
 Hover a clone in the shapes, the tree or the legend to pick it out with
-its descendants and read its cell fraction in each sample. A click keeps
-it picked out until a second click.
+its descendants and read its driver genes and its cell fraction in each
+sample. A click keeps it picked out until a second click.
 
 ## Fractions that do not nest
 
