@@ -423,6 +423,56 @@ describe("network of STRING genes in a link group", () => {
     leave(el, hit.target);
     other.leave();
   });
+
+  it("keeps a node with no link key selected here, and clears only a selection the group holds", async () => {
+    // As a point with no key in the volcano: the node stays selected in the
+    // network, and the group hears no key from it.
+    const el = container();
+    const group = "string-no-keys";
+    const plot = stringPlot({ linkGroup: group, linkKey: "key" });
+    const n = (plot.data.columns.id as ArrayLike<unknown>).length;
+    plot.data = {
+      ...plot.data,
+      columns: { ...plot.data.columns, key: new Array(n).fill(null) },
+    };
+    draw(el, plot);
+    await wait(300);
+    const got: LinkMessage[] = [];
+    const other = createLinkPort({ receive: (m) => got.push(m) });
+    other.join(group);
+    const selects = () => got.filter((m) => m.channel === "select");
+    const hit = await hoverANode(el);
+    if (!hit) throw new Error("no node under the pointer");
+    const click = () =>
+      hit.target.dispatchEvent(
+        new MouseEvent("click", {
+          clientX: hit.x,
+          clientY: hit.y,
+          bubbles: true,
+        }),
+      );
+
+    // With no selection in the group, the click selects the node here and
+    // sends nothing, so the other plots keep what they show.
+    click();
+    await expect
+      .poll(() => nodesCanvas(el).style.opacity, poll)
+      .toBe(String(FADED_OPACITY));
+    await wait(100);
+    expect(selects()).toEqual([]);
+
+    // With a selection from the group, the click replaces it: the node is
+    // selected here and the group's selection is cleared.
+    other.send({ channel: "select", keys: ["JUN"] });
+    // Past sigma's double-click time, so the click counts as one.
+    await wait(400);
+    click();
+    await expect.poll(() => selects().length, poll).toBe(1);
+    expect(selects()[0]).toMatchObject({ channel: "select", keys: [] });
+    expect(nodesCanvas(el).style.opacity).toBe(String(FADED_OPACITY));
+    leave(el, hit.target);
+    other.leave();
+  });
 });
 
 describe("network of 3,031 STRING genes", () => {

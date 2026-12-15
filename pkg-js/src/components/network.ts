@@ -1276,16 +1276,20 @@ const createUntitled: PlotomicsFactory<NetworkOptions, NetworkInstance> = (
 
   /**
    * Select the node clicked, or none for a click on the empty canvas, and
-   * send the selection to the link group, when the plot shares one.
+   * send the selection to the link group, when the plot shares one. A node
+   * with no link key stays selected here, as a point with no key does in
+   * the volcano: the group hears no key from it, so it sends nothing, or an
+   * empty selection when that replaces a selection the group holds.
    */
   function shareSelect(node: string | null) {
     if (!link.has("select")) return;
     const key = node === null ? null : (linkKeysNow().keyOf.get(node) ?? null);
     if (node === null && linkSelected === null && groupKeys === null) return;
     linkSelected = node === null ? null : [node];
-    groupKeys = key === null ? null : [key];
     chosen = null;
     drawFocus();
+    if (key === null && groupKeys === null) return;
+    groupKeys = key === null ? null : [key];
     link.send({ channel: "select", keys: groupKeys ?? [] });
   }
 
