@@ -34,6 +34,12 @@ be behind the tag.
   taken. The network takes part in `link_plots()` and link groups: a click
   on a node selects its key in the other plots, and their selection and
   hover show in the network.
+- Network: `size_by` in R and Python names a numeric node column that sets
+  the size of each node, its area growing linearly with the value between
+  the two radii of `size_range`, and draws a key of the sizes (`sizeKey` in
+  JavaScript, where `nodeSizeScale()` finds the radii and the key). The key
+  goes under the colour bar or the legend at the right, or beside it above
+  or under the graph. A `size` column in px works as before, with no key.
 - A "Gene networks" article for R and Python: the STRING network of the
   airway genes that respond to dexamethasone, its Louvain communities, the
   network linked to the volcano, and a co-expression network of PBMC marker

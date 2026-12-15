@@ -83,9 +83,10 @@ among these genes.
 
 `network()` takes a table of nodes and a table of edges. Each gene with a
 partner is a node. The `value` column of the nodes, here the log2 fold
-change, colours them on a colour bar, and `size` sets the radius of each
-node in pixels, here growing with its number of partners (its degree). The
-`weight` of each edge, the STRING score, sets its width.
+change, colours them on a colour bar. `size_by` names the column that
+sets the size of each node, here its number of partners (its degree): the
+area of a node grows with it, and a key under the colour bar reads the
+sizes. The `weight` of each edge, the STRING score, sets its width.
 
 ```{r nodes}
 edges <- data.frame(
@@ -96,18 +97,19 @@ edges <- data.frame(
 degree <- table(c(edges$source, edges$target))
 nodes <- data.frame(id = names(degree), degree = as.vector(degree))
 nodes$value <- de$log2FoldChange[match(nodes$id, de$gene)]
-nodes$size <- 2.5 + 1.2 * sqrt(nodes$degree)
 hubs <- nodes$id[nodes$degree >= 12]
 hubs
 ```
 
 ```{r string}
-fold <- nodes[c("id", "value", "size")]
+fold <- nodes[c("id", "value", "degree")]
 network(
   fold, edges,
   colormap = "rdbu",
   vmax = 4,
   legend_title = "log2 fold change",
+  size_by = "degree",
+  size_title = "STRING partners",
   select_labels = hubs,
   label_threshold = 6,
   title = "STRING network of the dexamethasone genes",
@@ -164,7 +166,9 @@ nodes$group <- factor(
 )
 
 network(
-  nodes[c("id", "size", "group")], edges,
+  nodes[c("id", "degree", "group")], edges,
+  size_by = "degree",
+  size_title = "STRING partners",
   palette = c("#4477AA", "#EE6677", "#228833", "#CCBB44", "#66CCEE",
               "#AA3377", "#BFBFBF"),
   select_labels = union(hubs, top_gene),
@@ -204,6 +208,7 @@ link_plots(
   ),
   network(fold, edges,
     colormap = "rdbu", vmax = 4, legend_title = "log2 fold change",
+    size_by = "degree", size_title = "STRING partners",
     select_labels = hubs, label_threshold = 6,
     title = "STRING network of the dexamethasone genes",
     subtitle = "airway, 424 genes with a STRING 12.5 partner at score ≥ 0.7",

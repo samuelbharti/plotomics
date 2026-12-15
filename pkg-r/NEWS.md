@@ -29,6 +29,9 @@
   `color` column of their own colours. `select_labels` names nodes whose
   labels show at every zoom, clear of each other. `network()` takes part in
   `link_plots()`, with `link_group` and `link_key`.
+* `network(size_by = )` names a numeric node column that sets the size of
+  each node, its area growing linearly with the value between the two radii
+  of `size_range`, with a key of the sizes titled by `size_title`.
 * A "Gene networks" article: the STRING network of the airway genes that
   respond to dexamethasone, its communities from igraph, the network linked
   to the volcano, and a co-expression network of PBMC marker genes. igraph

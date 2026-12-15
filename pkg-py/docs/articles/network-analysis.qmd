@@ -86,9 +86,10 @@ among these genes.
 
 `Network` takes a table of nodes and a table of edges. Each gene with a
 partner is a node. The `value` column of the nodes, here the log2 fold
-change, colours them on a colour bar, and `size` sets the radius of each
-node in pixels, here growing with its number of partners (its degree). The
-`weight` of each edge, the STRING score, sets its width.
+change, colours them on a colour bar. `size_by` names the column that
+sets the size of each node, here its number of partners (its degree): the
+area of a node grows with it, and a key under the colour bar reads the
+sizes. The `weight` of each edge, the STRING score, sets its width.
 
 ```{python}
 import numpy as np
@@ -98,7 +99,6 @@ edges = links.rename(columns={"score": "weight"})
 degree = pd.concat([edges["source"], edges["target"]]).value_counts()
 nodes = pd.DataFrame({"id": degree.index, "degree": degree.to_numpy()})
 nodes["value"] = de.set_index("gene")["log2FoldChange"].reindex(nodes["id"]).to_numpy()
-nodes["size"] = 2.5 + 1.2 * np.sqrt(nodes["degree"])
 hubs = sorted(nodes.loc[nodes["degree"] >= 12, "id"])
 hubs
 ```
@@ -106,12 +106,14 @@ hubs
 ```{python}
 from plotomics import Network
 
-fold = nodes[["id", "value", "size"]]
+fold = nodes[["id", "value", "degree"]]
 Network(
     fold, edges,
     colormap="rdbu",
     vmax=4,
     legend_title="log2 fold change",
+    size_by="degree",
+    size_title="STRING partners",
     select_labels=hubs,
     label_threshold=6,
     title="STRING network of the dexamethasone genes",
@@ -162,7 +164,9 @@ nodes["group"] = pd.Categorical(
 )
 
 Network(
-    nodes[["id", "size", "group"]], edges,
+    nodes[["id", "degree", "group"]], edges,
+    size_by="degree",
+    size_title="STRING partners",
     palette=["#4477AA", "#EE6677", "#228833", "#CCBB44", "#66CCEE",
              "#AA3377", "#BFBFBF"],
     select_labels=sorted(set(hubs) | set(top_gene)),
@@ -200,7 +204,8 @@ volcano = Volcano(points, fc_threshold=1, p_threshold=0.01, label_top_n=6,
                   title="Dexamethasone against untreated",
                   subtitle="airway, DESeq2, 16,596 genes", height=440)
 string_plot = Network(fold, edges, colormap="rdbu", vmax=4,
-                      legend_title="log2 fold change", select_labels=hubs,
+                      legend_title="log2 fold change", size_by="degree",
+                      size_title="STRING partners", select_labels=hubs,
                       label_threshold=6,
                       title="STRING network of the dexamethasone genes",
                       subtitle="airway, 424 genes with a STRING 12.5 partner at score ≥ 0.7",
