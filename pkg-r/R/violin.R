@@ -230,10 +230,10 @@ violin <- function(data,
 #'   form `"feature|group"` are split into the two key columns.
 #' @param n Grid resolution.
 #' @param adjust Bandwidth multiplier, passed to [stats::density()].
-#' @param per_feature_grid Give each feature its own grid, from the smallest
-#'   to the largest of its own values, and evaluate its violins there. The
-#'   violins of one feature stay comparable, and a feature with large values
-#'   no longer flattens the rest. Pass the `grids` it returns to [violin()].
+#' @param per_feature_grid Give each feature its own grid, from the smallest to
+#'   the largest of its own values, and evaluate its violins there. The violins
+#'   of one feature stay comparable, and a feature with large values does not
+#'   flatten the rest. Pass the `grids` it returns to [violin()].
 #' @return A list with `data` (the key columns), `grid` (`n` points from the
 #'   smallest to the largest value), `grids` (with `per_feature_grid = TRUE`,
 #'   a matrix with one row of `n` points per feature, in the order the

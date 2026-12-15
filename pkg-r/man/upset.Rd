@@ -106,7 +106,7 @@ high get none, so their colour still shows.
 \item \code{"degree"} colours each intersection bar by the number of sets it
 joins, light to dark on a light theme and dark to light on a dark one,
 with a legend titled "Number of sets". The set rows keep the bar colour.
-\item \code{"none"} draws every mark in the bar colour, as earlier releases did.
+\item \code{"none"} draws every mark in the bar colour.
 }}
 
 \item{set_colors}{Optional colours named by set, as a named character

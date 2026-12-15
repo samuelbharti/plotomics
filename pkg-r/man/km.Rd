@@ -111,8 +111,8 @@ resize the widget or render it again.}
 The column names need to match exactly. With a \code{survfit} object, the ticks
 are read off the fit unless \code{censor} is given. A tick with a missing or
 infinite \code{time} or \code{surv} has no place on the plot and is left out with a
-warning. \code{censor} comes after the arguments of earlier releases, so those
-keep their positions.}
+warning. \code{censor} comes after \code{element_id} in the argument list, so
+pass it by name.}
 
 \item{legend_title}{Optional title for the stratum legend, such as the
 name of the variable the strata come from, in bold. In a legend in a row

@@ -65,8 +65,8 @@
 #'   The column names need to match exactly. With a `survfit` object, the ticks
 #'   are read off the fit unless `censor` is given. A tick with a missing or
 #'   infinite `time` or `surv` has no place on the plot and is left out with a
-#'   warning. `censor` comes after the arguments of earlier releases, so those
-#'   keep their positions.
+#'   warning. `censor` comes after `element_id` in the argument list, so
+#'   pass it by name.
 #' @param legend_title Optional title for the stratum legend, such as the
 #'   name of the variable the strata come from, in bold. In a legend in a row
 #'   it comes first, with a colon; in a legend at the right it sits above the

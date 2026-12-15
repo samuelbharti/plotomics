@@ -117,7 +117,7 @@ class Upset(PlotomicsWidget):
         each intersection bar by the number of sets it joins, light to dark on
         a light theme and dark to light on a dark one, with a legend titled
         "Number of sets". The set rows keep the bar colour. ``"none"`` draws
-        every mark in the bar colour, as earlier releases did.
+        every mark in the bar colour.
     set_colors:
         Optional colours keyed by set name, such as
         ``{"TP53": "firebrick"}``. They replace the palette colours of those

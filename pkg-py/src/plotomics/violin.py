@@ -272,10 +272,10 @@ def violin_density(
     adjust:
         Bandwidth multiplier, the ``adjust`` of ``density()`` in R.
     per_feature_grid:
-        Give each feature its own grid, from the smallest to the largest of
-        its own values, and evaluate its violins there. The violins of one
-        feature stay comparable, and a feature with large values no longer
-        flattens the rest. Pass the ``grids`` it returns to :class:`Violin`.
+        Give each feature its own grid, from the smallest to the largest of its
+        own values, and evaluate its violins there. The violins of one feature
+        stay comparable, and a feature with large values does not flatten the
+        rest. Pass the ``grids`` it returns to :class:`Violin`.
 
     Returns
     -------
