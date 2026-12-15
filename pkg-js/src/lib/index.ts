@@ -93,9 +93,11 @@ export {
 export {
   createNetwork,
   defaultNetworkOptions,
+  nodeSizeScale,
   type NetworkOptions,
   type NetworkLayout,
   type NetworkInstance,
+  type NetworkSizeKey,
 } from "../components/network.js";
 
 export {

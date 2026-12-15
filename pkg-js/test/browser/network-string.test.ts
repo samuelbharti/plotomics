@@ -475,6 +475,137 @@ describe("network of STRING genes in a link group", () => {
   });
 });
 
+/** The screen box of an element. */
+function rect(e: Element) {
+  const r = e.getBoundingClientRect();
+  return { left: r.left, right: r.right, top: r.top, bottom: r.bottom };
+}
+type Rect = ReturnType<typeof rect>;
+const cross = (a: Rect, b: Rect) =>
+  Math.min(a.right, b.right) - Math.max(a.left, b.left) > 0.5 &&
+  Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 0.5;
+
+/**
+ * The marks of the legends, each with its box: the texts and the bar of
+ * the colour bar, and the texts and circles of the size key.
+ */
+function legendMarks(el: HTMLElement): { name: string; box: Rect }[] {
+  const key = el.querySelector("[data-size-key]");
+  const svg = key?.closest("svg");
+  if (!svg) return [];
+  const marks: { name: string; box: Rect }[] = [];
+  for (const t of svg.querySelectorAll("text")) {
+    marks.push({ name: `text ${t.textContent}`, box: rect(t) });
+  }
+  for (const c of svg.querySelectorAll("[data-size-key] circle")) {
+    marks.push({ name: `circle r=${c.getAttribute("r")}`, box: rect(c) });
+  }
+  const bar = gradientBar(el);
+  if (bar) marks.push({ name: "colour bar", box: rect(bar) });
+  return marks;
+}
+
+describe("network size key on the STRING genes", () => {
+  it("keys the node sizes by the number of partners, under the colour bar", async () => {
+    const el = container();
+    const p = stringPlot();
+    draw(el, p);
+    await wait(300);
+    const key = el.querySelector("[data-size-key]") as SVGGElement;
+    expect(key).not.toBeNull();
+    const sizeKey = p.options.sizeKey as NonNullable<NetworkOptions["sizeKey"]>;
+    const texts = Array.from(key.querySelectorAll("text")).map(
+      (t) => t.textContent,
+    );
+    expect(texts).toEqual([
+      "STRING partners",
+      ...sizeKey.values.map((v) => String(v)),
+    ]);
+    const radii = Array.from(key.querySelectorAll("circle")).map((c) =>
+      Number(c.getAttribute("r")),
+    );
+    expect(radii).toEqual(sizeKey.radii);
+    // The radii of the nodes run from 3 to 12 px, by area.
+    const size = p.data.columns.size as ArrayLike<number>;
+    expect(Math.min(...Array.from(size))).toBeCloseTo(3, 6);
+    expect(Math.max(...Array.from(size))).toBeCloseTo(12, 6);
+    // Under the colour bar, right of the graph.
+    const bar = rect(gradientBar(el) as SVGRectElement);
+    const graph = rect(nodesCanvas(el));
+    expect(rect(key).top).toBeGreaterThan(bar.bottom);
+    expect(rect(key).left).toBeGreaterThanOrEqual(graph.right);
+    // Plain sizes in px draw no key.
+    el.remove();
+    const plain = container();
+    const { sizeKey: _, ...rest } = p.options;
+    draw(plain, { data: p.data, options: rest });
+    await wait(100);
+    expect(plain.querySelector("[data-size-key]")).toBeNull();
+  });
+
+  it("keeps the key clear of the colour bar and inside the plot at every size, font and legend place", async () => {
+    const p = stringPlot();
+    const values = (p.options.sizeKey?.values ?? []).length;
+    const misses: string[] = [];
+    let drawn = 0;
+    for (const [w, h] of [
+      [400, 300],
+      [480, 360],
+      [800, 560],
+      [1000, 700],
+    ] as const) {
+      for (const fontSize of [12, 14, 16, 20]) {
+        for (const legendPosition of ["right", "top", "bottom"] as const) {
+          const el = container(w, h);
+          const net = draw(el, {
+            data: p.data,
+            options: { ...p.options, legendPosition, theme: { fontSize } },
+          });
+          await wait(60);
+          const tag = `${w}x${h} font ${fontSize} ${legendPosition}`;
+          const marks = legendMarks(el);
+          const key = el.querySelector("[data-size-key]");
+          if (key) drawn += 1;
+          // At the right the colour bar leaves room for every row of the
+          // key, as in the gallery card of 400 by 300 px.
+          const rows = key ? key.querySelectorAll("circle").length : 0;
+          if (key && legendPosition === "right" && rows < values) {
+            misses.push(`${tag}: ${rows} of ${values} rows of the key`);
+          }
+          const box = rect(el);
+          const graph = rect(nodesCanvas(el));
+          for (let i = 0; i < marks.length; i += 1) {
+            const a = marks[i] as { name: string; box: Rect };
+            if (
+              a.box.left < box.left - 0.5 ||
+              a.box.right > box.right + 0.5 ||
+              a.box.top < box.top - 0.5 ||
+              a.box.bottom > box.bottom + 0.5
+            ) {
+              misses.push(`${tag}: ${a.name} outside the plot`);
+            }
+            if (cross(a.box, graph)) {
+              misses.push(`${tag}: ${a.name} over the graph`);
+            }
+            for (let j = i + 1; j < marks.length; j += 1) {
+              const b = marks[j] as { name: string; box: Rect };
+              if (cross(a.box, b.box)) {
+                misses.push(`${tag}: ${a.name} on ${b.name}`);
+              }
+            }
+          }
+          net.destroy();
+          instances = instances.filter((i) => i !== net);
+          el.remove();
+        }
+      }
+    }
+    expect(misses).toEqual([]);
+    // The key has room in all but a few of the 48 plots.
+    expect(drawn).toBeGreaterThanOrEqual(44);
+  });
+});
+
 describe("network of 3,031 STRING genes", () => {
   it("draws the bulk STRING network, names its hubs and answers a hover", {
     timeout: 120_000,
@@ -508,6 +639,7 @@ describe("network of 3,031 STRING genes", () => {
         const hover = performance.now() - h0;
         expect(hit, tag).not.toBeNull();
         expect(hit?.tip).toMatch(/log2 fold change/);
+        expect(el.querySelector("[data-size-key]"), tag).not.toBeNull();
         console.log(
           `STRING scale, ${nodes} nodes, ${edges} edges, ${tag}: ` +
             `made in ${made.toFixed(0)} ms, first labels at ` +

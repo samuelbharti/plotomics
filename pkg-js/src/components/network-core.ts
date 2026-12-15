@@ -625,3 +625,240 @@ export function clearLabels(
   }
   return kept;
 }
+
+// ---------------------------------------------------------------------------
+// The size of the nodes, and its key
+// ---------------------------------------------------------------------------
+
+/**
+ * The key of the node sizes: the values it names, the radius of each in px
+ * at the view of the whole graph, and its title. The R and Python wrappers
+ * make it with the radii of the nodes (see {@link nodeSizeScale}).
+ */
+export interface NetworkSizeKey {
+  title: string | null;
+  values: number[];
+  radii: number[];
+}
+
+/**
+ * Round values for a key: `count` or so values of a step of 1, 2 or 5
+ * times a power of ten, from `lo` to `hi`, as R and Python find them. One
+ * value, `lo`, when `hi` is not above it.
+ */
+export function sizeBreaks(lo: number, hi: number, count = 4): number[] {
+  if (!(hi > lo)) return [lo];
+  const raw = (hi - lo) / count;
+  const power = 10 ** Math.floor(Math.log10(raw));
+  const e = raw / power;
+  const step =
+    power *
+    (e >= Math.sqrt(50)
+      ? 10
+      : e >= Math.sqrt(10)
+        ? 5
+        : e >= Math.sqrt(2)
+          ? 2
+          : 1);
+  const first = Math.ceil(lo / step - 1e-9);
+  const last = Math.floor(hi / step + 1e-9);
+  const out: number[] = [];
+  for (let k = first; k <= last; k += 1) {
+    out.push(Number((k * step).toPrecision(12)));
+  }
+  return out;
+}
+
+/**
+ * A radius for each value, on an area scale: the area of a node grows
+ * linearly with its value, from a radius of `range[0]` px at the lowest
+ * value to `range[1]` at the highest. All values alike take the radius of
+ * the middle area, and a missing or infinite value takes NaN, which the
+ * network draws at `defaultNodeSize`. With the radii comes the key: about
+ * four round values between the lowest and the highest, at a step of 1, 2
+ * or 5 times a power of ten, and their radii. R and Python map a `size_by`
+ * column the same way.
+ */
+export function nodeSizeScale(
+  values: ArrayLike<number>,
+  range: readonly [number, number],
+  title: string | null = null,
+): { radii: Float64Array; key: NetworkSizeKey } {
+  const [r0, r1] = range;
+  let lo = Number.POSITIVE_INFINITY;
+  let hi = Number.NEGATIVE_INFINITY;
+  for (let i = 0; i < values.length; i += 1) {
+    const v = values[i] as number;
+    if (!Number.isFinite(v)) continue;
+    if (v < lo) lo = v;
+    if (v > hi) hi = v;
+  }
+  const radii = new Float64Array(values.length).fill(Number.NaN);
+  if (!(lo <= hi)) return { radii, key: { title, values: [], radii: [] } };
+  const radius = (v: number) =>
+    hi > lo
+      ? Math.sqrt(r0 * r0 + ((r1 * r1 - r0 * r0) * (v - lo)) / (hi - lo))
+      : Math.sqrt((r0 * r0 + r1 * r1) / 2);
+  for (let i = 0; i < values.length; i += 1) {
+    const v = values[i] as number;
+    if (Number.isFinite(v)) radii[i] = radius(v);
+  }
+  const breaks = sizeBreaks(lo, hi);
+  return { radii, key: { title, values: breaks, radii: breaks.map(radius) } };
+}
+
+/**
+ * The entries of a size key that can be drawn, each a finite value with a
+ * radius above 0, and its title; null for none.
+ */
+export function sizeKeyEntries(
+  key: unknown,
+): { title: string | null; entries: { value: number; r: number }[] } | null {
+  if (!key || typeof key !== "object") return null;
+  const k = key as Partial<NetworkSizeKey>;
+  const values = Array.isArray(k.values) ? k.values : [];
+  const radii = Array.isArray(k.radii) ? k.radii : [];
+  const entries: { value: number; r: number }[] = [];
+  for (let i = 0; i < Math.min(values.length, radii.length); i += 1) {
+    const value = values[i];
+    const r = radii[i];
+    if (
+      typeof value === "number" &&
+      Number.isFinite(value) &&
+      typeof r === "number" &&
+      Number.isFinite(r) &&
+      r > 0
+    ) {
+      entries.push({ value, r });
+    }
+  }
+  if (!entries.length) return null;
+  const title = typeof k.title === "string" && k.title ? k.title : null;
+  return { title, entries };
+}
+
+/** A text of the size key, at its baseline, in px from the key's corner. */
+export interface SizeKeyText {
+  text: string;
+  x: number;
+  y: number;
+  /** The width of the text, in px. */
+  width: number;
+}
+
+/** The size key laid out: its title and a circle with a label per value. */
+export interface SizeKeyBox {
+  width: number;
+  height: number;
+  title: SizeKeyText | null;
+  dots: { cx: number; cy: number; r: number; label: SizeKeyText }[];
+}
+
+/** How the size key measures and fits its text. */
+export interface SizeKeyMeasure {
+  /** Text size, in px. */
+  size: number;
+  /** The width of `text`, in px, at `weight` ("" or "600"). */
+  width(text: string, weight: string): number;
+  /** `text` cut with an ellipsis to fit `maxWidth` px, or "" for no room. */
+  fit(text: string, maxWidth: number, weight: string): string;
+  /** A value as the key writes it. */
+  format(value: number): string;
+}
+
+/** Height of a line of text, for a text size, in px. */
+const lineHeight = (size: number) =>
+  Math.ceil(1.08 * size) + Math.ceil(0.26 * size);
+/** Gap between a circle and its label, in px. */
+const KEY_LABEL_GAP = 6;
+/** Gap between two rows of the key, or two entries on a line, in px. */
+const KEY_ROW_GAP = 4;
+const KEY_ENTRY_GAP = 12;
+
+/**
+ * Lay the size key out in `maxWidth` x `maxHeight` px. Upright, the title
+ * goes on its own line and each value under it on a row as tall as its
+ * circle, the circles centred on one line; flat, for a legend above or
+ * under the graph, the title and a colon go first on one line and the
+ * values after it. A value with no room is left out, and a key with no
+ * room for one value is empty: 0 x 0.
+ */
+export function layoutSizeKey(
+  key: { title: string | null; entries: { value: number; r: number }[] },
+  flat: boolean,
+  maxWidth: number,
+  maxHeight: number,
+  text: SizeKeyMeasure,
+): SizeKeyBox {
+  const empty: SizeKeyBox = { width: 0, height: 0, title: null, dots: [] };
+  const size = text.size;
+  const line = lineHeight(size);
+  const maxR = Math.max(...key.entries.map((e) => e.r));
+  // The baseline of a line of text centred on y.
+  const baseline = (y: number) => y + 0.35 * size;
+  const out: SizeKeyBox = { width: 0, height: 0, title: null, dots: [] };
+  if (flat) {
+    const rowH = Math.max(2 * maxR, line);
+    if (rowH > maxHeight) return empty;
+    const cy = rowH / 2;
+    let x = 0;
+    if (key.title) {
+      const t = text.fit(`${key.title}:`, maxWidth, "600");
+      if (t) {
+        const w = text.width(t, "600");
+        out.title = { text: t, x: 0, y: baseline(cy), width: w };
+        x = w + KEY_LABEL_GAP + 4;
+      }
+    }
+    for (const e of key.entries) {
+      const label = text.format(e.value);
+      const lw = text.width(label, "");
+      const w = 2 * e.r + KEY_LABEL_GAP + lw;
+      if (x + w > maxWidth) break;
+      out.dots.push({
+        cx: x + e.r,
+        cy,
+        r: e.r,
+        label: {
+          text: label,
+          x: x + 2 * e.r + KEY_LABEL_GAP,
+          y: baseline(cy),
+          width: lw,
+        },
+      });
+      out.width = x + w;
+      x += w + KEY_ENTRY_GAP;
+    }
+    out.height = rowH;
+    return out.dots.length ? out : empty;
+  }
+  let y = 0;
+  if (key.title) {
+    const t = text.fit(key.title, maxWidth, "600");
+    if (t && line <= maxHeight) {
+      const w = text.width(t, "600");
+      out.title = { text: t, x: 0, y: Math.ceil(1.08 * size), width: w };
+      out.width = w;
+      y = line + KEY_ROW_GAP;
+    }
+  }
+  const labelX = 2 * maxR + KEY_LABEL_GAP;
+  for (const e of key.entries) {
+    const rowH = Math.max(2 * e.r, line);
+    if (y + rowH > maxHeight) break;
+    const label = text.fit(text.format(e.value), maxWidth - labelX, "");
+    if (!label) break;
+    const cy = y + rowH / 2;
+    const lw = text.width(label, "");
+    out.dots.push({
+      cx: maxR,
+      cy,
+      r: e.r,
+      label: { text: label, x: labelX, y: baseline(cy), width: lw },
+    });
+    out.width = Math.max(out.width, labelX + lw);
+    out.height = y + rowH;
+    y += rowH + KEY_ROW_GAP;
+  }
+  return out.dots.length ? out : empty;
+}

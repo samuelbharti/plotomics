@@ -20,6 +20,9 @@
  * on a colour scale (`colormap`, `vmin`, `vmax`, `vcenter`, as the
  * embedding takes them) with a colour bar in place of the legend of the
  * groups, and a `nodeColor` per node gives each node a colour of its own.
+ * A `sizeKey`, such as the R and Python wrappers make for a node size that
+ * stands for a value (see `nodeSizeScale`), draws a key of the sizes
+ * beside the colour bar or the legend.
  * The labels of the nodes in `selectLabels`, such as the hubs of a gene
  * network, show at any zoom, placed clear of each other and of the other
  * labels. With a `linkGroup` the plot shares its selection and hover with
@@ -97,6 +100,8 @@ import {
   isDivergingRamp,
   MISSING_GREY,
   formatValue,
+  textWidth,
+  fitText,
   layoutRampLegend,
   drawRampLegend,
   linearRampTicks,
@@ -149,6 +154,10 @@ import {
   runForceAtlas2,
   sameLayoutData,
   valueColours,
+  type NetworkSizeKey,
+  type SizeKeyBox,
+  layoutSizeKey,
+  sizeKeyEntries,
 } from "./network-core.js";
 
 // Re-export the pure helpers so consumers (and lib/index.ts) get the whole
@@ -175,6 +184,9 @@ export {
   runForceAtlas2,
   sameLayoutData,
   valueColours,
+  type NetworkSizeKey,
+  nodeSizeScale,
+  sizeBreaks,
 } from "./network-core.js";
 
 export interface NetworkOptions extends TitleOptions {
@@ -276,6 +288,18 @@ export interface NetworkOptions extends TitleOptions {
    */
   selectLabels: string[] | null;
   /**
+   * A key of the node sizes, for a node size that stands for a value, such
+   * as the number of partners of a gene: `{ title, values, radii }`, each
+   * value with the radius in px a node of that value has at the view of
+   * the whole graph (nodes grow as the view zooms in). The key goes where
+   * `legendPosition` puts the legend: under the colour bar or the legend
+   * at the right, or beside it above or under the graph, on a line of its
+   * own when there is no room beside it. `nodeSizeScale` makes the radii
+   * of the `size` column and the key from a value per node, as the R and
+   * Python wrappers do for `size_by`. `null` (the default) draws none.
+   */
+  sizeKey: NetworkSizeKey | null;
+  /**
    * The link group of the plot. Plots in one group share a selection and a
    * hover: genes selected in a linked volcano keep their colour here and
    * the rest of the graph fades, the gene hovered there is circled here,
@@ -332,6 +356,7 @@ export const defaultNetworkOptions: NetworkOptions = {
   vcenter: null,
   legendTitle: null,
   selectLabels: null,
+  sizeKey: null,
   linkGroup: null,
   linkKey: null,
   linkChannels: [...DEFAULT_LINK_CHANNELS],
@@ -374,6 +399,12 @@ const LEGEND_PAD = 8;
 const LEGEND_GAP = 8;
 /** The largest share of the height that a legend above or below takes. */
 const LEGEND_ROW_SHARE = 0.2;
+/** Gap between the colour bar or the legend and the size key, in px. */
+const KEY_GAP = 14;
+/** Gap between the legend and the size key beside it on a line, in px. */
+const BAND_KEY_GAP = 20;
+/** Gap between the legend and the size key on a line under it, in px. */
+const BAND_ROW_GAP = 6;
 /** The legend key of the nodes with no group. */
 const MISSING_KEY = "";
 /** Share of the theme foreground in the default edge colour. */
@@ -1036,6 +1067,11 @@ const createUntitled: PlotomicsFactory<NetworkOptions, NetworkInstance> = (
   });
   /** The colour bar of the node values, laid out for now; null for none. */
   let rampBox: RampLegendBox | null = null;
+  /** The size key, laid out, and its top left corner; null for none. */
+  let sizeBox: SizeKeyBox | null = null;
+  let sizeAt: [number, number] = [0, 0];
+  /** The top left corner of the colour bar or the legend. */
+  let legendAt: [number, number] = [0, 0];
   /** The id of the gradient of the colour bar, unique on the page. */
   const rampId = uniqueId("plotomics-network-ramp");
   /** The outline of the node the link group hovers, over the graph. */
@@ -1737,9 +1773,10 @@ const createUntitled: PlotomicsFactory<NetworkOptions, NetworkInstance> = (
   /**
    * The colour bar of the node values, laid out for the plot box of now,
    * where the legend goes, or null for none: with no value column, or with
-   * no room for a bar. It takes the room a legend of the groups takes.
+   * no room for a bar. It takes the room a legend of the groups takes. At
+   * the right it leaves `reserve` px under it, for the size key.
    */
-  function layoutValueLegend(): RampLegendBox | null {
+  function layoutValueLegend(reserve = 0): RampLegendBox | null {
     const position = legendPosition();
     if (position === "none" || legendKind() !== "ramp") return null;
     if (!(width > 0 && height > 0)) return null;
@@ -1758,7 +1795,7 @@ const createUntitled: PlotomicsFactory<NetworkOptions, NetworkInstance> = (
         ? Math.floor(width * MAX_LEGEND_SHARE) - 2 * LEGEND_PAD
         : width,
       maxHeight: right
-        ? height - LEGEND_PAD / 2
+        ? height - LEGEND_PAD / 2 - reserve
         : Math.floor(height * LEGEND_ROW_SHARE),
       theme,
     });
@@ -1809,17 +1846,96 @@ const createUntitled: PlotomicsFactory<NetworkOptions, NetworkInstance> = (
    * room, and draw the legend.
    */
   function layout() {
-    rampBox = layoutValueLegend();
+    const position = legendPosition();
+    const key =
+      position === "none" || !(width > 0 && height > 0)
+        ? null
+        : sizeKeyEntries(opts.sizeKey);
+    // At the right the colour bar leaves room under it for the size key,
+    // when both fit; with room for one, the bar stays and the key goes.
+    let reserve = 0;
+    if (key && position === "right") {
+      const k = layoutSizeKey(
+        key,
+        false,
+        Math.floor(width * MAX_LEGEND_SHARE) - 2 * LEGEND_PAD,
+        height - LEGEND_PAD,
+        keyText(),
+      );
+      // The bar rounds its height up to a whole px: one px more keeps the
+      // last row of the key.
+      if (k.width > 0) {
+        reserve = Math.ceil(k.height) + 1 + KEY_GAP + LEGEND_PAD / 2;
+      }
+    }
+    rampBox = layoutValueLegend(reserve);
+    if (!rampBox && reserve > 0) rampBox = layoutValueLegend();
     legendBox = rampBox ? null : layoutGroupLegend();
     const box = rampBox ?? legendBox;
+    sizeBox = null;
     let top = 0;
     let w = width;
     let h = height;
-    if (box?.position === "right") w = width - box.width - 2 * LEGEND_PAD;
-    else if (box?.position === "top") {
-      top = box.height + LEGEND_GAP;
-      h = height - top;
-    } else if (box?.position === "bottom") h = height - box.height - LEGEND_GAP;
+    if (position === "right" && (box || key)) {
+      // One column at the right: the colour bar or the legend, and the size
+      // key under it, both from the left edge of the column.
+      const above = box ? box.height + KEY_GAP : 0;
+      if (key) {
+        const k = layoutSizeKey(
+          key,
+          false,
+          Math.floor(width * MAX_LEGEND_SHARE) - 2 * LEGEND_PAD,
+          height - LEGEND_PAD - above,
+          keyText(),
+        );
+        if (k.width > 0) sizeBox = k;
+      }
+      const column = Math.max(box?.width ?? 0, sizeBox?.width ?? 0);
+      const x = width - LEGEND_PAD - column;
+      legendAt = [x, LEGEND_PAD / 2];
+      sizeAt = [x, LEGEND_PAD / 2 + above];
+      if (column > 0) w = width - column - 2 * LEGEND_PAD;
+    } else if (position === "top" || position === "bottom") {
+      // A band: the colour bar or the legend, and the size key beside it on
+      // its line, or on a line of its own under it when the line has no
+      // room for all of the key.
+      const maxH = Math.floor(height * LEGEND_ROW_SHARE);
+      let keyAt: [number, number] = [0, 0];
+      if (key) {
+        const after = box ? box.width + BAND_KEY_GAP : 0;
+        const whole = layoutSizeKey(
+          key,
+          true,
+          Number.POSITIVE_INFINITY,
+          maxH,
+          keyText(),
+        ).width;
+        if (!box || after + whole <= width) {
+          const k = layoutSizeKey(key, true, width - after, maxH, keyText());
+          if (k.width > 0) {
+            sizeBox = k;
+            keyAt = [after, 0];
+          }
+        } else {
+          const k = layoutSizeKey(key, true, width, maxH, keyText());
+          if (k.width > 0) {
+            sizeBox = k;
+            keyAt = [0, box.height + BAND_ROW_GAP];
+          }
+        }
+      }
+      const band = Math.max(
+        box?.height ?? 0,
+        sizeBox ? keyAt[1] + sizeBox.height : 0,
+      );
+      const y0 = position === "top" ? 0 : height - band;
+      legendAt = [0, y0];
+      sizeAt = [keyAt[0], y0 + keyAt[1]];
+      if (band > 0 && position === "top") {
+        top = band + LEGEND_GAP;
+        h = height - top;
+      } else if (band > 0) h = height - band - LEGEND_GAP;
+    }
     area = { top, width: Math.max(0, w), height: Math.max(0, h) };
     host.style.top = `${area.top}px`;
     host.style.width = `${area.width}px`;
@@ -1839,38 +1955,71 @@ const createUntitled: PlotomicsFactory<NetworkOptions, NetworkInstance> = (
     legendShown?.element.remove();
     legendShown = null;
     while (svg.firstChild) svg.removeChild(svg.firstChild);
+    const [x, y] = legendAt;
     if (rampBox) {
-      const bar = rampBox;
-      drawRampLegend(svg, bar, {
-        x: bar.position === "right" ? width - LEGEND_PAD - bar.width : 0,
-        y:
-          bar.position === "right"
-            ? LEGEND_PAD / 2
-            : bar.position === "top"
-              ? 0
-              : height - bar.height,
-        id: rampId,
+      drawRampLegend(svg, rampBox, { x, y, id: rampId });
+    } else if (legendBox) {
+      legendShown = drawLegend(svg, legendBox, {
+        x,
+        y,
+        active: emphasis.active,
+        onHover: (key) => emphasis.hover(key),
+        onClick: (key) => emphasis.click(key),
       });
-      hideUnreadableColours(el, theme, svg);
-      return;
     }
-    const box = legendBox;
-    if (!box) return;
-    const x = box.position === "right" ? width - LEGEND_PAD - box.width : 0;
-    const y =
-      box.position === "right"
-        ? LEGEND_PAD / 2
-        : box.position === "top"
-          ? 0
-          : height - box.height;
-    legendShown = drawLegend(svg, box, {
-      x,
-      y,
-      active: emphasis.active,
-      onHover: (key) => emphasis.hover(key),
-      onClick: (key) => emphasis.click(key),
-    });
+    drawSizeKey();
     hideUnreadableColours(el, theme, svg);
+  }
+
+  /** How the size key measures, fits and writes its text. */
+  function keyText() {
+    const size = textSizes(theme).label;
+    return {
+      size,
+      width: (s: string, weight: string) =>
+        textWidth(s, size, theme.fontFamily, weight),
+      fit: (s: string, max: number, weight: string) =>
+        fitText(s, max, size, theme.fontFamily, weight),
+      format: formatValue,
+    };
+  }
+
+  /**
+   * Draw the size key at its corner: the title in semibold muted text, as
+   * the colour bar's, and each circle and its value in the muted colour.
+   */
+  function drawSizeKey() {
+    const key = sizeBox;
+    if (!key) return;
+    const size = textSizes(theme).label;
+    const g = document.createElementNS(SVG_NS, "g");
+    g.setAttribute("data-size-key", "");
+    g.setAttribute("transform", `translate(${sizeAt[0]} ${sizeAt[1]})`);
+    const text = (t: { text: string; x: number; y: number }, weight = "") => {
+      const node = document.createElementNS(SVG_NS, "text");
+      node.setAttribute("x", String(t.x));
+      node.setAttribute("y", String(t.y));
+      node.setAttribute("fill", theme.muted);
+      node.setAttribute("font-family", theme.fontFamily);
+      node.setAttribute("font-size", String(size));
+      if (weight) node.setAttribute("font-weight", weight);
+      node.textContent = t.text;
+      return node;
+    };
+    if (key.title) g.appendChild(text(key.title, "600"));
+    for (const d of key.dots) {
+      const c = document.createElementNS(SVG_NS, "circle");
+      c.setAttribute("cx", String(d.cx));
+      c.setAttribute("cy", String(d.cy));
+      c.setAttribute("r", String(d.r));
+      c.setAttribute("fill", theme.muted);
+      c.setAttribute("fill-opacity", "0.35");
+      c.setAttribute("stroke", theme.muted);
+      c.setAttribute("stroke-width", "1");
+      g.appendChild(c);
+      g.appendChild(text(d.label));
+    }
+    svg.appendChild(g);
   }
 
   /** The legend key of a node's group: MISSING_KEY for none. */

@@ -23,6 +23,10 @@ import type { IgvOptions } from "../src/components/igv-config.js";
 import type { KmOptions } from "../src/components/km.js";
 import type { LollipopOptions } from "../src/components/lollipop.js";
 import type { NetworkOptions } from "../src/components/network.js";
+import {
+  type NetworkSizeKey,
+  nodeSizeScale,
+} from "../src/components/network-core.js";
 import type { OncoplotOptions } from "../src/components/oncoplot.js";
 import type { ProfileOptions } from "../src/components/profile.js";
 import type { SpatialOptions } from "../src/components/spatial.js";
@@ -662,9 +666,10 @@ export function airwayClustermap(a: Airway): Plot<ClustermapOptions> {
 
 /**
  * A STRING network of `genes` for the network component: the genes with
- * at least one partner, coloured by `lfc`, with a node radius that grows
- * with the number of partners and edges as wide as their score. The
- * `hubs` genes with the most partners keep their labels at every zoom.
+ * at least one partner, coloured by `lfc`, with a node area that grows
+ * with the number of partners, from a radius of 3 px to 12, a key of
+ * those sizes, and edges as wide as their score. The `hubs` genes with the
+ * most partners keep their labels at every zoom.
  */
 function stringGraph(
   genes: readonly string[],
@@ -672,7 +677,12 @@ function stringGraph(
   edges: StringEdges,
   scoreScale: number,
   hubs: number,
-): { data: PlotomicsData; hubs: string[]; nodes: number } {
+): {
+  data: PlotomicsData;
+  hubs: string[];
+  nodes: number;
+  sizeKey: NetworkSizeKey;
+} {
   const degree = new Int32Array(genes.length);
   for (const i of edges.a) degree[i] = (degree[i] as number) + 1;
   for (const i of edges.b) degree[i] = (degree[i] as number) + 1;
@@ -686,12 +696,17 @@ function stringGraph(
     )
     .slice(0, hubs)
     .map(name);
+  const sizes = nodeSizeScale(
+    keep.map((i) => degree[i] as number),
+    [3, 12],
+    "STRING partners",
+  );
   return {
     data: {
       columns: {
         id: keep.map(name),
         value: keep.map(lfc),
-        size: keep.map((i) => 2.5 + 1.2 * Math.sqrt(degree[i] as number)),
+        size: sizes.radii,
         source: edges.a.map(name),
         target: edges.b.map(name),
         weight: edges.score.map((s) => s / scoreScale),
@@ -699,6 +714,7 @@ function stringGraph(
     },
     hubs: top,
     nodes: keep.length,
+    sizeKey: sizes.key,
   };
 }
 
@@ -722,6 +738,7 @@ export function stringNetwork(s: StringNet, a: Airway): Plot<NetworkOptions> {
       vmax: 4,
       legendTitle: "log2 fold change",
       selectLabels: g.hubs,
+      sizeKey: g.sizeKey,
       labelThreshold: 6,
       title: "STRING network of the dexamethasone genes",
       subtitle: `airway, ${count(g.nodes)} genes at adjusted p < ${s.padj} and |log2 FC| \u2265 ${s.lfc} with a STRING ${s.version} partner at score \u2265 ${s.requiredScore / 1000}`,
@@ -1357,6 +1374,7 @@ export function stringScale(s: StringScale): Plot<NetworkOptions> {
       vmax: 3,
       legendTitle: "log2 fold change",
       selectLabels: g.hubs,
+      sizeKey: g.sizeKey,
       iterations: 150,
       title: `Scale test: STRING network of ${count(g.nodes)} genes, ${count(s.edges.a.length)} edges`,
       subtitle: `airway genes at adjusted p < ${s.padj} with a STRING ${s.version} partner at score \u2265 ${s.requiredScore / 1000}, from the bulk links file`,

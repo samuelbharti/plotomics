@@ -15,6 +15,10 @@ import {
   edgeWidths,
   nodeValues,
   valueColours,
+  layoutSizeKey,
+  nodeSizeScale,
+  sizeBreaks,
+  sizeKeyEntries,
 } from "../src/components/network-core.js";
 import type { PlotomicsData } from "../src/core/index.js";
 
@@ -664,5 +668,131 @@ describe("network labels clear of taken boxes", () => {
     // One a little away from it: the gap keeps 2 px between them.
     expect(clearLabels(labels, 2, [box(141, 0)])).toEqual([0, 2]);
     expect(clearLabels(labels, 2, [box(143, 0)])).toEqual([0, 1, 2]);
+  });
+});
+
+describe("node sizes for a value, and their key", () => {
+  it("finds round values for the key, as R and Python do", () => {
+    expect(sizeBreaks(1, 37)).toEqual([10, 20, 30]);
+    expect(sizeBreaks(0, 1)).toEqual([0, 0.2, 0.4, 0.6, 0.8, 1]);
+    expect(sizeBreaks(3, 1200)).toEqual([200, 400, 600, 800, 1000, 1200]);
+    expect(sizeBreaks(5, 5)).toEqual([5]);
+  });
+
+  it("grows the area of a node linearly with its value, over the range", () => {
+    const { radii, key } = nodeSizeScale(
+      [1, 37, Number.NaN, 19],
+      [3, 12],
+      "partners",
+    );
+    expect(radii[0]).toBeCloseTo(3, 12);
+    expect(radii[1]).toBeCloseTo(12, 12);
+    expect(Number.isNaN(radii[2] as number)).toBe(true);
+    // Half way in value is half way in area.
+    expect((radii[3] as number) ** 2).toBeCloseTo((9 + 144) / 2, 10);
+    expect(key.title).toBe("partners");
+    expect(key.values).toEqual([10, 20, 30]);
+    expect(key.radii[0] as number).toBeCloseTo(
+      Math.sqrt(9 + (135 * 9) / 36),
+      12,
+    );
+    // Values alike take the middle area; no value takes no key.
+    const same = nodeSizeScale([4, 4], [3, 12]);
+    expect(Array.from(same.radii)).toEqual([Math.sqrt(76.5), Math.sqrt(76.5)]);
+    expect(same.key.values).toEqual([4]);
+    expect(nodeSizeScale([Number.NaN], [3, 12]).key.values).toEqual([]);
+  });
+
+  it("draws only the entries of a key with a finite value and a radius", () => {
+    expect(sizeKeyEntries(null)).toBeNull();
+    expect(sizeKeyEntries({ title: "a", values: [1], radii: [0] })).toBeNull();
+    expect(
+      sizeKeyEntries({
+        title: "",
+        values: [1, 2, null, 4],
+        radii: [3, null, 5, 6],
+      }),
+    ).toEqual({
+      title: null,
+      entries: [
+        { value: 1, r: 3 },
+        { value: 4, r: 6 },
+      ],
+    });
+  });
+
+  const text = {
+    size: 12,
+    width: (s: string) => s.length * 7,
+    fit: (s: string, max: number) => (s.length * 7 <= max ? s : ""),
+    format: (v: number) => String(v),
+  };
+  const key = {
+    title: "partners",
+    entries: [
+      { value: 10, r: 5 },
+      { value: 20, r: 7 },
+      { value: 30, r: 9 },
+    ],
+  };
+  type Box = { left: number; right: number; top: number; bottom: number };
+  const disjoint = (a: Box, b: Box) =>
+    a.right <= b.left ||
+    b.right <= a.left ||
+    a.bottom <= b.top ||
+    b.bottom <= a.top;
+
+  it("lays the key out upright, each row clear of the next, inside its room", () => {
+    const k = layoutSizeKey(key, false, 120, 400, text);
+    expect(k.title?.text).toBe("partners");
+    expect(k.dots.map((d) => d.label.text)).toEqual(["10", "20", "30"]);
+    const boxes: Box[] = [];
+    for (const d of k.dots) {
+      boxes.push({
+        left: d.cx - d.r,
+        right: d.cx + d.r,
+        top: d.cy - d.r,
+        bottom: d.cy + d.r,
+      });
+      boxes.push({
+        left: d.label.x,
+        right: d.label.x + d.label.width,
+        top: d.label.y - 12,
+        bottom: d.label.y + 3,
+      });
+      expect(d.cx).toBe(9);
+      expect(d.label.x).toBeGreaterThan(d.cx + d.r);
+    }
+    for (let i = 0; i < boxes.length; i += 1) {
+      for (let j = i + 1; j < boxes.length; j += 1) {
+        expect(disjoint(boxes[i] as Box, boxes[j] as Box)).toBe(true);
+      }
+      expect((boxes[i] as Box).right).toBeLessThanOrEqual(k.width);
+      expect((boxes[i] as Box).bottom).toBeLessThanOrEqual(k.height + 0.5);
+    }
+    expect(k.width).toBeLessThanOrEqual(120);
+    // A short room keeps the first rows, and none is empty.
+    expect(layoutSizeKey(key, false, 120, 40, text).dots.length).toBe(1);
+    expect(layoutSizeKey(key, false, 120, 10, text)).toEqual({
+      width: 0,
+      height: 0,
+      title: null,
+      dots: [],
+    });
+  });
+
+  it("lays the key out flat on one line, the entries in order and clear of each other", () => {
+    const k = layoutSizeKey(key, true, 400, 40, text);
+    expect(k.title?.text).toBe("partners:");
+    expect(k.height).toBe(18);
+    let right = (k.title?.x ?? 0) + (k.title?.width ?? 0);
+    for (const d of k.dots) {
+      expect(d.cx - d.r).toBeGreaterThan(right);
+      expect(d.label.x).toBeGreaterThan(d.cx + d.r);
+      right = d.label.x + d.label.width;
+    }
+    expect(right).toBe(k.width);
+    // A narrow line keeps the entries that fit.
+    expect(layoutSizeKey(key, true, 120, 40, text).dots.length).toBe(1);
   });
 });
