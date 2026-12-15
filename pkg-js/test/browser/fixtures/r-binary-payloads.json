@@ -1505,7 +1505,8 @@
         "directed": false,
         "showLegend": true,
         "boundedView": true,
-        "legendPosition": "right"
+        "legendPosition": "right",
+        "colormap": "viridis"
       }
     },
     "binary": {
@@ -1596,7 +1597,8 @@
         "directed": false,
         "showLegend": true,
         "boundedView": true,
-        "legendPosition": "right"
+        "legendPosition": "right",
+        "colormap": "viridis"
       },
       "buffer": "AADYPgAAwL0AALA+AACAvQAAxD8AALS/AADgPgAAkD8AAIi+AACUvwAAVD8AAKi+AAAwPgAAVL8AAAg/AADIvgAA4D4AADC/AABUvwAAeD8AABFAAABkPwAA4j8AAIg+AAAeQQBAHkEAgIRAAIDmQAAAHUEAAP9AAAAJQAAApEAAALxAAADcQACA8EAAAAZAAADyPwAAHUAAABdAAADYPgAAcD4AAKA/AABAPgAAMD8AAMw/AADgPwAAnj8AAAQ/AAAsPwAATD8AADRAAADmPwAA7j8AAPg/AAAMQAAADUA=",
       "schema": {

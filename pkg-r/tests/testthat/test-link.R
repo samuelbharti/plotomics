@@ -147,3 +147,24 @@ test_that("bad link arguments stop with a clear message", {
     fixed = TRUE
   )
 })
+
+test_that("link_plots() takes a network, keyed by its node ids or by `by`", {
+  genes <- data.frame(x = c(2, -1.5), y = c(8, 3), label = c("JUN", "FOS"))
+  nodes <- data.frame(id = c("n1", "n2"))
+  edges <- data.frame(source = "n1", target = "n2")
+  linked <- link_plots(volcano(genes), network(nodes, edges))
+  expect_identical(
+    linked[[2]]$x$options$linkGroup, linked[[1]]$x$options$linkGroup
+  )
+  expect_null(linked[[2]]$x$options$linkKey)
+  linked <- link_plots(
+    volcano(genes), network(nodes, edges),
+    by = list(NULL, c("JUN", "FOS"))
+  )
+  expect_identical(linked[[2]]$x$data$columns$key, c("JUN", "FOS"))
+  expect_identical(linked[[2]]$x$options$linkKey, "key")
+  expect_error(
+    link_plots(network(nodes, edges), by = list("JUN")),
+    "one key per row of the plot's data: 2 rows, 1 keys", fixed = TRUE
+  )
+})

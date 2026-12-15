@@ -10,18 +10,30 @@
 #' fades the rest of the graph and keeps the node, its neighbors and their
 #' edges in full colour, and zoom and pan use sigma's camera. When the nodes
 #' have groups, a legend of the groups sits where `legend_position` puts it.
+#' A numeric `value` column, such as a log2 fold change, colours the nodes on
+#' a colour scale with a colour bar in place of that legend, and a `color`
+#' column gives each node a colour of its own. The labels of the nodes named
+#' in `select_labels`, such as the hubs of a gene network, show at any zoom.
 #' Node labels have a halo in the theme background colour, so they stay
 #' readable over edges and other nodes. In a Shiny app, clicking a node sets
 #' `input$<id>_selected` to the clicked node id, and clicking the empty canvas
-#' clears it.
+#' clears it. With a `link_group`, or through [link_plots()], a gene selected
+#' in a linked volcano stands out in the network, and a node clicked in the
+#' network is selected in the volcano.
 #'
 #' @param nodes A data frame of nodes, with an `id` column (coerced to
 #'   character). Optional columns are `x` and `y` (precomputed coordinates),
 #'   `size` (node radius in px), `group` (categorical, mapped to a palette
-#'   color) and `label` (display name, `id` by default). A factor `group` fixes
-#'   the order of the legend and the colours to its levels, and keeps unused
-#'   levels in the legend, the way `drop = FALSE` does in ggplot2. Other groups
-#'   go in the order the nodes have them.
+#'   color), `label` (display name, `id` by default), `value` (numeric, mapped
+#'   to a colour scale, see `colormap`) and `color` (a colour per node, any
+#'   CSS or R colour). A factor `group` fixes the order of the legend and the
+#'   colours to its levels, and keeps unused levels in the legend, the way
+#'   `drop = FALSE` does in ggplot2. Other groups go in the order the nodes
+#'   have them. A node takes its colour from `color`, else from `value`, else
+#'   from `group`; a node with `NA` in `value` is grey, with an "NA" entry
+#'   under the colour bar. With a `value` column the colour bar takes the
+#'   place of the legend of the groups, and with a `color` column and no
+#'   `value` column there is no legend.
 #' @param edges A data frame of edges with columns `source` and `target` holding
 #'   node ids, an optional numeric `weight` column, and an optional `color`
 #'   column giving a per-edge color (edges without one take
@@ -71,6 +83,32 @@
 #'   resize the widget or render it again.
 #' @param width,height Widget dimensions (any valid CSS size).
 #' @param element_id Optional explicit DOM id.
+#' @param colormap Colour scale of the `value` column of `nodes`:
+#'   `"viridis"` (the default) or `"ltc"`, or the diverging `"rdbu"` and
+#'   `"ltcdiv"`, whose neutral middle sits at `vcenter`. Without a `value`
+#'   column it changes nothing.
+#' @param vmin,vmax Low and high ends of the colour range of `value`. `NULL`
+#'   (the default) takes the range of the values, and with a diverging
+#'   colormap a range symmetric about `vcenter`. A value past an end takes
+#'   the colour of that end.
+#' @param vcenter The value a diverging colormap puts at its neutral middle.
+#'   The automatic range is symmetric about it, and a `vmin` or `vmax` given
+#'   alone is mirrored about it. `NULL` (the default) is 0.
+#' @param legend_title Title of the legend: of the colour bar of `value`,
+#'   `"value"` when `NULL` (the default), or of the legend of the groups,
+#'   none when `NULL`. The tooltip names the value of a node by it too.
+#' @param select_labels Optional character vector of node ids whose labels
+#'   always show, such as the hubs of a gene network: at any zoom and
+#'   whatever `label_threshold`, while the node is on screen. Each label sits
+#'   next to its node, or a little away from it with a leader line, clear of
+#'   the other labels. Meant for a few dozen nodes.
+#' @param link_group Name of a link group: a selection or hover in this plot
+#'   then shows in the other plots of the group, as [link_plots()] describes.
+#'   A click on a node selects it, and a click on the empty canvas clears the
+#'   selection. `NULL` (the default) links the plot to none.
+#' @param link_key Name of the column of `nodes` whose values match marks
+#'   across linked plots, such as gene symbols. `NULL` (the default) takes
+#'   the node `id`.
 #' @param legend_position Where the legend of the node groups goes:
 #'   `"right"`, the default, in a column right of the graph; `"top"`, in a row
 #'   above it; `"bottom"`, in a row under it; or `"none"`, which draws no
@@ -111,12 +149,29 @@ network <- function(nodes,
                     width = NULL,
                     height = NULL,
                     element_id = NULL,
+                    colormap = c("viridis", "rdbu", "ltc", "ltcdiv"),
+                    vmin = NULL,
+                    vmax = NULL,
+                    vcenter = NULL,
+                    legend_title = NULL,
+                    select_labels = NULL,
+                    link_group = NULL,
+                    link_key = NULL,
                     legend_position = "right",
                     title = NULL,
                     subtitle = NULL,
                     caption = NULL) {
   if (!is.data.frame(nodes)) {
     stop("`nodes` must be a data frame.", call. = FALSE)
+  }
+  colormap <- match.arg(colormap)
+  vmin <- bv_optional_number(vmin, "vmin")
+  vmax <- bv_optional_number(vmax, "vmax")
+  vcenter <- bv_optional_number(vcenter, "vcenter")
+  if (!is.null(legend_title) &&
+    (!is.character(legend_title) || length(legend_title) != 1L ||
+      is.na(legend_title))) {
+    stop("`legend_title` has to be a single string, or NULL.", call. = FALSE)
   }
   if (!is.data.frame(edges)) {
     stop("`edges` must be a data frame.", call. = FALSE)
@@ -193,10 +248,22 @@ network <- function(nodes,
   if (!is.null(edges[["color"]])) {
     columns$color <- bv_colour(as.character(edges[["color"]]))
   }
+  if (!is.null(nodes[["value"]])) {
+    # A missing value stays NA: the node is grey, with an "NA" entry under
+    # the colour bar.
+    value <- bv_require_numeric(nodes[["value"]], "value")
+    bv_check_finite(value, "value")
+    columns$value <- value
+  }
+  keys <- bv_link_key_column(nodes, link_key)
+  if (!is.null(keys)) columns$key <- keys
 
   meta <- list()
   if (!is.null(nodes[["label"]])) {
     meta$nodeLabels <- as.character(nodes[["label"]])
+  }
+  if (!is.null(nodes[["color"]])) {
+    meta$nodeColor <- bv_colour(as.character(nodes[["color"]]))
   }
   if (!is.null(nodes[["group"]])) {
     meta$nodeGroup <- as.character(nodes[["group"]])
@@ -217,8 +284,17 @@ network <- function(nodes,
     directed = directed,
     showLegend = show_legend,
     boundedView = bounded_view,
-    legendPosition = legend_position
+    legendPosition = legend_position,
+    colormap = colormap
   )
+  options$vmin <- vmin
+  options$vmax <- vmax
+  options$vcenter <- vcenter
+  options$legendTitle <- legend_title
+  select_labels <- bv_network_labels(select_labels, id)
+  if (!is.null(select_labels)) options$selectLabels <- select_labels
+  if (!is.null(keys)) options$linkKey <- "key"
+  options$linkGroup <- bv_link_group(link_group)
   if (!is.null(default_edge_color)) {
     # An R colour name CSS lacks, such as "grey85", goes as hex.
     options$defaultEdgeColor <- bv_colour(
@@ -236,9 +312,37 @@ network <- function(nodes,
     meta = meta,
     options = options,
     width = width, height = height, element_id = element_id,
-    array_meta = c("nodeLabels", "nodeGroup", "nodeGroupLevels"),
-    array_options = "palette"
+    array_meta = c("nodeLabels", "nodeGroup", "nodeGroupLevels", "nodeColor"),
+    array_options = c("palette", "selectLabels")
   )
+}
+
+#' Check the nodes `select_labels` names
+#'
+#' @param select_labels The argument: `NULL`, or a character vector or factor.
+#' @param id The node ids, as text.
+#' @return `NULL`, or the ids named that `id` has, each once.
+#' @keywords internal
+#' @noRd
+bv_network_labels <- function(select_labels, id) {
+  if (is.null(select_labels)) {
+    return(NULL)
+  }
+  if (!(is.character(select_labels) || is.factor(select_labels))) {
+    stop("`select_labels` has to be a character vector of node ids.",
+      call. = FALSE
+    )
+  }
+  wanted <- unique(as.character(select_labels))
+  wanted <- wanted[!is.na(wanted)]
+  absent <- setdiff(wanted, id)
+  if (length(absent) > 0L) {
+    warning(sprintf(
+      "`select_labels` names %d node(s) not in the `id` column: %s.",
+      length(absent), paste(utils::head(absent, 10L), collapse = ", ")
+    ), call. = FALSE)
+  }
+  intersect(wanted, id)
 }
 
 #' Shiny bindings for network

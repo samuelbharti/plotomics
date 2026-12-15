@@ -241,3 +241,73 @@ test_that("network() sends legend_position, and a bad one is an error", {
     c("legend_position", "title", "subtitle", "caption")
   )
 })
+
+test_that("network() sends a value and a colour per node", {
+  nodes <- data.frame(
+    id = c("a", "b", "c"),
+    value = c(1.5, NA, -2),
+    color = c("#ff0000", NA, "grey40"),
+    stringsAsFactors = FALSE
+  )
+  edges <- data.frame(source = "a", target = "b", stringsAsFactors = FALSE)
+  expect_warning(
+    w <- network(nodes, edges,
+      colormap = "rdbu", vmax = 3, legend_title = "log2 fold change"
+    ),
+    "`value` has 1 value\\(s\\) that are missing"
+  )
+  expect_equal(w$x$data$columns$value, c(1.5, NA, -2))
+  # An R colour name CSS lacks goes as hex; a missing colour stays NA.
+  expect_equal(w$x$data$meta$nodeColor, c("#ff0000", NA, "#666666"))
+  expect_equal(w$x$options$colormap, "rdbu")
+  expect_equal(w$x$options$vmax, 3)
+  expect_null(w$x$options$vmin)
+  expect_equal(w$x$options$legendTitle, "log2 fold change")
+})
+
+test_that("network() checks its colour options", {
+  nodes <- data.frame(id = c("a", "b"), stringsAsFactors = FALSE)
+  edges <- data.frame(source = "a", target = "b", stringsAsFactors = FALSE)
+  expect_error(network(nodes, edges, colormap = "magma"), "should be one of")
+  expect_error(network(nodes, edges, vmin = NA), "single finite number")
+  expect_error(
+    network(nodes, edges, legend_title = 3), "`legend_title` has to be"
+  )
+  expect_error(
+    network(transform(nodes, value = c("x", "y")), edges),
+    "`value` must be numeric"
+  )
+})
+
+test_that("network() select_labels names node ids", {
+  nodes <- data.frame(id = c("JUN", "FOS", "MYC"), stringsAsFactors = FALSE)
+  edges <- data.frame(source = "JUN", target = "FOS", stringsAsFactors = FALSE)
+  w <- network(nodes, edges, select_labels = c("JUN", "MYC", "JUN", NA))
+  expect_equal(w$x$options$selectLabels, c("JUN", "MYC"))
+  expect_warning(
+    w <- network(nodes, edges, select_labels = c("JUN", "TP53")),
+    "names 1 node\\(s\\) not in the `id` column: TP53"
+  )
+  expect_equal(w$x$options$selectLabels, "JUN")
+  expect_error(
+    network(nodes, edges, select_labels = 1:2), "character vector of node ids"
+  )
+  expect_null(network(nodes, edges)$x$options$selectLabels)
+})
+
+test_that("network() takes a link group and a link key", {
+  nodes <- data.frame(
+    id = c("n1", "n2"), gene = c("JUN", "FOS"), stringsAsFactors = FALSE
+  )
+  edges <- data.frame(source = "n1", target = "n2", stringsAsFactors = FALSE)
+  w <- network(nodes, edges, link_group = "genes", link_key = "gene")
+  expect_equal(w$x$options$linkGroup, "genes")
+  expect_equal(w$x$options$linkKey, "key")
+  expect_equal(w$x$data$columns$key, c("JUN", "FOS"))
+  w <- network(nodes, edges)
+  expect_null(w$x$options$linkGroup)
+  expect_null(w$x$options$linkKey)
+  expect_error(
+    network(nodes, edges, link_key = "symbol"), "which `data` does not have"
+  )
+})

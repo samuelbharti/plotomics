@@ -21,6 +21,14 @@ network(
   width = NULL,
   height = NULL,
   element_id = NULL,
+  colormap = c("viridis", "rdbu", "ltc", "ltcdiv"),
+  vmin = NULL,
+  vmax = NULL,
+  vcenter = NULL,
+  legend_title = NULL,
+  select_labels = NULL,
+  link_group = NULL,
+  link_key = NULL,
   legend_position = "right",
   title = NULL,
   subtitle = NULL,
@@ -31,10 +39,16 @@ network(
 \item{nodes}{A data frame of nodes, with an \code{id} column (coerced to
 character). Optional columns are \code{x} and \code{y} (precomputed coordinates),
 \code{size} (node radius in px), \code{group} (categorical, mapped to a palette
-color) and \code{label} (display name, \code{id} by default). A factor \code{group} fixes
-the order of the legend and the colours to its levels, and keeps unused
-levels in the legend, the way \code{drop = FALSE} does in ggplot2. Other groups
-go in the order the nodes have them.}
+color), \code{label} (display name, \code{id} by default), \code{value} (numeric, mapped
+to a colour scale, see \code{colormap}) and \code{color} (a colour per node, any
+CSS or R colour). A factor \code{group} fixes the order of the legend and the
+colours to its levels, and keeps unused levels in the legend, the way
+\code{drop = FALSE} does in ggplot2. Other groups go in the order the nodes
+have them. A node takes its colour from \code{color}, else from \code{value}, else
+from \code{group}; a node with \code{NA} in \code{value} is grey, with an "NA" entry
+under the colour bar. With a \code{value} column the colour bar takes the
+place of the legend of the groups, and with a \code{color} column and no
+\code{value} column there is no legend.}
 
 \item{edges}{A data frame of edges with columns \code{source} and \code{target} holding
 node ids, an optional numeric \code{weight} column, and an optional \code{color}
@@ -99,6 +113,39 @@ resize the widget or render it again.}
 
 \item{element_id}{Optional explicit DOM id.}
 
+\item{colormap}{Colour scale of the \code{value} column of \code{nodes}:
+\code{"viridis"} (the default) or \code{"ltc"}, or the diverging \code{"rdbu"} and
+\code{"ltcdiv"}, whose neutral middle sits at \code{vcenter}. Without a \code{value}
+column it changes nothing.}
+
+\item{vmin, vmax}{Low and high ends of the colour range of \code{value}. \code{NULL}
+(the default) takes the range of the values, and with a diverging
+colormap a range symmetric about \code{vcenter}. A value past an end takes
+the colour of that end.}
+
+\item{vcenter}{The value a diverging colormap puts at its neutral middle.
+The automatic range is symmetric about it, and a \code{vmin} or \code{vmax} given
+alone is mirrored about it. \code{NULL} (the default) is 0.}
+
+\item{legend_title}{Title of the legend: of the colour bar of \code{value},
+\code{"value"} when \code{NULL} (the default), or of the legend of the groups,
+none when \code{NULL}. The tooltip names the value of a node by it too.}
+
+\item{select_labels}{Optional character vector of node ids whose labels
+always show, such as the hubs of a gene network: at any zoom and
+whatever \code{label_threshold}, while the node is on screen. Each label sits
+next to its node, or a little away from it with a leader line, clear of
+the other labels. Meant for a few dozen nodes.}
+
+\item{link_group}{Name of a link group: a selection or hover in this plot
+then shows in the other plots of the group, as \code{\link[=link_plots]{link_plots()}} describes.
+A click on a node selects it, and a click on the empty canvas clears the
+selection. \code{NULL} (the default) links the plot to none.}
+
+\item{link_key}{Name of the column of \code{nodes} whose values match marks
+across linked plots, such as gene symbols. \code{NULL} (the default) takes
+the node \code{id}.}
+
 \item{legend_position}{Where the legend of the node groups goes:
 \code{"right"}, the default, in a column right of the graph; \code{"top"}, in a row
 above it; \code{"bottom"}, in a row under it; or \code{"none"}, which draws no
@@ -127,10 +174,16 @@ up to 7 groups, and a 20-colour palette past 7. Hovering over a node
 fades the rest of the graph and keeps the node, its neighbors and their
 edges in full colour, and zoom and pan use sigma's camera. When the nodes
 have groups, a legend of the groups sits where \code{legend_position} puts it.
+A numeric \code{value} column, such as a log2 fold change, colours the nodes on
+a colour scale with a colour bar in place of that legend, and a \code{color}
+column gives each node a colour of its own. The labels of the nodes named
+in \code{select_labels}, such as the hubs of a gene network, show at any zoom.
 Node labels have a halo in the theme background colour, so they stay
 readable over edges and other nodes. In a Shiny app, clicking a node sets
 \verb{input$<id>_selected} to the clicked node id, and clicking the empty canvas
-clears it.
+clears it. With a \code{link_group}, or through \code{\link[=link_plots]{link_plots()}}, a gene selected
+in a linked volcano stands out in the network, and a node clicked in the
+network is selected in the volcano.
 }
 \examples{
 # A generated gene network: genes in modules, with a few hubs. The genes
