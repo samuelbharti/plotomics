@@ -80,7 +80,7 @@ scanpy, and says when to use one of those instead.
 
 ## Components
 
-plotomics has seventeen components, and each one ships in all three
+plotomics has eighteen components, and each one ships in all three
 languages. Each language names them its own way: the R constructor is
 snake_case (`oncoplot()`), the Python class is PascalCase (`Oncoplot`) and the
 JS factory is `createOncoplot`.
@@ -105,6 +105,7 @@ size, but the number is neither a benchmark nor a ceiling.
 | Protein domain lollipop | Lollipop, also called a mutation needle plot, over Pfam/InterPro domains | canvas 2-D + SVG | hundreds to thousands of variants |
 | Kaplan-Meier curve | KM survival curves, censoring ticks, CI bands, number-at-risk table | canvas 2-D + SVG; fit from `survival` / `lifelines` | a handful of strata |
 | Categorical profile | SBS96 mutational signature profile, six substitution-class blocks | canvas 2-D + SVG | 96 contexts, up to a few thousand bins |
+| Fish plot | Fish plot of clonal evolution: the clones of a tumour across time points as nested shapes, with the clone tree | canvas 2-D + SVG | 60 clones × 40 time points |
 | UpSet plot | UpSet: intersection bars over a membership matrix | canvas 2-D + SVG; exclusive intersections computed in R or Python | dozens of sets |
 | Gene treemap | Treemap of gene sets and pathway composition | canvas 2-D + `d3-hierarchy` (squarified layout) | 60k leaves |
 | Network graph | Force-directed PPI, co-expression and regulatory graphs | `sigma` v3 (WebGL) + `graphology` + `graphology-layout-forceatlas2` | 5k nodes |

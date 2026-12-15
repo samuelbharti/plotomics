@@ -198,14 +198,14 @@ reuse the colour scales.
 ## Optional engine peer dependencies
 
 The heavy rendering engines are optional `peerDependencies`, so
-`npm install plotomics` does not pull them all in. Fifteen of the seventeen
+`npm install plotomics` does not pull them all in. Sixteen of the eighteen
 components render on `regl`, the canvas 2-D context or `d3`, all bundled as
 regular dependencies, and need nothing extra. The other two need an engine
 installed alongside:
 
 | Import | Install alongside |
 | --- | --- |
-| `/volcano`, `/embedding`, `/heatmap`, `/clustermap`, `/hic`, `/treemap`, `/dotplot`, `/violin`, `/spatial`, `/oncoplot`, `/lollipop`, `/km`, `/profile`, `/upset`, `/track` | *(nothing extra)* |
+| `/volcano`, `/embedding`, `/heatmap`, `/clustermap`, `/hic`, `/treemap`, `/dotplot`, `/violin`, `/spatial`, `/oncoplot`, `/lollipop`, `/km`, `/profile`, `/fishplot`, `/upset`, `/track` | *(nothing extra)* |
 | `plotomics/igv` | `igv` |
 | `plotomics/network` | `sigma graphology graphology-layout-forceatlas2` |
 

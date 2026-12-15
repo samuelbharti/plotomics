@@ -24,6 +24,15 @@
   not given. Genes rank by the number of samples altered, and a gene and
   sample altered in two or more ways show one "Multi-hit" cell, as maftools
   does.
+* `fishplot()` draws the clones of a tumour across time points as nested
+  shapes, with a clone tree and a legend, and `fishplotOutput()` and
+  `renderFishplot()` put it in a Shiny app. Each clone is as tall as its
+  cell fraction and sits inside its parent. `fishplot()` stops with an
+  error that names the time point and the clone when the children of a
+  clone add up to more than it.
+* A "Clonal evolution" article: the clones of AML1, a relapsed acute
+  myeloid leukaemia, from clonevol, in a fish plot, with a scatter of the
+  variant allele frequencies of the primary tumour and the relapse.
 
 ## Bug fixes
 
