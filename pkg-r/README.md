@@ -38,13 +38,15 @@ pak::pak("samuelbharti/plotomics/pkg-r")
 
 ## Motivation
 
-I kept running into the same problem: omics data outgrew the plotting stack
-I used to draw it. A 500,000-cell embedding or a 20,000-gene volcano plot is
-common work today, but most plotting tools were built for a few thousand
-marks. Past that count, rendering slows down, and the figure stops being
-readable before the data stops being interesting.
+I kept running into the same problem: the high-throughput data I work with had
+few interactive plots. I build apps and tools around omics data and present
+it, and in each of them I want to hover over a gene, zoom into a cluster or
+select a group of cells. A 500,000-cell embedding or a 20,000-gene volcano
+plot is common work today, but most interactive plotting tools were built for
+a few thousand marks. Past that count, rendering slows down until hovering
+and zooming lag.
 
-A second problem had nothing to do with size. My work runs on both R and
+A second problem had nothing to do with interactivity. My work runs on both R and
 Python, so the same figure gets built twice, once in each language, and the
 two copies drift. I draw a heatmap in R and a different one in a Python
 notebook, and I cannot say which one is correct without reading both.
