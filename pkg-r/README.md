@@ -10,10 +10,13 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](https://github.com/samuelbharti/plotomics/blob/main/LICENSE)
 <!-- badges: end -->
 
-plotomics brings twenty-four GPU- and canvas-accelerated bioinformatics widgets to
-R through [htmlwidgets](https://www.htmlwidgets.org). A shared JavaScript core
-draws them. Every widget renders in the RStudio Viewer, R Markdown, Quarto and
-Shiny, and each has a matching `*Output()` / `render*()` pair for Shiny apps.
+plotomics brings twenty-four interactive bioinformatics plots to R through
+[htmlwidgets](https://www.htmlwidgets.org). A shared JavaScript core draws
+them. The plots that hold the most data are GPU-accelerated: volcano plots,
+embeddings, heatmaps, Hi-C maps, networks, and Manhattan and rainfall plots
+draw through WebGL, and the others draw on canvas. Every widget renders in the
+RStudio Viewer, R Markdown, Quarto and Shiny, and each has a matching
+`*Output()` / `render*()` pair for Shiny apps.
 
 The Python and JavaScript packages run on the same core, so a widget looks and
 behaves the same wherever it ships.
@@ -48,9 +51,9 @@ notebook, and I cannot say which one is correct without reading both.
 
 So I wrote each component once, in TypeScript, and wrapped it thinly for both
 languages. Every component renders on the GPU or a canvas, and R and Python
-send large data as binary. It exports real SVG and PNG, not a screenshot. And
-the same widget works in the RStudio Viewer, R Markdown, Quarto, Shiny or a
-plain web page.
+send large data as binary. Each plot exports to SVG and PNG. And the same
+widget works in the RStudio Viewer, R Markdown, Quarto, Shiny or a plain web
+page.
 
 plotomics is deliberately not a general plotting library, and for a small,
 static figure, better tools already exist. The
@@ -166,8 +169,8 @@ server <- function(input, output) {
 
 ## Built for large data
 
-The plots draw on WebGL or a canvas, never one page element per point. That
-keeps several hundred thousand points interactive, not merely drawable.
+The plots draw on WebGL or a canvas and make no page element per point, so
+several hundred thousand points stay interactive.
 
 ## Documentation
 

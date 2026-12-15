@@ -126,11 +126,11 @@ second one the suggestive p = 1e-5. The lead variant of each locus past
 other labels; a label with no free place is left out.
 }
 \details{
-The points are drawn with WebGL, so the millions of variants of a whole
-GWAS draw in under a second in the browser. The widget itself still holds
-every row, and the page of a GWAS of 12.8 million variants weighs over
-150 MB: \code{\link[=manhattan_thin]{manhattan_thin()}} keeps the 92,000 variants that change the
-picture, and the page weighs 2.4 MB.
+The points are drawn with WebGL: on an NVIDIA GeForce RTX 4060 Ti, the
+12,781,522 variants of a whole GWAS draw in 1.11 s once the browser has
+them. The widget itself still holds every row, and the page of that GWAS
+weighs about 320 MB: \code{\link[=manhattan_thin]{manhattan_thin()}} keeps the 91,696 variants that
+change the picture, and the page weighs 2.3 MB.
 
 The genome axis zooms and pans as in \code{\link[=copy_number]{copy_number()}}, down to 10 kb. The
 tooltip gives the label, the locus and the -log10 p of the variant under
