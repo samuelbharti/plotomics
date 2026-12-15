@@ -1,9 +1,8 @@
-# plotomics · classic R Shiny gallery
+# plotomics in a classic R Shiny app: a gallery with one tab per plot.
 #
-# Demonstrates the plotomics htmlwidgets in a plain Shiny app. Each tab wires a
-# component's `<name>Output()` / `render<Name>()` bindings to reactive controls
-# on the server. This is the *classic* htmlwidgets path, next to the
-# React-frontend example in ../shiny-react-embedding.
+# Each tab connects the `<name>Output()` and `render<Name>()` bindings of a
+# plot to reactive controls on the server. The example with a React front
+# end is in ../shiny-react-embedding.
 #
 # Run (from the repo root, after building the JS once):
 #   pnpm dist                    # or: build plotomics + node scripts/sync-assets.mjs
@@ -18,14 +17,48 @@ if (requireNamespace("plotomics", quietly = TRUE)) {
   pkgload::load_all(file.path("..", "..", "pkg-r"), quiet = TRUE)
 }
 
-# ---- generated datasets (built once; the controls only tweak options) ----
+# ---- generated data (built once; the controls change only options) ----
 #
 # The data come from the generators of the examples on the help pages, in
-# pkg-r/man-roxygen. They are shaped like real omics data, but no gene, cell
-# or sample in them is real.
+# pkg-r/man-roxygen, and from generate_network() below. They are shaped like
+# real omics data, but no gene, cell or sample in them is real.
 for (.f in list.files(file.path("..", "..", "pkg-r", "man-roxygen"),
                       pattern = "[.]R$", full.names = TRUE)) {
   source(.f)
+}
+
+# A generated gene network: genes in modules, with a few hubs. Each gene
+# joins the network with links to 1 to 3 genes already in it, mostly of its
+# own module, and more often to genes that have many links already, so a few
+# genes collect most of them, as in real networks. No gene links to itself,
+# and no pair of genes links twice.
+generate_network <- function(n = 150) {
+  modules <- c("interferon", "cell cycle", "ribosome", "extracellular matrix",
+               "oxidative phosphorylation", "unfolded protein")
+  module <- sample(modules, n, replace = TRUE,
+                   prob = c(0.25, 0.2, 0.2, 0.15, 0.12, 0.08))
+  degree <- integer(n)
+  from <- to <- integer(0)
+  for (i in 2:n) {
+    pool <- seq_len(i - 1)
+    own <- pool[module[pool] == module[i]]
+    if (length(own) > 0 && runif(1) < 0.9) pool <- own
+    k <- min(length(pool), sample(1:3, 1, prob = c(0.5, 0.3, 0.2)))
+    pick <- pool[sample.int(length(pool), k, prob = degree[pool] + 1)]
+    from <- c(from, rep(i, k))
+    to <- c(to, pick)
+    degree[i] <- degree[i] + k
+    degree[pick] <- degree[pick] + 1L
+  }
+  ids <- sprintf("gene%03d", seq_len(n))
+  list(
+    nodes = data.frame(
+      id = ids,
+      group = factor(module, levels = modules),
+      size = round(2 + 1.2 * sqrt(degree), 1)
+    ),
+    edges = data.frame(source = ids[from], target = ids[to])
+  )
 }
 
 set.seed(1)
@@ -88,7 +121,7 @@ ui <- navbarPage(
     "Embedding",
     sidebarLayout(
       side(
-        radioButtons("e_by", "Color by",
+        radioButtons("e_by", "Colour by",
           c("Cell type (categorical)" = "cluster",
             "MBP expression (continuous)" = "value")),
         radioButtons("e_mode", "Drag mode",
@@ -127,14 +160,14 @@ ui <- navbarPage(
     sidebarLayout(
       side(
         selectInput("t_tile", "Tiling", c("squarify", "binary")),
-        selectInput("t_by", "Color by", c("parent", "value"))
+        selectInput("t_by", "Colour by", c("parent", "value"))
       ),
       main(treemapOutput("treemap", height = "640px"))
     )
   )
 )
 
-# ---- server: each render regenerates its widget when a control changes ----
+# ---- server: each render builds its widget again when a control changes ----
 server <- function(input, output, session) {
   output$volcano <- renderVolcano(
     volcano(volcano_df,
