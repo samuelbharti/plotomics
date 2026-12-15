@@ -123,6 +123,30 @@ describe("createKaryotype", () => {
     expect([r.overlaps, r.outside, r.onAxis]).toEqual([[], [], []]);
   });
 
+  it("draws gvar and stalk bands in greys, and no band in blue", () => {
+    // A blue band would read as a copy number loss beside the segments.
+    const el = box();
+    make(el, { columns: {} }, { assembly: "hg19" });
+    const canvas = el.querySelector("canvas") as HTMLCanvasElement;
+    const ctx = canvas.getContext("2d") as CanvasRenderingContext2D;
+    const d = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+    const count = new Map<string, number>();
+    let blue = 0;
+    for (let i = 0; i < d.length; i += 4) {
+      const [r, g, b, a] = [d[i], d[i + 1], d[i + 2], d[i + 3]] as number[];
+      if (a < 255) continue;
+      if (b > r + 24 && b > g + 12) blue += 1;
+      const k = `${r},${g},${b}`;
+      count.set(k, (count.get(k) ?? 0) + 1);
+    }
+    expect(blue).toBe(0);
+    // gvar, as on 1q12 and 9q12, and stalk, as on 13p12 and 21p12.
+    expect(count.get("224,224,224") ?? 0).toBeGreaterThan(20);
+    expect(count.get("168,168,168") ?? 0).toBeGreaterThan(20);
+    // The centromeres keep their red.
+    expect(count.get("181,83,75") ?? 0).toBeGreaterThan(20);
+  });
+
   it("names the band, the variant and the segment under the pointer", () => {
     const el = box();
     make(el, one.data, one.options);
