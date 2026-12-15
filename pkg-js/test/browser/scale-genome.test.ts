@@ -4,6 +4,7 @@ import cnFile from "../../../docs/data/laml-cn.json";
 import {
   type GwasMeta,
   type LamlCn,
+  gwasManhattan,
   lamlCohortSegments,
   manhattanScale,
   readGwas,
@@ -165,6 +166,71 @@ describe("the genome plot at scale", () => {
     expect(firstMs).toBeLessThan(5000);
     expect(hoverMs).toBeLessThan(3000);
     expect(zoomMs).toBeLessThan(2000);
+  });
+
+  it("pans 1,000,000 labelled points about as fast as unlabelled ones", async () => {
+    const { default: url } = await import(
+      "../../../docs/data/gwas-t2d.bin?url"
+    );
+    const buf = await (await fetch(url)).arrayBuffer();
+    const g = readGwas(gwasMeta as GwasMeta, buf);
+    const plot = manhattanScale(g, 1_000_000);
+    // The lead variants of the GWAS, labelled over the points.
+    const meta = gwasManhattan(g).data.meta;
+    /** The median time of a drag of the plot, after zooming in. */
+    const panMs = (labelled: boolean) => {
+      const el = box();
+      const p = createGenome(el, {
+        data: { ...plot.data, meta: labelled ? meta : {} },
+        options: plot.options,
+      });
+      plots.push(p);
+      const a = p.plotArea();
+      const r = el.getBoundingClientRect();
+      const x = r.left + a.left + a.width / 2;
+      const y = r.top + a.top + a.height / 2;
+      const canvas = el.querySelector("canvas") as HTMLCanvasElement;
+      for (let k = 0; k < 2; k += 1) {
+        canvas.dispatchEvent(
+          new WheelEvent("wheel", {
+            deltaY: -500,
+            clientX: x,
+            clientY: y,
+            bubbles: true,
+            cancelable: true,
+          }),
+        );
+      }
+      const times: number[] = [];
+      for (let k = 0; k < 15; k += 1) {
+        const t = performance.now();
+        canvas.dispatchEvent(
+          new MouseEvent("mousedown", {
+            clientX: x,
+            clientY: y,
+            bubbles: true,
+          }),
+        );
+        el.dispatchEvent(
+          new MouseEvent("mousemove", {
+            clientX: x + (k % 2 ? -30 : 30),
+            clientY: y,
+            bubbles: true,
+          }),
+        );
+        window.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }));
+        times.push(performance.now() - t);
+      }
+      const shown = el.querySelectorAll("[data-genome-label]").length;
+      times.sort((u, v) => u - v);
+      return { ms: times[Math.floor(times.length / 2)] as number, shown };
+    };
+    const plain = panMs(false);
+    const labelled = panMs(true);
+    expect(labelled.shown).toBeGreaterThan(0);
+    // Labels read only the points near the edges of the view and of the
+    // pixel columns, not every point at each frame.
+    expect(labelled.ms).toBeLessThan(3 * plain.ms + 8);
   });
 
   it("moves the pointer over 150,000 segments of thousands of patients quickly", () => {

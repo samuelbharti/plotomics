@@ -161,6 +161,30 @@ describe("createGenome segments", () => {
     expect(axisTexts(p, el)).toEqual(["1", "7", "X", "Y"]);
   });
 
+  it("keeps X with no segment on it, as bars do, and leaves it out of points", () => {
+    const el = box();
+    const data = {
+      columns: {
+        chrom: ["1", "22"],
+        start: [1e6, 1e6],
+        end: [2e6, 2e6],
+        value: [0.5, -0.5],
+      },
+    };
+    const p = make(el, data, { assembly: "hg19" });
+    const throughX = hg19.offsets[23] as number;
+    expect(axisTexts(p, el)).toContain("X");
+    expect(p.view()[1]).toBe(throughX);
+    p.setOptions({ kind: "bars" });
+    expect(p.view()[1]).toBe(throughX);
+    // A GWAS often leaves X out: points draw only the chromosomes it has.
+    p.setOptions({ kind: "points" });
+    expect(axisTexts(p, el)).not.toContain("X");
+    expect(p.view()[1]).toBe(hg19.offsets[22]);
+    p.setOptions({ kind: "segments" });
+    expect(p.view()[1]).toBe(throughX);
+  });
+
   it("names the segment under the pointer: its label, locus and value", () => {
     const el = box();
     const p = make(el, few(), { assembly: "hg19", yLabel: "log2 ratio" });
