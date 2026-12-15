@@ -1,10 +1,7 @@
-"""plotomics: high-performance bioinformatics visualization widgets.
+"""plotomics: GPU-accelerated, interactive bioinformatics plots.
 
-Each component is an anywidget built on a shared JavaScript core, made to
-render large biological datasets smoothly in Jupyter, JupyterLab, marimo,
-Colab, VS Code, Shiny for Python and Streamlit.
-
-Add new components here.
+Each plot is an anywidget built on a shared JavaScript core, and works in
+Jupyter, JupyterLab, marimo, Colab, VS Code, Shiny for Python and Streamlit.
 """
 
 from __future__ import annotations
