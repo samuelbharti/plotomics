@@ -451,6 +451,19 @@ export function niceCeil(v: number): number {
   return 10 * p;
 }
 
+/** The lowest and the highest finite value, with 0 between them. */
+function valueExtent(values: ArrayLike<number>): [number, number] {
+  let lo = 0;
+  let hi = 0;
+  for (let i = 0; i < values.length; i += 1) {
+    const v = values[i] as number;
+    if (!Number.isFinite(v)) continue;
+    if (v < lo) lo = v;
+    if (v > hi) hi = v;
+  }
+  return [lo, hi];
+}
+
 /**
  * The range of values shown when none is given: from the lowest to the
  * highest finite value with 0 in it, out to the round ticks just past
@@ -597,6 +610,12 @@ export interface PeakLabel {
   text: string;
   /** Its width in px. */
   width: number;
+  /**
+   * The px across the axis where its leader starts, such as the top of
+   * its own point. Left out, the leader starts at the end of the outermost
+   * mark at `x`, as for bars.
+   */
+  anchor?: number;
 }
 
 /**
@@ -662,11 +681,14 @@ function lineMeetsBox(
  * other, of `avoid` and of the marks. `reach(x0, x1, side)` gives the px
  * across the axis of the outermost mark between `x0` and `x1` on a side:
  * the top of the highest mark over the axis for side 1, the bottom of the
- * lowest under it for side -1. Each label tries the spot over its point,
- * then spots a little to each side, then the same spots a row further out,
- * inside `area`. A line leads from the end of the mark to the label, and
- * no line crosses another label. The labels go in the order given, so the
- * first ones have first choice; one with no free spot is left out.
+ * lowest under it for side -1. The spots of a label are over the marks
+ * under it, at its point and a little to each side, in `rows` rows, inside
+ * `area`; none is more than `rows` rows out from where its leader starts,
+ * so a label does not climb over a tall mark far from its own. Of the free
+ * spots it takes the one with the shortest leader. A line leads from the
+ * end of the mark, or from `anchor`, to the label, and no line crosses
+ * another label. The labels go in the order given, so the first ones have
+ * first choice; one with no free spot is left out.
  */
 export function placePeakLabels(
   items: readonly PeakLabel[],
@@ -681,10 +703,15 @@ export function placePeakLabels(
   items.forEach((it, index) => {
     const w = it.width;
     if (!(w > 0) || w > area.x1 - area.x0) return;
-    // The leader starts at the end of the outermost mark at the point.
+    // The leader starts at its anchor, else at the end of the outermost
+    // mark at the point.
     const end = reach(it.x, it.x, it.side);
-    const ay = it.side === 1 ? Math.min(it.tip, end) : Math.max(it.tip, end);
+    const ay =
+      it.anchor ??
+      (it.side === 1 ? Math.min(it.tip, end) : Math.max(it.tip, end));
+    const farthest = rows * (height + LABEL_GAP);
     const shifts = [0, 0.6, -0.6, 1.2, -1.2, 1.8, -1.8].map((k) => k * w);
+    const spots: { box: PxBox; bx: number; by: number; length: number }[] = [];
     for (let row = 0; row < rows; row += 1) {
       for (const dx of shifts) {
         let x0 = it.x + dx - w / 2;
@@ -693,28 +720,33 @@ export function placePeakLabels(
         const edge = reach(x0 - LABEL_GAP, x1 + LABEL_GAP, it.side);
         const base =
           it.side === 1
-            ? Math.min(edge, it.tip) - LABEL_GAP
-            : Math.max(edge, it.tip) + LABEL_GAP;
+            ? Math.min(edge, it.tip, ay) - LABEL_GAP
+            : Math.max(edge, it.tip, ay) + LABEL_GAP;
         const off = row * (height + LABEL_GAP);
         const y0 = it.side === 1 ? base - height - off : base + off;
         const box = { x0, y0, x1, y1: y0 + height };
         if (box.y0 < area.y0 || box.y1 > area.y1) continue;
-        if (taken.some((t) => boxesMeet(t, box, LABEL_GAP))) continue;
         const bx = Math.min(Math.max(it.x, x0 + 2), x1 - 2);
         const by = it.side === 1 ? box.y1 : box.y0;
-        if (
-          placed.some(
-            (p) =>
-              lineMeetsBox(p.ax, p.ay, p.bx, p.by, box, 2) ||
-              lineMeetsBox(it.x, ay, bx, by, p, 2),
-          )
-        ) {
-          continue;
-        }
-        placed.push({ index, ...box, ax: it.x, ay, bx, by });
-        taken.push(box);
-        return;
+        if (Math.abs(by - ay) > farthest) continue;
+        spots.push({ box, bx, by, length: Math.hypot(bx - it.x, by - ay) });
       }
+    }
+    spots.sort((a, b) => a.length - b.length);
+    for (const { box, bx, by } of spots) {
+      if (taken.some((t) => boxesMeet(t, box, LABEL_GAP))) continue;
+      if (
+        placed.some(
+          (p) =>
+            lineMeetsBox(p.ax, p.ay, p.bx, p.by, box, 2) ||
+            lineMeetsBox(it.x, ay, bx, by, p, 2),
+        )
+      ) {
+        continue;
+      }
+      placed.push({ index, ...box, ax: it.x, ay, bx, by });
+      taken.push(box);
+      return;
     }
   });
   return placed;
@@ -1049,6 +1081,12 @@ const createUntitled: PlotomicsFactory<GenomeOptions, GenomeInstance> = (
   const zoomed = () => view[0] > home[0] + 1 || view[1] < home[1] - 1;
   const canZoom = () => opts.zoom && model.n > 0 && layout.total > 0;
 
+  /**
+   * The lowest and the highest value, 0 among them, and on a linear scale
+   * before they are rounded out to a tick: where the axis ends on a side
+   * with labels.
+   */
+  let extent: [number, number] = [0, 0];
   function fitValues() {
     limit =
       opts.colorLimit != null && opts.colorLimit > 0
@@ -1056,12 +1094,18 @@ const createUntitled: PlotomicsFactory<GenomeOptions, GenomeInstance> = (
         : fittedLimit(model.val);
     values =
       opts.yScale === "log" ? logRange(model.val) : valueRange(model.val);
+    extent = opts.yScale === "log" ? values : valueExtent(model.val);
     // Points keep their reference lines in view, such as the line at
     // p = 5e-8 over a GWAS with no variant that reaches it.
     if (opts.kind === "points") {
       for (const r of refLines()) {
         values = [Math.min(values[0], r.y), Math.max(values[1], r.y)];
+        extent = [Math.min(extent[0], r.y), Math.max(extent[1], r.y)];
       }
+    }
+    // A label whose value is past the data keeps its mark in view.
+    for (const l of model.labels) {
+      extent = [Math.min(extent[0], l.value), Math.max(extent[1], l.value)];
     }
   }
   fitValues();
@@ -1092,10 +1136,16 @@ const createUntitled: PlotomicsFactory<GenomeOptions, GenomeInstance> = (
     if (!model.labels.length) {
       return edge ? withRoom(values, rectH(), edge, edge) : values;
     }
+    // On a side with labels, the axis ends at the outermost value and
+    // takes a row of labels past it, with the point under the label.
     const up = model.labels.some((l) => l.value >= 0);
     const down = model.labels.some((l) => l.value < 0);
-    const room = 2 * (labelH() + LABEL_GAP) + LABEL_GAP;
-    return withRoom(values, rectH(), up ? room : edge, down ? room : edge);
+    const room = labelH() + 2 * LABEL_GAP + edge;
+    const ends: [number, number] =
+      extent[1] > extent[0]
+        ? [down ? extent[0] : values[0], up ? extent[1] : values[1]]
+        : values;
+    return withRoom(ends, rectH(), up ? room : edge, down ? room : edge);
   }
   const yOf = (v: number) => {
     const [d0, d1] = valueDomain();
@@ -2230,15 +2280,20 @@ const createUntitled: PlotomicsFactory<GenomeOptions, GenomeInstance> = (
         .filter(({ l }) => l.g >= view[0] && l.g <= view[1])
         .sort((p, q) => Math.abs(q.l.value) - Math.abs(p.l.value));
       const size = sizes.label;
+      const rad = Math.max(0.5, opts.pointSize / 2);
       const peaks: PeakLabel[] = items.map(({ l }) => {
         const side: 1 | -1 = l.value >= 0 ? 1 : -1;
         const x = xOf(l.g);
+        const tip = yOf(l.value);
         return {
           x,
-          tip: yOf(l.value),
+          tip,
           side,
           text: l.text,
           width: tw(l.text, size),
+          // A point can share its pixel column with a higher one; its
+          // leader still ends on it.
+          ...(opts.kind === "points" ? { anchor: tip - side * rad } : {}),
         };
       });
       const rb = resetButton.box;
