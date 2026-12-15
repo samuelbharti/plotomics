@@ -117,7 +117,7 @@ An \code{htmlwidget} object.
 \code{bioheatmap()} draws a heatmap of a large expression matrix (samples x genes)
 on the GPU. The matrix is uploaded to the GPU as a single texture and
 colormapped in a fragment shader (via \code{regl}), so matrices with a million or
-more cells stay interactive as they pan and zoom. The colorbar legend and the row and column
+more cells pan and zoom smoothly. The colorbar legend and the row and column
 tick labels are vector overlays. When rows or columns are too tight for every
 label, every second, third or fourth label is drawn, and zooming in shows the
 rest.

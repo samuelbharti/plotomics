@@ -26,8 +26,7 @@ class Heatmap(PlotomicsWidget):
 
     The matrix is packed as a single row-major ``float32`` column, uploaded to
     the GPU as one texture and colormapped in a fragment shader, so matrices
-    with a million or more cells stay interactive as they pan and zoom. The
-    colorbar legend and
+    with a million or more cells pan and zoom smoothly. The colorbar legend and
     the row and column tick labels are drawn as vector overlays.
 
     A matrix with more rows or columns than the plot has pixels is pooled for
