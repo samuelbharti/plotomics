@@ -2,10 +2,11 @@
 title: Single-cell data with scanpy
 ---
 
-This article starts from an AnnData object as scanpy leaves it after
-clustering, and draws the plots a single-cell analysis comes back to: the
-cells on the UMAP, marker genes as a dot plot and as violins, a heatmap of
-cell type means, and two views of the same cells linked together.
+A single-cell analysis comes back to the same few plots: the cells on the
+UMAP, marker genes as a dot plot and as violins, a heatmap of cell type
+means, and two views of the same cells linked together. Each section below
+draws one of them from an AnnData object as scanpy leaves it after
+clustering.
 
 The object is PBMC 3k: 2,638 blood cells from 10x Genomics, processed as in
 the scanpy clustering tutorial, with UMAP and t-SNE coordinates and the

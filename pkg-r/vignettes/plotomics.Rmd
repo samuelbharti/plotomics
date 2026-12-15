@@ -27,10 +27,11 @@ plot, a heatmap and survival curves.
 ## A results table
 
 A differential expression table from DESeq2, edgeR or limma has one row per
-gene, with a fold change and an adjusted p-value. The table here is
-generated, so that the vignette needs no download: 12,000 genes, about 6
-percent of them changed, with standard errors that grow as expression
-falls, as in a DESeq2 test of four samples against four.
+gene, with a fold change and an adjusted p-value. With your own results,
+read the table you exported, for example with `read.csv("results.csv")`. The
+table here is generated, so that the vignette needs no download: 12,000
+genes, about 6 percent of them changed, with standard errors that grow as
+expression falls, as in a DESeq2 test of four samples against four.
 
 ```{r de}
 set.seed(1)

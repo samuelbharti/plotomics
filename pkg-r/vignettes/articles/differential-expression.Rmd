@@ -46,10 +46,10 @@ vsd <- assay(vst(dds, blind = FALSE))
 ## Read the results table
 
 [`example-data.R`](https://github.com/samuelbharti/plotomics/blob/main/pkg-r/vignettes/articles/example-data.R)
-reads the kept results: one row per gene with an adjusted p-value, with
-the gene symbol, the mean count, the log2 fold change and the adjusted
-p-value. A table from edgeR or limma works the same way once its columns
-are named.
+reads the saved results: one row per gene, with the gene symbol, the mean
+count, the log2 fold change and the adjusted p-value. Genes that DESeq2
+gave no adjusted p-value are left out. A table from edgeR or limma works
+the same way once its columns are named.
 
 ```{r data}
 library(plotomics)
