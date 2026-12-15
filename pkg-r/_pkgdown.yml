@@ -19,8 +19,10 @@ template:
 home:
   title: plotomics for R
   description: >
-    GPU-accelerated bioinformatics visualization widgets for R, built on
-    htmlwidgets and a shared JavaScript core.
+    plotomics draws interactive plots of omics data in the RStudio Viewer,
+    R Markdown, Quarto and Shiny. The browser draws the large plots on the
+    GPU, so a UMAP of a few hundred thousand cells still pans, zooms and
+    takes a lasso selection.
 
 # The home page sidebar lists the advisors and the funders next to the author.
 # The footer keeps the pkgdown default.
@@ -123,8 +125,8 @@ reference:
   - track
 - title: Data helpers
   desc: >
-    Precompute the inputs the widgets consume. The widgets draw, they do not
-    estimate, so these run the statistics in R where you can see them.
+    Precompute the inputs the widgets take. The widgets only draw; these
+    helpers run the statistics in R, where you can see them.
   contents:
   - gistic_peaks
   - kataegis
