@@ -57,6 +57,15 @@ def _plots():
         "Lollipop": lambda **k: plotomics.Lollipop(
             {"position": [10], "count": [2]}, length=100, **k
         ),
+        "Manhattan": lambda **k: plotomics.Manhattan(
+            {
+                "chrom": [10],
+                "pos": [112995025],
+                "p": [2.55e-41],
+                "rsid": ["rs35198068"],
+            },
+            **k,
+        ),
         "Network": lambda **k: plotomics.Network(
             {"id": ["a", "b"]}, {"source": ["a"], "target": ["b"]}, **k
         ),
@@ -65,6 +74,15 @@ def _plots():
             **k,
         ),
         "Profile": lambda **k: plotomics.Profile({"value": [1.0, 2.0]}, **k),
+        "Rainfall": lambda **k: plotomics.Rainfall(
+            {
+                "Chromosome": ["1", "1"],
+                "Start_Position": [11383606, 11603178],
+                "Reference_Allele": ["G", "C"],
+                "Tumor_Seq_Allele2": ["C", "T"],
+            },
+            **k,
+        ),
         "Spatial": lambda **k: plotomics.Spatial(
             {"x": [1.0, 2.0], "y": [2.0, 1.0]}, **k
         ),
@@ -91,7 +109,7 @@ def _plots():
 
 def test_every_plot_takes_the_three_texts():
     plots = _plots()
-    assert len(plots) == 18
+    assert len(plots) == 20
     for name in plots:
         params = inspect.signature(getattr(plotomics, name).__init__).parameters
         for key in TEXTS:

@@ -38,6 +38,14 @@ title_plots <- function() {
     lollipop = function(...) {
       lollipop(data.frame(position = 10, count = 2), length = 100, ...)
     },
+    manhattan = function(...) {
+      manhattan(
+        data.frame(
+          chrom = 10, pos = 112995025, p = 2.55e-41, rsid = "rs35198068"
+        ),
+        ...
+      )
+    },
     network = function(...) {
       network(
         data.frame(id = c("a", "b")), data.frame(source = "a", target = "b"),
@@ -48,6 +56,15 @@ title_plots <- function() {
       oncoplot(data.frame(gene = "TP53", sample = "S1", class = "Missense"), ...)
     },
     bioprofile = function(...) bioprofile(data.frame(value = c(1, 2)), ...),
+    rainfall = function(...) {
+      rainfall(
+        data.frame(
+          Chromosome = 1, Start_Position = c(11383606, 11603178),
+          Reference_Allele = c("G", "C"), Tumor_Seq_Allele2 = c("C", "T")
+        ),
+        ...
+      )
+    },
     spatial = function(...) {
       spatial(data.frame(x = c(1, 2), y = c(2, 1)), ...)
     },
@@ -69,7 +86,7 @@ title_plots <- function() {
 
 test_that("every plot function ends with title, subtitle and caption", {
   plots <- title_plots()
-  expect_length(plots, 18L)
+  expect_length(plots, 20L)
   for (name in names(plots)) {
     args <- names(formals(get(name)))
     last <- if (name == "bioprofile") {
