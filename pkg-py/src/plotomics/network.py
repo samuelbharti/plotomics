@@ -60,7 +60,8 @@ class Network(PlotomicsWidget):
         in the order the nodes have them. R does the same with a factor. A
         node takes its colour from ``color``, else from ``value``, else from
         ``group``; a node with a missing ``value`` is grey, with an "NA" entry
-        under the colour bar. With a ``value`` column the colour bar takes the
+        under the colour bar. An infinite ``value`` is drawn the same way,
+        with a warning. With a ``value`` column the colour bar takes the
         place of the legend of the groups, and with a ``color`` column and no
         ``value`` column there is no legend.
     edges:
@@ -332,13 +333,22 @@ class Network(PlotomicsWidget):
         value = _column(nodes, "value")
         if value is not None:
             # A missing value crosses as NaN: the node is grey, with an "NA"
-            # entry under the colour bar.
+            # entry under the colour bar, and no warning. An infinite value
+            # has no place on the bar and is drawn the same way, with a
+            # warning. R words it the same.
             numeric["value"] = _validate_len(
                 _to_float32(value, "value"), n_nodes, "value"
             )
+            n_inf = int(np.count_nonzero(np.isinf(numeric["value"])))
+            if n_inf:
+                warnings.warn(
+                    f"`value` has {n_inf} infinite value(s); those nodes are "
+                    "drawn as missing.",
+                    stacklevel=2,
+                )
 
         if numeric:
-            buffer, schema = pack_columns(numeric, equal_length=False)
+            buffer, schema = pack_columns(numeric, equal_length=False, quiet=("value",))
         else:
             buffer, schema = b"", {"columns": []}
 

@@ -31,7 +31,8 @@
 #'   `drop = FALSE` does in ggplot2. Other groups go in the order the nodes
 #'   have them. A node takes its colour from `color`, else from `value`, else
 #'   from `group`; a node with `NA` in `value` is grey, with an "NA" entry
-#'   under the colour bar. With a `value` column the colour bar takes the
+#'   under the colour bar. An infinite `value` is drawn the same way, with a
+#'   warning. With a `value` column the colour bar takes the
 #'   place of the legend of the groups, and with a `color` column and no
 #'   `value` column there is no legend.
 #' @param edges A data frame of edges with columns `source` and `target` holding
@@ -250,9 +251,17 @@ network <- function(nodes,
   }
   if (!is.null(nodes[["value"]])) {
     # A missing value stays NA: the node is grey, with an "NA" entry under
-    # the colour bar.
+    # the colour bar, and no warning. An infinite value has no place on the
+    # bar and is drawn the same way, with a warning. Python words it the
+    # same.
     value <- bv_require_numeric(nodes[["value"]], "value")
-    bv_check_finite(value, "value")
+    n_inf <- sum(is.infinite(value))
+    if (n_inf > 0L) {
+      warning(sprintf(
+        "`value` has %d infinite value(s); those nodes are drawn as missing.",
+        n_inf
+      ), call. = FALSE)
+    }
     columns$value <- value
   }
   keys <- bv_link_key_column(nodes, link_key)

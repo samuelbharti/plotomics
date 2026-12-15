@@ -1,3 +1,5 @@
+import warnings
+
 import numpy as np
 import pytest
 
@@ -260,7 +262,10 @@ def test_network_sends_a_value_and_a_colour_per_node():
         "value": [1.5, None, -2.0],
         "color": ["#ff0000", None, "steelblue"],
     }
-    with pytest.warns(UserWarning, match="`value` has 1 value\\(s\\) that are missing"):
+    # A missing value is drawn grey with an NA entry, as documented, so it
+    # gives no warning.
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
         w = Network(
             nodes,
             {"source": ["a"], "target": ["b"]},
@@ -278,6 +283,18 @@ def test_network_sends_a_value_and_a_colour_per_node():
     assert w.options["vmax"] == 3.0
     assert w.options["vmin"] is None and w.options["vcenter"] is None
     assert w.options["legendTitle"] == "log2 fold change"
+
+
+def test_network_warns_on_an_infinite_value_only():
+    edges = {"source": ["a"], "target": ["b"]}
+    nodes = {"id": ["a", "b", "c"], "value": [np.inf, None, -np.inf]}
+    with pytest.warns(UserWarning) as caught:
+        w = Network(nodes, edges)
+    assert [str(c.message) for c in caught] == [
+        "`value` has 2 infinite value(s); those nodes are drawn as missing."
+    ]
+    values = np.frombuffer(w.buffer, dtype="<f4")
+    assert np.isposinf(values[0]) and np.isnan(values[1]) and np.isneginf(values[2])
 
 
 def test_network_checks_its_colour_options():

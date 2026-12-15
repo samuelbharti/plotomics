@@ -242,6 +242,16 @@ test_that("network() sends legend_position, and a bad one is an error", {
   )
 })
 
+test_that("network() warns on an infinite value only", {
+  nodes <- data.frame(id = c("a", "b", "c"), value = c(Inf, NA, -Inf))
+  edges <- data.frame(source = "a", target = "b")
+  expect_warning(
+    w <- network(nodes, edges),
+    "^`value` has 2 infinite value\\(s\\); those nodes are drawn as missing\\.$"
+  )
+  expect_equal(w$x$data$columns$value, c(Inf, NA, -Inf))
+})
+
 test_that("network() sends a value and a colour per node", {
   nodes <- data.frame(
     id = c("a", "b", "c"),
@@ -250,11 +260,12 @@ test_that("network() sends a value and a colour per node", {
     stringsAsFactors = FALSE
   )
   edges <- data.frame(source = "a", target = "b", stringsAsFactors = FALSE)
-  expect_warning(
+  # A missing value is drawn grey with an NA entry, as documented, so it
+  # gives no warning.
+  expect_no_warning(
     w <- network(nodes, edges,
       colormap = "rdbu", vmax = 3, legend_title = "log2 fold change"
-    ),
-    "`value` has 1 value\\(s\\) that are missing"
+    )
   )
   expect_equal(w$x$data$columns$value, c(1.5, NA, -2))
   # An R colour name CSS lacks goes as hex; a missing colour stays NA.

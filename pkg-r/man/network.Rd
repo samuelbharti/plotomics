@@ -46,7 +46,8 @@ colours to its levels, and keeps unused levels in the legend, the way
 \code{drop = FALSE} does in ggplot2. Other groups go in the order the nodes
 have them. A node takes its colour from \code{color}, else from \code{value}, else
 from \code{group}; a node with \code{NA} in \code{value} is grey, with an "NA" entry
-under the colour bar. With a \code{value} column the colour bar takes the
+under the colour bar. An infinite \code{value} is drawn the same way, with a
+warning. With a \code{value} column the colour bar takes the
 place of the legend of the groups, and with a \code{color} column and no
 \code{value} column there is no legend.}
 
