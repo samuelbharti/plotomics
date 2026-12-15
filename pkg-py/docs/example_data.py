@@ -10,6 +10,7 @@ another folder.
 - TCGA LAML: the MAF, the clinical table and the protein domains, as
   shipped in maftools. The MAF and the clinical table are read from the
   maftools repository, the way a reader of the pages can read them.
+- AML1: clonevol data(aml1), GPL-3, Ding et al. 2012.
 - PBMC 3k: 10x Genomics, CC BY 4.0, as processed in the scanpy tutorial.
 - Visium adult mouse brain: 10x Genomics, CC BY 4.0, as processed for the
   squidpy tutorials.
@@ -31,6 +32,7 @@ DATA = Path(os.environ.get("PLOTOMICS_DOCS_DATA", DOCS.parents[1] / "docs" / "da
 FILES = {
     "airway": "airway.json",
     "laml": "laml.json",
+    "aml1": "aml1-clones.json",
     "pbmc": "pbmc.json",
     "visium": "visium.json",
     "visium_image": "visium-hne.jpg",
@@ -134,6 +136,39 @@ def laml_survival() -> dict:
         "risk_times": times,
         "risk_counts": np.asarray(k["riskCounts"]).reshape(len(groups), len(times)),
         "p_label": k["pLabel"],
+    }
+
+
+def aml1_clones() -> dict:
+    """The clones of AML1, a relapsed acute myeloid leukaemia (Ding et al. 2012).
+
+    As clonevol ships it in ``data(aml1)``. A dict with the ``clones``, the
+    five clones with their ``parent`` (missing for the founding clone) and the
+    ``color`` clonevol gave them; the ``fractions``, the cell fraction of
+    each clone in the primary tumour and at relapse in percent, clones by
+    samples, from clonevol's ``generateFishplotInputs()``; and the
+    ``variants``, the 378 variants with their ``cluster``, ``gene`` ("-"
+    for none), ``driver`` flag and VAF in each sample in percent.
+    """
+    a = _json("aml1")
+    c = a["clones"]
+    v = a["variants"]
+    return {
+        "clones": pd.DataFrame(
+            {"clone": c["id"], "parent": c["parent"], "color": c["color"]}
+        ),
+        "fractions": pd.DataFrame(
+            c["fraction"], index=c["id"], columns=a["sampleNames"], dtype=float
+        ),
+        "variants": pd.DataFrame(
+            {
+                "cluster": v["cluster"],
+                "gene": v["gene"],
+                "driver": v["driver"],
+                "vaf_primary": v["vafP"],
+                "vaf_relapse": v["vafR"],
+            }
+        ),
     }
 
 

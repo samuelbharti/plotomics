@@ -1,0 +1,161 @@
+---
+title: "Clonal evolution"
+---
+
+```{r setup, include = FALSE}
+knitr::opts_chunk$set(collapse = TRUE, comment = "#>")
+```
+
+This article follows the clones of one tumour from diagnosis to relapse.
+It starts from the variant allele frequencies (VAF) of its somatic
+mutations in two samples, where mutations that move together form
+clusters, and draws the clones those clusters found in a fish plot, with
+the clone tree beside it.
+
+The case is AML1, an acute myeloid leukaemia sampled at diagnosis (the
+primary tumour) and at relapse, and sequenced with whole genomes and deep
+targeted validation by Ding et al. (2012). The R package clonevol (Dang et
+al. 2017) ships its variants as `data(aml1)`, with the cluster of each
+variant and the clonal models clonevol infers from them.
+
+## With clonevol
+
+clonevol takes one row per variant, with its cluster and its VAF in each
+sample in percent. `infer.clonal.models()` finds the models that fit the
+VAFs: which cluster descends from which, and the cell fraction of each
+clone in each sample. `generateFishplotInputs()` turns each model into the
+parent of each clone and a matrix of cell fractions, one row per clone and
+one column per sample. The code below is the clonevol example for AML1. It
+is not run here, since clonevol installs from GitHub.
+`scripts/demo-data/make_clonevol.R` in the plotomics repository ran
+`generateFishplotInputs()` on the models that `data(aml1)` holds and kept
+the first one, which the next section reads.
+
+```{r clonevol, eval = FALSE}
+library(clonevol)
+
+data(aml1)
+y <- infer.clonal.models(
+  variants = aml1$variants,
+  cluster.col.name = "cluster",
+  vaf.col.names = aml1$params$vaf.col.names,
+  subclonal.test = "bootstrap",
+  subclonal.test.model = "non-parametric",
+  num.boots = 1000,
+  founding.cluster = 1,
+  cluster.center = "mean",
+  ignore.clusters = NULL,
+  min.cluster.vaf = 0.01,
+  sum.p = 0.05,
+  alpha = 0.05
+)
+f <- generateFishplotInputs(results = y)
+model <- f$all[[1]]
+```
+
+## Read the clones
+
+[`example-data.R`](https://github.com/samuelbharti/plotomics/blob/main/pkg-r/vignettes/articles/example-data.R)
+reads the kept model: the clones with their parents and colours, the cell
+fraction of each clone in each sample, and the variants.
+
+```{r data}
+library(plotomics)
+source("example-data.R")
+
+aml1 <- aml1_clones()
+aml1$clones
+aml1$fractions
+table(aml1$variants$cluster)
+```
+
+Each clone is named after the cluster of mutations that founds it. Clone 1
+is the founding clone: every leukaemic cell carries its 305 mutations, so
+its cell fraction is 100 percent in both samples. Clones 2 and 3 descend
+from it, clone 4 from clone 3, and clone 5 from clone 4. A clone's cell
+fraction counts the cells of its descendants too, so clone 3 holds clones 4
+and 5.
+
+## Variant allele frequencies
+
+A heterozygous mutation that every cell of a sample carries has a VAF of 50
+percent, so a mutation's VAF is about half the share of cells that carry
+it. `embedding()` draws any two numeric columns as `x` and `y`, here the
+VAF of each variant in the two samples, coloured by cluster in the colours
+clonevol gave the clones. Hover a point for the gene of a driver mutation.
+
+```{r vaf}
+v <- aml1$variants
+embedding(
+  data.frame(
+    x = v$vaf_primary,
+    y = v$vaf_relapse,
+    color = factor(v$cluster, levels = aml1$clones$clone),
+    label = ifelse(v$gene == "-", paste("cluster", v$cluster),
+                   paste0(v$gene, ", cluster ", v$cluster))
+  ),
+  theme = list(categorical = aml1$clones$color),
+  show_axes = TRUE,
+  x_label = "VAF in the primary tumour (%)",
+  y_label = "VAF at relapse (%)",
+  title = "Variant allele frequencies of AML1",
+  subtitle = "378 variants in the primary tumour and at relapse, coloured by their clonevol cluster"
+)
+```
+
+The 305 variants of cluster 1 sit near 45 percent in both samples, among
+them the driver mutations in SMC3 and PTPRT. The 4 variants of cluster 2
+are near 25 percent in the primary tumour and near 0 at relapse. Clusters
+3, 4 and 5 rise to about 40 percent at relapse, from about 16, 3 and 0
+percent in the primary tumour. Cluster 5, with 63 variants the largest
+after cluster 1, holds the driver mutations in ETV6 and MYO18B.
+
+## Fish plot of the clones
+
+`fishplot()` takes the cell fractions as a matrix, one row per clone and
+one column per time point, and the parent of each clone, with `NA` for the
+founding clone. The row names name the clones and the column names the
+time points.
+
+```{r fishplot}
+fishplot(
+  aml1$fractions,
+  parents = aml1$clones$parent,
+  colors = aml1$clones$color,
+  time_label = "sample",
+  title = "Clonal evolution of a relapsed leukaemia",
+  subtitle = "AML1, acute myeloid leukaemia (Ding et al. 2012): 5 clones from clonevol"
+)
+```
+
+Each clone is as tall as its cell fraction at a time point, and sits
+inside its parent. Clone 2, half the cells of the primary tumour, is gone
+at relapse. Clone 3 and its descendants grow from 37 percent to 97, and
+clone 5, at 0 percent in the primary tumour, fills 93 percent of the
+relapse. Left of the primary tumour the clones come in, the founding clone
+first and each level of descendants a little later; `pad_left` sets that
+room, and 0 starts them at full height.
+
+The plot knows only the two samples. Between them the heights follow a
+smooth curve, which shows the change and not when it happened. With the
+dates of the samples, `time_values` places them along the axis by time.
+
+Hover a clone in the shapes, the tree or the legend to pick it out with
+its descendants and read its cell fraction in each sample. A click keeps
+it picked out until a second click.
+
+## Fractions that do not nest
+
+The children of a clone hold some of its cells, so at every time point
+they add up to no more than it. `fishplot()` checks this, and an error
+names the time point and the clone. Here clone 5 is given 98 percent at
+relapse, more than the 95.758 of its parent, clone 4:
+
+```{r nesting, error = TRUE}
+fractions <- aml1$fractions
+fractions["5", "relapse"] <- 98
+fishplot(fractions, parents = aml1$clones$parent)
+```
+
+Data: AML1 (Ding et al. 2012), as shipped in clonevol (Dang et al. 2017),
+GPL-3.

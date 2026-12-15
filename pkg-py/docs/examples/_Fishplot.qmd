@@ -1,0 +1,22 @@
+The clones of AML1, a relapsed acute myeloid leukaemia, as clonevol infers
+them from the variant allele frequencies of the primary tumour and the
+relapse: the cell fraction of each clone in each sample, in percent, and
+the parent of each clone.
+
+```{python}
+from plotomics import Fishplot
+from example_data import aml1_clones
+
+aml1 = aml1_clones()
+clones = aml1["clones"]
+Fishplot(
+    aml1["fractions"],
+    clones["parent"],
+    colors=list(clones["color"]),
+    time_label="sample",
+    title="Clonal evolution of a relapsed leukaemia",
+    subtitle="AML1, acute myeloid leukaemia (Ding et al. 2012): 5 clones from clonevol",
+)
+```
+
+Data: AML1 (Ding et al. 2012), as shipped in clonevol, GPL-3.

@@ -116,6 +116,8 @@ The articles take the same steps from the objects of a full analysis:
   with a heatmap of the top genes linked to the volcano.
 - [Mutations from a MAF file](articles/cancer-genomics.qmd), with an
   oncoplot, a lollipop plot and survival curves.
+- [Clonal evolution](articles/clonal-evolution.qmd), with the clones of a
+  relapsed leukaemia in a fish plot and the VAFs of their mutations.
 - [Plots in notebooks and apps](articles/apps.qmd), for marimo, Shiny for
   Python and Streamlit.
 
