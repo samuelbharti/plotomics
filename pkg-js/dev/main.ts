@@ -12,6 +12,7 @@
 import { createClustermap } from "../src/components/clustermap.js";
 import { createDotplot } from "../src/components/dotplot.js";
 import { createEmbedding } from "../src/components/embedding.js";
+import { createFishplot } from "../src/components/fishplot.js";
 import { createHeatmap } from "../src/components/heatmap.js";
 import { createHic } from "../src/components/hic.js";
 import { createIgv } from "../src/components/igv.js";
@@ -29,6 +30,7 @@ import { createVolcano } from "../src/components/volcano.js";
 import { createStack } from "../src/core/stack.js";
 import { igvDemoOptions } from "./demo-data.js";
 import {
+  aml1Fishplot,
   airwayClustermap,
   airwayTreemap,
   airwayVolcano,
@@ -40,6 +42,7 @@ import {
   cohortScale,
   contactMap,
   detectedGenes,
+  fishplotScale,
   igvMyc,
   lamlLollipop,
   lamlOncoplot,
@@ -47,6 +50,7 @@ import {
   lamlSpectrum,
   lamlSurvival,
   loadAirway,
+  loadClones,
   loadHic,
   loadLaml,
   loadPanel,
@@ -125,6 +129,7 @@ const demos: Record<string, Demo> = {
       plots: m.panels.map((p) => (cell: HTMLElement) => createProfile(cell, p)),
     });
   },
+  fishplot: async (el) => createFishplot(el, aml1Fishplot(await loadClones())),
   spatial: async (el) => createSpatial(el, brainSpots(await loadVisium())),
   "spatial by gene": async (el) =>
     createSpatial(el, brainSpots(await loadVisium(), "Mbp")),
@@ -153,6 +158,8 @@ const demos: Record<string, Demo> = {
     createOncoplot(el, cohortScale(await loadLaml())),
   "lollipop scale test": async (el) =>
     createLollipop(el, lollipopScale(await loadLaml())),
+  "fishplot scale test": async (el) =>
+    createFishplot(el, fishplotScale(await loadClones())),
   "hic scale test": async (el) => createHic(el, contactMap(await loadHic(), 2)),
   "igv offline test": (el) =>
     createIgv(el, {

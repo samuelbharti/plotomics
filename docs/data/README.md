@@ -10,15 +10,16 @@ The docs deploy copies them to `data/` next to the landing page, `scripts/landin
 | --- | --- | --- | --- |
 | `pbmc.json` | 424,588 B | 2,638 cells: barcodes, UMAP, cell type, lineage, counts, seven marker genes, the neighbour graph, a 49-gene marker panel summed by cell type, violin densities, genes detected by cell type, and the correlation of the panel genes | PBMC 3k |
 | `pbmc-panel.f32` | 517,048 B | the 49-gene panel for every cell, cells by genes, little-endian float32 | PBMC 3k |
-| `airway.json` | 583,298 B | the DESeq2 result of every tested gene, and the z-scores of the 40 top genes in each sample | airway |
-| `laml.json` | 37,014 B | the 60 most mutated genes by patient, the variants of six genes along their proteins, and overall survival by FAB subtype | TCGA LAML |
+| `airway.json` | 583,297 B | the DESeq2 result of every tested gene, and the z-scores of the 40 top genes in each sample | airway |
+| `laml.json` | 37,013 B | the 60 most mutated genes by patient, the variants of six genes along their proteins, and overall survival by FAB subtype | TCGA LAML |
 | `sbs.json` | 3,858 B | the SNVs in each of the 96 trinucleotide contexts, for the whole cohort and for each FAB subtype, with the number of patients and SNVs in each | TCGA LAML, hg19 |
+| `aml1-clones.json` | 10,009 B | the five clones of AML1, the parent and colour of each, and its cell fraction in the primary tumour and at relapse in percent; and the 378 variants, with their cluster, gene, driver flag and variant allele frequency in each sample in percent | AML1 |
 | `visium.json` | 64,260 B | 2,688 spots in the pixels of the image, their brain region, and the expression of Hpca and Mbp | Visium mouse brain |
 | `visium-hne.jpg` | 135,582 B | the H&E image, cropped to the spots and scaled to 800 px tall | Visium mouse brain |
 | `hic.json` | 5,177 B | the region, chr17:65,280,000-70,400,000 in 512 bins of 10 kb, and the balancing weight of each bin | HFF Micro-C |
 | `hic-counts.u16` | 262,656 B | the raw contact counts of the upper triangle, row by row, little-endian uint16 | HFF Micro-C |
 
-The files add up to 2,033,481 bytes. The balanced contact of bins i and j is `count * weight[i] * weight[j]`, as cooler computes it.
+The files add up to 2,043,488 bytes. The balanced contact of bins i and j is `count * weight[i] * weight[j]`, as cooler computes it.
 
 ## Sources and terms
 
@@ -27,6 +28,8 @@ PBMC 3k is the 10x Genomics data set of 3k peripheral blood mononuclear cells fr
 airway is the Bioconductor data package `airway` (LGPL): RNA-seq of four airway smooth muscle cell lines, with and without dexamethasone, from Himes et al. 2014, PLoS ONE 9(6): e99625. `make_data.R` tests it with DESeq2, with the design `~ cell + dex`.
 
 TCGA LAML is the somatic mutation and clinical data of the TCGA acute myeloid leukaemia study (Cancer Genome Atlas Research Network, N Engl J Med 2013; 368: 2059-2074), as shipped in the R package maftools (MIT). The protein domains of the lollipops come from maftools too. The mutation spectrum in `sbs.json` counts the 2,002 SNVs of the same mutation table, which is on GRCh37.
+
+AML1 is a relapsed acute myeloid leukaemia from Ding et al. 2012, Nature 481(7382): 506-510, doi:10.1038/nature10738, sampled at diagnosis and at relapse, as shipped in the R package clonevol (GPL-3) as `data(aml1)`: Dang HX, White BS, Foltz SM et al., ClonEvol: clonal ordering and visualization in cancer sequencing, Annals of Oncology 28(12): 3076-3082, 2017, doi:10.1093/annonc/mdx517. clonevol is at <https://github.com/hdng/clonevol>, version 0.99.11. `aml1-clones.json` is modified from `data(aml1)`: `make_clonevol.R` runs clonevol's `generateFishplotInputs()` on the clonal models that `data(aml1)` holds and keeps the first model, and keeps five columns of the variant table (`cluster`, `gene`, `is.driver`, `P.vaf` and `R.vaf`).
 
 hg19 is the UCSC hg19 (GRCh37) genome sequence, `hg19.2bit` from <https://hgdownload.soe.ucsc.edu/goldenPath/hg19/bigZips/>, whose README says that all the files there are freely available for public use. `make_laml_sbs.py` reads the base before and after each SNV from it; the reference base matches the mutation table at all 2,002 SNVs. Each SNV is counted on the strand where its reference base is C or T, so the change of a G or an A is read on the other strand. Nothing of the genome is committed.
 
@@ -38,7 +41,7 @@ The genome viewer demo commits no data. igv.js loads the hg38 genome and its Ref
 
 ## Rebuild
 
-The scripts are in `scripts/demo-data/`. The Python scripts take their input files and the output folder; the R script reads installed packages and takes only the output folder. The header of each script gives its peak memory, which is under 1 GB for all five.
+The scripts are in `scripts/demo-data/`. The Python scripts take their input files and the output folder; the R scripts read installed packages and take only the output folder. The header of each script gives its peak memory, which is under 1 GB for all six.
 
 ```sh
 # PBMC 3k: pbmc.json, pbmc-panel.f32
@@ -49,6 +52,11 @@ uv run --with anndata --with scipy python scripts/demo-data/make_pbmc.py \
 # Needs the R packages DESeq2, airway, SummarizedExperiment, maftools,
 # survival and jsonlite.
 Rscript scripts/demo-data/make_data.R docs/data
+
+# AML1 from clonevol: aml1-clones.json
+# Needs clonevol, from remotes::install_github("hdng/clonevol"), and
+# jsonlite.
+Rscript scripts/demo-data/make_clonevol.R docs/data
 
 # TCGA LAML mutation spectrum: sbs.json
 # The two maftools files are in the folder that
