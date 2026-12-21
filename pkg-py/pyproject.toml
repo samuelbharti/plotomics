@@ -44,13 +44,13 @@ dev = [
     # tests/test_docs.py builds the reference pages and checks their links.
     # quartodoc 0.11 fails with griffe 2.
     "quartodoc>=0.9",
-    "griffe<2",
+    "griffe<3",
 ]
 # The docs site in docs/: Quarto runs the pages in a Jupyter kernel, and
 # quartodoc writes the reference pages from the docstrings.
 docs = [
     "quartodoc>=0.9",
-    "griffe<2",
+    "griffe<3",
     "ipykernel>=6",
     "nbclient>=0.10",
     "nbformat>=5.9",
