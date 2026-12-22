@@ -8,6 +8,11 @@ This script then edits each page:
   examples of the docstring, which stay for help() and the doctests.
 - The Sphinx roles of the docstrings, such as :class:`~plotomics.Km`,
   become links to the page of that class or function.
+- A link keeps its anchor only when the rendered page has it. Quarto moves
+  the title of a page into the title block and drops its anchor, so a link
+  to a class or function names the page alone. quartodoc links each row of
+  an attribute table to an anchor, and only methods get a section, so the
+  name of an attribute stays as text.
 
 Run it from any folder before `quarto render`:
 
@@ -28,6 +33,9 @@ EXAMPLES = HERE / "examples"
 
 ROLE = re.compile(r":(class|func|meth|attr):`~?(?:plotomics\.)?([\w.]+)`")
 SECTION = re.compile(r"^## .*$", re.MULTILINE)
+ANCHOR = re.compile(r"\{ #([\w.]+) \}")
+TITLE_LINK = re.compile(r"\]\(([\w.]+)\.qmd#plotomics\.\1\)")
+LOCAL_LINK = re.compile(r"\[([^\]]+)\]\(#([\w.]+)\)")
 
 
 def _pages() -> dict[str, str]:
@@ -43,8 +51,23 @@ def _role_link(match: re.Match, pages: dict[str, str]) -> str:
     page = pages.get(first)
     if page is None:
         return f"`{text}`"
-    anchor = f"plotomics.{page}" + (f".{member}" if member else "")
-    return f"[`{text}`]({page}.qmd#{anchor})"
+    anchor = f"#plotomics.{page}.{member}" if member else ""
+    return f"[`{text}`]({page}.qmd{anchor})"
+
+
+def section_anchors(text: str, name: str) -> set[str]:
+    """The anchors of the page ``name`` that Quarto keeps: every one but
+    the anchor of the title."""
+    return set(ANCHOR.findall(text)) - {f"plotomics.{name}"}
+
+
+def _fix_anchors(text: str, name: str) -> str:
+    """``text`` with no link to an anchor that the rendered site lacks."""
+    text = TITLE_LINK.sub(r"](\1.qmd)", text)
+    kept = section_anchors(text, name)
+    return LOCAL_LINK.sub(
+        lambda m: m.group(0) if m.group(2) in kept else m.group(1), text
+    )
 
 
 def _drop_section(text: str, title: str) -> str:
@@ -69,6 +92,7 @@ def _add_example(text: str, name: str) -> str:
 def edit_page(text: str, name: str, pages: dict[str, str]) -> str:
     """The page of ``name`` with links for the roles and its example."""
     text = ROLE.sub(lambda m: _role_link(m, pages), text)
+    text = _fix_anchors(text, name)
     if (EXAMPLES / f"_{name}.qmd").exists():
         text = _add_example(_drop_section(text, "Examples"), name)
     return text
