@@ -18,7 +18,8 @@ name: Docs
 # Trigger: every push to main, so a merged PR publishes on its own. The
 # manual workflow_dispatch trigger stays too, for a republish with no code
 # change. A pull request that changes the docs or a package builds the same
-# sites, so a broken build shows before the merge, and publishes nothing:
+# sites and checks their links, so a broken build or a broken link shows
+# before the merge, and publishes nothing:
 # the deploy job runs only for a push to main or a manual run.
 
 on:
@@ -30,6 +31,8 @@ on:
       - "pkg-py/**"
       - "pkg-r/**"
       - "pkg-js/**"
+      - "scripts/build-landing.mjs"
+      - "scripts/check-links.mjs"
       - ".github/workflows/docs.yml"
   workflow_dispatch:
 
@@ -137,6 +140,15 @@ jobs:
           find docs/data -maxdepth 1 -type f ! -name '*.md' -exec cp {} site/data/ \;
           node scripts/build-landing.mjs site/landing
           ls -1 site site/gallery site/data site/landing
+
+      # Every link from one page of the site to another has to name a file
+      # and an anchor that this build wrote. The script reads the files in
+      # site/ and makes no request. A link written with the public address
+      # of the site is tested against the build too, so a page that was
+      # renamed or dropped fails here, in the pull request, and not after
+      # the deploy. Links to other hosts are not tested.
+      - name: Check links
+        run: node scripts/check-links.mjs site
 
       - uses: actions/upload-pages-artifact@v5
         with:

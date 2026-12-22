@@ -112,7 +112,8 @@ def test_reference_entries_have_examples():
 def test_reference_pages_link_and_include(tmp_path, monkeypatch):
     # The pages quartodoc writes, after docs/_reference.py edits them: each
     # has its example, no Sphinx role is left as text, and every link goes
-    # to an anchor that exists.
+    # to an anchor that the rendered page keeps. The anchor of a page title
+    # is not one of them: Quarto drops it.
     pytest.importorskip("quartodoc")
     reference = _load_reference_script()
     config = _quarto_config()
@@ -130,7 +131,7 @@ def test_reference_pages_link_and_include(tmp_path, monkeypatch):
 
     assert sorted(set(_reference_entries()) - set(built)) == []
     anchors = {
-        stem: set(re.findall(r"\{ #([\w.]+) \}", text)) for stem, text in built.items()
+        stem: reference.section_anchors(text, stem) for stem, text in built.items()
     }
     for stem, text in built.items():
         assert not re.search(r":(class|func|meth|attr):`", text), stem
@@ -138,4 +139,8 @@ def test_reference_pages_link_and_include(tmp_path, monkeypatch):
             assert f"{{{{< include ../examples/_{stem}.qmd >}}}}" in text, stem
             assert "\n## Examples" not in text, stem
         for page, anchor in re.findall(r"\]\(([\w.]+)\.qmd#([\w.]+)\)", text):
-            assert anchor in anchors.get(page, set()), f"{stem} links to {page}#{anchor}"
+            assert anchor in anchors.get(page, set()), (
+                f"{stem} links to {page}#{anchor}"
+            )
+        for anchor in re.findall(r"\]\(#([\w.]+)\)", text):
+            assert anchor in anchors[stem], f"{stem} links to its own #{anchor}"
