@@ -12,7 +12,9 @@
 //     tested the same way, against the build and not against the live
 //     site, so a link to a page that the build no longer writes fails
 //     before the deploy;
-//   - a #fragment on either kind has to name an id of the target page.
+//   - a #fragment on either kind has to name an id of the target page;
+//   - a link that starts with one slash has to stay under the path of the
+//     site. /py/ names the root of the host, where the site is not.
 //
 // Links to other hosts are counted and not requested. The exit code is 1
 // when a link is broken, and the broken links are listed by page.
@@ -36,6 +38,7 @@ if (!args[0] || !base) {
   process.exit(2);
 }
 if (!base.endsWith("/")) base += "/";
+const baseUrl = new URL(base);
 const root = path.resolve(args[0]);
 
 /** Every file under `dir`, as absolute paths. */
@@ -78,10 +81,11 @@ const pages = new Map();
 async function readPage(file) {
   let page = pages.get(file);
   if (page) return page;
-  // Scripts, styles and comments hold text that looks like tags.
+  // Scripts, styles and comments hold text that looks like tags. The
+  // opening tag of a script stays, since its src is a link.
   const html = (await readFile(file, "utf8"))
     .replace(/<!--[\s\S]*?-->/g, "")
-    .replace(/<(script|style)\b[\s\S]*?<\/\1\s*>/gi, "");
+    .replace(/(<(script|style)\b[^>]*>)[\s\S]*?<\/\2\s*>/gi, "$1");
   const links = [];
   const ids = new Set();
   for (const [tag] of html.matchAll(/<[a-zA-Z][^>]*>/g)) {
@@ -133,14 +137,19 @@ for (const file of files) {
       broken.push([file, link, "not a valid address"]);
       continue;
     }
-    if (!url.href.startsWith(base)) {
-      external += 1;
+    // http or https, the address is the same site.
+    const inSite =
+      url.host === baseUrl.host && url.pathname.startsWith(baseUrl.pathname);
+    if (!inSite) {
+      if (/^\/(?!\/)/.test(link)) {
+        broken.push([file, link, `outside the site, at ${url.href}`]);
+      } else {
+        external += 1;
+      }
       continue;
     }
     checked += 1;
-    const rel = decodeURIText(
-      url.pathname.slice(new URL(base).pathname.length),
-    );
+    const rel = decodeURIText(url.pathname.slice(baseUrl.pathname.length));
     const target = await resolveFile(path.resolve(root, rel));
     if (!target) {
       broken.push([file, link, "no such file in the site"]);
