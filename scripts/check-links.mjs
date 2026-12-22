@@ -81,14 +81,17 @@ const pages = new Map();
 async function readPage(file) {
   let page = pages.get(file);
   if (page) return page;
-  // Scripts, styles and comments hold text that looks like tags. The
-  // opening tag of a script stays, since its src is a link.
-  const html = (await readFile(file, "utf8"))
-    .replace(/<!--[\s\S]*?-->/g, "")
-    .replace(/(<(script|style)\b[^>]*>)[\s\S]*?<\/\2\s*>/gi, "$1");
+  const html = await readFile(file, "utf8");
   const links = [];
   const ids = new Set();
-  for (const [tag] of html.matchAll(/<[a-zA-Z][^>]*>/g)) {
+  // Scripts, styles and comments hold text that looks like tags, so one
+  // pattern takes each of them whole, and only real tags are read. The
+  // opening tag of a script is read, since its src is a link.
+  const piece =
+    /<!--[\s\S]*?-->|<(script|style)\b[^>]*>[\s\S]*?<\/\1\s*>|<[a-zA-Z][^>]*>/gi;
+  for (const [whole, block] of html.matchAll(piece)) {
+    if (whole.startsWith("<!--")) continue;
+    const tag = block ? whole.slice(0, whole.indexOf(">") + 1) : whole;
     const attr =
       /\s(href|src|id|name)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/gi;
     for (const [, key, a, b, c] of tag.matchAll(attr)) {
